@@ -9,7 +9,7 @@
 
 The quality gate for Bazel monorepos — build-graph-native, local, agent-ready.
 
-Your monorepo builds green. That's not the same as innocent. Gavel gathers the
+A green build is not a verdict. Gavel gathers the
 evidence as Bazel aspects, holds every change to the law you set in `gavel.yaml`,
 and returns a verdict: the regression you just introduced stands charged, while a
 decade of existing debt is not on trial. One verdict, handed to your CI, your

@@ -9,7 +9,7 @@
 
 The quality gate for Bazel monorepos — build-graph-native, local, agent-ready.
 
-Your monorepo builds green. That's not the same as innocent. Gavel gathers the
+A green build is not a verdict. Gavel gathers the
 evidence as Bazel aspects, holds every change to the law you set in `gavel.yaml`,
 and returns a verdict: the regression you just introduced stands charged, while a
 decade of existing debt is not on trial. One verdict, handed to your CI, your
@@ -120,12 +120,6 @@ isn't trying to replace it. Gavel answers a question SonarQube structurally
 can't: *which packages of my Bazel monorepo are healthy, and did this change
 make one of them worse* — where the build graph is the unit of analysis and the
 inner loop is where quality is actually won.
-
-> **Already running [aspect's rules_lint](https://github.com/aspect-build/rules_lint)?**
-> Keep it. Gavel reads the SARIF it drops in `bazel-bin/`
-> (`gavel judge --findings-source=rules_lint`) and turns those reports into a
-> gate — baseline delta, coverage, architecture, verdict — the layer rules_lint
-> deliberately leaves to you.
 
 ## Status
 

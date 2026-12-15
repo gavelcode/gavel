@@ -39,6 +39,9 @@ func RunLocal(
 		return Result{}, err
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
+	if result, known := collected.TestResult(); known {
+		cmd = cmd.WithTestResult(result)
+	}
 	if reason, unmeasured := collected.UnmeasuredCoverage(); unmeasured {
 		cmd = cmd.WithUnmeasuredCoverage(reason)
 	}
@@ -92,7 +95,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		FirstRun:        res.BaselineCreated,
 		RawSARIFDocs:    collected.SARIFDocs,
 		BuildWarning:    collected.BuildWarning,
-		CoverageWarning: coverageWarningMessage(collected.CoverageWarning),
+		CoverageWarning: coverageWarningMessage(collected.CoverageWarning, collected.NoCoverageData),
 		NoCoverageData:  collected.NoCoverageData,
 		UnanalyzedTools: collected.UnanalyzedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),

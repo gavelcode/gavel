@@ -19,9 +19,18 @@ const (
 	CoverageWarningPartial     CoverageWarning = "partial"
 )
 
+type TestOutcome string
+
+const (
+	TestsNotRun TestOutcome = ""
+	TestsPassed TestOutcome = "passed"
+	TestsFailed TestOutcome = "failed"
+)
+
 type CoverageResult struct {
 	Data    []byte
 	Warning CoverageWarning
+	Tests   TestOutcome
 }
 
 type CoverageCollector interface {

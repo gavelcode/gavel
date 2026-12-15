@@ -1037,3 +1037,55 @@ func TestCaseFileJudgeWithoutTheUnmeasuredFactStillPassesARuleWithoutEvidence(t 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String(), "--quick: coverage skipped by request, rule not evaluated")
 }
+
+func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	for name, delta := range map[string]*model.DeltaInput{"delta mode": {}, "absolute mode": nil} {
+		t.Run(name, func(t *testing.T) {
+			caseF := mustNewCaseFile(t)
+
+			v, err := caseF.Judge(gate, nil, testTime, delta, model.WithTestResult(model.TestsFailed))
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", v.Outcome().String())
+			ruling := rulingFor(v, evidence.SubtypeTests)
+			assert.False(t, ruling.Passed())
+			assert.Equal(t, "tests failed", ruling.Detail())
+		})
+	}
+}
+
+func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsPassed))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String())
+	assert.True(t, rulingFor(v, evidence.SubtypeTests).Passed())
+}
+
+func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil)
+
+	require.NoError(t, err)
+	for _, ruling := range v.Rulings() {
+		assert.NotEqual(t, evidence.SubtypeTests, ruling.Subtype(), "--quick or no tests found: the ruling does not apply")
+	}
+}
+
+func TestCaseFileJudgeFailedTestsAndUnmeasuredCoverageAreIndependentRulings(t *testing.T) {
+	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsFailed), model.WithUnmeasuredCoverage(model.CoverageTestsFailed))
+
+	require.NoError(t, err)
+	assert.False(t, rulingFor(v, evidence.SubtypeTests).Passed())
+	assert.False(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
+}

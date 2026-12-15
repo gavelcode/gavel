@@ -20,6 +20,7 @@ var (
 	SubtypeNewCodeCoverage = Subtype{value: "new_code_coverage", parentType: TypeCoverage}
 	SubtypeArchitecture    = Subtype{value: "architecture", parentType: TypeArchitecture}
 	SubtypeToolExecution   = Subtype{value: "tool_execution", parentType: TypeAnalysis}
+	SubtypeTests           = Subtype{value: "tests", parentType: TypeAnalysis}
 )
 
 var validSubtypes = map[string]Subtype{
@@ -35,6 +36,7 @@ var validSubtypes = map[string]Subtype{
 	"new_code_coverage": SubtypeNewCodeCoverage,
 	"architecture":      SubtypeArchitecture,
 	"tool_execution":    SubtypeToolExecution,
+	"tests":             SubtypeTests,
 }
 
 var nonFindingBasedSubtypes = map[Subtype]bool{
@@ -43,6 +45,7 @@ var nonFindingBasedSubtypes = map[Subtype]bool{
 	SubtypeLicense:         true,
 	SubtypeArchitecture:    true,
 	SubtypeToolExecution:   true,
+	SubtypeTests:           true,
 }
 
 func NewSubtype(s string) (Subtype, error) {

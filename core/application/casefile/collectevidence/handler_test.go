@@ -34,11 +34,12 @@ func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ [
 type fakeCoverageCollector struct {
 	data    []byte
 	warning collectevidence.CoverageWarning
+	tests   collectevidence.TestOutcome
 	err     error
 }
 
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
-	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning}, f.err
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
 type fakeArchCollector struct {
@@ -631,4 +632,19 @@ func TestResult_MeasuredOrSkippedCoverageIsNotUnmeasured(t *testing.T) {
 	_, unmeasured := collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed}.UnmeasuredCoverage()
 
 	assert.False(t, unmeasured)
+}
+
+func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsFailed}, false)
+
+	got, known := result.TestResult()
+
+	assert.True(t, known)
+	assert.Equal(t, casefile.TestsFailed, got)
+}
+
+func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
+	_, known := collectevidence.Result{}.TestResult()
+
+	assert.False(t, known)
 }

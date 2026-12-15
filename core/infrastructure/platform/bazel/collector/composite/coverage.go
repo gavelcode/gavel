@@ -35,6 +35,7 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 		return primary, nil
 	}
 	if fallback.Data != nil {
+		fallback.Tests = primary.Tests
 		return fallback, nil
 	}
 	return primary, nil

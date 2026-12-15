@@ -24,6 +24,7 @@ type Command struct {
 	absolute         bool
 	noBaselineUpdate bool
 	unmeasured       *casefilemodel.CoverageGapReason
+	testResult       *casefilemodel.TestResult
 	startedAt        time.Time
 }
 
@@ -85,6 +86,13 @@ func (c Command) WithUnmeasuredCoverage(reason casefilemodel.CoverageGapReason) 
 	c.unmeasured = &reason
 	return c
 }
+
+func (c Command) WithTestResult(result casefilemodel.TestResult) Command {
+	c.testResult = &result
+	return c
+}
+
+func (c Command) TestResult() *casefilemodel.TestResult { return c.testResult }
 
 func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
 

@@ -37,7 +37,16 @@ type AnalysisConfig struct {
 	BazelConfigs    []string
 }
 
+type TestOutcome int
+
+const (
+	TestsNotRun TestOutcome = iota
+	TestsPassed
+	TestsFailed
+)
+
 type AnalysisResult struct {
+	Tests           TestOutcome
 	SARIFFiles      map[string][][]byte
 	CoverageData    []byte
 	CoverageWarning error
@@ -75,6 +84,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 
 	if config.IncludeCoverage {
 		result.CoverageData, result.CoverageWarning = collectCoverageDataWith(ctx, cmd, config.Workspace, config.Targets, runErr)
+		result.Tests = testOutcome(runErr)
 	}
 
 	if config.IncludeCoverage && testsOnlyFailure(runErr) {
@@ -90,6 +100,16 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	}
 
 	return result, nil
+}
+
+func testOutcome(runErr error) TestOutcome {
+	switch {
+	case runErr == nil:
+		return TestsPassed
+	case errors.Is(coverageFailureKind(runErr), ErrCoverageTestsFailed):
+		return TestsFailed
+	}
+	return TestsNotRun
 }
 
 func testsOnlyFailure(runErr error) bool {

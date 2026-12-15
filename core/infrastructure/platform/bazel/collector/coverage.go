@@ -29,7 +29,18 @@ func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace 
 	if err != nil {
 		return collectevidence.CoverageResult{}, fmt.Errorf("run coverage: %w", err)
 	}
-	return collectevidence.CoverageResult{Data: result.CoverageData, Warning: coverageWarningKind(result.CoverageWarning)}, nil
+	return collectevidence.CoverageResult{Data: result.CoverageData, Warning: coverageWarningKind(result.CoverageWarning), Tests: testOutcomeOf(result.Tests)}, nil
+}
+
+func testOutcomeOf(outcome runner.TestOutcome) collectevidence.TestOutcome {
+	switch outcome {
+	case runner.TestsPassed:
+		return collectevidence.TestsPassed
+	case runner.TestsFailed:
+		return collectevidence.TestsFailed
+	case runner.TestsNotRun:
+	}
+	return collectevidence.TestsNotRun
 }
 
 func coverageWarningKind(warning error) collectevidence.CoverageWarning {

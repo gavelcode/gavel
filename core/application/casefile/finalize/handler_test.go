@@ -1359,3 +1359,36 @@ func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing
 	require.NotNil(t, found.Baseline("main").CoveragePercent())
 	assert.InDelta(t, 80.0, *found.Baseline("main").CoveragePercent(), 0.001)
 }
+
+func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
+	for name, opts := range map[string][]finalize.Option{
+		"delta mode":    nil,
+		"absolute mode": {finalize.WithAbsolute(true)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projRepo := newFakeProjectRepo()
+			cfRepo := newFakeCaseFileRepo()
+			project := mustProject(t, "test", "test", "//test/...")
+			projRepo.seed(project)
+			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+			require.NoError(t, cfRepo.Save(context.Background(), caseF))
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+				append([]finalize.Option{finalize.WithTestResult(casefile.TestsFailed)}, opts...)...)
+			require.NoError(t, err)
+
+			result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", result.Verdict.Outcome)
+			var found bool
+			for _, ruling := range result.Verdict.Rulings {
+				if ruling.Subtype == "tests" {
+					found = true
+					assert.False(t, ruling.Passed)
+					assert.Equal(t, "tests failed", ruling.Detail)
+				}
+			}
+			assert.True(t, found)
+		})
+	}
+}

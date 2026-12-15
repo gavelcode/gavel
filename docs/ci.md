@@ -26,7 +26,7 @@ On macOS runners, `brew install gavelcode/tap/gavel` also works.
 | Code | Meaning |
 |------|---------|
 | 0 | All projects passed the quality gate |
-| 1 | One or more projects failed the quality gate |
+| 1 | One or more projects failed the quality gate (including failed tests: the `tests` ruling) |
 
 Use the exit code directly in CI to gate merges.
 

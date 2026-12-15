@@ -17,11 +17,12 @@ var _ collectevidence.CoverageCollector = (*composite.CoverageCollector)(nil)
 type fakeCoverageCollector struct {
 	data    []byte
 	warning collectevidence.CoverageWarning
+	tests   collectevidence.TestOutcome
 	err     error
 }
 
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
-	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning}, f.err
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
 func TestCompositePrimaryReturnsData(t *testing.T) {
@@ -153,4 +154,15 @@ func TestCompositeDropsThePrimaryWarningWhenTheFallbackSuppliesCoverage(t *testi
 	require.NoError(t, err)
 	assert.NotNil(t, res.Data)
 	assert.Equal(t, collectevidence.CoverageWarningNone, res.Warning)
+}
+
+func TestCompositeKeepsTheTestOutcomeWhenTheFallbackSuppliesCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsFailed}
+	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n")}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.Data)
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
 }

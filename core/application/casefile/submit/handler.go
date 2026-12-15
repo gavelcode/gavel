@@ -64,6 +64,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if reason := cmd.UnmeasuredCoverage(); reason != nil {
 		finalizeOpts = append(finalizeOpts, finalize.WithUnmeasuredCoverage(*reason))
 	}
+	if result := cmd.TestResult(); result != nil {
+		finalizeOpts = append(finalizeOpts, finalize.WithTestResult(*result))
+	}
 	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, finalizeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)

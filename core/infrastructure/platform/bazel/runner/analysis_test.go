@@ -625,3 +625,38 @@ func TestRunAnalysis_FailedTestsWithPartialCoverageKeepTheDataAndSayTestsFailed(
 	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
 	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
 }
+
+func TestRunAnalysis_ReportsTheTestOutcomeOfTheCoverageRun(t *testing.T) {
+	cases := map[string]struct {
+		exit int
+		want TestOutcome
+	}{
+		"tests failed":   {bazelExitTestsFailed, TestsFailed},
+		"no tests found": {bazelExitNoTestsFound, TestsNotRun},
+		"tests passed":   {0, TestsPassed},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			var runErr error
+			if scenario.exit != 0 {
+				runErr = exitStatusError{scenario.exit}
+			}
+			workspace := t.TempDir()
+			fake := &fakeRunner{results: []fakeResult{{Err: runErr}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+			result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+			require.NoError(t, err)
+			assert.Equal(t, scenario.want, result.Tests)
+		})
+	}
+}
+
+func TestRunAnalysis_NonCoverageRunSaysNothingAboutTests(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}})
+
+	require.NoError(t, err)
+	assert.Equal(t, TestsNotRun, result.Tests)
+}

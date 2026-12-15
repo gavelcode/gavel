@@ -67,3 +67,19 @@ func TestBazelCoverageCollector_MapsTheCoverageWarningToItsKind(t *testing.T) {
 		})
 	}
 }
+
+func TestBazelCoverageCollector_CarriesTheTestOutcome(t *testing.T) {
+	cases := map[runner.TestOutcome]collectevidence.TestOutcome{
+		runner.TestsFailed: collectevidence.TestsFailed,
+		runner.TestsPassed: collectevidence.TestsPassed,
+		runner.TestsNotRun: collectevidence.TestsNotRun,
+	}
+	for from, want := range cases {
+		c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{tests: from})
+
+		res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+
+		require.NoError(t, err)
+		assert.Equal(t, want, res.Tests)
+	}
+}

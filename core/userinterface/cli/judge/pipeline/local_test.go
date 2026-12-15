@@ -412,16 +412,22 @@ func TestRunLocal_NoFirstRunHintWhenAbsoluteAndBaselineUpdateIsDisabled(t *testi
 }
 
 func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
-	cases := map[collectevidence.CoverageWarning]string{
-		collectevidence.CoverageWarningTestsFailed: "tests failed during the coverage run — coverage is incomplete or missing",
-		collectevidence.CoverageWarningNoTests:     "no tests found for coverage",
-		collectevidence.CoverageWarningPartial:     "the coverage run had partial failures — coverage may be incomplete",
-		collectevidence.CoverageWarningNone:        "",
+	cases := []struct {
+		kind     collectevidence.CoverageWarning
+		noData   bool
+		want     string
+		scenario string
+	}{
+		{collectevidence.CoverageWarningTestsFailed, true, "", "tests failed, no coverage: the tests ruling and the coverage ruling already say it"},
+		{collectevidence.CoverageWarningTestsFailed, false, "coverage is incomplete — some tests failed", "tests failed, coverage partly collected"},
+		{collectevidence.CoverageWarningNoTests, true, "no tests found for coverage", "no tests"},
+		{collectevidence.CoverageWarningPartial, false, "the coverage run had partial failures — coverage may be incomplete", "partial"},
+		{collectevidence.CoverageWarningNone, true, "", "none"},
 	}
-	for kind, want := range cases {
-		got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: kind}, "web", Options{})
+	for _, scenario := range cases {
+		got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: scenario.kind, NoCoverageData: scenario.noData}, "web", Options{})
 
-		assert.Equal(t, want, got.CoverageWarning)
+		assert.Equal(t, scenario.want, got.CoverageWarning, scenario.scenario)
 		assert.Empty(t, got.BuildWarning)
 	}
 }
@@ -506,4 +512,49 @@ func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite
 	baseline := saved.Baseline("main")
 	require.NotNil(t, baseline.CoveragePercent())
 	assert.InDelta(t, 85.0, *baseline.CoveragePercent(), 0.001)
+}
+
+func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {
+	for name, opts := range map[string]Options{"delta": {}, "absolute": {Absolute: true}} {
+		t.Run(name, func(t *testing.T) {
+			deps, projectRepo := newTestDeps(t)
+			project, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//apps/web/...")
+			require.NoError(t, err)
+			require.NoError(t, projectRepo.Save(context.Background(), project))
+			collected := collectevidence.Result{
+				Evidences:       []evidencedto.Evidence{minimalEvidence()},
+				NoCoverageData:  true,
+				CoverageWarning: collectevidence.CoverageWarningTestsFailed,
+				Tests:           collectevidence.TestsFailed,
+			}
+
+			result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), opts)
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", result.Verdict)
+			var detail string
+			for _, ruling := range result.Rulings {
+				if ruling.Subtype == "tests" {
+					detail = ruling.Detail
+				}
+			}
+			assert.Equal(t, "tests failed", detail)
+		})
+	}
+}
+
+func TestRunLocal_NoTestsFoundDoesNotFailTheTestsRuling(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//apps/web/...")
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningNoTests}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	for _, ruling := range result.Rulings {
+		assert.NotEqual(t, "tests", ruling.Subtype)
+	}
 }

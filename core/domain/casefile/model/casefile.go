@@ -106,6 +106,9 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	cf.applyTrackingFilter(grouped, tracking)
 	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged.unmeasuredCoverage)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
+	if judged.testResult != nil {
+		rulings = append(rulings, testsRuling(*judged.testResult))
+	}
 
 	result, err := verdict.Compose(rulings, evaluatedAt)
 	if err != nil {
@@ -116,6 +119,13 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	cf.emitVerdictEvents(result, rulings, evaluatedAt)
 
 	return result, nil
+}
+
+func testsRuling(result TestResult) verdict.Ruling {
+	if result == TestsFailed {
+		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
+	}
+	return verdict.NewRuling(evidence.SubtypeTests, true, "")
 }
 
 func (cf *CaseFile) toolExecutionRuling(grouped map[evidence.Subtype]evidence.Content) verdict.Ruling {

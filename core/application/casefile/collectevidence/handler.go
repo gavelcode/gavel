@@ -110,13 +110,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var covPercent float64
 	var rawLCOV []byte
 	var coverageWarning CoverageWarning
+	var tests TestOutcome
 	var archEvidence *evidencedto.Evidence
 	var archCount int
 	var archIDs []string
 	var archDelta classifyarch.Result
 
 	if !cmd.Quick() {
-		covPercent, rawLCOV, coverageWarning, err = h.collectCoverage(ctx, cmd, targets, &evidences)
+		covPercent, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, targets, &evidences)
 		if err != nil {
 			return Result{}, err
 		}
@@ -165,6 +166,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		BuildWarning:    buildWarning,
 		CoverageWarning: coverageWarning,
 		NoCoverageData:  !cmd.Quick() && rawLCOV == nil,
+		Tests:           tests,
 		UnanalyzedTools: unanalyzedTools,
 	}, nil
 }
@@ -207,26 +209,26 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 	return h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 }
 
-func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (float64, []byte, CoverageWarning, error) {
+func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (float64, []byte, CoverageWarning, TestOutcome, error) {
 	if h.coverage == nil {
-		return 0, nil, CoverageWarningNone, nil
+		return 0, nil, CoverageWarningNone, TestsNotRun, nil
 	}
 	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs())
 	if err != nil {
-		return 0, nil, CoverageWarningNone, fmt.Errorf("coverage: %w", err)
+		return 0, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
 	}
 	data := collected.Data
 	if data == nil {
-		return 0, nil, collected.Warning, nil
+		return 0, nil, collected.Warning, collected.Tests, nil
 	}
 
 	covCmd, err := ingestcov.NewCommand(data, "lcov", "bazel")
 	if err != nil {
-		return 0, nil, CoverageWarningNone, err
+		return 0, nil, CoverageWarningNone, TestsNotRun, err
 	}
 	covRes, err := h.ingestCov.Execute(ctx, covCmd)
 	if err != nil {
-		return 0, nil, CoverageWarningNone, err
+		return 0, nil, CoverageWarningNone, TestsNotRun, err
 	}
 
 	var percent float64
@@ -238,7 +240,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []st
 		}
 	}
 	*evidences = append(*evidences, covRes.Evidence)
-	return percent, data, collected.Warning, nil
+	return percent, data, collected.Warning, collected.Tests, nil
 }
 
 func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, error) {

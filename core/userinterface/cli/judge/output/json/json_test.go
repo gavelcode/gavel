@@ -573,3 +573,21 @@ func TestWrite_CarriesTheCoverageWarningAndNoCoveragePercentWhenNotMeasured(t *t
 	assert.NotContains(t, project, "coverage_percent")
 	assert.NotContains(t, project, "coverage_tree")
 }
+
+func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
+	var buf bytes.Buffer
+	err := json.Write(&buf, []pipeline.Result{{
+		Name: "web", Verdict: "fail",
+		Rulings: []corejudge.RulingView{{Subtype: "tests", Passed: false, Detail: "tests failed"}},
+	}})
+	require.NoError(t, err)
+
+	var decoded map[string][]struct {
+		Rulings []map[string]any `json:"rulings"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
+	ruling := decoded["projects"][0].Rulings[0]
+	assert.Equal(t, "tests", ruling["subtype"])
+	assert.Equal(t, false, ruling["passed"])
+	assert.Equal(t, "tests failed", ruling["detail"])
+}

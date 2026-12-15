@@ -197,7 +197,7 @@ commands:
                         properties:
                           subtype:
                             type: string
-                            description: Quality gate rule subtype.
+                            description: Quality gate rule subtype, or tool_execution / tests (always-on rulings; tests is present only when the project's tests ran).
                           passed:
                             type: bool
                           detail:

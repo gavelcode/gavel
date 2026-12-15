@@ -65,6 +65,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if reason := cmd.UnmeasuredCoverage(); reason != nil {
 		judgeOpts = append(judgeOpts, casefile.WithUnmeasuredCoverage(*reason))
 	}
+	if result := cmd.TestResult(); result != nil {
+		judgeOpts = append(judgeOpts, casefile.WithTestResult(*result))
+	}
 	verdictResult, err := caseFile.Judge(project.Gate(), domainTracking, time.Now().UTC(), cmd.DeltaInput(), judgeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("execute judge: %w", err)

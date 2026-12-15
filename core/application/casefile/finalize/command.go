@@ -33,6 +33,7 @@ type Command struct {
 	precomputedVerdict *PrecomputedVerdict
 	fileCoverage       []projectmodel.FileCoverageEntry
 	unmeasured         *casefilemodel.CoverageGapReason
+	testResult         *casefilemodel.TestResult
 }
 
 func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
@@ -91,6 +92,10 @@ func WithUnmeasuredCoverage(reason casefilemodel.CoverageGapReason) Option {
 	return func(c *Command) { c.unmeasured = &reason }
 }
 
+func WithTestResult(result casefilemodel.TestResult) Option {
+	return func(c *Command) { c.testResult = &result }
+}
+
 func WithPrecomputedVerdict(v PrecomputedVerdict) Option {
 	return func(c *Command) { c.precomputedVerdict = &v }
 }
@@ -105,4 +110,5 @@ func (c Command) Absolute() bool                                       { return 
 func (c Command) NoBaselineUpdate() bool                               { return c.noBaselineUpdate }
 func (c Command) FileCoverage() []projectmodel.FileCoverageEntry       { return c.fileCoverage }
 func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
+func (c Command) TestResult() *casefilemodel.TestResult                { return c.testResult }
 func (c Command) PrecomputedVerdict() *PrecomputedVerdict              { return c.precomputedVerdict }

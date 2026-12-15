@@ -10,8 +10,20 @@ const (
 
 type JudgeOption func(*judgement)
 
+type TestResult int
+
+const (
+	TestsPassed TestResult = iota + 1
+	TestsFailed
+)
+
 type judgement struct {
 	unmeasuredCoverage *CoverageGapReason
+	testResult         *TestResult
+}
+
+func WithTestResult(result TestResult) JudgeOption {
+	return func(j *judgement) { j.testResult = &result }
 }
 
 func WithUnmeasuredCoverage(reason CoverageGapReason) JudgeOption {

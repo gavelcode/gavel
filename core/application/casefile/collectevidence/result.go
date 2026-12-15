@@ -24,6 +24,7 @@ type Result struct {
 	BuildWarning    string
 	CoverageWarning CoverageWarning
 	NoCoverageData  bool
+	Tests           TestOutcome
 	UnanalyzedTools []string
 }
 
@@ -47,4 +48,15 @@ func (r Result) UnmeasuredCoverage() (casefile.CoverageGapReason, bool) {
 	case CoverageWarningNone, CoverageWarningPartial:
 	}
 	return casefile.CoverageNoData, true
+}
+
+func (r Result) TestResult() (casefile.TestResult, bool) {
+	switch r.Tests {
+	case TestsFailed:
+		return casefile.TestsFailed, true
+	case TestsPassed:
+		return casefile.TestsPassed, true
+	case TestsNotRun:
+	}
+	return 0, false
 }

@@ -52,7 +52,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("ingest evidence: %w", err)
 	}
 
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID,
+	finalizeOpts := []finalize.Option{
 		finalize.WithFingerprints(cmd.Fingerprints()),
 		finalize.WithArchIDs(cmd.ArchIDs()),
 		finalize.WithArchDelta(cmd.ArchDelta()),
@@ -60,7 +60,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		finalize.WithQuick(cmd.Quick()),
 		finalize.WithAbsolute(cmd.Absolute()),
 		finalize.WithoutBaselineUpdate(cmd.NoBaselineUpdate()),
-	)
+	}
+	if reason := cmd.UnmeasuredCoverage(); reason != nil {
+		finalizeOpts = append(finalizeOpts, finalize.WithUnmeasuredCoverage(*reason))
+	}
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, finalizeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}

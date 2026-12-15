@@ -107,6 +107,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	coveragePercent := extractCoveragePercent(caseFile.Evidences())
+	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence(caseFile.Evidences()) || len(cmd.FileCoverage()) > 0)
 
 	var verdictView judge.VerdictView
 	var events []event.Event
@@ -134,9 +135,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 
 		var judgeOpts []judge.CommandOption
+		if reason := cmd.UnmeasuredCoverage(); reason != nil {
+			judgeOpts = append(judgeOpts, judge.WithUnmeasuredCoverage(*reason))
+		}
 		if !cmd.Absolute() {
 			delta := computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
-			deltaInput := buildDeltaInput(delta, project, caseFile.Branch(), coveragePercent)
+			deltaInput := buildDeltaInput(delta, project, caseFile.Branch(), coveragePercent, coverageMeasured)
 			judgeOpts = append(judgeOpts, judge.WithDeltaInput(&deltaInput))
 		}
 
@@ -157,7 +161,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !cmd.Absolute() {
 		delta = computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
 		if !cmd.NoBaselineUpdate() {
-			seeded := updateBaseline(ctx, h.projects, project, caseFile.Branch(), verdictView.Outcome, fingerprints, archIDs, cmd.Quick(), coveragePercent, cmd.FileCoverage(), h.log)
+			seeded := updateBaseline(ctx, h.projects, project, caseFile.Branch(), verdictView.Outcome, fingerprints, archIDs, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage(), h.log)
 			baselineCreated = seeded && !delta.HasPrevious
 		}
 	}
@@ -227,14 +231,14 @@ func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters
 	}
 }
 
-func buildDeltaInput(delta Delta, project projectmodel.Project, branch string, coveragePercent float64) casefilemodel.DeltaInput {
+func buildDeltaInput(delta Delta, project projectmodel.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilemodel.DeltaInput {
 	deltaInput := casefilemodel.DeltaInput{
 		FindingsResolved: delta.FixedCount,
 		ArchResolved:     delta.FixedViolationsCount,
 		CurrentCoverage:  coveragePercent,
 	}
 	baseline := project.Baseline(branch)
-	if cp := baseline.CoveragePercent(); cp != nil {
+	if cp := baseline.CoveragePercent(); cp != nil && coverageMeasured {
 		deltaInput.PreviousCoverage = cp
 	}
 	return deltaInput
@@ -278,7 +282,7 @@ func toEvidenceFileCoverage(entries []projectmodel.FileCoverageEntry) []evidence
 	return out
 }
 
-func updateBaseline(ctx context.Context, projects projectservice.ProjectRepository, project projectmodel.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick bool, coveragePercent float64, fileCoverage []projectmodel.FileCoverageEntry, log *slog.Logger) bool {
+func updateBaseline(ctx context.Context, projects projectservice.ProjectRepository, project projectmodel.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []projectmodel.FileCoverageEntry, log *slog.Logger) bool {
 	outcome, err := verdict.NewOutcome(outcomeStr)
 	if err != nil {
 		return false
@@ -287,9 +291,11 @@ func updateBaseline(ctx context.Context, projects projectservice.ProjectReposito
 	effectiveArchIDs := archIDs
 	effectiveCoveragePercent := &coveragePercent
 	effectiveFileCoverage := fileCoverage
+	existing := project.Baseline(branch)
 	if quick {
-		existing := project.Baseline(branch)
 		effectiveArchIDs = existing.ArchIDs()
+	}
+	if quick || !coverageMeasured {
 		effectiveCoveragePercent = existing.CoveragePercent()
 		effectiveFileCoverage = existing.FileCoverage()
 	}
@@ -332,6 +338,15 @@ func extractFindings(evidences []evidence.Evidence) []finding.Finding {
 }
 
 const percentageMultiplier = 100
+
+func hasCoverageEvidence(evidences []evidence.Evidence) bool {
+	for _, ev := range evidences {
+		if _, ok := ev.Content().(coverage.Content); ok {
+			return true
+		}
+	}
+	return false
+}
 
 func extractCoveragePercent(evidences []evidence.Evidence) float64 {
 	for _, ev := range evidences {

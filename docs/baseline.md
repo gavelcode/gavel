@@ -48,6 +48,11 @@ those 10 findings stay outside the baseline and will be reported as
 
 When `--absolute` is used, the baseline is not updated at all.
 
+A run that could not measure coverage (tests failed, no tests found, no
+coverage data) never writes coverage into the baseline: the previous coverage
+percent and per-file coverage are kept, a first baseline is seeded without
+coverage, and no coverage delta is reported.
+
 ## Per-branch baselines
 
 Baselines are keyed by branch. `main` and `feature-x` have independent

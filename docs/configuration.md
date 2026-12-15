@@ -191,7 +191,10 @@ to be resolved per run.
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present. Optional `min_delta` requires coverage
 to improve by at least the given amount per run (e.g., `min_delta: 0.0`
-means "do not regress").
+means "do not regress"). A full run (not `--quick`) that cannot measure
+coverage — tests failed, no tests were found, or no coverage data was produced
+— fails this rule (and `new_code_coverage`) with
+`coverage was not measured: <reason>`; `--quick` does not evaluate it.
 
 **`architecture_violations`** — maximum allowed new architecture rule
 violations. The `max` field is required when this rule is present.

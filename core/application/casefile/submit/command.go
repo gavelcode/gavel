@@ -7,6 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/application/casefile/finalize"
+	casefilemodel "github.com/usegavel/gavel/core/domain/casefile/model"
 )
 
 type Command struct {
@@ -22,6 +23,7 @@ type Command struct {
 	quick            bool
 	absolute         bool
 	noBaselineUpdate bool
+	unmeasured       *casefilemodel.CoverageGapReason
 	startedAt        time.Time
 }
 
@@ -79,4 +81,11 @@ func (c Command) WithoutBaselineUpdate(skip bool) Command {
 	c.noBaselineUpdate = skip
 	return c
 }
+func (c Command) WithUnmeasuredCoverage(reason casefilemodel.CoverageGapReason) Command {
+	c.unmeasured = &reason
+	return c
+}
+
+func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
+
 func (c Command) StartedAt() time.Time { return c.startedAt }

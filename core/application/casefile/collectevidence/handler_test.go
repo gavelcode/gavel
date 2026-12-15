@@ -14,6 +14,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	"github.com/usegavel/gavel/core/application/casefile/ingestncc"
+	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/lcov"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
 )
@@ -609,4 +610,25 @@ func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
 
 	assert.True(t, result.NoCoverageData)
 	assert.Equal(t, collectevidence.CoverageWarningNone, result.CoverageWarning)
+}
+
+func TestResult_UnmeasuredCoverageNamesTheReason(t *testing.T) {
+	cases := map[collectevidence.CoverageWarning]casefile.CoverageGapReason{
+		collectevidence.CoverageWarningTestsFailed: casefile.CoverageTestsFailed,
+		collectevidence.CoverageWarningNoTests:     casefile.CoverageNoTests,
+		collectevidence.CoverageWarningPartial:     casefile.CoverageNoData,
+		collectevidence.CoverageWarningNone:        casefile.CoverageNoData,
+	}
+	for warning, want := range cases {
+		got, unmeasured := collectevidence.Result{NoCoverageData: true, CoverageWarning: warning}.UnmeasuredCoverage()
+
+		assert.True(t, unmeasured)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestResult_MeasuredOrSkippedCoverageIsNotUnmeasured(t *testing.T) {
+	_, unmeasured := collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed}.UnmeasuredCoverage()
+
+	assert.False(t, unmeasured)
 }

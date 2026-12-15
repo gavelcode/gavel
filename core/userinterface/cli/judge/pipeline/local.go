@@ -39,6 +39,9 @@ func RunLocal(
 		return Result{}, err
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
+	if reason, unmeasured := collected.UnmeasuredCoverage(); unmeasured {
+		cmd = cmd.WithUnmeasuredCoverage(reason)
+	}
 
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
@@ -79,7 +82,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 			ExistingCount:           res.Delta.ExistingCount,
 			NewFingerprints:         res.Delta.NewFingerprints,
 			HasPrevious:             res.Delta.HasPrevious,
-			CoverageDelta:           coverageDelta(collected.CovPercent, res.Delta.PreviousCoveragePercent, opts.Quick),
+			CoverageDelta:           coverageDelta(collected.CovPercent, res.Delta.PreviousCoveragePercent, opts.Quick || collected.NoCoverageData),
 			NewViolationsCount:      res.Delta.NewViolationsCount,
 			FixedViolationsCount:    res.Delta.FixedViolationsCount,
 			ExistingViolationsCount: res.Delta.ExistingViolationsCount,

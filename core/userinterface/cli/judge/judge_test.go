@@ -1293,3 +1293,55 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	assert.NotContains(t, out, "verdict is unreliable")
 	assert.NotContains(t, out, "0.0%")
 }
+
+func projectWithCoverageRule(t *testing.T) projectmodel.Project {
+	t.Helper()
+	strategy, err := qualitygate.NewMinPercentage(90)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, strategy)
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	p := newProject(t, "web", "//apps/web/...")
+	p.UpdateQualityGate(gate, time.Now())
+	return p
+}
+
+func runJudgeWithArgs(t *testing.T, proj projectmodel.Project, args ...string) (string, error) {
+	t.Helper()
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}}
+	dependencies := newRunDeps(t, finder)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return buf.String(), err
+}
+
+func TestRun_UnmeasuredCoverageWithACoverageRuleFailsTheVerdictAndTheExitStatus(t *testing.T) {
+	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "VERDICT: FAIL")
+	assert.Contains(t, out, "coverage was not measured: no coverage data")
+}
+
+func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
+	out, err := runJudgeWithArgs(t, newProject(t, "web", "//apps/web/..."), "--absolute", "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "VERDICT: PASS")
+	assert.Contains(t, out, "no coverage")
+}
+
+func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
+	_, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--quick")
+
+	require.NoError(t, err)
+}

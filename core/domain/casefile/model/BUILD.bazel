@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "casefile.go",
         "casefile_id.go",
+        "coverage_gap.go",
         "delta_input.go",
         "errors.go",
         "events.go",

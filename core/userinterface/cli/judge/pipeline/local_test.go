@@ -20,9 +20,11 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
+	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
 )
@@ -428,4 +430,80 @@ func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {
 	got := mapSubmitResult(submit.Result{}, collectevidence.Result{NoCoverageData: true}, "web", Options{})
 
 	assert.True(t, got.NoCoverageData)
+}
+
+func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) projectmodel.Project {
+	t.Helper()
+	project, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//apps/web/...")
+	require.NoError(t, err)
+	pct, err := qualitygate.NewMinPercentage(90)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct)
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	project.UpdateQualityGate(gate, time.Now())
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	return project
+}
+
+func TestRunLocal_UnmeasuredCoverageFailsAProjectWithACoverageRule(t *testing.T) {
+	reasons := map[collectevidence.CoverageWarning]string{
+		collectevidence.CoverageWarningTestsFailed: "coverage was not measured: tests failed during the coverage run",
+		collectevidence.CoverageWarningNoTests:     "coverage was not measured: no tests found",
+		collectevidence.CoverageWarningNone:        "coverage was not measured: no coverage data",
+	}
+	for warning, detail := range reasons {
+		deps, projectRepo := newTestDeps(t)
+		project := projectWithCoverageGate(t, projectRepo)
+		collected := collectevidence.Result{
+			Evidences:       []evidencedto.Evidence{minimalEvidence()},
+			NoCoverageData:  true,
+			CoverageWarning: warning,
+		}
+
+		result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+
+		require.NoError(t, err)
+		assert.Equal(t, "fail", result.Verdict)
+		require.NotEmpty(t, result.Rulings)
+		var coverageDetail string
+		for _, ruling := range result.Rulings {
+			if ruling.Subtype == "coverage" {
+				assert.False(t, ruling.Passed)
+				coverageDetail = ruling.Detail
+			}
+		}
+		assert.Equal(t, detail, coverageDetail)
+	}
+}
+
+func TestRunLocal_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := projectWithCoverageGate(t, projectRepo)
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+}
+
+func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := projectWithCoverageGate(t, projectRepo)
+	previous := 85.0
+	project.UpdateBaseline("main", nil, nil, &previous, nil)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.Zero(t, result.Delta.CoverageDelta)
+	saved, err := projectRepo.FindByID(context.Background(), tenant.LocalTenantID, project.ID())
+	require.NoError(t, err)
+	baseline := saved.Baseline("main")
+	require.NotNil(t, baseline.CoveragePercent())
+	assert.InDelta(t, 85.0, *baseline.CoveragePercent(), 0.001)
 }

@@ -92,14 +92,19 @@ func (cf *CaseFile) AddEvidence(ev evidence.Evidence, occurredAt time.Time) erro
 	return nil
 }
 
-func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Result, evaluatedAt time.Time, delta *DeltaInput) (verdict.Result, error) {
+func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Result, evaluatedAt time.Time, delta *DeltaInput, opts ...JudgeOption) (verdict.Result, error) {
+	var judged judgement
+	for _, opt := range opts {
+		opt(&judged)
+	}
+
 	if cf.verdict != nil {
 		return verdict.Result{}, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
 	grouped := cf.groupEvidenceBySubtype()
 	cf.applyTrackingFilter(grouped, tracking)
-	rulings := cf.evaluateRules(qualityGate, grouped, delta)
+	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged.unmeasuredCoverage)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
 
 	result, err := verdict.Compose(rulings, evaluatedAt)
@@ -215,11 +220,15 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[st
 	return content
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *DeltaInput) []verdict.Ruling {
+func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *DeltaInput, unmeasured *CoverageGapReason) []verdict.Ruling {
 	rules := qg.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
 	for _, rule := range rules {
+		if unmeasured != nil && isCoverageSubtype(rule.Subtype()) {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*unmeasured)))
+			continue
+		}
 		content, hasEvidence := grouped[rule.Subtype()]
 		absolutePassed := true
 		absoluteDetail := ""
@@ -238,6 +247,10 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 	}
 
 	return rulings
+}
+
+func isCoverageSubtype(subtype evidence.Subtype) bool {
+	return subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage
 }
 
 func evaluateDeltaCondition(rule qualitygate.Rule, delta *DeltaInput) (bool, string) {

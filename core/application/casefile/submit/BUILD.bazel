@@ -17,6 +17,7 @@ go_library(
         "//core/application/casefile/ingestevidence",
         "//core/application/casefile/judge",
         "//core/application/shared/event",
+        "//core/domain/casefile/model",
         "//core/domain/project/model",
         "//core/domain/shared/failure",
     ],

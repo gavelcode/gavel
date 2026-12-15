@@ -43,6 +43,7 @@ const (
 	TestsNotRun TestOutcome = iota
 	TestsPassed
 	TestsFailed
+	TestsIncomplete
 )
 
 type AnalysisResult struct {
@@ -108,8 +109,10 @@ func testOutcome(runErr error) TestOutcome {
 		return TestsPassed
 	case errors.Is(coverageFailureKind(runErr), ErrCoverageTestsFailed):
 		return TestsFailed
+	case errors.Is(coverageFailureKind(runErr), ErrCoverageNoTests):
+		return TestsNotRun
 	}
-	return TestsNotRun
+	return TestsIncomplete
 }
 
 func testsOnlyFailure(runErr error) bool {

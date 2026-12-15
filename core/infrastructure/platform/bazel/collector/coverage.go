@@ -38,6 +38,8 @@ func testOutcomeOf(outcome runner.TestOutcome) collectevidence.TestOutcome {
 		return collectevidence.TestsPassed
 	case runner.TestsFailed:
 		return collectevidence.TestsFailed
+	case runner.TestsIncomplete:
+		return collectevidence.TestsIncomplete
 	case runner.TestsNotRun:
 	}
 	return collectevidence.TestsNotRun

@@ -162,8 +162,11 @@ and emits a verdict when judged.
 - **Failed tests always fail the verdict.** When the run executed the project's
   tests (not `--quick`), `Judge()` is given the test result (`WithTestResult`) and
   appends a `tests` ruling: failing (`tests failed`) when Bazel reported failed
-  tests, passing when they all passed, absent when tests were not run or none were
-  found (a project may have no tests). Like `tool_execution`, it is a domain
+  tests, failing with `tests could not be fully run` when the Bazel run ended any
+  other way than all-passed, tests-failed or no-tests (e.g. a build failure under
+  `--keep_going`, a crash or an interrupt), passing when they all passed, absent
+  when tests were not run (`--quick`) or none were found (a project may have no
+  tests). Like `tool_execution`, it is a domain
   invariant, not a configurable gate rule. When coverage was requested but not
   measured (`WithUnmeasuredCoverage`), every `coverage` and `new_code_coverage`
   rule fails with `coverage was not measured: <reason>`.

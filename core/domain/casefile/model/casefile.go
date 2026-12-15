@@ -122,8 +122,12 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 }
 
 func testsRuling(result TestResult) verdict.Ruling {
-	if result == TestsFailed {
+	switch result {
+	case TestsFailed:
 		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
+	case TestsIncomplete:
+		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run (the Bazel run did not complete)")
+	case TestsPassed:
 	}
 	return verdict.NewRuling(evidence.SubtypeTests, true, "")
 }

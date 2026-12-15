@@ -70,9 +70,10 @@ func TestBazelCoverageCollector_MapsTheCoverageWarningToItsKind(t *testing.T) {
 
 func TestBazelCoverageCollector_CarriesTheTestOutcome(t *testing.T) {
 	cases := map[runner.TestOutcome]collectevidence.TestOutcome{
-		runner.TestsFailed: collectevidence.TestsFailed,
-		runner.TestsPassed: collectevidence.TestsPassed,
-		runner.TestsNotRun: collectevidence.TestsNotRun,
+		runner.TestsFailed:     collectevidence.TestsFailed,
+		runner.TestsPassed:     collectevidence.TestsPassed,
+		runner.TestsNotRun:     collectevidence.TestsNotRun,
+		runner.TestsIncomplete: collectevidence.TestsIncomplete,
 	}
 	for from, want := range cases {
 		c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{tests: from})

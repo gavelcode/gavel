@@ -660,3 +660,25 @@ func TestRunAnalysis_NonCoverageRunSaysNothingAboutTests(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, TestsNotRun, result.Tests)
 }
+
+func TestTestOutcome_AnyOtherNonZeroStatusMeansTheTestsCouldNotBeFullyRun(t *testing.T) {
+	for _, code := range []int{1, 2, 8, 36, 37} {
+		assert.Equal(t, TestsIncomplete, testOutcome(exitStatusError{code}), "exit %d", code)
+	}
+	assert.Equal(t, TestsIncomplete, testOutcome(fmt.Errorf("bazel not found")))
+	assert.Equal(t, TestsNotRun, testOutcome(exitStatusError{bazelExitNoTestsFound}))
+	assert.Equal(t, TestsFailed, testOutcome(exitStatusError{bazelExitTestsFailed}))
+	assert.Equal(t, TestsPassed, testOutcome(nil))
+}
+
+func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "apps/web/ok_test", "SF:a.ts\nDA:1,1\nend_of_record\n")
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, TestsIncomplete, result.Tests)
+	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
+}

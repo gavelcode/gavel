@@ -56,6 +56,8 @@ func (r Result) TestResult() (casefile.TestResult, bool) {
 		return casefile.TestsFailed, true
 	case TestsPassed:
 		return casefile.TestsPassed, true
+	case TestsIncomplete:
+		return casefile.TestsIncomplete, true
 	case TestsNotRun:
 	}
 	return 0, false

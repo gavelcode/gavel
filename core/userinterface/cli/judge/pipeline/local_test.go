@@ -558,3 +558,16 @@ func TestRunLocal_NoTestsFoundDoesNotFailTheTestsRuling(t *testing.T) {
 		assert.NotEqual(t, "tests", ruling.Subtype)
 	}
 }
+
+func TestRunLocal_AnIncompleteTestRunFailsTheTestsRuling(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//apps/web/...")
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, Tests: collectevidence.TestsIncomplete}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.Verdict)
+}

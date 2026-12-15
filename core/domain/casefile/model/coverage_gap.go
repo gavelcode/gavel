@@ -15,6 +15,7 @@ type TestResult int
 const (
 	TestsPassed TestResult = iota + 1
 	TestsFailed
+	TestsIncomplete
 )
 
 type judgement struct {

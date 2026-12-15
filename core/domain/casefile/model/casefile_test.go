@@ -1057,6 +1057,19 @@ func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing
 	}
 }
 
+func TestCaseFileJudgeIncompleteTestRunFailsTheVerdict(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsIncomplete))
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", v.Outcome().String())
+	ruling := rulingFor(v, evidence.SubtypeTests)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "tests could not be fully run (the Bazel run did not complete)", ruling.Detail())
+}
+
 func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)

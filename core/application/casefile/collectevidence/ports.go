@@ -22,9 +22,10 @@ const (
 type TestOutcome string
 
 const (
-	TestsNotRun TestOutcome = ""
-	TestsPassed TestOutcome = "passed"
-	TestsFailed TestOutcome = "failed"
+	TestsNotRun     TestOutcome = ""
+	TestsPassed     TestOutcome = "passed"
+	TestsFailed     TestOutcome = "failed"
+	TestsIncomplete TestOutcome = "incomplete"
 )
 
 type CoverageResult struct {

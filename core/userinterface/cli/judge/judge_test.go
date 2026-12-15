@@ -1426,3 +1426,15 @@ func TestRun_QuickRunPrintsNothingAboutTests(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out, "tests:")
 }
+
+func TestRun_AnIncompleteTestRunFailsTheVerdictWithPartialCoverageAndNoFindings(t *testing.T) {
+	lcov := []byte("TN:\nSF:a.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+	partial := testsResultCoverage{collectevidence.CoverageResult{Data: lcov, Warning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}}
+
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), partial, "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "VERDICT: FAIL")
+	assert.Contains(t, out, "tests: FAIL")
+	assert.Contains(t, out, "tests could not be fully run")
+}

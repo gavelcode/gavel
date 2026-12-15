@@ -643,6 +643,15 @@ func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 	assert.Equal(t, casefile.TestsFailed, got)
 }
 
+func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsIncomplete}, false)
+
+	got, known := result.TestResult()
+
+	assert.True(t, known)
+	assert.Equal(t, casefile.TestsIncomplete, got)
+}
+
 func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
 	_, known := collectevidence.Result{}.TestResult()
 

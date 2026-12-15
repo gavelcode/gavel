@@ -69,3 +69,28 @@ func TestBazelArchitectureCollector_ParsesViolations(t *testing.T) {
 	assert.Len(t, ev.Architecture.Violations, 1)
 	assert.Len(t, docs, 1)
 }
+
+func TestBazelArchitectureCollector_SameViolationFromSeveralTargetsIsReportedOnce(t *testing.T) {
+	doc := []byte(`{"runs":[{"results":[{"ruleId":"web-shared-is-the-bottom","message":{"text":"shared/a.ts imports app/App"},"properties":{"sourcePkg":"web_shared","targetPkg":"web_app"}}]}]}`)
+	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {doc, doc, doc}}}
+	c := collector.NewBazelArchitectureCollector(r)
+
+	ev, docs, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	require.NotNil(t, ev)
+	assert.Len(t, ev.Architecture.Violations, 1)
+	assert.Len(t, docs, 3, "raw documents are kept as submitted")
+}
+
+func TestBazelArchitectureCollector_DifferentViolationsOfTheSameRuleAreKept(t *testing.T) {
+	first := []byte(`{"runs":[{"results":[{"ruleId":"r","message":{"text":"shared/a.ts imports app/App"},"properties":{"sourcePkg":"web_shared","targetPkg":"web_app"}}]}]}`)
+	second := []byte(`{"runs":[{"results":[{"ruleId":"r","message":{"text":"shared/b.ts imports app/App"},"properties":{"sourcePkg":"web_shared","targetPkg":"web_app"}}]}]}`)
+	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {first, second, first}}}
+	c := collector.NewBazelArchitectureCollector(r)
+
+	ev, _, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	assert.Len(t, ev.Architecture.Violations, 2)
+}

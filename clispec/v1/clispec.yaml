@@ -184,7 +184,10 @@ commands:
                     coverage_percent:
                       type: float
                       nullable: true
-                      description: Omitted when coverage collection was skipped (--quick).
+                      description: Omitted when coverage was skipped (--quick) or the run produced no coverage data.
+                    coverage_warning:
+                      type: string
+                      description: Present when the coverage run had failed tests, found no tests, or had partial failures.
                     new_code_coverage_percent:
                       type: float
                     rulings:
@@ -194,7 +197,7 @@ commands:
                         properties:
                           subtype:
                             type: string
-                            description: Quality gate rule subtype.
+                            description: Quality gate rule subtype, or tool_execution / tests (always-on rulings; tests is present only when the project's tests ran).
                           passed:
                             type: bool
                           detail:

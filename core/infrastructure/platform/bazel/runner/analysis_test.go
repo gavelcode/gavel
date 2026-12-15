@@ -302,37 +302,70 @@ func TestCollectAllSARIF_EmptyDir(t *testing.T) {
 	assert.Empty(t, result)
 }
 
+func TestScopeBinDirsScopesEveryPattern(t *testing.T) {
+	binDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(binDir, "apps", "web"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(binDir, "core"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(binDir, "tools"), 0o755))
+
+	scoped := scopeBinDirs(binDir, []string{"//apps/web/...", "//core/..."})
+
+	assert.ElementsMatch(t, []string{filepath.Join(binDir, "apps", "web"), filepath.Join(binDir, "core")}, scoped)
+}
+
+func TestScopeBinDirsSecondPatternOutputIsCollected(t *testing.T) {
+	binDir := t.TempDir()
+	createSARIFFile(t, binDir, "apps/web", "web.archtest.sarif", `{}`)
+	createSARIFFile(t, binDir, "core", "core.archtest.sarif", `{}`)
+	createSARIFFile(t, binDir, "tools", "tools.archtest.sarif", `{}`)
+	aspects := []catalog.Aspect{{Name: "archtest", SARIFSuffix: ".archtest.sarif"}}
+
+	result, err := collectScopedSARIF(scopeBinDirs(binDir, []string{"//apps/web/...", "//core/..."}), aspects)
+
+	require.NoError(t, err)
+	assert.Len(t, result["archtest"], 2)
+}
+
+func TestScopeBinDirsIgnoresNegativePatterns(t *testing.T) {
+	binDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(binDir, "core"), 0o755))
+
+	scoped := scopeBinDirs(binDir, []string{"-//core/gen/...", "//core/..."})
+
+	assert.Equal(t, []string{filepath.Join(binDir, "core")}, scoped)
+}
+
 func TestScopeBinDirScopsToTargetSubdir(t *testing.T) {
 	binDir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(binDir, "apps", "web"), 0o755))
 
-	scoped := scopeBinDir(binDir, []string{"//apps/web/..."})
+	scoped := scopeBinDirs(binDir, []string{"//apps/web/..."})
 
-	assert.Equal(t, filepath.Join(binDir, "apps", "web"), scoped)
+	assert.Equal(t, []string{filepath.Join(binDir, "apps", "web")}, scoped)
 }
 
 func TestScopeBinDirRootPatternReturnsFullDir(t *testing.T) {
 	binDir := t.TempDir()
 
-	scoped := scopeBinDir(binDir, []string{"//..."})
+	scoped := scopeBinDirs(binDir, []string{"//..."})
 
-	assert.Equal(t, binDir, scoped)
+	assert.Equal(t, []string{binDir}, scoped)
 }
 
 func TestScopeBinDirEmptyTargetsReturnsFullDir(t *testing.T) {
 	binDir := t.TempDir()
 
-	scoped := scopeBinDir(binDir, nil)
+	scoped := scopeBinDirs(binDir, nil)
 
-	assert.Equal(t, binDir, scoped)
+	assert.Equal(t, []string{binDir}, scoped)
 }
 
-func TestScopeBinDirNonExistentSubdirReturnsFullDir(t *testing.T) {
+func TestScopeBinDirNonExistentSubdirYieldsNothingRatherThanTheWholeTree(t *testing.T) {
 	binDir := t.TempDir()
 
-	scoped := scopeBinDir(binDir, []string{"//nonexistent/..."})
+	scoped := scopeBinDirs(binDir, []string{"//nonexistent/..."})
 
-	assert.Equal(t, binDir, scoped)
+	assert.Empty(t, scoped)
 }
 
 func TestCollectAllSARIF_ScopedDoesNotLeakCrossProject(t *testing.T) {
@@ -341,10 +374,10 @@ func TestCollectAllSARIF_ScopedDoesNotLeakCrossProject(t *testing.T) {
 	createSARIFFile(t, binDir, "core/domain", "core.archtest.sarif", `{"runs":[{"results":[{"message":{"text":"leak"}}]}]}`)
 	createSARIFFile(t, binDir, "apps/web", "web.archtest.sarif", `{"runs":[{"results":[]}]}`)
 
-	scoped := scopeBinDir(binDir, []string{"//apps/web/..."})
+	scoped := scopeBinDirs(binDir, []string{"//apps/web/..."})
 	aspects := []catalog.Aspect{{Name: "archtest", SARIFSuffix: ".archtest.sarif"}}
 
-	result, err := collectAllSARIF(scoped, aspects)
+	result, err := collectScopedSARIF(scoped, aspects)
 
 	require.NoError(t, err)
 	assert.Len(t, result["archtest"], 1, "should only find web's SARIF, not core's")
@@ -495,9 +528,157 @@ func TestRunAnalysis_WithCoverage(t *testing.T) {
 	assert.Contains(t, string(result.CoverageData), "SF:main.go")
 }
 
+func TestRunAnalysis_CoverageOfOtherProjectsIsNotThisProjects(t *testing.T) {
+	workspace := t.TempDir()
+	binDir := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "core/pkg/main_test", "SF:core.go\nDA:1,1\nend_of_record\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "bazel-testlogs", "apps/web/lint"), 0o755))
+
+	fake := &fakeRunner{results: []fakeResult{
+		{Stdout: []byte("coverage ok\n")},
+		{Stdout: []byte(binDir + "\n")},
+	}}
+	config := AnalysisConfig{
+		Workspace:       workspace,
+		Targets:         []string{"//apps/web/..."},
+		Aspects:         []catalog.Aspect{{Name: "golangci", SARIFSuffix: ".golangci.sarif"}},
+		IncludeCoverage: true,
+	}
+
+	result, err := runAnalysis(t.Context(), fake, config)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+}
+
 func createSARIFFile(t *testing.T, baseDir, subdir, name, content string) {
 	t.Helper()
 	dir := filepath.Join(baseDir, subdir)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+}
+
+type exitStatusError struct{ code int }
+
+func (e exitStatusError) Error() string { return fmt.Sprintf("exit status %d", e.code) }
+
+func (e exitStatusError) ExitCode() int { return e.code }
+
+func coverageRunWithExit(t *testing.T, code int, includeCoverage bool) (*AnalysisResult, error) {
+	t.Helper()
+	workspace := t.TempDir()
+	binDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "bazel-testlogs", "apps/web/lint"), 0o755))
+	fake := &fakeRunner{results: []fakeResult{
+		{Stderr: []byte("Executed 2 out of 2 tests: 2 fail locally."), Err: exitStatusError{code}},
+		{Stdout: []byte(binDir + "\n")},
+	}}
+	return runAnalysis(t.Context(), fake, AnalysisConfig{
+		Workspace:       workspace,
+		Targets:         []string{"//apps/web/..."},
+		IncludeCoverage: includeCoverage,
+	})
+}
+
+func TestRunAnalysis_FailedTestsWithoutCoverageDoNotAbortTheProject(t *testing.T) {
+	result, err := coverageRunWithExit(t, bazelExitTestsFailed, true)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+}
+
+func TestRunAnalysis_NoTestsFoundWithoutCoverageDoNotAbortTheProject(t *testing.T) {
+	result, err := coverageRunWithExit(t, bazelExitNoTestsFound, true)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
+}
+
+func TestRunAnalysis_BuildFailureWithoutCoverageStaysAnError(t *testing.T) {
+	_, err := coverageRunWithExit(t, 1, true)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "analysis: bazel")
+}
+
+func TestRunAnalysis_NonCoverageRunKeepsAbortingOnFailureWithNothingCollected(t *testing.T) {
+	_, err := coverageRunWithExit(t, bazelExitTestsFailed, false)
+
+	require.Error(t, err)
+}
+
+func TestRunAnalysis_FailedTestsWithPartialCoverageKeepTheDataAndSayTestsFailed(t *testing.T) {
+	workspace := t.TempDir()
+	binDir := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "apps/web/ok_test", "SF:a.ts\nDA:1,1\nend_of_record\n")
+	fake := &fakeRunner{results: []fakeResult{
+		{Err: exitStatusError{bazelExitTestsFailed}},
+		{Stdout: []byte(binDir + "\n")},
+	}}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
+	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+}
+
+func TestRunAnalysis_ReportsTheTestOutcomeOfTheCoverageRun(t *testing.T) {
+	cases := map[string]struct {
+		exit int
+		want TestOutcome
+	}{
+		"tests failed":   {bazelExitTestsFailed, TestsFailed},
+		"no tests found": {bazelExitNoTestsFound, TestsNotRun},
+		"tests passed":   {0, TestsPassed},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			var runErr error
+			if scenario.exit != 0 {
+				runErr = exitStatusError{scenario.exit}
+			}
+			workspace := t.TempDir()
+			fake := &fakeRunner{results: []fakeResult{{Err: runErr}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+			result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+			require.NoError(t, err)
+			assert.Equal(t, scenario.want, result.Tests)
+		})
+	}
+}
+
+func TestRunAnalysis_NonCoverageRunSaysNothingAboutTests(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}})
+
+	require.NoError(t, err)
+	assert.Equal(t, TestsNotRun, result.Tests)
+}
+
+func TestTestOutcome_AnyOtherNonZeroStatusMeansTheTestsCouldNotBeFullyRun(t *testing.T) {
+	for _, code := range []int{1, 2, 8, 36, 37} {
+		assert.Equal(t, TestsIncomplete, testOutcome(exitStatusError{code}), "exit %d", code)
+	}
+	assert.Equal(t, TestsIncomplete, testOutcome(fmt.Errorf("bazel not found")))
+	assert.Equal(t, TestsNotRun, testOutcome(exitStatusError{bazelExitNoTestsFound}))
+	assert.Equal(t, TestsFailed, testOutcome(exitStatusError{bazelExitTestsFailed}))
+	assert.Equal(t, TestsPassed, testOutcome(nil))
+}
+
+func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "apps/web/ok_test", "SF:a.ts\nDA:1,1\nend_of_record\n")
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}, {Stdout: []byte(t.TempDir() + "\n")}}}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, TestsIncomplete, result.Tests)
+	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
 }

@@ -963,3 +963,142 @@ func TestCaseFileJudgeFailsOnBridgeFailureAndLabelsItAsBridge(t *testing.T) {
 	assert.False(t, ruling.Passed())
 	assert.Contains(t, ruling.Detail(), "shellcheck (bridge): no SARIF produced")
 }
+
+func gateWithCoverageRules(t *testing.T, subtypes ...evidence.Subtype) qualitygate.Gate {
+	t.Helper()
+	rules := make([]qualitygate.Rule, 0, len(subtypes))
+	for _, subtype := range subtypes {
+		var strategy qualitygate.Strategy
+		var err error
+		if subtype == evidence.SubtypeNewCodeCoverage {
+			strategy, err = qualitygate.NewMinNewCodeCoverage(80)
+		} else {
+			strategy, err = qualitygate.NewMinPercentage(80)
+		}
+		require.NoError(t, err)
+		rule, err := qualitygate.NewRule(subtype, strategy)
+		require.NoError(t, err)
+		rules = append(rules, rule)
+	}
+	gate, err := qualitygate.NewGate(rules)
+	require.NoError(t, err)
+	return gate
+}
+
+func rulingFor(v verdict.Result, subtype evidence.Subtype) verdict.Ruling {
+	for _, r := range v.Rulings() {
+		if r.Subtype() == subtype {
+			return r
+		}
+	}
+	return verdict.Ruling{}
+}
+
+func TestCaseFileJudgeUnmeasuredCoverageFailsEveryCoverageRuleWithItsReason(t *testing.T) {
+	reasons := map[model.CoverageGapReason]string{
+		model.CoverageTestsFailed: "coverage was not measured: tests failed during the coverage run",
+		model.CoverageNoTests:     "coverage was not measured: no tests found",
+		model.CoverageNoData:      "coverage was not measured: no coverage data",
+	}
+	for reason, detail := range reasons {
+		t.Run(string(reason), func(t *testing.T) {
+			caseF := mustNewCaseFile(t)
+			gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
+
+			v, err := caseF.Judge(gate, nil, testTime, nil, model.WithUnmeasuredCoverage(reason))
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", v.Outcome().String())
+			for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage} {
+				ruling := rulingFor(v, subtype)
+				assert.False(t, ruling.Passed())
+				assert.Equal(t, detail, ruling.Detail())
+			}
+		})
+	}
+}
+
+func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := caseF.Judge(gate, nil, testTime, nil, model.WithUnmeasuredCoverage(model.CoverageNoData))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String())
+}
+
+func TestCaseFileJudgeWithoutTheUnmeasuredFactStillPassesARuleWithoutEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String(), "--quick: coverage skipped by request, rule not evaluated")
+}
+
+func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	for name, delta := range map[string]*model.DeltaInput{"delta mode": {}, "absolute mode": nil} {
+		t.Run(name, func(t *testing.T) {
+			caseF := mustNewCaseFile(t)
+
+			v, err := caseF.Judge(gate, nil, testTime, delta, model.WithTestResult(model.TestsFailed))
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", v.Outcome().String())
+			ruling := rulingFor(v, evidence.SubtypeTests)
+			assert.False(t, ruling.Passed())
+			assert.Equal(t, "tests failed", ruling.Detail())
+		})
+	}
+}
+
+func TestCaseFileJudgeIncompleteTestRunFailsTheVerdict(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsIncomplete))
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", v.Outcome().String())
+	ruling := rulingFor(v, evidence.SubtypeTests)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "tests could not be fully run (the Bazel run did not complete)", ruling.Detail())
+}
+
+func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsPassed))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String())
+	assert.True(t, rulingFor(v, evidence.SubtypeTests).Passed())
+}
+
+func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil)
+
+	require.NoError(t, err)
+	for _, ruling := range v.Rulings() {
+		assert.NotEqual(t, evidence.SubtypeTests, ruling.Subtype(), "--quick or no tests found: the ruling does not apply")
+	}
+}
+
+func TestCaseFileJudgeFailedTestsAndUnmeasuredCoverageAreIndependentRulings(t *testing.T) {
+	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage)
+
+	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, model.WithTestResult(model.TestsFailed), model.WithUnmeasuredCoverage(model.CoverageTestsFailed))
+
+	require.NoError(t, err)
+	assert.False(t, rulingFor(v, evidence.SubtypeTests).Passed())
+	assert.False(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
+}

@@ -15,6 +15,7 @@ func TestNewEvidenceSubtype(t *testing.T) {
 		expected evidence.Subtype
 	}{
 		{name: "code_quality", input: "code_quality", expected: evidence.SubtypeCodeQuality},
+		{name: "tests", input: "tests", expected: evidence.SubtypeTests},
 		{name: "complexity", input: "complexity", expected: evidence.SubtypeComplexity},
 		{name: "sast", input: "sast", expected: evidence.SubtypeSAST},
 		{name: "secrets", input: "secrets", expected: evidence.SubtypeSecrets},

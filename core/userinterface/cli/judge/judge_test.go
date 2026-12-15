@@ -1277,3 +1277,164 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
 	assert.Contains(t, summary.String(), "VERDICT", "summary still shows the verdict")
 }
+
+func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
+	results := []pipeline.Result{
+		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageWarning: "tests failed during the coverage run — coverage is incomplete or missing"},
+	}
+	var buf bytes.Buffer
+
+	err := emitResults(&buf, results, Options{}, time.Now())
+
+	require.NoError(t, err)
+	out := buf.String()
+	assert.Contains(t, out, "tests failed during the coverage run — coverage is incomplete or missing")
+	assert.Contains(t, out, "no coverage")
+	assert.NotContains(t, out, "verdict is unreliable")
+	assert.NotContains(t, out, "0.0%")
+}
+
+func projectWithCoverageRule(t *testing.T) projectmodel.Project {
+	t.Helper()
+	strategy, err := qualitygate.NewMinPercentage(90)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, strategy)
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	p := newProject(t, "web", "//apps/web/...")
+	p.UpdateQualityGate(gate, time.Now())
+	return p
+}
+
+func runJudgeWithArgs(t *testing.T, proj projectmodel.Project, args ...string) (string, error) {
+	t.Helper()
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}}
+	dependencies := newRunDeps(t, finder)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return buf.String(), err
+}
+
+func TestRun_UnmeasuredCoverageWithACoverageRuleFailsTheVerdictAndTheExitStatus(t *testing.T) {
+	out, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "VERDICT: FAIL")
+	assert.Contains(t, out, "coverage was not measured: no coverage data")
+}
+
+func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
+	out, err := runJudgeWithArgs(t, newProject(t, "web", "//apps/web/..."), "--absolute", "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "VERDICT: PASS")
+	assert.Contains(t, out, "no coverage")
+}
+
+func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
+	_, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--quick")
+
+	require.NoError(t, err)
+}
+
+type testsFailedCoverage struct{}
+
+func (testsFailedCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	return collectevidence.CoverageResult{Warning: collectevidence.CoverageWarningTestsFailed, Tests: collectevidence.TestsFailed}, nil
+}
+
+type testsResultCoverage struct {
+	result collectevidence.CoverageResult
+}
+
+func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	return c.result, nil
+}
+
+func runJudgeWithCoverage(t *testing.T, proj projectmodel.Project, coverage collectevidence.CoverageCollector, args ...string) (string, error) {
+	t.Helper()
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}}
+	dependencies := newRunDeps(t, finder)
+	dependencies.collectEvH = collectevidence.NewHandler(
+		stubFindingsCollector{}, coverage, nil,
+		dependencies.findings, dependencies.coverage, nil, nil,
+	)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return buf.String(), err
+}
+
+func TestRun_FailedTestsFailTheVerdictEvenWithoutACoverageRule(t *testing.T) {
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "VERDICT: FAIL")
+	assert.Contains(t, out, "tests: FAIL")
+	assert.Contains(t, out, "tests failed")
+	assert.NotContains(t, out, "tests failed during the coverage run")
+}
+
+func TestRun_FailedTestsAndACoverageRuleShowBothRulings(t *testing.T) {
+	out, err := runJudgeWithCoverage(t, projectWithCoverageRule(t), testsFailedCoverage{}, "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "tests: FAIL")
+	assert.Contains(t, out, "coverage: FAIL")
+	assert.Contains(t, out, "coverage was not measured: tests failed during the coverage run")
+}
+
+func TestRun_NoTestsFoundKeepsItsWarningAndFailsOnlyTheCoverageRule(t *testing.T) {
+	noTests := testsResultCoverage{collectevidence.CoverageResult{Warning: collectevidence.CoverageWarningNoTests}}
+
+	out, err := runJudgeWithCoverage(t, projectWithCoverageRule(t), noTests, "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "no tests found for coverage")
+	assert.NotContains(t, out, "tests:")
+	assert.Contains(t, out, "coverage was not measured: no tests found")
+}
+
+func TestRun_PassingTestsShowAPassingTestsRuling(t *testing.T) {
+	passed := testsResultCoverage{collectevidence.CoverageResult{Tests: collectevidence.TestsPassed}}
+
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), passed, "--absolute", "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "tests: PASS")
+}
+
+func TestRun_QuickRunPrintsNothingAboutTests(t *testing.T) {
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, "--quick")
+
+	require.NoError(t, err)
+	assert.NotContains(t, out, "tests:")
+}
+
+func TestRun_AnIncompleteTestRunFailsTheVerdictWithPartialCoverageAndNoFindings(t *testing.T) {
+	lcov := []byte("TN:\nSF:a.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+	partial := testsResultCoverage{collectevidence.CoverageResult{Data: lcov, Warning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}}
+
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), partial, "--absolute", "--no-baseline-update")
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, out, "VERDICT: FAIL")
+	assert.Contains(t, out, "tests: FAIL")
+	assert.Contains(t, out, "tests could not be fully run")
+}

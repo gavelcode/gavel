@@ -1188,3 +1188,207 @@ func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) arc
 	require.NoError(t, err)
 	return v
 }
+
+func executeFinalize(t *testing.T, projRepo *fakeProjectRepo, project projectmodel.Project, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cfRepo := newFakeCaseFileRepo()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{finalize.WithFingerprints([]string{"fp-1"})}, opts...)...)
+	require.NoError(t, err)
+	res, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return res
+}
+
+func TestExecuteReportsBaselineCreatedOnTheFirstRun(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.True(t, executeFinalize(t, projRepo, project).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedOnTheSecondRun(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+	executeFinalize(t, projRepo, project)
+
+	assert.False(t, executeFinalize(t, projRepo, project).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedInAbsoluteMode(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithAbsolute(true)).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedWhenBaselineUpdateIsDisabled(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithoutBaselineUpdate(true)).BaselineCreated)
+}
+
+func coverageGate(t *testing.T) qualitygate.Gate {
+	t.Helper()
+	pct, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct)
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	return gate
+}
+
+func executeUnmeasured(t *testing.T, project projectmodel.Project, projRepo *fakeProjectRepo, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cfRepo := newFakeCaseFileRepo()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	all := append([]finalize.Option{
+		finalize.WithFingerprints([]string{"fp-1"}),
+		finalize.WithUnmeasuredCoverage(casefile.CoverageTestsFailed),
+	}, opts...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), all...)
+	require.NoError(t, err)
+	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
+	for name, opts := range map[string][]finalize.Option{
+		"delta mode":    nil,
+		"absolute mode": {finalize.WithAbsolute(true)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projRepo := newFakeProjectRepo()
+			project := mustProject(t, "test", "test", "//test/...")
+			project.UpdateQualityGate(coverageGate(t), time.Now())
+			projRepo.seed(project)
+
+			result := executeUnmeasured(t, project, projRepo, opts...)
+
+			assert.Equal(t, "fail", result.Verdict.Outcome)
+			var detail string
+			for _, ruling := range result.Verdict.Rulings {
+				if ruling.Subtype == "coverage" {
+					assert.False(t, ruling.Passed)
+					detail = ruling.Detail
+				}
+			}
+			assert.Equal(t, "coverage was not measured: tests failed during the coverage run", detail)
+		})
+	}
+}
+
+func TestExecuteUnmeasuredCoverageKeepsTheBaselineCoverageUntouched(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	prevPct := 80.0
+	entry, err := projectmodel.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
+	require.NoError(t, err)
+	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []projectmodel.FileCoverageEntry{entry})
+	projRepo.seed(project)
+
+	executeUnmeasured(t, project, projRepo)
+
+	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	baseline := found.Baseline("main")
+	require.NotNil(t, baseline.CoveragePercent())
+	assert.InDelta(t, 80.0, *baseline.CoveragePercent(), 0.001, "an unmeasured run must not write 0% over the real baseline")
+	require.Len(t, baseline.FileCoverage(), 1)
+	assert.Equal(t, "a.go", baseline.FileCoverage()[0].FilePath())
+}
+
+func TestExecuteUnmeasuredCoverageSeedsAFirstBaselineWithoutCoverage(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	result := executeUnmeasured(t, project, projRepo)
+
+	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	baseline := found.Baseline("main")
+	assert.True(t, baseline.HasPrevious())
+	assert.Nil(t, baseline.CoveragePercent())
+	assert.Empty(t, baseline.FileCoverage())
+	assert.Nil(t, result.Delta.PreviousCoveragePercent)
+}
+
+func TestExecuteUnmeasuredCoverageStillRatchetsFindingsAndArchitecture(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	project.UpdateBaseline("main", []string{"fp-1", "fp-gone"}, []string{"arch-old"}, nil, nil)
+	projRepo.seed(project)
+
+	executeUnmeasured(t, project, projRepo, finalize.WithArchIDs([]string{"arch-new"}))
+
+	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	assert.NotContains(t, found.Baseline("main").Fingerprints(), "fp-gone")
+}
+
+func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	cfRepo := newFakeCaseFileRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	prevPct := 80.0
+	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, nil)
+	projRepo.seed(project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithFingerprints([]string{"fp-1"}),
+		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
+	)
+	require.NoError(t, err)
+
+	_, err = newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	require.NotNil(t, found.Baseline("main").CoveragePercent())
+	assert.InDelta(t, 80.0, *found.Baseline("main").CoveragePercent(), 0.001)
+}
+
+func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
+	for name, opts := range map[string][]finalize.Option{
+		"delta mode":    nil,
+		"absolute mode": {finalize.WithAbsolute(true)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projRepo := newFakeProjectRepo()
+			cfRepo := newFakeCaseFileRepo()
+			project := mustProject(t, "test", "test", "//test/...")
+			projRepo.seed(project)
+			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+			require.NoError(t, cfRepo.Save(context.Background(), caseF))
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+				append([]finalize.Option{finalize.WithTestResult(casefile.TestsFailed)}, opts...)...)
+			require.NoError(t, err)
+
+			result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+
+			require.NoError(t, err)
+			assert.Equal(t, "fail", result.Verdict.Outcome)
+			var found bool
+			for _, ruling := range result.Verdict.Rulings {
+				if ruling.Subtype == "tests" {
+					found = true
+					assert.False(t, ruling.Passed)
+					assert.Equal(t, "tests failed", ruling.Detail)
+				}
+			}
+			assert.True(t, found)
+		})
+	}
+}

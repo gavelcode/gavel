@@ -16,28 +16,29 @@ func NewCoverageCollector(primary, fallback collectevidence.CoverageCollector) *
 	return &CoverageCollector{primary: primary, fallback: fallback}
 }
 
-func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) ([]byte, error) {
-	data, err := c.primary.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
+func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) (collectevidence.CoverageResult, error) {
+	primary, err := c.primary.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
 	if err != nil {
-		return nil, err
+		return collectevidence.CoverageResult{}, err
 	}
 
-	if hasUsefulCoverage(data) {
-		return data, nil
+	if hasUsefulCoverage(primary.Data) {
+		return primary, nil
 	}
 
 	if !hasTypeScript(languages) || c.fallback == nil {
-		return data, nil
+		return primary, nil
 	}
 
-	fallbackData, err := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
+	fallback, err := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
 	if err != nil {
-		return data, nil
+		return primary, nil
 	}
-	if fallbackData != nil {
-		return fallbackData, nil
+	if fallback.Data != nil {
+		fallback.Tests = primary.Tests
+		return fallback, nil
 	}
-	return data, nil
+	return primary, nil
 }
 
 func hasUsefulCoverage(data []byte) bool {

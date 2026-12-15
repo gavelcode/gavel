@@ -46,10 +46,22 @@ func Verdict(configPath string) string {
 	return "\n" + Title.Render("\u2696  SO ORDERED") + Dim.Render(" \u2014 "+configPath) + "\n"
 }
 
-func JudgeVerdict(verdict, caseFilePath string, findings, violations int, coveragePercent float64, coverageSkipped bool, elapsed time.Duration) string {
+type CoverageDisplay int
+
+const (
+	CoverageShown CoverageDisplay = iota
+	CoverageOmitted
+	CoverageMissing
+)
+
+func JudgeVerdict(verdict, caseFilePath string, findings, violations int, coveragePercent float64, coverage CoverageDisplay, elapsed time.Duration) string {
 	coverageInfo := ""
-	if !coverageSkipped {
+	switch coverage {
+	case CoverageShown:
 		coverageInfo = fmt.Sprintf(" | %.1f%% coverage", coveragePercent)
+	case CoverageMissing:
+		coverageInfo = " | no coverage"
+	case CoverageOmitted:
 	}
 	elapsedInfo := Dim.Render(fmt.Sprintf("  (%s)", formatDuration(elapsed)))
 	if verdict == "pass" {
@@ -112,6 +124,10 @@ func BuildWarning() string {
 	return GoldBar.Render("  ⚠ bazel build had failures — results may be incomplete; verdict is unreliable") + "\n"
 }
 
+func CoverageWarning(message string) string {
+	return GoldBar.Render("  ⚠ "+message) + "\n"
+}
+
 func MissingTargetsWarning(project string, tools []string) string {
 	msg := fmt.Sprintf("  ⚠ project %s enables %s, but no analyzable targets were found — those tools produced zero findings and are not covered by this verdict",
 		project, strings.Join(tools, ", "))
@@ -125,6 +141,8 @@ type ProjectSummary struct {
 	NewFindings int
 	Coverage    float64
 	Violations  int
+
+	CoverageDisplay CoverageDisplay
 }
 
 func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
@@ -152,7 +170,10 @@ func SummaryTable(projects []ProjectSummary, elapsed time.Duration) string {
 			failed++
 		}
 		findingsCol := fmt.Sprintf("%d (%d new)", proj.Findings, proj.NewFindings)
-		coverageCol := fmt.Sprintf("%.1f%%", proj.Coverage)
+		coverageCol := "—"
+		if proj.CoverageDisplay == CoverageShown {
+			coverageCol = fmt.Sprintf("%.1f%%", proj.Coverage)
+		}
 		archCol := "—"
 		if proj.Violations > 0 {
 			archCol = fmt.Sprintf("%d violations", proj.Violations)

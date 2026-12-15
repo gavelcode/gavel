@@ -15,12 +15,14 @@ import (
 var _ collectevidence.CoverageCollector = (*composite.CoverageCollector)(nil)
 
 type fakeCoverageCollector struct {
-	data []byte
-	err  error
+	data    []byte
+	warning collectevidence.CoverageWarning
+	tests   collectevidence.TestOutcome
+	err     error
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) ([]byte, error) {
-	return f.data, f.err
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
 func TestCompositePrimaryReturnsData(t *testing.T) {
@@ -30,10 +32,10 @@ func TestCompositePrimaryReturnsData(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, lcov, data)
+	assert.Equal(t, lcov, res.Data)
 }
 
 func TestCompositeFallbackWhenPrimaryEmpty(t *testing.T) {
@@ -43,10 +45,10 @@ func TestCompositeFallbackWhenPrimaryEmpty(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, vitestLCOV, data)
+	assert.Equal(t, vitestLCOV, res.Data)
 }
 
 func TestCompositeNoFallbackWithoutTypeScript(t *testing.T) {
@@ -55,10 +57,10 @@ func TestCompositeNoFallbackWithoutTypeScript(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, data)
+	assert.Nil(t, res.Data)
 }
 
 func TestCompositePrimaryError(t *testing.T) {
@@ -78,10 +80,10 @@ func TestCompositeNilFallback(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, nil)
 
-	data, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, data)
+	assert.Nil(t, res.Data)
 }
 
 func TestCompositeFallbackError_ReturnsPrimaryData(t *testing.T) {
@@ -91,10 +93,10 @@ func TestCompositeFallbackError_ReturnsPrimaryData(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, emptyCov, data)
+	assert.Equal(t, emptyCov, res.Data)
 }
 
 func TestCompositeFallbackReturnsNil_ReturnsPrimaryData(t *testing.T) {
@@ -104,10 +106,10 @@ func TestCompositeFallbackReturnsNil_ReturnsPrimaryData(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, emptyCov, data)
+	assert.Equal(t, emptyCov, res.Data)
 }
 
 func TestCompositeFallbackOnZeroCoverage(t *testing.T) {
@@ -118,8 +120,49 @@ func TestCompositeFallbackOnZeroCoverage(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	data, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, vitestLCOV, data)
+	assert.Equal(t, vitestLCOV, res.Data)
+}
+
+func TestCompositeKeepsThePrimaryWarningWhenThereIsNoFallback(t *testing.T) {
+	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}
+
+	res, err := composite.NewCoverageCollector(primary, nil).CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, res.Warning)
+}
+
+func TestCompositeKeepsThePrimaryWarningWhenTheFallbackFindsNothing(t *testing.T) {
+	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningNoTests}
+	fallback := &fakeCoverageCollector{}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageWarningNoTests, res.Warning)
+}
+
+func TestCompositeDropsThePrimaryWarningWhenTheFallbackSuppliesCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}
+	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n")}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.Data)
+	assert.Equal(t, collectevidence.CoverageWarningNone, res.Warning)
+}
+
+func TestCompositeKeepsTheTestOutcomeWhenTheFallbackSuppliesCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsFailed}
+	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n")}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.Data)
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
 }

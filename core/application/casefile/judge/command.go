@@ -12,6 +12,8 @@ type Command struct {
 	caseFileID string
 	tracking   *evidencedto.Tracking
 	deltaInput *casefile.DeltaInput
+	unmeasured *casefile.CoverageGapReason
+	testResult *casefile.TestResult
 }
 
 func NewCommand(tenantID, caseFileID string, tracking *evidencedto.Tracking, opts ...CommandOption) (Command, error) {
@@ -37,6 +39,18 @@ type CommandOption func(*Command)
 func WithDeltaInput(d *casefile.DeltaInput) CommandOption {
 	return func(c *Command) { c.deltaInput = d }
 }
+
+func WithUnmeasuredCoverage(reason casefile.CoverageGapReason) CommandOption {
+	return func(c *Command) { c.unmeasured = &reason }
+}
+
+func WithTestResult(result casefile.TestResult) CommandOption {
+	return func(c *Command) { c.testResult = &result }
+}
+
+func (c Command) TestResult() *casefile.TestResult { return c.testResult }
+
+func (c Command) UnmeasuredCoverage() *casefile.CoverageGapReason { return c.unmeasured }
 
 func (c Command) TenantID() string                 { return c.tenantID }
 func (c Command) CaseFileID() string               { return c.caseFileID }

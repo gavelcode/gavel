@@ -2,15 +2,28 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 )
 
 const defaultTestSizeFilters = "small,medium"
+
+var (
+	ErrCoverageTestsFailed = errors.New("tests failed during the coverage run")
+	ErrCoverageNoTests     = errors.New("no tests found for coverage")
+)
+
+const (
+	bazelExitTestsFailed  = 3
+	bazelExitNoTestsFound = 4
+)
 
 const coverageRAMBudget = "memory=HOST_RAM*0.67"
 
@@ -24,7 +37,17 @@ type AnalysisConfig struct {
 	BazelConfigs    []string
 }
 
+type TestOutcome int
+
+const (
+	TestsNotRun TestOutcome = iota
+	TestsPassed
+	TestsFailed
+	TestsIncomplete
+)
+
 type AnalysisResult struct {
+	Tests           TestOutcome
 	SARIFFiles      map[string][][]byte
 	CoverageData    []byte
 	CoverageWarning error
@@ -52,8 +75,8 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return nil, err
 	}
 
-	scopedDir := scopeBinDir(binDir, config.Targets)
-	sarifFiles, err := collectAllSARIF(scopedDir, config.Aspects)
+	scopedDirs := scopeBinDirs(binDir, config.Targets)
+	sarifFiles, err := collectScopedSARIF(scopedDirs, config.Aspects)
 	if err != nil {
 		return nil, fmt.Errorf("collect sarif: %w", err)
 	}
@@ -61,7 +84,12 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	result := &AnalysisResult{SARIFFiles: sarifFiles}
 
 	if config.IncludeCoverage {
-		result.CoverageData, result.CoverageWarning = collectCoverageDataWith(ctx, cmd, config.Workspace, runErr)
+		result.CoverageData, result.CoverageWarning = collectCoverageDataWith(ctx, cmd, config.Workspace, config.Targets, runErr)
+		result.Tests = testOutcome(runErr)
+	}
+
+	if config.IncludeCoverage && testsOnlyFailure(runErr) {
+		return result, nil
 	}
 
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
@@ -73,6 +101,36 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	}
 
 	return result, nil
+}
+
+func testOutcome(runErr error) TestOutcome {
+	switch {
+	case runErr == nil:
+		return TestsPassed
+	case errors.Is(coverageFailureKind(runErr), ErrCoverageTestsFailed):
+		return TestsFailed
+	case errors.Is(coverageFailureKind(runErr), ErrCoverageNoTests):
+		return TestsNotRun
+	}
+	return TestsIncomplete
+}
+
+func testsOnlyFailure(runErr error) bool {
+	return coverageFailureKind(runErr) != nil
+}
+
+func coverageFailureKind(runErr error) error {
+	var exit interface{ ExitCode() int }
+	if runErr == nil || !errors.As(runErr, &exit) {
+		return nil
+	}
+	switch exit.ExitCode() {
+	case bazelExitTestsFailed:
+		return ErrCoverageTestsFailed
+	case bazelExitNoTestsFound:
+		return ErrCoverageNoTests
+	}
+	return nil
 }
 
 func buildBazelArgs(config AnalysisConfig) ([]string, error) {
@@ -147,19 +205,112 @@ func validateBazelConfigName(name string) error {
 	return nil
 }
 
-func scopeBinDir(binDir string, targets []string) string {
+type targetScope struct {
+	pkg      string
+	name     string
+	negative bool
+}
+
+func parseTargetScope(target string) (targetScope, bool) {
+	scope := targetScope{}
+	if strings.HasPrefix(target, "-") {
+		scope.negative = true
+		target = target[1:]
+	}
+	target = strings.TrimPrefix(target, "@")
+	if !strings.HasPrefix(target, "//") {
+		return targetScope{}, false
+	}
+	target = strings.TrimPrefix(target, "//")
+	beforeLabel, label, hasLabel := strings.Cut(target, ":")
+	recursive := strings.HasSuffix(beforeLabel, "...")
+	pkg := extractPackagePath("//" + target)
+	scope.pkg = pkg
+	switch {
+	case recursive:
+	case !hasLabel:
+		scope.name = path.Base(pkg)
+		if pkg == "" {
+			scope.name = ""
+		}
+	case label == "all" || label == "*" || label == "all-targets" || label == "":
+	default:
+		scope.name = label
+	}
+	return scope, true
+}
+
+func parseTargetScopes(targets []string) (include, exclude []targetScope) {
+	for _, target := range targets {
+		scope, ok := parseTargetScope(target)
+		if !ok {
+			continue
+		}
+		if scope.negative {
+			exclude = append(exclude, scope)
+		} else {
+			include = append(include, scope)
+		}
+	}
+	return include, exclude
+}
+
+func existingDirs(candidates []string) []string {
+	var dirs []string
+	for _, dir := range candidates {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			dirs = append(dirs, dir)
+		}
+	}
+	return outermostDirs(dirs)
+}
+
+func outermostDirs(dirs []string) []string {
+	var kept []string
+	for _, dir := range dirs {
+		nested := false
+		for _, other := range dirs {
+			if other != dir && isWithin(other, dir) {
+				nested = true
+				break
+			}
+		}
+		if !nested && !slices.Contains(kept, dir) {
+			kept = append(kept, dir)
+		}
+	}
+	return kept
+}
+
+func isWithin(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func scopeBinDirs(binDir string, targets []string) []string {
 	if len(targets) == 0 {
-		return binDir
+		return []string{binDir}
 	}
-	pkg := extractPackagePath(targets[0])
-	if pkg == "" {
-		return binDir
+	include, _ := parseTargetScopes(targets)
+	candidates := make([]string, 0, len(include))
+	for _, scope := range include {
+		candidates = append(candidates, filepath.Join(binDir, filepath.FromSlash(scope.pkg)))
 	}
-	scoped := filepath.Join(binDir, pkg)
-	if info, err := os.Stat(scoped); err == nil && info.IsDir() {
-		return scoped
+	return existingDirs(candidates)
+}
+
+func collectScopedSARIF(dirs []string, aspects []catalog.Aspect) (map[string][][]byte, error) {
+	merged := make(map[string][][]byte)
+	for _, dir := range dirs {
+		files, err := collectAllSARIF(dir, aspects)
+		if err != nil {
+			return nil, err
+		}
+		for name, data := range files {
+			merged[name] = append(merged[name], data...)
+		}
 	}
-	return binDir
+	return merged, nil
 }
 
 func extractPackagePath(target string) string {
@@ -210,8 +361,8 @@ func ToolsWithoutSubmissions(result *AnalysisResult, aspects []catalog.Aspect) [
 	return out
 }
 
-func collectCoverageDataWith(ctx context.Context, _ CommandRunner, workspace string, runErr error) ([]byte, error) {
-	data, count, err := collectIndividualCoverageFiles(ctx, workspace)
+func collectCoverageDataWith(ctx context.Context, _ CommandRunner, workspace string, targets []string, runErr error) ([]byte, error) {
+	data, count, err := collectIndividualCoverageFiles(ctx, workspace, targets)
 	if err != nil {
 		if runErr != nil {
 			return nil, fmt.Errorf("bazel coverage failed and coverage collection failed: %w", runErr)
@@ -219,13 +370,21 @@ func collectCoverageDataWith(ctx context.Context, _ CommandRunner, workspace str
 		return nil, fmt.Errorf("collect coverage: %w", err)
 	}
 
+	kind := coverageFailureKind(runErr)
+
 	if count == 0 {
+		if kind != nil {
+			return nil, fmt.Errorf("%w: %w", kind, runErr)
+		}
 		if runErr != nil {
 			return nil, fmt.Errorf("bazel coverage failed and produced no coverage files: %w", runErr)
 		}
 		return nil, nil
 	}
 
+	if kind != nil {
+		return data, fmt.Errorf("%w (coverage partially collected): %w", kind, runErr)
+	}
 	if runErr != nil {
 		return data, fmt.Errorf("bazel coverage had partial failures (coverage still collected): %w", runErr)
 	}

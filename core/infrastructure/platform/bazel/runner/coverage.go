@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -25,12 +26,15 @@ func runCoverage(ctx context.Context, cmd CommandRunner, workspace string, targe
 	args = append(args, "--")
 	args = append(args, targets...)
 
-	_, _, runErr := cmd.Run(ctx, workspace, "bazel", args...)
-
 	reportPath, err := findCombinedReportWith(ctx, cmd, workspace)
 	if err != nil {
 		return nil, err
 	}
+	if err := os.Remove(reportPath); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("remove stale coverage report: %w", err)
+	}
+
+	_, _, runErr := cmd.Run(ctx, workspace, "bazel", args...)
 
 	data, err := os.ReadFile(reportPath)
 	if err != nil {
@@ -66,7 +70,7 @@ func bazelOutputPathWith(ctx context.Context, cmd CommandRunner, workspace strin
 	return strings.TrimSpace(string(stdout)), nil
 }
 
-func collectIndividualCoverageFiles(ctx context.Context, workspace string) ([]byte, int, error) {
+func collectIndividualCoverageFiles(ctx context.Context, workspace string, targets []string) ([]byte, int, error) {
 	testlogsDir, err := resolveTestlogsDir(ctx, workspace)
 	if err != nil {
 		return nil, 0, fmt.Errorf("resolve testlogs dir: %w", err)
@@ -77,29 +81,35 @@ func collectIndividualCoverageFiles(ctx context.Context, workspace string) ([]by
 
 	var merged bytes.Buffer
 	var count int
-	walkErr := filepath.WalkDir(testlogsDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	for _, dir := range testlogScopeDirs(testlogsDir, targets) {
+		excluded := excludedTestlogDirs(testlogsDir, targets)
+		walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if entry.IsDir() {
+				if slices.Contains(excluded, path) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if entry.Name() != "coverage.dat" {
+				return nil
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || len(data) == 0 {
+				return nil
+			}
+			merged.Write(data)
+			if data[len(data)-1] != '\n' {
+				merged.WriteByte('\n')
+			}
+			count++
 			return nil
+		})
+		if walkErr != nil {
+			return nil, 0, fmt.Errorf("walk testlogs: %w", walkErr)
 		}
-		if d.IsDir() || d.Name() != "coverage.dat" {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		if len(data) == 0 {
-			return nil
-		}
-		merged.Write(data)
-		if data[len(data)-1] != '\n' {
-			merged.WriteByte('\n')
-		}
-		count++
-		return nil
-	})
-	if walkErr != nil {
-		return nil, 0, fmt.Errorf("walk testlogs: %w", walkErr)
 	}
 	if count == 0 {
 		return nil, 0, nil
@@ -121,4 +131,22 @@ func resolveTestlogsDirWith(ctx context.Context, cmd CommandRunner, workspace st
 		return "", err
 	}
 	return filepath.Join(filepath.Dir(outputPath), "testlogs"), nil
+}
+
+func testlogScopeDirs(testlogsDir string, targets []string) []string {
+	include, _ := parseTargetScopes(targets)
+	candidates := make([]string, 0, len(include))
+	for _, scope := range include {
+		candidates = append(candidates, filepath.Join(testlogsDir, filepath.FromSlash(scope.pkg), scope.name))
+	}
+	return existingDirs(candidates)
+}
+
+func excludedTestlogDirs(testlogsDir string, targets []string) []string {
+	_, exclude := parseTargetScopes(targets)
+	dirs := make([]string, 0, len(exclude))
+	for _, scope := range exclude {
+		dirs = append(dirs, filepath.Join(testlogsDir, filepath.FromSlash(scope.pkg), scope.name))
+	}
+	return dirs
 }

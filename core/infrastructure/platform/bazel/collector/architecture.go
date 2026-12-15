@@ -48,6 +48,7 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 	}
 
 	var allViolations []evidencedto.Violation
+	seen := make(map[evidencedto.Violation]struct{})
 	var sarifDocs [][]byte
 	for _, asp := range archAspects {
 		files, ok := result.SARIFFiles[asp.Name]
@@ -59,7 +60,13 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 			if err != nil {
 				return nil, nil, fmt.Errorf("parse archtest SARIF: %w", err)
 			}
-			allViolations = append(allViolations, violations...)
+			for _, violation := range violations {
+				if _, duplicate := seen[violation]; duplicate {
+					continue
+				}
+				seen[violation] = struct{}{}
+				allViolations = append(allViolations, violation)
+			}
 			sarifDocs = append(sarifDocs, data)
 		}
 	}

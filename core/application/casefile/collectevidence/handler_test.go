@@ -14,6 +14,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	"github.com/usegavel/gavel/core/application/casefile/ingestncc"
+	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/lcov"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
 )
@@ -31,12 +32,14 @@ func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ [
 }
 
 type fakeCoverageCollector struct {
-	data []byte
-	err  error
+	data    []byte
+	warning collectevidence.CoverageWarning
+	tests   collectevidence.TestOutcome
+	err     error
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) ([]byte, error) {
-	return f.data, f.err
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
 type fakeArchCollector struct {
@@ -571,4 +574,86 @@ type fakePerLineParser struct {
 
 func (f *fakePerLineParser) ParsePerLine(_ []byte) (map[string]map[int]int, error) {
 	return nil, f.err
+}
+
+func executeFull(t *testing.T, coverage *fakeCoverageCollector, quick bool) collectevidence.Result {
+	t.Helper()
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, quick, false, nil)
+	require.NoError(t, err)
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_CarriesTheCoverageWarningOut(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}, false)
+
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, result.CoverageWarning)
+	assert.True(t, result.NoCoverageData)
+}
+
+func TestExecute_CarriesTheCoverageWarningWhenCoverageWasStillCollected(t *testing.T) {
+	lcov := []byte("TN:\nSF:main.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+
+	result := executeFull(t, &fakeCoverageCollector{data: lcov, warning: collectevidence.CoverageWarningPartial}, false)
+
+	assert.Equal(t, collectevidence.CoverageWarningPartial, result.CoverageWarning)
+	assert.False(t, result.NoCoverageData)
+}
+
+func TestExecute_NoCoverageDataIsNotSetWhenCoverageIsSkipped(t *testing.T) {
+	assert.False(t, executeFull(t, &fakeCoverageCollector{}, true).NoCoverageData)
+}
+
+func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{}, false)
+
+	assert.True(t, result.NoCoverageData)
+	assert.Equal(t, collectevidence.CoverageWarningNone, result.CoverageWarning)
+}
+
+func TestResult_UnmeasuredCoverageNamesTheReason(t *testing.T) {
+	cases := map[collectevidence.CoverageWarning]casefile.CoverageGapReason{
+		collectevidence.CoverageWarningTestsFailed: casefile.CoverageTestsFailed,
+		collectevidence.CoverageWarningNoTests:     casefile.CoverageNoTests,
+		collectevidence.CoverageWarningPartial:     casefile.CoverageNoData,
+		collectevidence.CoverageWarningNone:        casefile.CoverageNoData,
+	}
+	for warning, want := range cases {
+		got, unmeasured := collectevidence.Result{NoCoverageData: true, CoverageWarning: warning}.UnmeasuredCoverage()
+
+		assert.True(t, unmeasured)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestResult_MeasuredOrSkippedCoverageIsNotUnmeasured(t *testing.T) {
+	_, unmeasured := collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed}.UnmeasuredCoverage()
+
+	assert.False(t, unmeasured)
+}
+
+func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsFailed}, false)
+
+	got, known := result.TestResult()
+
+	assert.True(t, known)
+	assert.Equal(t, casefile.TestsFailed, got)
+}
+
+func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsIncomplete}, false)
+
+	got, known := result.TestResult()
+
+	assert.True(t, known)
+	assert.Equal(t, casefile.TestsIncomplete, got)
+}
+
+func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
+	_, known := collectevidence.Result{}.TestResult()
+
+	assert.False(t, known)
 }

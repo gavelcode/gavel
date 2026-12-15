@@ -153,10 +153,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	var delta Delta
+	baselineCreated := false
 	if !cmd.Absolute() {
 		delta = computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
 		if !cmd.NoBaselineUpdate() {
-			updateBaseline(ctx, h.projects, project, caseFile.Branch(), verdictView.Outcome, fingerprints, archIDs, cmd.Quick(), coveragePercent, cmd.FileCoverage(), h.log)
+			seeded := updateBaseline(ctx, h.projects, project, caseFile.Branch(), verdictView.Outcome, fingerprints, archIDs, cmd.Quick(), coveragePercent, cmd.FileCoverage(), h.log)
+			baselineCreated = seeded && !delta.HasPrevious
 		}
 	}
 
@@ -169,6 +171,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Counters:   counters,
 		Delta:      delta,
 		Events:     events,
+
+		BaselineCreated: baselineCreated,
 	}, nil
 }
 
@@ -274,10 +278,10 @@ func toEvidenceFileCoverage(entries []projectmodel.FileCoverageEntry) []evidence
 	return out
 }
 
-func updateBaseline(ctx context.Context, projects projectservice.ProjectRepository, project projectmodel.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick bool, coveragePercent float64, fileCoverage []projectmodel.FileCoverageEntry, log *slog.Logger) {
+func updateBaseline(ctx context.Context, projects projectservice.ProjectRepository, project projectmodel.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick bool, coveragePercent float64, fileCoverage []projectmodel.FileCoverageEntry, log *slog.Logger) bool {
 	outcome, err := verdict.NewOutcome(outcomeStr)
 	if err != nil {
-		return
+		return false
 	}
 
 	effectiveArchIDs := archIDs
@@ -298,8 +302,9 @@ func updateBaseline(ctx context.Context, projects projectservice.ProjectReposito
 		}
 		if err := projects.Save(ctx, project); err != nil {
 			log.Warn("failed to save baseline", "error", err)
+			return false
 		}
-		return
+		return true
 	}
 
 	if outcome.ShouldRecordAsBaseline() {
@@ -311,6 +316,7 @@ func updateBaseline(ctx context.Context, projects projectservice.ProjectReposito
 	if err := projects.Save(ctx, project); err != nil {
 		log.Warn("failed to save baseline", "error", err)
 	}
+	return false
 }
 
 func extractFindings(evidences []evidence.Evidence) []finding.Finding {

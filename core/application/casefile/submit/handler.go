@@ -75,6 +75,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Counters:   finalizeRes.Counters,
 		Delta:      finalizeRes.Delta,
 		Events:     finalizeRes.Events,
+
+		BaselineCreated: finalizeRes.BaselineCreated,
 	}, nil
 }
 

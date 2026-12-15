@@ -375,3 +375,36 @@ func TestParseEvidence_KeepsBridgeProvenanceOfRawSARIF(t *testing.T) {
 	assert.Equal(t, "bridge", got.Findings[0].Provenance)
 	assert.Equal(t, "shellcheck", got.Findings[0].Tool)
 }
+
+func runLocalWithOptions(t *testing.T, opts Options) Result {
+	t.Helper()
+	deps, projectRepo := newTestDeps(t)
+	project, err := projectmodel.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
+
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	require.NoError(t, err)
+	return result
+}
+
+func TestRunLocal_FirstRunHintWhenBaselineWasSaved(t *testing.T) {
+	assert.True(t, runLocalWithOptions(t, Options{}).FirstRun)
+}
+
+func TestRunLocal_NoFirstRunHintInAbsoluteMode(t *testing.T) {
+	assert.False(t, runLocalWithOptions(t, Options{Absolute: true}).FirstRun)
+}
+
+func TestRunLocal_NoFirstRunHintWhenBaselineUpdateIsDisabled(t *testing.T) {
+	assert.False(t, runLocalWithOptions(t, Options{NoBaselineUpdate: true}).FirstRun)
+}
+
+func TestRunLocal_NoFirstRunHintWhenAbsoluteAndBaselineUpdateIsDisabled(t *testing.T) {
+	assert.False(t, runLocalWithOptions(t, Options{Absolute: true, NoBaselineUpdate: true}).FirstRun)
+}

@@ -1188,3 +1188,48 @@ func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) arc
 	require.NoError(t, err)
 	return v
 }
+
+func executeFinalize(t *testing.T, projRepo *fakeProjectRepo, project projectmodel.Project, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cfRepo := newFakeCaseFileRepo()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{finalize.WithFingerprints([]string{"fp-1"})}, opts...)...)
+	require.NoError(t, err)
+	res, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return res
+}
+
+func TestExecuteReportsBaselineCreatedOnTheFirstRun(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.True(t, executeFinalize(t, projRepo, project).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedOnTheSecondRun(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+	executeFinalize(t, projRepo, project)
+
+	assert.False(t, executeFinalize(t, projRepo, project).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedInAbsoluteMode(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithAbsolute(true)).BaselineCreated)
+}
+
+func TestExecuteReportsNoBaselineCreatedWhenBaselineUpdateIsDisabled(t *testing.T) {
+	projRepo := newFakeProjectRepo()
+	project := mustProject(t, "test", "test", "//test/...")
+	projRepo.seed(project)
+
+	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithoutBaselineUpdate(true)).BaselineCreated)
+}

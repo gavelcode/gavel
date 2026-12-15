@@ -12,4 +12,6 @@ type Result struct {
 	Counters   finalize.Counters
 	Delta      finalize.Delta
 	Events     []event.Event
+	// BaselineCreated is true only when this run wrote the first baseline for the branch.
+	BaselineCreated bool
 }

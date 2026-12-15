@@ -17,7 +17,7 @@ func TestCollectIndividualCoverageFiles_FindsFiles(t *testing.T) {
 	createCoverageFile(t, testlogsDir, "pkg/foo_test", "SF:pkg/foo.go\nDA:1,1\nend_of_record\n")
 	createCoverageFile(t, testlogsDir, "pkg/bar_test", "SF:pkg/bar.go\nDA:1,0\nend_of_record\n")
 
-	data, count, err := collectIndividualCoverageFiles(t.Context(), dir)
+	data, count, err := collectIndividualCoverageFiles(t.Context(), dir, []string{"//..."})
 
 	require.NoError(t, err)
 	assert.Equal(t, 2, count)
@@ -29,7 +29,7 @@ func TestCollectIndividualCoverageFiles_EmptyDir(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "bazel-testlogs"), 0o755))
 
-	data, count, err := collectIndividualCoverageFiles(t.Context(), dir)
+	data, count, err := collectIndividualCoverageFiles(t.Context(), dir, []string{"//..."})
 
 	require.NoError(t, err)
 	assert.Nil(t, data)
@@ -43,7 +43,7 @@ func TestCollectIndividualCoverageFiles_SkipsEmptyFiles(t *testing.T) {
 	createCoverageFile(t, testlogsDir, "pkg/foo_test", "SF:pkg/foo.go\nDA:1,1\nend_of_record\n")
 	createCoverageFile(t, testlogsDir, "pkg/empty_test", "")
 
-	data, count, err := collectIndividualCoverageFiles(t.Context(), dir)
+	data, count, err := collectIndividualCoverageFiles(t.Context(), dir, []string{"//..."})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
@@ -59,7 +59,7 @@ func TestCollectIndividualCoverageFiles_ConcatenatesValidLCOV(t *testing.T) {
 	createCoverageFile(t, testlogsDir, "a_test", lcov1)
 	createCoverageFile(t, testlogsDir, "b_test", lcov2)
 
-	data, count, err := collectIndividualCoverageFiles(t.Context(), dir)
+	data, count, err := collectIndividualCoverageFiles(t.Context(), dir, []string{"//..."})
 
 	require.NoError(t, err)
 	assert.Equal(t, 2, count)
@@ -75,7 +75,7 @@ func TestCollectIndividualCoverageFiles_FollowsTestlogsSymlink(t *testing.T) {
 	workspace := t.TempDir()
 	require.NoError(t, os.Symlink(realTestlogs, filepath.Join(workspace, "bazel-testlogs")))
 
-	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace)
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//..."})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
@@ -96,14 +96,17 @@ func TestResolveTestlogsDir_PrefersSymlink(t *testing.T) {
 func TestRunCoverage_Success(t *testing.T) {
 	outputPath := t.TempDir()
 	coverageDir := filepath.Join(outputPath, "_coverage")
-	require.NoError(t, os.MkdirAll(coverageDir, 0o755))
 	lcov := "SF:main.go\nDA:1,1\nend_of_record\n"
-	require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte(lcov), 0o644))
 
-	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("coverage ok\n")},
-		{Stdout: []byte(outputPath + "\n")},
-	}}
+	fake := &fakeRunner{
+		results: []fakeResult{{Stdout: []byte(outputPath + "\n")}, {Stdout: []byte("coverage ok\n")}},
+		runHook: func(_ string, args []string) {
+			if args[0] == bazelCoverageCommand {
+				require.NoError(t, os.MkdirAll(coverageDir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte(lcov), 0o644))
+			}
+		},
+	}
 
 	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//..."})
 
@@ -116,8 +119,8 @@ func TestRunCoverage_Success(t *testing.T) {
 func TestRunCoverage_NoReport(t *testing.T) {
 	outputPath := t.TempDir()
 	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("ok\n")},
 		{Stdout: []byte(outputPath + "\n")},
+		{Stdout: []byte("ok\n")},
 	}}
 
 	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//..."})
@@ -130,8 +133,8 @@ func TestRunCoverage_NoReport(t *testing.T) {
 func TestRunCoverage_RunErrorNoReport(t *testing.T) {
 	outputPath := t.TempDir()
 	fake := &fakeRunner{results: []fakeResult{
-		{Err: fmt.Errorf("coverage failed")},
 		{Stdout: []byte(outputPath + "\n")},
+		{Err: fmt.Errorf("coverage failed")},
 	}}
 
 	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//..."})
@@ -146,13 +149,16 @@ func TestRunCoverage_RunErrorNoReport(t *testing.T) {
 func TestRunCoverage_RunErrorWithReport(t *testing.T) {
 	outputPath := t.TempDir()
 	coverageDir := filepath.Join(outputPath, "_coverage")
-	require.NoError(t, os.MkdirAll(coverageDir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte("SF:x\nend_of_record\n"), 0o644))
 
-	fake := &fakeRunner{results: []fakeResult{
-		{Err: fmt.Errorf("partial failure")},
-		{Stdout: []byte(outputPath + "\n")},
-	}}
+	fake := &fakeRunner{
+		results: []fakeResult{{Stdout: []byte(outputPath + "\n")}, {Err: fmt.Errorf("partial failure")}},
+		runHook: func(_ string, args []string) {
+			if args[0] == bazelCoverageCommand {
+				require.NoError(t, os.MkdirAll(coverageDir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte("SF:x\nend_of_record\n"), 0o644))
+			}
+		},
+	}
 
 	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//..."})
 
@@ -163,7 +169,6 @@ func TestRunCoverage_RunErrorWithReport(t *testing.T) {
 
 func TestRunCoverage_OutputPathError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("ok\n")},
 		{Stderr: []byte("fail"), Err: fmt.Errorf("info error")},
 	}}
 
@@ -171,6 +176,42 @@ func TestRunCoverage_OutputPathError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel info output_path")
+}
+
+func TestRunCoverage_StaleReportFromEarlierRunIsNotReadWhenThisRunProducedNone(t *testing.T) {
+	outputPath := t.TempDir()
+	coverageDir := filepath.Join(outputPath, "_coverage")
+	require.NoError(t, os.MkdirAll(coverageDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte("SF:stale.go\nend_of_record\n"), 0o644))
+	fake := &fakeRunner{results: []fakeResult{
+		{Stdout: []byte(outputPath + "\n")},
+		{Stdout: []byte("ok\n")},
+	}}
+
+	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//apps/web/..."})
+
+	require.NoError(t, err)
+	assert.Nil(t, result.Data)
+}
+
+func TestRunCoverage_ReportWrittenByThisRunIsRead(t *testing.T) {
+	outputPath := t.TempDir()
+	coverageDir := filepath.Join(outputPath, "_coverage")
+	fake := &fakeRunner{
+		results: []fakeResult{{Stdout: []byte(outputPath + "\n")}, {Stdout: []byte("ok\n")}},
+		runHook: func(_ string, args []string) {
+			if args[0] != bazelCoverageCommand {
+				return
+			}
+			require.NoError(t, os.MkdirAll(coverageDir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(coverageDir, "_coverage_report.dat"), []byte("SF:fresh.go\nend_of_record\n"), 0o644))
+		},
+	}
+
+	result, err := runCoverage(t.Context(), fake, "/ws", []string{"//..."})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(result.Data), "fresh.go")
 }
 
 func TestFindCombinedReportWith_BuildsPath(t *testing.T) {
@@ -218,7 +259,7 @@ func TestCollectCoverageDataWith_CollectsIndividual(t *testing.T) {
 		{Stdout: []byte(outputPath + "\n")},
 	}}
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, nil)
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//..."}, nil)
 
 	require.NotNil(t, data)
 	assert.Contains(t, string(data), "SF:foo.go")
@@ -235,7 +276,7 @@ func TestCollectCoverageDataWith_CollectsIndividualWithRunErr(t *testing.T) {
 		{Stdout: []byte(outputPath + "\n")},
 	}}
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, fmt.Errorf("coverage failed"))
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//..."}, fmt.Errorf("coverage failed"))
 
 	require.NotNil(t, data)
 	require.NotNil(t, warning)
@@ -251,7 +292,7 @@ func TestCollectCoverageDataWith_NoDataNoRunErr(t *testing.T) {
 		{Stdout: []byte(outputPath + "\n")},
 	}}
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, nil)
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//..."}, nil)
 
 	assert.Nil(t, data)
 	assert.Nil(t, warning)
@@ -267,7 +308,7 @@ func TestCollectCoverageDataWith_NoDataWithRunErr(t *testing.T) {
 	}}
 	runErr := fmt.Errorf("coverage failed")
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, runErr)
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//..."}, runErr)
 
 	assert.Nil(t, data)
 	require.NotNil(t, warning)
@@ -279,7 +320,7 @@ func TestCollectCoverageDataWith_ResolveTestlogsError(t *testing.T) {
 		{Stderr: []byte("fail"), Err: fmt.Errorf("info error")},
 	}}
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, "/ws", nil)
+	data, warning := collectCoverageDataWith(t.Context(), fake, "/ws", []string{"//..."}, nil)
 
 	assert.Nil(t, data)
 	require.NotNil(t, warning)
@@ -295,11 +336,128 @@ func TestCollectCoverageDataWith_FallbackErrorWithRunErr(t *testing.T) {
 	}}
 	runErr := fmt.Errorf("coverage failed")
 
-	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, runErr)
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//..."}, runErr)
 
 	assert.Nil(t, data)
 	require.NotNil(t, warning)
 	assert.Contains(t, warning.Error(), "coverage failed")
+}
+
+const bazelCoverageCommand = "coverage"
+
+func coverageFixture(t *testing.T) string {
+	t.Helper()
+	workspace := t.TempDir()
+	testlogs := filepath.Join(workspace, "bazel-testlogs")
+	createCoverageFile(t, testlogs, "core/domain/foo_test", "SF:core/foo.go\nDA:1,1\nend_of_record\n")
+	createCoverageFile(t, testlogs, "apps/server/e2e_test", "SF:apps/server/main.rs\nDA:1,1\nend_of_record\n")
+	createCoverageFile(t, testlogs, "apps/server/sub/other_test", "SF:apps/server/sub.rs\nDA:1,1\nend_of_record\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(testlogs, "apps/web/lint_test"), 0o755))
+	return workspace
+}
+
+func TestCollectIndividualCoverageFiles_ScopedToProjectPattern(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//core/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Contains(t, string(data), "SF:core/foo.go")
+	assert.NotContains(t, string(data), "apps/server")
+}
+
+func TestCollectIndividualCoverageFiles_ProjectWithoutCoverageReportsNone(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//apps/web/..."})
+
+	require.NoError(t, err)
+	assert.Nil(t, data)
+	assert.Zero(t, count)
+}
+
+func TestCollectIndividualCoverageFiles_ProjectWhoseTestlogsAreAbsentReportsNone(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//tools/..."})
+
+	require.NoError(t, err)
+	assert.Nil(t, data)
+	assert.Zero(t, count)
+}
+
+func TestCollectIndividualCoverageFiles_EveryPatternOfTheProjectIsCollected(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//core/...", "//apps/server/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
+	assert.Contains(t, string(data), "SF:core/foo.go")
+	assert.Contains(t, string(data), "SF:apps/server/main.rs")
+}
+
+func TestCollectIndividualCoverageFiles_OverlappingPatternsCountEachFileOnce(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	_, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//apps/...", "//apps/server/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+}
+
+func TestCollectIndividualCoverageFiles_ExactTargetReadsOnlyThatTestlog(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//apps/server:e2e_test"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Contains(t, string(data), "SF:apps/server/main.rs")
+	assert.NotContains(t, string(data), "sub.rs")
+}
+
+func TestCollectIndividualCoverageFiles_PackageLabelMeansTargetNamedLikeThePackage(t *testing.T) {
+	workspace := t.TempDir()
+	testlogs := filepath.Join(workspace, "bazel-testlogs")
+	createCoverageFile(t, testlogs, "tools/check/check", "SF:tools/check.rs\nDA:1,1\nend_of_record\n")
+	createCoverageFile(t, testlogs, "tools/check/other", "SF:tools/other.rs\nDA:1,1\nend_of_record\n")
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//tools/check"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Contains(t, string(data), "check.rs")
+}
+
+func TestCollectIndividualCoverageFiles_AllTargetsOfAPackage(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	_, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//apps/server:all"})
+
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, count, 1)
+}
+
+func TestCollectIndividualCoverageFiles_NegativePatternExcludesItsTestlogs(t *testing.T) {
+	workspace := coverageFixture(t)
+
+	data, count, err := collectIndividualCoverageFiles(t.Context(), workspace, []string{"//apps/...", "-//apps/server/sub/..."})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.NotContains(t, string(data), "sub.rs")
+}
+
+func TestCollectCoverageDataWith_OtherProjectsLeftoversAreNotCoverage(t *testing.T) {
+	workspace := coverageFixture(t)
+	fake := &fakeRunner{}
+
+	data, warning := collectCoverageDataWith(t.Context(), fake, workspace, []string{"//apps/web/..."}, nil)
+
+	assert.Nil(t, data)
+	assert.Nil(t, warning)
 }
 
 func createCoverageFile(t *testing.T, testlogsDir, testPath, content string) {

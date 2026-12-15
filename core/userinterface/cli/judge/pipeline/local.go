@@ -89,6 +89,8 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		FirstRun:        res.BaselineCreated,
 		RawSARIFDocs:    collected.SARIFDocs,
 		BuildWarning:    collected.BuildWarning,
+		CoverageWarning: coverageWarningMessage(collected.CoverageWarning),
+		NoCoverageData:  collected.NoCoverageData,
 		UnanalyzedTools: collected.UnanalyzedTools,
 		ToolFailures:    evidencedto.ExtractToolFailures(collected.Evidences),
 	}

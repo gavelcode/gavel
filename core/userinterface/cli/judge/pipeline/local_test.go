@@ -408,3 +408,24 @@ func TestRunLocal_NoFirstRunHintWhenBaselineUpdateIsDisabled(t *testing.T) {
 func TestRunLocal_NoFirstRunHintWhenAbsoluteAndBaselineUpdateIsDisabled(t *testing.T) {
 	assert.False(t, runLocalWithOptions(t, Options{Absolute: true, NoBaselineUpdate: true}).FirstRun)
 }
+
+func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
+	cases := map[collectevidence.CoverageWarning]string{
+		collectevidence.CoverageWarningTestsFailed: "tests failed during the coverage run — coverage is incomplete or missing",
+		collectevidence.CoverageWarningNoTests:     "no tests found for coverage",
+		collectevidence.CoverageWarningPartial:     "the coverage run had partial failures — coverage may be incomplete",
+		collectevidence.CoverageWarningNone:        "",
+	}
+	for kind, want := range cases {
+		got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: kind}, "web", Options{})
+
+		assert.Equal(t, want, got.CoverageWarning)
+		assert.Empty(t, got.BuildWarning)
+	}
+}
+
+func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {
+	got := mapSubmitResult(submit.Result{}, collectevidence.Result{NoCoverageData: true}, "web", Options{})
+
+	assert.True(t, got.NoCoverageData)
+}

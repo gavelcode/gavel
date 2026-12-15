@@ -12,6 +12,7 @@ type fakeAnalysisRunner struct {
 	sarifFiles   map[string][][]byte
 	coverageData []byte
 	buildWarning error
+	coverageWarn error
 	err          error
 	config       runner.AnalysisConfig
 }
@@ -22,9 +23,10 @@ func (f *fakeAnalysisRunner) RunAnalysis(_ context.Context, config runner.Analys
 		return nil, f.err
 	}
 	return &runner.AnalysisResult{
-		SARIFFiles:   f.sarifFiles,
-		CoverageData: f.coverageData,
-		BuildWarning: f.buildWarning,
+		SARIFFiles:      f.sarifFiles,
+		CoverageData:    f.coverageData,
+		BuildWarning:    f.buildWarning,
+		CoverageWarning: f.coverageWarn,
 	}, nil
 }
 

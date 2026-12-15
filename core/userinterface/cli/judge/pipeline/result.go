@@ -28,6 +28,8 @@ type Result struct {
 	RawSARIFDocs           [][]byte
 	ServerFailed           bool
 	BuildWarning           string
+	CoverageWarning        string
+	NoCoverageData         bool
 	UnanalyzedTools        []string
 	// ToolFailures are the tools that failed or ran incomplete, each marked with its provenance.
 	ToolFailures []evidencedto.ToolFailure

@@ -21,6 +21,8 @@ type Result struct {
 	ArchIDs         []string
 	ArchDelta       classifyarch.Result
 	BuildWarning    string
+	CoverageWarning CoverageWarning
+	NoCoverageData  bool
 	UnanalyzedTools []string
 }
 

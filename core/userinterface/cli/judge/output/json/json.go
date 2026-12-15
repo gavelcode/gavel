@@ -89,6 +89,7 @@ type projectDTO struct {
 	Violations             []violationDTO     `json:"violations,omitempty"`
 	Delta                  *deltaDTO          `json:"delta,omitempty"`
 	BuildWarning           string             `json:"build_warning,omitempty"`
+	CoverageWarning        string             `json:"coverage_warning,omitempty"`
 	UnanalyzedTools        []string           `json:"unanalyzed_tools,omitempty"`
 	ToolFailures           []toolFailureDTO   `json:"tool_failures,omitempty"`
 }
@@ -110,7 +111,7 @@ func Write(writer io.Writer, results []pipeline.Result) error {
 
 func toProjectDTO(result pipeline.Result) projectDTO {
 	var covPct *float64
-	if !result.CoverageSkipped {
+	if !result.CoverageSkipped && !result.NoCoverageData {
 		covPct = &result.CoveragePercent
 	}
 	var startedAt string
@@ -135,6 +136,7 @@ func toProjectDTO(result pipeline.Result) projectDTO {
 		Violations:             toViolationDTOs(result),
 		Delta:                  toDeltaDTO(result),
 		BuildWarning:           result.BuildWarning,
+		CoverageWarning:        result.CoverageWarning,
 		UnanalyzedTools:        result.UnanalyzedTools,
 		ToolFailures:           toToolFailureDTOs(result.ToolFailures),
 	}
@@ -150,7 +152,7 @@ func roundPercent(p float64) float64 {
 }
 
 func toFileCoverageDTOs(result pipeline.Result) []fileCoverageDTO {
-	if result.CoverageSkipped {
+	if result.CoverageSkipped || result.NoCoverageData {
 		return nil
 	}
 	previous := previousPercents(result.PreviousCoverageByFile)
@@ -266,7 +268,7 @@ func toViolationDTOs(result pipeline.Result) []violationDTO {
 }
 
 func buildCoverageTree(result pipeline.Result) *tree.CoverageNode {
-	if result.CoverageSkipped {
+	if result.CoverageSkipped || result.NoCoverageData {
 		return nil
 	}
 	files := make([]tree.FileCoverage, 0, len(result.CoverageByFile))

@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "pipeline",
     srcs = [
+        "coveragewarning.go",
         "delta.go",
         "delta_merge.go",
         "deps.go",

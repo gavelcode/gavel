@@ -1277,3 +1277,19 @@ func TestEmitResults_SummaryOmitsFindingList(t *testing.T) {
 	assert.NotContains(t, summary.String(), "internal/foo.go", "summary omits the per-finding list")
 	assert.Contains(t, summary.String(), "VERDICT", "summary still shows the verdict")
 }
+
+func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T) {
+	results := []pipeline.Result{
+		{Name: "web", Verdict: "fail", NoCoverageData: true, CoverageWarning: "tests failed during the coverage run — coverage is incomplete or missing"},
+	}
+	var buf bytes.Buffer
+
+	err := emitResults(&buf, results, Options{}, time.Now())
+
+	require.NoError(t, err)
+	out := buf.String()
+	assert.Contains(t, out, "tests failed during the coverage run — coverage is incomplete or missing")
+	assert.Contains(t, out, "no coverage")
+	assert.NotContains(t, out, "verdict is unreliable")
+	assert.NotContains(t, out, "0.0%")
+}

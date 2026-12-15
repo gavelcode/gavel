@@ -10,8 +10,22 @@ type FindingsCollector interface {
 	CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, []RawFile, string, []string, error)
 }
 
+type CoverageWarning string
+
+const (
+	CoverageWarningNone        CoverageWarning = ""
+	CoverageWarningTestsFailed CoverageWarning = "tests_failed"
+	CoverageWarningNoTests     CoverageWarning = "no_tests"
+	CoverageWarningPartial     CoverageWarning = "partial"
+)
+
+type CoverageResult struct {
+	Data    []byte
+	Warning CoverageWarning
+}
+
 type CoverageCollector interface {
-	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) ([]byte, error)
+	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) (CoverageResult, error)
 }
 
 type ArchitectureCollector interface {

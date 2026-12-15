@@ -2,8 +2,10 @@ package collector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/runner"
 )
 
@@ -15,7 +17,7 @@ func NewBazelCoverageCollector(r AnalysisRunner) *BazelCoverageCollector {
 	return &BazelCoverageCollector{runner: r}
 }
 
-func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, _ []string, bazelConfigs []string) ([]byte, error) {
+func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, _ []string, bazelConfigs []string) (collectevidence.CoverageResult, error) {
 	config := runner.AnalysisConfig{
 		Workspace:       workspace,
 		Targets:         targets,
@@ -25,7 +27,20 @@ func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace 
 
 	result, err := c.runner.RunAnalysis(ctx, config)
 	if err != nil {
-		return nil, fmt.Errorf("run coverage: %w", err)
+		return collectevidence.CoverageResult{}, fmt.Errorf("run coverage: %w", err)
 	}
-	return result.CoverageData, nil
+	return collectevidence.CoverageResult{Data: result.CoverageData, Warning: coverageWarningKind(result.CoverageWarning)}, nil
+}
+
+func coverageWarningKind(warning error) collectevidence.CoverageWarning {
+	switch {
+	case warning == nil:
+		return collectevidence.CoverageWarningNone
+	case errors.Is(warning, runner.ErrCoverageTestsFailed):
+		return collectevidence.CoverageWarningTestsFailed
+	case errors.Is(warning, runner.ErrCoverageNoTests):
+		return collectevidence.CoverageWarningNoTests
+	default:
+		return collectevidence.CoverageWarningPartial
+	}
 }

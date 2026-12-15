@@ -176,6 +176,8 @@ func run(cmd *cobra.Command, opts Options, deps deps) error {
 				NewFindings: projResult.Delta.NewCount,
 				Coverage:    projResult.CoveragePercent,
 				Violations:  projResult.ViolationsCount,
+
+				CoverageDisplay: coverageDisplay(projResult),
 			})
 		}
 		if _, err := fmt.Fprint(writer, ui.SummaryTable(summaries, time.Since(startedAt))); err != nil {
@@ -271,7 +273,7 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
-		if _, err := fmt.Fprint(writer, ui.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, projResult.CoverageSkipped, elapsed)); err != nil {
+		if _, err := fmt.Fprint(writer, ui.JudgeVerdict(projResult.Verdict, projResult.Name, projResult.FindingsCount, projResult.ViolationsCount, projResult.CoveragePercent, coverageDisplay(projResult), elapsed)); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprint(writer, ui.DeltaSummary(projResult.FindingsCount, projResult.Delta.FindingsDelta, projResult.CoveragePercent, projResult.Delta.CoverageDelta, projResult.Delta.NewCount, projResult.Delta.FixedCount, projResult.Delta.ExistingCount, projResult.Delta.HasPrevious, projResult.Delta.NewViolationsCount, projResult.Delta.FixedViolationsCount, projResult.Delta.ExistingViolationsCount, projResult.Delta.HasArchPrevious)); err != nil {
@@ -298,6 +300,11 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
+		if projResult.CoverageWarning != "" {
+			if _, err := fmt.Fprint(writer, ui.CoverageWarning(projResult.CoverageWarning)); err != nil {
+				return err
+			}
+		}
 		if len(projResult.UnanalyzedTools) > 0 {
 			if _, err := fmt.Fprint(writer, ui.MissingTargetsWarning(projResult.Name, projResult.UnanalyzedTools)); err != nil {
 				return err
@@ -305,6 +312,16 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 		}
 	}
 	return nil
+}
+
+func coverageDisplay(result pipeline.Result) ui.CoverageDisplay {
+	switch {
+	case result.CoverageSkipped:
+		return ui.CoverageOmitted
+	case result.NoCoverageData:
+		return ui.CoverageMissing
+	}
+	return ui.CoverageShown
 }
 
 func emitSARIF(writer io.Writer, results []pipeline.Result, opts Options) error {

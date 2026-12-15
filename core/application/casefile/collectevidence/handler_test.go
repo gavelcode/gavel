@@ -31,12 +31,13 @@ func (f *fakeFindingsCollector) CollectFindings(_ context.Context, _ string, _ [
 }
 
 type fakeCoverageCollector struct {
-	data []byte
-	err  error
+	data    []byte
+	warning collectevidence.CoverageWarning
+	err     error
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) ([]byte, error) {
-	return f.data, f.err
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning}, f.err
 }
 
 type fakeArchCollector struct {
@@ -571,4 +572,41 @@ type fakePerLineParser struct {
 
 func (f *fakePerLineParser) ParsePerLine(_ []byte) (map[string]map[int]int, error) {
 	return nil, f.err
+}
+
+func executeFull(t *testing.T, coverage *fakeCoverageCollector, quick bool) collectevidence.Result {
+	t.Helper()
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, quick, false, nil)
+	require.NoError(t, err)
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_CarriesTheCoverageWarningOut(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}, false)
+
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, result.CoverageWarning)
+	assert.True(t, result.NoCoverageData)
+}
+
+func TestExecute_CarriesTheCoverageWarningWhenCoverageWasStillCollected(t *testing.T) {
+	lcov := []byte("TN:\nSF:main.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+
+	result := executeFull(t, &fakeCoverageCollector{data: lcov, warning: collectevidence.CoverageWarningPartial}, false)
+
+	assert.Equal(t, collectevidence.CoverageWarningPartial, result.CoverageWarning)
+	assert.False(t, result.NoCoverageData)
+}
+
+func TestExecute_NoCoverageDataIsNotSetWhenCoverageIsSkipped(t *testing.T) {
+	assert.False(t, executeFull(t, &fakeCoverageCollector{}, true).NoCoverageData)
+}
+
+func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
+	result := executeFull(t, &fakeCoverageCollector{}, false)
+
+	assert.True(t, result.NoCoverageData)
+	assert.Equal(t, collectevidence.CoverageWarningNone, result.CoverageWarning)
 }

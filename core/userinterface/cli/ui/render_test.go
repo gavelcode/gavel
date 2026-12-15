@@ -34,14 +34,14 @@ func TestPhaseItemShowsStatusFail(t *testing.T) {
 }
 
 func TestJudgeVerdictPass(t *testing.T) {
-	got := ui.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 85.5, false, 90*time.Second)
+	got := ui.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 85.5, ui.CoverageShown, 90*time.Second)
 	assert.Contains(t, got, "PASS")
 	assert.Contains(t, got, "85.5%")
 	assert.Contains(t, got, "1m 30s")
 }
 
 func TestJudgeVerdictFailWithFindings(t *testing.T) {
-	got := ui.JudgeVerdict("fail", "/tmp/case.json", 3, 0, 40.0, false, 5*time.Second)
+	got := ui.JudgeVerdict("fail", "/tmp/case.json", 3, 0, 40.0, ui.CoverageShown, 5*time.Second)
 	assert.Contains(t, got, "FAIL")
 	assert.Contains(t, got, "3 findings")
 	assert.NotContains(t, got, "violations")
@@ -49,7 +49,7 @@ func TestJudgeVerdictFailWithFindings(t *testing.T) {
 }
 
 func TestJudgeVerdictFailWithViolations(t *testing.T) {
-	got := ui.JudgeVerdict("fail", "/tmp/case.json", 2, 5, 60.0, false, 3723*time.Second)
+	got := ui.JudgeVerdict("fail", "/tmp/case.json", 2, 5, 60.0, ui.CoverageShown, 3723*time.Second)
 	assert.Contains(t, got, "FAIL")
 	assert.Contains(t, got, "2 findings")
 	assert.Contains(t, got, "5 violations")
@@ -57,7 +57,7 @@ func TestJudgeVerdictFailWithViolations(t *testing.T) {
 }
 
 func TestJudgeVerdictCoverageSkipped(t *testing.T) {
-	got := ui.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 0, true, 10*time.Second)
+	got := ui.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 0, ui.CoverageOmitted, 10*time.Second)
 	assert.Contains(t, got, "PASS")
 	assert.NotContains(t, got, "coverage")
 }
@@ -228,4 +228,31 @@ func TestCoverageBlockMultipleItems(t *testing.T) {
 func TestCoverageBlockEmpty(t *testing.T) {
 	got := ui.CoverageBlock(nil)
 	assert.Empty(t, got)
+}
+
+func TestJudgeVerdictNoCoverageDataIsNotShownAsZero(t *testing.T) {
+	got := ui.JudgeVerdict("pass", "/tmp/case.json", 0, 0, 0, ui.CoverageMissing, 10*time.Second)
+
+	assert.Contains(t, got, "no coverage")
+	assert.NotContains(t, got, "0.0%")
+}
+
+func TestSummaryTableShowsADashWhereCoverageWasNotMeasured(t *testing.T) {
+	projects := []ui.ProjectSummary{
+		{Name: "core", Verdict: "pass", Coverage: 91.5},
+		{Name: "web", Verdict: "pass", CoverageDisplay: ui.CoverageMissing},
+		{Name: "tools", Verdict: "pass", CoverageDisplay: ui.CoverageOmitted},
+	}
+
+	got := ui.SummaryTable(projects, time.Second)
+
+	assert.Contains(t, got, "91.5%")
+	assert.NotContains(t, got, "0.0%")
+}
+
+func TestCoverageWarningLineStatesTheWarning(t *testing.T) {
+	got := ui.CoverageWarning("tests failed during the coverage run — coverage is incomplete or missing")
+
+	assert.Contains(t, got, "tests failed during the coverage run")
+	assert.NotContains(t, got, "verdict is unreliable")
 }

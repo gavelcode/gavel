@@ -286,21 +286,21 @@ func TestBatchRunner_ConcurrentCallersShareOneInvocation(t *testing.T) {
 	defer batch.Begin(batchPlan(workspace, todoBridge()))()
 	aspects := selectedFor(t, workspace)
 
-	var wg sync.WaitGroup
+	var callers sync.WaitGroup
 	for range 8 {
-		wg.Add(2)
+		callers.Add(2)
 		go func() {
-			defer wg.Done()
+			defer callers.Done()
 			_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[:1], false))
 			assert.NoError(t, err)
 		}()
 		go func() {
-			defer wg.Done()
+			defer callers.Done()
 			_, err := batch.RunBridge(context.Background(), bridgeConfigFor(workspace))
 			assert.NoError(t, err)
 		}()
 	}
-	wg.Wait()
+	callers.Wait()
 
 	assert.Len(t, inner.analysisCalls, 1)
 }

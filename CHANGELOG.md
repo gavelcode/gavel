@@ -1,5 +1,26 @@
 ## Unreleased
 
+### MCP
+
+- **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
+  rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
+  other analysis tools already were.
+- **Fixed: a quick or scoped run no longer replaces the stored verdict.**
+  `gavel judge --quick`, `--affected` and `--target-file` (and every MCP tool
+  built on them) overwrote `.gavel/results/<project>/verdict.json` with a
+  partial result, which `gavel report` then delivered as the verdict. Only a
+  full run stores it.
+
+### Findings
+
+- **Fixed: findings under `bazel-out/<config>/bin/` are reported at their
+  workspace path.** ESLint findings carried the Bazel output prefix, so
+  `gavel_lint_file` answered "No findings" for a web file that had them, and
+  their fingerprints depended on the build platform. **Action required:** a
+  baseline that already lists ESLint findings sees them as new once after
+  upgrading; reset that project's baseline as described in
+  [docs/baseline.md](docs/baseline.md#resetting-the-baseline) and commit it.
+
 ## v0.1.0 — 2026-06-28
 
 ### Distribution

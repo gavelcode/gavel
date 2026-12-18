@@ -76,3 +76,17 @@ func TestFormatJudgeOutput_WithTrees(t *testing.T) {
 	assert.Contains(t, result, "3 findings")
 	assert.Contains(t, result, "2 error, 1 warning")
 }
+
+func TestJudgeArgs_DefaultsToNoBaselineUpdate(t *testing.T) {
+	assert.Equal(t, []string{"judge", "--no-baseline-update"}, judgeArgs(JudgeInput{}))
+}
+
+func TestJudgeArgs_AllFlags(t *testing.T) {
+	args := judgeArgs(JudgeInput{Project: "core", Quick: true, Affected: true})
+
+	assert.Contains(t, args, "--no-baseline-update")
+	assert.Contains(t, args, "--project")
+	assert.Contains(t, args, "core")
+	assert.Contains(t, args, "--affected")
+	assert.Contains(t, args, "--quick")
+}

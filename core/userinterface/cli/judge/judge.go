@@ -103,6 +103,10 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 	return cmd
 }
 
+func storesVerdict(opts Options) bool {
+	return !opts.Quick
+}
+
 func run(cmd *cobra.Command, opts Options, deps deps) error {
 	if opts.Affected || opts.TargetFile != "" {
 		opts.Quick = true
@@ -159,8 +163,10 @@ func run(cmd *cobra.Command, opts Options, deps deps) error {
 	if err := emitResults(writer, results, opts, startedAt); err != nil {
 		return err
 	}
-	if err := outputjson.WriteCache(workspace, results); err != nil {
-		return fmt.Errorf("write results cache: %w", err)
+	if storesVerdict(opts) {
+		if err := outputjson.WriteCache(workspace, results); err != nil {
+			return fmt.Errorf("write results cache: %w", err)
+		}
 	}
 	if err := emitSARIF(writer, results, opts); err != nil {
 		return err

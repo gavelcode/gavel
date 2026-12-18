@@ -1235,9 +1235,11 @@ func TestRun_WriteCacheError(t *testing.T) {
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
 	writeCmd.SetErr(&buf)
-	writeCmd.SetArgs([]string{"--quick"})
+	writeCmd.SetArgs(nil)
 
-	_ = writeCmd.Execute()
+	err := writeCmd.Execute()
+
+	require.ErrorContains(t, err, "write results cache")
 }
 
 func TestRun_JudgeHeaderWriteError(t *testing.T) {
@@ -1437,4 +1439,64 @@ func TestRun_AnIncompleteTestRunFailsTheVerdictWithPartialCoverageAndNoFindings(
 	assert.Contains(t, out, "VERDICT: FAIL")
 	assert.Contains(t, out, "tests: FAIL")
 	assert.Contains(t, out, "tests could not be fully run")
+}
+
+func runJudgeInWorkspace(t *testing.T, workspace string, args ...string) error {
+	t.Helper()
+	proj := newProject(t, "core", "//core/...")
+	gs := newGavelspace(t, "test")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+
+	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+	return cmd.Execute()
+}
+
+func newJudgeWorkspace(t *testing.T) (string, string) {
+	t.Helper()
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	return workspace, filepath.Join(workspace, ".gavel", "results", "core", "verdict.json")
+}
+
+func TestRun_FullRunStoresVerdict(t *testing.T) {
+	workspace, verdict := newJudgeWorkspace(t)
+
+	_ = runJudgeInWorkspace(t, workspace)
+
+	assert.FileExists(t, verdict)
+}
+
+func TestRun_QuickRunDoesNotStoreVerdict(t *testing.T) {
+	workspace, verdict := newJudgeWorkspace(t)
+
+	_ = runJudgeInWorkspace(t, workspace, "--quick")
+
+	assert.NoFileExists(t, verdict)
+}
+
+func TestRun_AffectedRunDoesNotStoreVerdict(t *testing.T) {
+	workspace, verdict := newJudgeWorkspace(t)
+
+	_ = runJudgeInWorkspace(t, workspace, "--affected")
+
+	assert.NoFileExists(t, verdict)
+}
+
+func TestRun_QuickRunKeepsStoredVerdict(t *testing.T) {
+	workspace, verdict := newJudgeWorkspace(t)
+	_ = runJudgeInWorkspace(t, workspace)
+	before, err := os.ReadFile(verdict)
+	require.NoError(t, err)
+
+	_ = runJudgeInWorkspace(t, workspace, "--quick")
+
+	after, err := os.ReadFile(verdict)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after))
 }

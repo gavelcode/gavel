@@ -22,6 +22,7 @@ func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "gavel_judge",
 		Description: "Run static analyzers and evaluate the quality gate for configured projects. Returns verdict (pass/fail), findings count, coverage, and rule-by-rule results.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input JudgeInput) (*mcp.CallToolResult, any, error) {
 		result, err := runJudge(ctx, cli, input)
 		if err != nil {
@@ -32,8 +33,8 @@ func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
 	})
 }
 
-func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
-	args := []string{"judge"}
+func judgeArgs(input JudgeInput) []string {
+	args := []string{"judge", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}
@@ -43,6 +44,11 @@ func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string,
 	if input.Quick {
 		args = append(args, "--quick")
 	}
+	return args
+}
+
+func runJudge(ctx context.Context, cli *executor.CLI, input JudgeInput) (string, error) {
+	args := judgeArgs(input)
 
 	output, exitCode, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {

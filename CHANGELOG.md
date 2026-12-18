@@ -1,5 +1,11 @@
 ## Unreleased
 
+### MCP
+
+- **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
+  rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
+  other analysis tools already were.
+
 ### Findings
 
 - **Fixed: findings under `bazel-out/<config>/bin/` are reported at their

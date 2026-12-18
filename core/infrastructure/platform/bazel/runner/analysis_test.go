@@ -16,8 +16,8 @@ import (
 
 func TestToolsWithoutSubmissions_FlagsConfiguredAspectThatProducedNoSarif(t *testing.T) {
 	result := &AnalysisResult{
-		SARIFFiles: map[string][][]byte{
-			"clippy": {[]byte("{}")},
+		SARIFFiles: map[string][]SARIFFile{
+			"clippy": {{Name: "a.sarif", Data: []byte("{}")}},
 		},
 	}
 	aspects := []catalog.Aspect{
@@ -33,9 +33,9 @@ func TestToolsWithoutSubmissions_FlagsConfiguredAspectThatProducedNoSarif(t *tes
 
 func TestToolsWithoutSubmissions_EmptyWhenEveryAspectProducedSarif(t *testing.T) {
 	result := &AnalysisResult{
-		SARIFFiles: map[string][][]byte{
-			"clippy": {[]byte("{}")},
-			"eslint": {[]byte("{}")},
+		SARIFFiles: map[string][]SARIFFile{
+			"clippy": {{Name: "a.sarif", Data: []byte("{}")}},
+			"eslint": {{Name: "a.sarif", Data: []byte("{}")}},
 		},
 	}
 	aspects := []catalog.Aspect{{Name: "clippy"}, {Name: "eslint"}}
@@ -272,8 +272,8 @@ func TestBuildBazelArgs_MultipleAspects(t *testing.T) {
 
 func TestSARIFReportsFromResult_SkipsMissingAspects(t *testing.T) {
 	result := &AnalysisResult{
-		SARIFFiles: map[string][][]byte{
-			"golangci": {[]byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)},
+		SARIFFiles: map[string][]SARIFFile{
+			"golangci": {{Name: "a.sarif", Data: []byte(`{"runs":[{"tool":{"driver":{"name":"golangci-lint"}},"results":[]}]}`)}},
 		},
 	}
 	aspects := []catalog.Aspect{
@@ -288,7 +288,7 @@ func TestSARIFReportsFromResult_SkipsMissingAspects(t *testing.T) {
 }
 
 func TestSARIFReportsFromResult_EmptySARIFFiles(t *testing.T) {
-	result := &AnalysisResult{SARIFFiles: map[string][][]byte{}}
+	result := &AnalysisResult{SARIFFiles: map[string][]SARIFFile{}}
 
 	reports := SARIFReportsFromResult(result, []catalog.Aspect{{Name: "asp"}})
 
@@ -328,7 +328,7 @@ func TestRunAnalysis_IgnoresSARIFOnDiskThatTheBuildDidNotReport(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["golangci"], 1)
-	assert.JSONEq(t, `{"fresh":true}`, string(result.SARIFFiles["golangci"][0]))
+	assert.JSONEq(t, `{"fresh":true}`, string(result.SARIFFiles["golangci"][0].Data))
 }
 
 func TestRunAnalysis_GroupsReportedFilesByAspectSuffix(t *testing.T) {
@@ -400,7 +400,7 @@ func TestRunAnalysis_ReadsRemoteCachedFilesFromTheExecRoot(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, result.SARIFFiles["golangci"], 1)
-	assert.JSONEq(t, `{"remote":true}`, string(result.SARIFFiles["golangci"][0]))
+	assert.JSONEq(t, `{"remote":true}`, string(result.SARIFFiles["golangci"][0].Data))
 }
 
 func TestRunAnalysis_BuildFailedWithoutAnEventFileReturnsTheBazelOutput(t *testing.T) {
@@ -618,4 +618,56 @@ func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *te
 	require.NoError(t, err)
 	assert.Equal(t, TestsIncomplete, result.Tests)
 	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
+}
+
+func TestRunAnalysis_ReportedFileGoesOnlyToTheLongestMatchingSuffix(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/a.golangci.sarif", `{}`)
+	writeFile(t, dir, "core/a.todo.sarif", `{}`)
+	reported := []string{"core/a.golangci.sarif", "core/a.todo.sarif"}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, reported, false)}
+	config := AnalysisConfig{Workspace: "/ws", Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{
+		{Name: "golangci", SARIFSuffix: ".golangci.sarif"},
+		{Name: "bridge:todo", SARIFSuffix: ".sarif"},
+	}}
+
+	result, err := runAnalysis(t.Context(), fake, config)
+
+	require.NoError(t, err)
+	assert.Len(t, result.SARIFFiles["golangci"], 1, "the short .sarif suffix must not swallow x.golangci.sarif")
+	assert.Len(t, result.SARIFFiles["bridge:todo"], 1, "only the file no longer suffix matches")
+}
+
+func TestRunAnalysis_TiedSuffixesBothReceiveTheFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/a.x.sarif", `{}`)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"core/a.x.sarif"}, false)}
+	config := AnalysisConfig{Workspace: "/ws", Targets: []string{"//core/..."}, Aspects: []catalog.Aspect{
+		{Name: "one", SARIFSuffix: ".x.sarif"},
+		{Name: "two", SARIFSuffix: ".x.sarif"},
+	}}
+
+	result, err := runAnalysis(t.Context(), fake, config)
+
+	require.NoError(t, err)
+	assert.Len(t, result.SARIFFiles["one"], 1)
+	assert.Len(t, result.SARIFFiles["two"], 1)
+}
+
+func TestRunAnalysis_CarriesTheReportedFileName(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "core/core.golangci.sarif", `{}`)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: bepHook(t, dir, []string{"core/core.golangci.sarif"}, false)}
+
+	result, err := runAnalysis(t.Context(), fake, analysisConfig("//core/..."))
+
+	require.NoError(t, err)
+	require.Len(t, result.SARIFFiles["golangci"], 1)
+	assert.Equal(t, "core/core.golangci.sarif", result.SARIFFiles["golangci"][0].Name)
+}
+
+func TestNoBridgeSubmissionsError_NamesTheSuffix(t *testing.T) {
+	err := NoBridgeSubmissionsError(".todo.sarif")
+
+	assert.Contains(t, err.Error(), `no SARIF files ending in ".todo.sarif"`)
 }

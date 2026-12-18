@@ -11,6 +11,15 @@
   partial result, which `gavel report` then delivered as the verdict. Only a
   full run stores it.
 
+### Performance
+
+- **A full `gavel judge` makes one Bazel invocation per project.** Lint,
+  bridges, coverage and architecture ran as separate `build` and `coverage`
+  invocations, and switching between the two made Bazel redo work each time. A
+  full run is now a single `bazel coverage` carrying every aspect, so judging
+  an unchanged project costs about what `bazel coverage` alone does. A bridge's
+  `build_flags` therefore apply to the whole run. `--quick` is unchanged.
+
 ### Findings
 
 - **Fixed: findings under `bazel-out/<config>/bin/` are reported at their

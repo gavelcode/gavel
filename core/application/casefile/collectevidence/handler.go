@@ -27,6 +27,7 @@ type Handler struct {
 	perLine       ingestncc.PerLineParser
 	toolExecution ToolExecutionParser
 	bridges       BridgeCollector
+	batcher       Batcher
 }
 
 type HandlerOption func(*Handler)
@@ -45,6 +46,10 @@ func WithToolExecutionParser(p ToolExecutionParser) HandlerOption {
 
 func WithBridgeCollector(b BridgeCollector) HandlerOption {
 	return func(h *Handler) { h.bridges = b }
+}
+
+func WithBatcher(b Batcher) HandlerOption {
+	return func(h *Handler) { h.batcher = b }
 }
 
 func NewHandler(
@@ -79,6 +84,17 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		for _, exclude := range cmd.ExcludePatterns() {
 			targets = append(targets, "-"+exclude)
 		}
+	}
+
+	if h.batcher != nil && !cmd.Quick() {
+		end := h.batcher.Begin(CollectionPlan{
+			Workspace:     cmd.Workspace(),
+			Targets:       targets,
+			ToolSelection: cmd.ToolSelection(),
+			Bridges:       cmd.Bridges(),
+			BazelConfigs:  cmd.BazelConfigs(),
+		})
+		defer end()
 	}
 
 	findingsEvidences, rawSARIF, buildWarning, unanalyzedTools, err := h.collectFindings(ctx, cmd, targets)

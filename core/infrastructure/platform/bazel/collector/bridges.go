@@ -54,7 +54,7 @@ func (c *BazelBridgeCollector) CollectBridges(ctx context.Context, workspace str
 	return result, nil
 }
 
-func (c *BazelBridgeCollector) judge(ctx context.Context, bridge collectevidence.BridgeSpec, files []runner.BridgeFile, result *collectevidence.BridgeResult) {
+func (c *BazelBridgeCollector) judge(ctx context.Context, bridge collectevidence.BridgeSpec, files []runner.SARIFFile, result *collectevidence.BridgeResult) {
 	if reason := contractViolations(files); reason != "" {
 		result.Evidences = append(result.Evidences, bridgeFailure(bridge.Name, reason, false))
 		return
@@ -110,7 +110,7 @@ func (c *BazelBridgeCollector) judge(ctx context.Context, bridge collectevidence
 // naming the first offending files. A single bad file fails the whole bridge:
 // partial findings from a tool that breaks its contract would read as a clean
 // or smaller result that nobody can trust.
-func contractViolations(files []runner.BridgeFile) string {
+func contractViolations(files []runner.SARIFFile) string {
 	var offenders []string
 	for _, file := range files {
 		if problems := coresarif.ValidateBridgeSubmission(file.Data); len(problems) > 0 {

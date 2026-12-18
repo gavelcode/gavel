@@ -55,8 +55,8 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		if !ok {
 			continue
 		}
-		for _, data := range files {
-			violations, err := coresarif.ParseArchitectureViolations(data)
+		for _, file := range files {
+			violations, err := coresarif.ParseArchitectureViolations(file.Data)
 			if err != nil {
 				return nil, nil, fmt.Errorf("parse archtest SARIF: %w", err)
 			}
@@ -67,7 +67,7 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 				seen[violation] = struct{}{}
 				allViolations = append(allViolations, violation)
 			}
-			sarifDocs = append(sarifDocs, data)
+			sarifDocs = append(sarifDocs, file.Data)
 		}
 	}
 

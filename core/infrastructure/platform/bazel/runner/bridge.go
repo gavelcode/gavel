@@ -19,14 +19,15 @@ type BridgeConfig struct {
 	BazelConfigs []string
 }
 
-type BridgeFile struct {
+// SARIFFile is one SARIF output the build reported.
+type SARIFFile struct {
 	// Name is the output's path relative to bazel-bin, for messages.
 	Name string
 	Data []byte
 }
 
 type BridgeResult struct {
-	Files []BridgeFile
+	Files []SARIFFile
 }
 
 // RunBridge builds the bridge's aspect and returns the SARIF files that this
@@ -67,12 +68,16 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 		if readErr != nil {
 			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, readErr)
 		}
-		result.Files = append(result.Files, BridgeFile{Name: file.name, Data: data})
+		result.Files = append(result.Files, SARIFFile{Name: file.name, Data: data})
 	}
 	if len(result.Files) == 0 {
-		return nil, fmt.Errorf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", config.SARIFSuffix, submissionsOutputGroup)
+		return nil, NoBridgeSubmissionsError(config.SARIFSuffix)
 	}
 	return &result, nil
+}
+
+func NoBridgeSubmissionsError(suffix string) error {
+	return fmt.Errorf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", suffix, submissionsOutputGroup)
 }
 
 func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {

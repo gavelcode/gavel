@@ -48,7 +48,7 @@ const (
 
 type AnalysisResult struct {
 	Tests           TestOutcome
-	SARIFFiles      map[string][][]byte
+	SARIFFiles      map[string][]SARIFFile
 	CoverageData    []byte
 	CoverageWarning error
 	BuildWarning    error
@@ -294,28 +294,45 @@ func isWithin(parent, child string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][][]byte, error) {
+func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {
 	include, _ := parseTargetScopes(config.Targets)
-	result := make(map[string][][]byte)
+	result := make(map[string][]SARIFFile)
 	for _, file := range reported {
 		if !inTargetScope(file.name, include) {
 			continue
 		}
-		var data []byte
-		for _, asp := range config.Aspects {
-			if !strings.HasSuffix(file.name, sarifSuffix(asp)) {
-				continue
-			}
-			if data == nil {
-				var err error
-				if data, err = os.ReadFile(file.path); err != nil {
-					return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
-				}
-			}
-			result[asp.Name] = append(result[asp.Name], data)
+		owners := longestSuffixOwners(file.name, config.Aspects)
+		if len(owners) == 0 {
+			continue
+		}
+		data, err := os.ReadFile(file.path)
+		if err != nil {
+			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
+		}
+		for _, asp := range owners {
+			result[asp.Name] = append(result[asp.Name], SARIFFile{Name: file.name, Data: data})
 		}
 	}
 	return result, nil
+}
+
+func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {
+	var owners []catalog.Aspect
+	longest := 0
+	for _, asp := range aspects {
+		suffix := sarifSuffix(asp)
+		if !strings.HasSuffix(name, suffix) {
+			continue
+		}
+		switch {
+		case len(suffix) > longest:
+			longest = len(suffix)
+			owners = []catalog.Aspect{asp}
+		case len(suffix) == longest:
+			owners = append(owners, asp)
+		}
+	}
+	return owners
 }
 
 func sarifSuffix(asp catalog.Aspect) string {
@@ -354,8 +371,8 @@ func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []
 		if !ok {
 			continue
 		}
-		for _, data := range files {
-			reports = append(reports, SARIFReport{Data: data, Source: ExtractToolName(data, asp.Name)})
+		for _, file := range files {
+			reports = append(reports, SARIFReport{Data: file.Data, Source: ExtractToolName(file.Data, asp.Name)})
 		}
 	}
 	return reports

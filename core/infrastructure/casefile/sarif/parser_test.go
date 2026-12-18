@@ -157,6 +157,62 @@ func TestParseSandboxPathFingerprintMatchesCleanPath(t *testing.T) {
 	assert.Equal(t, sandbox[0].FingerprintID.Value(), clean[0].FingerprintID.Value())
 }
 
+func eslintSARIF(uri string) []byte {
+	return []byte(fmt.Sprintf(`{"runs":[{"tool":{"driver":{"name":"eslint"}},"results":[{"ruleId":"no-var","level":"error","message":{"text":"msg"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":%q},"region":{"startLine":3}}}]}]}]}`, uri))
+}
+
+func parseSingleFilePath(t *testing.T, uri string) string {
+	t.Helper()
+	findings, err := sarif.NewParser().Parse(context.Background(), eslintSARIF(uri))
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	return findings[0].FilePath
+}
+
+func TestParseBazelBinSandboxPathsNormalized(t *testing.T) {
+	uri := "/home/ci/.cache/bazel/_bazel_ci/3af1f1e1/sandbox/linux-sandbox/6/execroot/_main/bazel-out/k8-fastbuild/bin/apps/web/src/shared/ui/Disclosure.tsx"
+
+	assert.Equal(t, "apps/web/src/shared/ui/Disclosure.tsx", parseSingleFilePath(t, uri))
+}
+
+func TestParseBazelBinRelativePathsNormalized(t *testing.T) {
+	uri := "bazel-out/darwin_arm64-opt-exec-ST-dfcdc739e953/bin/apps/web/src/main.ts"
+
+	assert.Equal(t, "apps/web/src/main.ts", parseSingleFilePath(t, uri))
+}
+
+func TestParseBazelBinPathFingerprintIsPlatformIndependent(t *testing.T) {
+	parser := sarif.NewParser()
+	uris := []string{
+		"/home/ci/.cache/bazel/_bazel_ci/3af1f1e1/sandbox/linux-sandbox/6/execroot/_main/bazel-out/k8-fastbuild/bin/apps/web/src/shared/ui/Disclosure.tsx",
+		"/private/var/tmp/_bazel_dev/3af1f1e1/sandbox/darwin-sandbox/6/execroot/_main/bazel-out/darwin_arm64-fastbuild/bin/apps/web/src/shared/ui/Disclosure.tsx",
+		"apps/web/src/shared/ui/Disclosure.tsx",
+	}
+
+	var fingerprints []string
+	for _, uri := range uris {
+		findings, err := parser.Parse(context.Background(), eslintSARIF(uri))
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		fingerprints = append(fingerprints, findings[0].FingerprintID.Value())
+	}
+
+	assert.Equal(t, fingerprints[2], fingerprints[0])
+	assert.Equal(t, fingerprints[2], fingerprints[1])
+}
+
+func TestParseBazelOutPathsOutsideBinUnchanged(t *testing.T) {
+	for _, uri := range []string{
+		"bazel-out/k8-fastbuild/testlogs/x/test.log",
+		"docs/bazel-out/k8-fastbuild/bin/notes.ts",
+		"bazel-out/k8-fastbuild/bin/",
+	} {
+		t.Run(uri, func(t *testing.T) {
+			assert.Equal(t, uri, parseSingleFilePath(t, uri))
+		})
+	}
+}
+
 func TestParseCleanPathUnchanged(t *testing.T) {
 	parser := sarif.NewParser()
 	findings, err := parser.Parse(context.Background(), readFixture(t, "minimal.sarif.json"))

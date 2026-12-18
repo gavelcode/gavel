@@ -1,5 +1,15 @@
 ## Unreleased
 
+### Findings
+
+- **Fixed: findings under `bazel-out/<config>/bin/` are reported at their
+  workspace path.** ESLint findings carried the Bazel output prefix, so
+  `gavel_lint_file` answered "No findings" for a web file that had them, and
+  their fingerprints depended on the build platform. **Action required:** a
+  baseline that already lists ESLint findings sees them as new once after
+  upgrading; reset that project's baseline as described in
+  [docs/baseline.md](docs/baseline.md#resetting-the-baseline) and commit it.
+
 ## v0.1.0 — 2026-06-28
 
 ### Distribution

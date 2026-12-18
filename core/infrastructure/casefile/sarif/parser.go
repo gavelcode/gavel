@@ -149,6 +149,8 @@ func extractLocation(r result) (string, int) {
 const (
 	fileURIPrefix  = "file://"
 	execrootMarker = "execroot/_main/"
+	bazelOutPrefix = "bazel-out/"
+	bazelBinDir    = "/bin/"
 )
 
 func normalizePath(path string) string {
@@ -156,7 +158,19 @@ func normalizePath(path string) string {
 	if idx := strings.Index(path, execrootMarker); idx != -1 {
 		path = path[idx+len(execrootMarker):]
 	}
-	return path
+	return trimBazelBinPrefix(path)
+}
+
+func trimBazelBinPrefix(path string) string {
+	rest, ok := strings.CutPrefix(path, bazelOutPrefix)
+	if !ok {
+		return path
+	}
+	config, tail, ok := strings.Cut(rest, bazelBinDir)
+	if !ok || config == "" || strings.Contains(config, "/") || tail == "" {
+		return path
+	}
+	return tail
 }
 
 func extractFingerprintValue(run result, toolName, filePath string, line int, src SourceReader) string {

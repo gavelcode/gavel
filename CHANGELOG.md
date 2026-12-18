@@ -5,6 +5,11 @@
 - **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
   rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
   other analysis tools already were.
+- **Fixed: a quick or scoped run no longer replaces the stored verdict.**
+  `gavel judge --quick`, `--affected` and `--target-file` (and every MCP tool
+  built on them) overwrote `.gavel/results/<project>/verdict.json` with a
+  partial result, which `gavel report` then delivered as the verdict. Only a
+  full run stores it.
 
 ### Findings
 

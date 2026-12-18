@@ -59,7 +59,13 @@ func RunAnalysis(ctx context.Context, config AnalysisConfig) (*AnalysisResult, e
 }
 
 func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) (*AnalysisResult, error) {
-	args, err := buildBazelArgs(config)
+	bepPath, cleanup, err := newBuildEventFile("gavel-analysis-")
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
+	args, err := buildBazelArgs(config, bepPath)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +73,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	stdout, stderr, runErr := cmd.Run(ctx, config.Workspace, "bazel", args...)
 	output := string(stdout) + string(stderr)
 
-	binDir, err := bazelBinDir(ctx, cmd, config.Workspace)
+	reported, err := submissionFiles(bepPath)
 	if err != nil {
 		if runErr != nil {
 			return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
@@ -75,8 +81,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return nil, err
 	}
 
-	scopedDirs := scopeBinDirs(binDir, config.Targets)
-	sarifFiles, err := collectScopedSARIF(scopedDirs, config.Aspects)
+	sarifFiles, err := collectReportedSARIF(reported, config)
 	if err != nil {
 		return nil, fmt.Errorf("collect sarif: %w", err)
 	}
@@ -133,7 +138,7 @@ func coverageFailureKind(runErr error) error {
 	return nil
 }
 
-func buildBazelArgs(config AnalysisConfig) ([]string, error) {
+func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 	var args []string
 	if config.IncludeCoverage {
 		args = append(args, "coverage")
@@ -151,6 +156,8 @@ func buildBazelArgs(config AnalysisConfig) ([]string, error) {
 		"--aspects="+catalog.AspectPaths(config.Aspects),
 		"--output_groups=gavel_submissions",
 		"--keep_going",
+		"--build_event_json_file="+bepPath,
+		"--remote_download_toplevel",
 	)
 	seenFlag := make(map[string]bool)
 	for _, aspect := range config.Aspects {
@@ -287,30 +294,47 @@ func isWithin(parent, child string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func scopeBinDirs(binDir string, targets []string) []string {
-	if len(targets) == 0 {
-		return []string{binDir}
+func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][][]byte, error) {
+	include, _ := parseTargetScopes(config.Targets)
+	result := make(map[string][][]byte)
+	for _, file := range reported {
+		if !inTargetScope(file.name, include) {
+			continue
+		}
+		var data []byte
+		for _, asp := range config.Aspects {
+			if !strings.HasSuffix(file.name, sarifSuffix(asp)) {
+				continue
+			}
+			if data == nil {
+				var err error
+				if data, err = os.ReadFile(file.path); err != nil {
+					return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
+				}
+			}
+			result[asp.Name] = append(result[asp.Name], data)
+		}
 	}
-	include, _ := parseTargetScopes(targets)
-	candidates := make([]string, 0, len(include))
-	for _, scope := range include {
-		candidates = append(candidates, filepath.Join(binDir, filepath.FromSlash(scope.pkg)))
-	}
-	return existingDirs(candidates)
+	return result, nil
 }
 
-func collectScopedSARIF(dirs []string, aspects []catalog.Aspect) (map[string][][]byte, error) {
-	merged := make(map[string][][]byte)
-	for _, dir := range dirs {
-		files, err := collectAllSARIF(dir, aspects)
-		if err != nil {
-			return nil, err
-		}
-		for name, data := range files {
-			merged[name] = append(merged[name], data...)
+func sarifSuffix(asp catalog.Aspect) string {
+	if asp.SARIFSuffix == "" {
+		return ".sarif"
+	}
+	return asp.SARIFSuffix
+}
+
+func inTargetScope(name string, include []targetScope) bool {
+	if len(include) == 0 {
+		return true
+	}
+	for _, scope := range include {
+		if scope.pkg == "" || strings.HasPrefix(name, scope.pkg+"/") {
+			return true
 		}
 	}
-	return merged, nil
+	return false
 }
 
 func extractPackagePath(target string) string {
@@ -321,20 +345,6 @@ func extractPackagePath(target string) string {
 	target = strings.TrimSuffix(target, "...")
 	target = strings.TrimSuffix(target, "/")
 	return target
-}
-
-func collectAllSARIF(binDir string, aspects []catalog.Aspect) (map[string][][]byte, error) {
-	result := make(map[string][][]byte)
-	for _, asp := range aspects {
-		files, err := CollectSARIFFiles(binDir, asp.SARIFSuffix)
-		if err != nil {
-			return nil, err
-		}
-		if len(files) > 0 {
-			result[asp.Name] = files
-		}
-	}
-	return result, nil
 }
 
 func SARIFReportsFromResult(result *AnalysisResult, aspects []catalog.Aspect) []SARIFReport {

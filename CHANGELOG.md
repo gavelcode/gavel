@@ -21,6 +21,11 @@
   upgrading; reset that project's baseline as described in
   [docs/baseline.md](docs/baseline.md#resetting-the-baseline) and commit it.
 
+- **Fixed: `gavel judge` reads only the SARIF the build reported.** It walked
+  `bazel-bin`, so reports left there by deleted packages or renamed targets
+  were judged as current. It now takes the files Bazel reports for the run,
+  as bridges already did, and no longer calls `bazel info`.
+
 ## v0.1.0 — 2026-06-28
 
 ### Distribution

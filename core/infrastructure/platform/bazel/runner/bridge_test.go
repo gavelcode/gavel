@@ -13,9 +13,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bepHook plays bazel: it writes the given files and a build event stream
-// that reports exactly `reported` as the aspect's gavel_submissions outputs.
+type bepStream struct {
+	dir           string
+	reported      []string
+	nested        bool
+	execRoot      bool
+	bytestream    bool
+	workspaceLast bool
+}
+
 func bepHook(t *testing.T, dir string, reported []string, nested bool) func(string, []string) {
+	t.Helper()
+	return bepStream{dir: dir, reported: reported, nested: nested}.hook(t)
+}
+
+func emptyBEP(t *testing.T) func(string, []string) {
+	t.Helper()
+	return bepHook(t, t.TempDir(), nil, false)
+}
+
+// hook plays bazel: it writes a build event stream that reports exactly
+// `reported` as the aspect's gavel_submissions outputs.
+func (s bepStream) hook(t *testing.T) func(string, []string) {
 	t.Helper()
 	return func(_ string, args []string) {
 		var bepPath string
@@ -24,16 +43,29 @@ func bepHook(t *testing.T, dir string, reported []string, nested bool) func(stri
 				bepPath = value
 			}
 		}
-		require.NotEmpty(t, bepPath, "bridge runs must ask bazel for the build event stream")
+		require.NotEmpty(t, bepPath, "runs must ask bazel for the build event stream")
+		prefix := []string{"bazel-out", "k8-fastbuild", "bin"}
 		var lines []string
-		files := make([]map[string]any, 0, len(reported))
-		for _, name := range reported {
-			files = append(files, map[string]any{"name": name, "uri": "file://" + filepath.Join(dir, name)})
+		workspace := mustJSON(t, map[string]any{"id": map[string]any{"workspace": map[string]any{}}, "workspaceInfo": map[string]any{"localExecRoot": s.dir}})
+		if s.execRoot && !s.workspaceLast {
+			lines = append(lines, workspace)
+		}
+		files := make([]map[string]any, 0, len(s.reported))
+		for _, name := range s.reported {
+			file := map[string]any{"name": name, "uri": "file://" + filepath.Join(s.dir, name)}
+			if s.execRoot {
+				file["pathPrefix"] = prefix
+				file["uri"] = "file://" + filepath.Join(s.dir, filepath.Join(prefix...), name)
+			}
+			if s.bytestream {
+				file["uri"] = "bytestream://remote.example/blobs/abc/123"
+			}
+			files = append(files, file)
 		}
 		leaf := map[string]any{"id": map[string]any{"namedSet": map[string]any{"id": "0"}}, "namedSetOfFiles": map[string]any{"files": files}}
 		sets := []map[string]any{{"id": "0"}}
 		lines = append(lines, mustJSON(t, leaf))
-		if nested {
+		if s.nested {
 			parent := map[string]any{"id": map[string]any{"namedSet": map[string]any{"id": "1"}}, "namedSetOfFiles": map[string]any{"fileSets": []map[string]any{{"id": "0"}}}}
 			lines = append(lines, mustJSON(t, parent))
 			sets = []map[string]any{{"id": "1"}}
@@ -46,8 +78,20 @@ func bepHook(t *testing.T, dir string, reported []string, nested bool) func(stri
 			}},
 		}
 		lines = append(lines, mustJSON(t, completed))
+		if s.execRoot && s.workspaceLast {
+			lines = append(lines, workspace)
+		}
 		require.NoError(t, os.WriteFile(bepPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
 	}
+}
+
+func indexOf(args []string, want string) int {
+	for i, arg := range args {
+		if arg == want {
+			return i
+		}
+	}
+	return -1
 }
 
 func mustJSON(t *testing.T, value any) string {

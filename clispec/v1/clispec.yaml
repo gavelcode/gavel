@@ -22,6 +22,63 @@ globals:
     0: Success
     1: Error or failure condition (command-specific)
 
+x-analysis-flags: &analysis_flags
+  config:
+    type: string
+    description: >
+      Path to gavel.yaml. Resolution order: flag value,
+      .gavel/gavel.yaml, gavel.yaml, then defaults to .gavel/gavel.yaml.
+  commit:
+    type: string
+    field: CommitSHA
+    description: Commit SHA. Auto-detected from git if not provided.
+  branch:
+    type: string
+    description: Branch name. Auto-detected from git if not provided.
+  json:
+    type: bool
+    field: JSONOutput
+    default: false
+    description: Output results as JSON.
+  timeout:
+    type: duration
+    default: 30m
+    description: Maximum time for the entire judge run.
+  project:
+    type: string
+    description: Analyze only the named project. Error if not found in config.
+  summary:
+    type: bool
+    default: false
+    description: Print only the verdict, delta, and rulings; omit the per-finding list.
+  absolute:
+    type: bool
+    default: false
+    description: Evaluate quality gate on total findings, ignoring baseline.
+  no-baseline-update:
+    type: bool
+    default: false
+    field: NoBaselineUpdate
+    description: Evaluate the delta but do not persist any baseline changes or submit the run to the server. Used by read-only tooling; the normal gate still updates the baseline.
+  server:
+    type: string
+    field: ServerURL
+    env: GAVEL_SERVER_URL
+    description: Gavel server URL for shared baseline and result submission.
+  token:
+    type: string
+    field: ServerToken
+    env: GAVEL_TOKEN
+    sensitive: true
+    description: API token for server authentication.
+  output-sarif:
+    type: string
+    field: OutputSARIF
+    description: Write merged SARIF 2.1.0 report to the specified file path.
+  gavelspace:
+    type: string
+    description: Associate analysis with a gavelspace (multi-repo group).
+
 commands:
   judge:
     package: core/userinterface/cli/judge
@@ -44,55 +101,8 @@ commands:
       - command: gavel judge --json
         description: Output results as JSON
 
-    flags: &judge_flags
-      config:
-        type: string
-        description: >
-          Path to gavel.yaml. Resolution order: flag value,
-          .gavel/gavel.yaml, gavel.yaml, then defaults to .gavel/gavel.yaml.
-      commit:
-        type: string
-        field: CommitSHA
-        description: Commit SHA. Auto-detected from git if not provided.
-      branch:
-        type: string
-        description: Branch name. Auto-detected from git if not provided.
-      json:
-        type: bool
-        field: JSONOutput
-        default: false
-        description: Output results as JSON.
-      timeout:
-        type: duration
-        default: 30m
-        description: Maximum time for the entire judge run.
-      project:
-        type: string
-        description: Analyze only the named project. Error if not found in config.
-      summary:
-        type: bool
-        default: false
-        description: Print only the verdict, delta, and rulings; omit the per-finding list.
-      absolute:
-        type: bool
-        default: false
-        description: Evaluate quality gate on total findings, ignoring baseline.
-      no-baseline-update:
-        type: bool
-        default: false
-        field: NoBaselineUpdate
-        description: Evaluate the delta but do not persist any baseline changes or submit the run to the server. Used by read-only tooling; the normal gate still updates the baseline.
-      server:
-        type: string
-        field: ServerURL
-        env: GAVEL_SERVER_URL
-        description: Gavel server URL for shared baseline and result submission.
-      token:
-        type: string
-        field: ServerToken
-        env: GAVEL_TOKEN
-        sensitive: true
-        description: API token for server authentication.
+    flags:
+      <<: *analysis_flags
       require-submit:
         type: bool
         default: false
@@ -109,15 +119,8 @@ commands:
       pr-branch:
         type: string
         description: Pull request source branch.
-      output-sarif:
-        type: string
-        field: OutputSARIF
-        description: Write merged SARIF 2.1.0 report to the specified file path.
-      gavelspace:
-        type: string
-        description: Associate analysis with a gavelspace (multi-repo group).
 
-    constraints: &judge_constraints
+    constraints:
       - type: implies
         flag: require-submit
         requires: [server, token]
@@ -276,7 +279,7 @@ commands:
       Runs the Bazel lint and architecture aspects only, skipping tests and
       coverage collection, and evaluates the quality gate on findings and
       architecture violations.
-      Faster than 'gavel judge' and never overwrites the cached verdict that
+      Faster than 'gavel judge', never submits results to a server, and never overwrites the cached verdict that
       'gavel report' delivers. Supports narrowing the run to the Bazel
       target owning a single file. Exits 1 on
       verdict fail (no error message printed) or on any runtime error
@@ -292,7 +295,12 @@ commands:
         description: Write merged SARIF report
 
     flags:
-      <<: *judge_flags
+      <<: *analysis_flags
+      server:
+        type: string
+        field: ServerURL
+        env: GAVEL_SERVER_URL
+        description: Gavel server URL to read the shared baseline from. gavel lint never submits results.
       timeout:
         type: duration
         default: 30m
@@ -301,8 +309,6 @@ commands:
         type: string
         field: TargetFile
         description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.
-
-    constraints: *judge_constraints
 
     exit_codes: *judge_exit_codes
 

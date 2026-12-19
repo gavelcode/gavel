@@ -20,7 +20,7 @@ func RunProject(
 	if deps.ServerClient != nil && opts.NoBaselineUpdate && opts.RequireSubmit {
 		return Result{}, errors.New("--require-submit cannot be used with a run that does not update the baseline (--no-baseline-update or --target-file)")
 	}
-	if deps.ServerClient != nil && !opts.NoBaselineUpdate {
+	if deps.ServerClient != nil && !opts.NoBaselineUpdate && !opts.Quick {
 		return RunServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}
 	return RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)

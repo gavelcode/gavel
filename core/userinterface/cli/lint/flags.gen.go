@@ -18,12 +18,7 @@ type Options struct {
 	JSONOutput bool
 	NoBaselineUpdate bool
 	OutputSARIF string
-	PRAuthor string
-	PRBranch string
-	PRNumber int
-	PRTitle string
 	Project string
-	RequireSubmit bool
 	ServerURL string
 	Summary bool
 	TargetFile string
@@ -41,13 +36,8 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")
 	cmd.Flags().BoolVar(&opts.NoBaselineUpdate, "no-baseline-update", false, "Evaluate the delta but do not persist any baseline changes or submit the run to the server. Used by read-only tooling; the normal gate still updates the baseline.")
 	cmd.Flags().StringVar(&opts.OutputSARIF, "output-sarif", "", "Write merged SARIF 2.1.0 report to the specified file path.")
-	cmd.Flags().StringVar(&opts.PRAuthor, "pr-author", "", "Pull request author.")
-	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch.")
-	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number. Creates or updates PR record on server.")
-	cmd.Flags().StringVar(&opts.PRTitle, "pr-title", "", "Pull request title.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config.")
-	cmd.Flags().BoolVar(&opts.RequireSubmit, "require-submit", false, "Exit with error if server submission fails. Default behavior is warn and continue.")
-	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL for shared baseline and result submission.")
+	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL to read the shared baseline from. gavel lint never submits results.")
 	cmd.Flags().BoolVar(&opts.Summary, "summary", false, "Print only the verdict, delta, and rulings; omit the per-finding list.")
 	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.")
 	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30 * time.Minute, "Maximum time for the entire lint run.")

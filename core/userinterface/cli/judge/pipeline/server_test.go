@@ -297,8 +297,16 @@ func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
 	assert.Zero(t, requests)
 }
 
-func TestRunProject_BaselineUpdateSubmits(t *testing.T) {
-	_, err, requests := runProjectWithServer(t, Options{Quick: true})
+func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
+	result, err, requests := runProjectWithServer(t, Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Zero(t, requests)
+}
+
+func TestRunProject_FullRunSubmits(t *testing.T) {
+	_, err, requests := runProjectWithServer(t, Options{})
 
 	require.NoError(t, err)
 	assert.Positive(t, requests)

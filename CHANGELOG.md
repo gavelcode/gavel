@@ -10,6 +10,9 @@
   --target-file` analyses only part of a project, yet it replaced the project's
   baseline with that partial result, so the next full run reported everything
   outside the scope as new.
+- **`gavel lint` never submits to the server.** It may still read the shared
+  baseline with `--server`, but it lost `--require-submit` and the `--pr-*`
+  flags; only a full `gavel judge` that updates the baseline submits.
 - **Breaking: `gavel lint` replaces `gavel judge --quick`.** The findings-only
   run is its own verb and the `--quick` flag is gone. `--target-file`,
   which implied it, moved to `gavel lint`; `gavel judge` is always the full run.

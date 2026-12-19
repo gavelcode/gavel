@@ -84,8 +84,7 @@ func TestNewCommand_ForwardsTheSharedFlags(t *testing.T) {
 	require.NoError(t, execute(t, runner,
 		"--config=cfg.yaml", "--commit=abc", "--branch=feat", "--json", "--timeout=5m",
 		"--project=core", "--summary", "--absolute", "--no-baseline-update",
-		"--server=https://gavel.example.com", "--token=secret", "--require-submit",
-		"--pr-number=7", "--pr-title=title", "--pr-author=me", "--pr-branch=feat",
+		"--server=https://gavel.example.com", "--token=secret",
 		"--output-sarif=out.sarif", "--gavelspace=space",
 	))
 
@@ -102,11 +101,6 @@ func TestNewCommand_ForwardsTheSharedFlags(t *testing.T) {
 	assert.True(t, got.NoBaselineUpdate)
 	assert.Equal(t, "https://gavel.example.com", got.ServerURL)
 	assert.Equal(t, "secret", got.ServerToken)
-	assert.True(t, got.RequireSubmit)
-	assert.Equal(t, 7, got.PRNumber)
-	assert.Equal(t, "title", got.PRTitle)
-	assert.Equal(t, "me", got.PRAuthor)
-	assert.Equal(t, "feat", got.PRBranch)
 	assert.Equal(t, "out.sarif", got.OutputSARIF)
 	assert.Equal(t, "space", got.Gavelspace)
 }
@@ -123,4 +117,14 @@ func TestNewCommand_PropagatesRunnerError(t *testing.T) {
 	err := execute(t, runner)
 
 	require.ErrorIs(t, err, judge.ErrVerdictFail)
+}
+
+func TestNewCommand_DoesNotExposeSubmissionFlags(t *testing.T) {
+	cmd := lint.NewCommand(&recordingRunner{})
+
+	for _, name := range []string{"require-submit", "pr-number", "pr-title", "pr-author", "pr-branch"} {
+		assert.Nil(t, cmd.Flags().Lookup(name), name)
+	}
+	assert.NotNil(t, cmd.Flags().Lookup("server"))
+	assert.NotNil(t, cmd.Flags().Lookup("token"))
 }

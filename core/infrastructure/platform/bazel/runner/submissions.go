@@ -56,6 +56,9 @@ type bepEvent struct {
 	WorkspaceInfo *struct {
 		LocalExecRoot string `json:"localExecRoot"`
 	} `json:"workspaceInfo"`
+	TestResult *struct {
+		TestActionOutput []bepFile `json:"testActionOutput"`
+	} `json:"testResult"`
 	Completed *struct {
 		OutputGroup []struct {
 			Name     string `json:"name"`
@@ -157,4 +160,37 @@ func localPath(uri string) (string, error) {
 		return "", fmt.Errorf("build reported an output that is not a local file: %q", uri)
 	}
 	return parsed.Path, nil
+}
+
+// reportedCoverageFiles lists the test.lcov files the build reported; ok is
+// false when the stream has none or any is not a local file.
+func reportedCoverageFiles(bepPath string) ([]string, bool) {
+	data, err := os.ReadFile(bepPath)
+	if err != nil {
+		return nil, false
+	}
+	var paths []string
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 0, initialBuildEventBuffer), maxBuildEventBytes)
+	for scanner.Scan() {
+		var event bepEvent
+		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.TestResult == nil {
+			continue
+		}
+		for _, output := range event.TestResult.TestActionOutput {
+			if output.Name != "test.lcov" {
+				continue
+			}
+			path, err := localPath(output.URI)
+			if err != nil {
+				return nil, false
+			}
+			paths = append(paths, path)
+		}
+	}
+	if scanner.Err() != nil || len(paths) == 0 {
+		return nil, false
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), true
 }

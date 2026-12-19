@@ -27,6 +27,10 @@ const (
 
 const coverageRAMBudget = "memory=HOST_RAM*0.67"
 
+// coveragePlatformSuffix sends instrumented outputs to their own output
+// directory so they never overwrite the ones a normal build or test uses.
+const coveragePlatformSuffix = "gavel-coverage"
+
 type AnalysisConfig struct {
 	Workspace       string
 	Targets         []string
@@ -89,7 +93,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	result := &AnalysisResult{SARIFFiles: sarifFiles}
 
 	if config.IncludeCoverage {
-		result.CoverageData, result.CoverageWarning = collectCoverageDataWith(ctx, cmd, config.Workspace, config.Targets, runErr)
+		result.CoverageData, result.CoverageWarning = collectCoverage(ctx, cmd, config, bepPath, runErr)
 		result.Tests = testOutcome(runErr)
 	}
 
@@ -177,6 +181,7 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		args = append(args,
 			"--test_size_filters="+sizeFilters,
 			"--local_resources="+coverageRAMBudget,
+			"--platform_suffix="+coveragePlatformSuffix,
 		)
 	}
 	if config.TestTagFilters != "" {
@@ -388,8 +393,21 @@ func ToolsWithoutSubmissions(result *AnalysisResult, aspects []catalog.Aspect) [
 	return out
 }
 
+func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConfig, bepPath string, runErr error) ([]byte, error) {
+	files, ok := reportedCoverageFiles(bepPath)
+	if !ok {
+		return collectCoverageDataWith(ctx, cmd, config.Workspace, config.Targets, runErr)
+	}
+	data, count := mergeCoverageFiles(files)
+	return coverageOutcome(data, count, nil, runErr)
+}
+
 func collectCoverageDataWith(ctx context.Context, _ CommandRunner, workspace string, targets []string, runErr error) ([]byte, error) {
 	data, count, err := collectIndividualCoverageFiles(ctx, workspace, targets)
+	return coverageOutcome(data, count, err, runErr)
+}
+
+func coverageOutcome(data []byte, count int, err, runErr error) ([]byte, error) {
 	if err != nil {
 		if runErr != nil {
 			return nil, fmt.Errorf("bazel coverage failed and coverage collection failed: %w", runErr)

@@ -20,10 +20,11 @@ type Runner interface {
 	BridgeRunner
 }
 
-// BatchRunner serves every collector of one announced run from a single
-// combined bazel coverage invocation, so alternating build and coverage
-// invocations stop invalidating Bazel's analysis cache. Anything not announced
-// goes straight to the inner runner.
+// BatchRunner serves every collector of one announced run from one lint
+// bazel build and one separate bazel coverage run. Lint stays a plain build so
+// it shares Bazel's cache with the developer's own builds; coverage runs on
+// its own output directory so instrumented outputs never displace them.
+// Anything not announced goes straight to the inner runner.
 type BatchRunner struct {
 	inner Runner
 
@@ -34,10 +35,14 @@ type BatchRunner struct {
 type batchPlan struct {
 	plan collectevidence.CollectionPlan
 
-	once        sync.Once
-	result      *runner.AnalysisResult
-	err         error
+	lintOnce    sync.Once
+	lint        *runner.AnalysisResult
+	lintErr     error
 	soloBridges bool
+
+	coverageOnce sync.Once
+	coverage     *runner.AnalysisResult
+	coverageErr  error
 }
 
 func NewBatchRunner(inner Runner) *BatchRunner {
@@ -64,23 +69,30 @@ func (b *BatchRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 	if entry == nil {
 		return b.inner.RunAnalysis(ctx, config)
 	}
-	combined, err := b.combined(ctx, entry)
-	if err != nil {
-		return nil, err
-	}
-	served := &runner.AnalysisResult{
-		SARIFFiles:   make(map[string][]runner.SARIFFile),
-		BuildWarning: combined.BuildWarning,
-	}
-	for _, aspect := range config.Aspects {
-		if files, ok := combined.SARIFFiles[aspect.Name]; ok {
-			served.SARIFFiles[aspect.Name] = files
+	served := &runner.AnalysisResult{SARIFFiles: make(map[string][]runner.SARIFFile)}
+	if len(config.Aspects) > 0 {
+		lint, err := b.lintRun(ctx, entry)
+		if err != nil {
+			return nil, err
+		}
+		served.BuildWarning = lint.BuildWarning
+		for _, aspect := range config.Aspects {
+			if files, ok := lint.SARIFFiles[aspect.Name]; ok {
+				served.SARIFFiles[aspect.Name] = files
+			}
 		}
 	}
 	if config.IncludeCoverage {
-		served.CoverageData = combined.CoverageData
-		served.CoverageWarning = combined.CoverageWarning
-		served.Tests = combined.Tests
+		coverage, err := b.coverageRun(ctx, entry)
+		if err != nil {
+			return nil, err
+		}
+		if served.BuildWarning == nil {
+			served.BuildWarning = coverage.BuildWarning
+		}
+		served.CoverageData = coverage.CoverageData
+		served.CoverageWarning = coverage.CoverageWarning
+		served.Tests = coverage.Tests
 	}
 	return served, nil
 }
@@ -90,17 +102,17 @@ func (b *BatchRunner) RunBridge(ctx context.Context, config runner.BridgeConfig)
 	if entry == nil || !slices.ContainsFunc(entry.plan.Bridges, func(spec collectevidence.BridgeSpec) bool { return spec.Aspect == config.Aspect }) {
 		return b.inner.RunBridge(ctx, config)
 	}
-	combined, err := b.combined(ctx, entry)
+	lint, err := b.lintRun(ctx, entry)
 	if entry.soloBridges {
 		return b.inner.RunBridge(ctx, config)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if combined.BuildWarning != nil {
-		return nil, fmt.Errorf("bazel build failed (%v)", combined.BuildWarning)
+	if lint.BuildWarning != nil {
+		return nil, fmt.Errorf("bazel build failed (%v)", lint.BuildWarning)
 	}
-	files := combined.SARIFFiles[bridgeAspectPrefix+config.Aspect]
+	files := lint.SARIFFiles[bridgeAspectPrefix+config.Aspect]
 	if len(files) == 0 {
 		return nil, runner.NoBridgeSubmissionsError(config.SARIFSuffix)
 	}
@@ -113,16 +125,28 @@ func (b *BatchRunner) lookup(workspace string, targets, configs []string) *batch
 	return b.plans[planKey(workspace, targets, configs)]
 }
 
-func (b *BatchRunner) combined(ctx context.Context, entry *batchPlan) (*runner.AnalysisResult, error) {
-	entry.once.Do(func() { b.runCombined(ctx, entry) })
-	return entry.result, entry.err
+func (b *BatchRunner) lintRun(ctx context.Context, entry *batchPlan) (*runner.AnalysisResult, error) {
+	entry.lintOnce.Do(func() { b.runLint(ctx, entry) })
+	return entry.lint, entry.lintErr
 }
 
-func (b *BatchRunner) runCombined(ctx context.Context, entry *batchPlan) {
+func (b *BatchRunner) coverageRun(ctx context.Context, entry *batchPlan) (*runner.AnalysisResult, error) {
+	entry.coverageOnce.Do(func() {
+		entry.coverage, entry.coverageErr = b.inner.RunAnalysis(ctx, runner.AnalysisConfig{
+			Workspace:       entry.plan.Workspace,
+			Targets:         entry.plan.Targets,
+			IncludeCoverage: true,
+			BazelConfigs:    entry.plan.BazelConfigs,
+		})
+	})
+	return entry.coverage, entry.coverageErr
+}
+
+func (b *BatchRunner) runLint(ctx context.Context, entry *batchPlan) {
 	plan := entry.plan
 	selected, err := catalog.SelectedAspects(plan.ToolSelection, moduledeps.Detect(plan.Workspace))
 	if err != nil {
-		entry.err = err
+		entry.lintErr = err
 		return
 	}
 	all := slices.Clone(selected)
@@ -135,21 +159,20 @@ func (b *BatchRunner) runCombined(ctx context.Context, entry *batchPlan) {
 		})
 	}
 
-	entry.result, entry.err = b.inner.RunAnalysis(ctx, combinedConfig(plan, all))
-	if entry.err == nil || len(plan.Bridges) == 0 {
+	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, all))
+	if entry.lintErr == nil || len(plan.Bridges) == 0 {
 		return
 	}
-	entry.result, entry.err = b.inner.RunAnalysis(ctx, combinedConfig(plan, selected))
+	entry.lint, entry.lintErr = b.inner.RunAnalysis(ctx, lintConfig(plan, selected))
 	entry.soloBridges = true
 }
 
-func combinedConfig(plan collectevidence.CollectionPlan, aspects []catalog.Aspect) runner.AnalysisConfig {
+func lintConfig(plan collectevidence.CollectionPlan, aspects []catalog.Aspect) runner.AnalysisConfig {
 	return runner.AnalysisConfig{
-		Workspace:       plan.Workspace,
-		Targets:         plan.Targets,
-		Aspects:         aspects,
-		IncludeCoverage: true,
-		BazelConfigs:    plan.BazelConfigs,
+		Workspace:    plan.Workspace,
+		Targets:      plan.Targets,
+		Aspects:      aspects,
+		BazelConfigs: plan.BazelConfigs,
 	}
 }
 

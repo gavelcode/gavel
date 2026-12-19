@@ -25,6 +25,9 @@ type scriptedRunner struct {
 	analysisCalls  []runner.AnalysisConfig
 	bridgeCalls    []runner.BridgeConfig
 	analysisResult []*runner.AnalysisResult
+	coverageResult *runner.AnalysisResult
+	coverageErr    error
+	lintCalls      int
 	analysisErrs   []error
 	bridgeResult   *runner.BridgeResult
 	bridgeErr      error
@@ -33,8 +36,15 @@ type scriptedRunner struct {
 func (s *scriptedRunner) RunAnalysis(_ context.Context, config runner.AnalysisConfig) (*runner.AnalysisResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	call := len(s.analysisCalls)
 	s.analysisCalls = append(s.analysisCalls, config)
+	if config.IncludeCoverage {
+		if s.coverageResult == nil && s.coverageErr == nil {
+			return &runner.AnalysisResult{}, nil
+		}
+		return s.coverageResult, s.coverageErr
+	}
+	call := s.lintCalls
+	s.lintCalls++
 	if call < len(s.analysisErrs) && s.analysisErrs[call] != nil {
 		return nil, s.analysisErrs[call]
 	}
@@ -69,13 +79,18 @@ func sarifFile(name string) runner.SARIFFile {
 	return runner.SARIFFile{Name: name, Data: []byte(name)}
 }
 
-func combinedResult() *runner.AnalysisResult {
+func lintResult() *runner.AnalysisResult {
 	return &runner.AnalysisResult{
 		SARIFFiles: map[string][]runner.SARIFFile{
 			lintAspect:           {sarifFile("app/a.golangci.sarif")},
 			archAspect:           {sarifFile("app/a.archtest.sarif")},
 			"bridge:" + todoSpec: {sarifFile("app/a.todo.sarif")},
 		},
+	}
+}
+
+func coverageResult() *runner.AnalysisResult {
+	return &runner.AnalysisResult{
 		CoverageData:    []byte("lcov"),
 		CoverageWarning: runner.ErrCoverageNoTests,
 		Tests:           runner.TestsPassed,
@@ -110,9 +125,9 @@ func bridgeConfigFor(workspace string) runner.BridgeConfig {
 	return runner.BridgeConfig{Workspace: workspace, Targets: []string{"//app/...", "-//app/gen/..."}, Aspect: spec.Aspect, SARIFSuffix: spec.SARIFSuffix, BuildFlags: spec.BuildFlags, BazelConfigs: []string{"ci"}}
 }
 
-func TestBatchRunner_ServesLintCoverageArchtestAndBridgeFromOneInvocation(t *testing.T) {
+func TestBatchRunner_ServesLintArchtestAndBridgeFromOneBuildAndCoverageFromOneCoverageRun(t *testing.T) {
 	workspace := t.TempDir()
-	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{combinedResult()}}
+	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{lintResult()}, coverageResult: coverageResult()}
 	batch := collector.NewBatchRunner(inner)
 	end := batch.Begin(batchPlan(workspace, todoBridge()))
 	defer end()
@@ -128,10 +143,10 @@ func TestBatchRunner_ServesLintCoverageArchtestAndBridgeFromOneInvocation(t *tes
 	bridge, err := batch.RunBridge(ctx, bridgeConfigFor(workspace))
 	require.NoError(t, err)
 
-	require.Len(t, inner.analysisCalls, 1)
+	require.Len(t, inner.analysisCalls, 2)
 	assert.Empty(t, inner.bridgeCalls)
 	call := inner.analysisCalls[0]
-	assert.True(t, call.IncludeCoverage)
+	assert.False(t, call.IncludeCoverage)
 	assert.Equal(t, []string{"//app/...", "-//app/gen/..."}, call.Targets)
 	assert.Equal(t, []string{"ci"}, call.BazelConfigs)
 	require.Len(t, call.Aspects, 3)
@@ -141,6 +156,11 @@ func TestBatchRunner_ServesLintCoverageArchtestAndBridgeFromOneInvocation(t *tes
 	assert.Equal(t, todoSpec, call.Aspects[2].Path)
 	assert.Equal(t, ".todo.sarif", call.Aspects[2].SARIFSuffix)
 	assert.Equal(t, []string{"--f"}, call.Aspects[2].BuildFlags)
+	coverageCall := inner.analysisCalls[1]
+	assert.True(t, coverageCall.IncludeCoverage)
+	assert.Empty(t, coverageCall.Aspects)
+	assert.Equal(t, call.Targets, coverageCall.Targets)
+	assert.Equal(t, call.BazelConfigs, coverageCall.BazelConfigs)
 
 	assert.Equal(t, map[string][]runner.SARIFFile{lintAspect: {sarifFile("app/a.golangci.sarif")}}, lint.SARIFFiles)
 	assert.Nil(t, lint.CoverageData)
@@ -154,6 +174,61 @@ func TestBatchRunner_ServesLintCoverageArchtestAndBridgeFromOneInvocation(t *tes
 
 	assert.Equal(t, map[string][]runner.SARIFFile{archAspect: {sarifFile("app/a.archtest.sarif")}}, arch.SARIFFiles)
 	assert.Equal(t, []runner.SARIFFile{sarifFile("app/a.todo.sarif")}, bridge.Files)
+}
+
+func TestBatchRunner_CoverageOnlyRequestDoesNotRunLint(t *testing.T) {
+	workspace := t.TempDir()
+	inner := &scriptedRunner{coverageResult: coverageResult()}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace, todoBridge()))()
+
+	_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
+
+	require.NoError(t, err)
+	require.Len(t, inner.analysisCalls, 1)
+	assert.True(t, inner.analysisCalls[0].IncludeCoverage)
+}
+
+func TestBatchRunner_AspectOnlyRequestDoesNotRunCoverage(t *testing.T) {
+	workspace := t.TempDir()
+	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{lintResult()}}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace))()
+
+	_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], false))
+
+	require.NoError(t, err)
+	require.Len(t, inner.analysisCalls, 1)
+	assert.False(t, inner.analysisCalls[0].IncludeCoverage)
+}
+
+func TestBatchRunner_RequestNeedingBothRunsLintThenCoverage(t *testing.T) {
+	workspace := t.TempDir()
+	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{lintResult()}, coverageResult: coverageResult()}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace))()
+
+	served, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, selectedFor(t, workspace)[:1], true))
+
+	require.NoError(t, err)
+	require.Len(t, inner.analysisCalls, 2)
+	assert.False(t, inner.analysisCalls[0].IncludeCoverage)
+	assert.True(t, inner.analysisCalls[1].IncludeCoverage)
+	assert.Len(t, served.SARIFFiles[lintAspect], 1)
+	assert.Equal(t, []byte("lcov"), served.CoverageData)
+}
+
+func TestBatchRunner_CoverageRunBuildWarningReachesACoverageOnlyRequest(t *testing.T) {
+	workspace := t.TempDir()
+	warning := errors.New("bazel build had failures: boom")
+	inner := &scriptedRunner{coverageResult: &runner.AnalysisResult{BuildWarning: warning}}
+	batch := collector.NewBatchRunner(inner)
+	defer batch.Begin(batchPlan(workspace))()
+
+	served, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
+
+	require.NoError(t, err)
+	assert.Equal(t, warning, served.BuildWarning)
 }
 
 func TestBatchRunner_PassesThroughWithoutAPlan(t *testing.T) {
@@ -206,7 +281,7 @@ func TestBatchRunner_PassesThroughWhenTargetsOrConfigsDiffer(t *testing.T) {
 
 func TestBatchRunner_BuildWarningFailsTheBridgeAndReachesLint(t *testing.T) {
 	workspace := t.TempDir()
-	result := combinedResult()
+	result := lintResult()
 	result.BuildWarning = errors.New("bazel build had failures: boom")
 	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{result}}
 	batch := collector.NewBatchRunner(inner)
@@ -223,7 +298,7 @@ func TestBatchRunner_BuildWarningFailsTheBridgeAndReachesLint(t *testing.T) {
 
 func TestBatchRunner_BridgeWithoutFilesGetsTheNoSubmissionsError(t *testing.T) {
 	workspace := t.TempDir()
-	result := combinedResult()
+	result := lintResult()
 	delete(result.SARIFFiles, "bridge:"+todoSpec)
 	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{result}}
 	batch := collector.NewBatchRunner(inner)
@@ -235,9 +310,9 @@ func TestBatchRunner_BridgeWithoutFilesGetsTheNoSubmissionsError(t *testing.T) {
 	assert.Equal(t, runner.NoBridgeSubmissionsError(".todo.sarif").Error(), err.Error())
 }
 
-func TestBatchRunner_CombinedFailureWithBridgesRetriesWithoutThemAndRunsBridgesAlone(t *testing.T) {
+func TestBatchRunner_LintFailureWithBridgesRetriesWithoutThemAndRunsBridgesAlone(t *testing.T) {
 	workspace := t.TempDir()
-	retry := combinedResult()
+	retry := lintResult()
 	delete(retry.SARIFFiles, "bridge:"+todoSpec)
 	inner := &scriptedRunner{
 		analysisErrs:   []error{errors.New("bridge bzl does not load")},
@@ -256,39 +331,47 @@ func TestBatchRunner_CombinedFailureWithBridgesRetriesWithoutThemAndRunsBridgesA
 	require.Len(t, inner.analysisCalls, 2)
 	assert.Len(t, inner.analysisCalls[0].Aspects, 3)
 	require.Len(t, inner.analysisCalls[1].Aspects, 2)
-	assert.True(t, inner.analysisCalls[1].IncludeCoverage)
+	assert.False(t, inner.analysisCalls[1].IncludeCoverage)
 	assert.Len(t, lint.SARIFFiles[lintAspect], 1)
 	require.Len(t, inner.bridgeCalls, 1)
 	assert.Equal(t, todoSpec, inner.bridgeCalls[0].Aspect)
 	assert.Len(t, bridge.Files, 1)
 }
 
-func TestBatchRunner_CombinedFailureWithoutBridgesIsReturnedToEveryCaller(t *testing.T) {
+func TestBatchRunner_LintFailureWithoutBridgesIsReturnedToEveryLintCaller(t *testing.T) {
 	workspace := t.TempDir()
 	boom := errors.New("analysis exploded")
-	inner := &scriptedRunner{analysisErrs: []error{boom}}
+	inner := &scriptedRunner{analysisErrs: []error{boom}, coverageResult: coverageResult()}
 	batch := collector.NewBatchRunner(inner)
 	defer batch.Begin(batchPlan(workspace))()
 	aspects := selectedFor(t, workspace)
 
-	_, lintErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[:1], false))
-	_, covErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
+	_, firstErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[:1], false))
+	_, secondErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[1:], false))
+	cov, covErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
 
-	assert.ErrorIs(t, lintErr, boom)
-	assert.ErrorIs(t, covErr, boom)
-	assert.Len(t, inner.analysisCalls, 1)
+	assert.ErrorIs(t, firstErr, boom)
+	assert.ErrorIs(t, secondErr, boom)
+	require.NoError(t, covErr)
+	assert.Equal(t, []byte("lcov"), cov.CoverageData)
+	assert.Len(t, inner.analysisCalls, 2)
 }
 
-func TestBatchRunner_ConcurrentCallersShareOneInvocation(t *testing.T) {
+func TestBatchRunner_ConcurrentCallersShareOneLintAndOneCoverageRun(t *testing.T) {
 	workspace := t.TempDir()
-	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{combinedResult()}}
+	inner := &scriptedRunner{analysisResult: []*runner.AnalysisResult{lintResult()}, coverageResult: coverageResult()}
 	batch := collector.NewBatchRunner(inner)
 	defer batch.Begin(batchPlan(workspace, todoBridge()))()
 	aspects := selectedFor(t, workspace)
 
 	var callers sync.WaitGroup
 	for range 8 {
-		callers.Add(2)
+		callers.Add(3)
+		go func() {
+			defer callers.Done()
+			_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
+			assert.NoError(t, err)
+		}()
 		go func() {
 			defer callers.Done()
 			_, err := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[:1], false))
@@ -302,5 +385,5 @@ func TestBatchRunner_ConcurrentCallersShareOneInvocation(t *testing.T) {
 	}
 	callers.Wait()
 
-	assert.Len(t, inner.analysisCalls, 1)
+	assert.Len(t, inner.analysisCalls, 2)
 }

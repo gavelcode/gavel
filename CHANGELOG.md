@@ -13,12 +13,14 @@
 
 ### Performance
 
-- **A full `gavel judge` makes one Bazel invocation per project.** Lint,
-  bridges, coverage and architecture ran as separate `build` and `coverage`
-  invocations, and switching between the two made Bazel redo work each time. A
-  full run is now a single `bazel coverage` carrying every aspect, so judging
-  an unchanged project costs about what `bazel coverage` alone does. A bridge's
-  `build_flags` therefore apply to the whole run. `--quick` is unchanged.
+- **`gavel judge` no longer makes your own `bazel build` and `bazel test`
+  redo work.** Lint, bridges and architecture now run as one `bazel build`,
+  which shares Bazel's cache with a normal build, and coverage runs as one
+  separate `bazel coverage` with `--platform_suffix=gavel-coverage`, so
+  instrumented outputs go to their own output directory instead of replacing
+  the normal ones. A repeated judge of an unchanged project is served from
+  cache. The first coverage run after upgrading rebuilds once into the new
+  directory. A bridge's `build_flags` apply to the whole lint build.
 
 ### Findings
 

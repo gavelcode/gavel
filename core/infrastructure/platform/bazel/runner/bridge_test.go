@@ -20,6 +20,8 @@ type bepStream struct {
 	execRoot      bool
 	bytestream    bool
 	workspaceLast bool
+	testLCOV      []string
+	lcovRemote    bool
 }
 
 func bepHook(t *testing.T, dir string, reported []string, nested bool) func(string, []string) {
@@ -80,6 +82,20 @@ func (s bepStream) hook(t *testing.T) func(string, []string) {
 		lines = append(lines, mustJSON(t, completed))
 		if s.execRoot && s.workspaceLast {
 			lines = append(lines, workspace)
+		}
+		for _, lcov := range s.testLCOV {
+			uri := "file://" + lcov
+			if s.lcovRemote {
+				uri = "bytestream://remote.example/blobs/cov/9"
+			}
+			result := map[string]any{
+				"id": map[string]any{"testResult": map[string]any{"label": "//app:app_test", "run": 1, "shard": 1, "attempt": 1}},
+				"testResult": map[string]any{"status": "PASSED", "testActionOutput": []map[string]any{
+					{"name": "test.log", "uri": "file:///logs/test.log"},
+					{"name": "test.lcov", "uri": uri},
+				}},
+			}
+			lines = append(lines, mustJSON(t, result))
 		}
 		require.NoError(t, os.WriteFile(bepPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
 	}

@@ -671,3 +671,60 @@ func TestNoBridgeSubmissionsError_NamesTheSuffix(t *testing.T) {
 
 	assert.Contains(t, err.Error(), `no SARIF files ending in ".todo.sarif"`)
 }
+
+func TestBuildBazelArgs_CoverageGetsItsOwnOutputDirectory(t *testing.T) {
+	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true}, "bep.json")
+	require.NoError(t, err)
+	assert.Contains(t, cov, "--platform_suffix="+coveragePlatformSuffix)
+
+	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	require.NoError(t, err)
+	for _, arg := range build {
+		assert.NotContains(t, arg, "platform_suffix")
+	}
+}
+
+func TestRunAnalysis_ReadsCoverageFromTheFilesTheBuildReported(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:stale.go\nend_of_record\n")
+	outDir := t.TempDir()
+	first := filepath.Join(outDir, "a", "coverage.dat")
+	second := filepath.Join(outDir, "b", "coverage.dat")
+	empty := filepath.Join(outDir, "c", "coverage.dat")
+	writeFile(t, outDir, "a/coverage.dat", "SF:a.go\nend_of_record")
+	writeFile(t, outDir, "b/coverage.dat", "SF:b.go\nend_of_record\n")
+	writeFile(t, outDir, "c/coverage.dat", "")
+	stream := bepStream{dir: outDir, testLCOV: []string{second, first, first, empty}}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
+	require.Len(t, fake.calls, 1)
+}
+
+func TestRunAnalysis_FallsBackToTestlogsWhenTheLCOVIsNotALocalFile(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:walked.go\nend_of_record\n")
+	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"unused"}, lcovRemote: true}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(result.CoverageData), "SF:walked.go")
+}
+
+func TestRunAnalysis_ReportedCoverageWithFailedTestsStaysPartial(t *testing.T) {
+	outDir := t.TempDir()
+	writeFile(t, outDir, "a/coverage.dat", "SF:a.go\nend_of_record\n")
+	stream := bepStream{dir: outDir, testLCOV: []string{filepath.Join(outDir, "a", "coverage.dat")}}
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{bazelExitTestsFailed}}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(result.CoverageData), "SF:a.go")
+	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+}

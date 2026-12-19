@@ -96,15 +96,9 @@ func collectIndividualCoverageFiles(ctx context.Context, workspace string, targe
 			if entry.Name() != "coverage.dat" {
 				return nil
 			}
-			data, err := os.ReadFile(path)
-			if err != nil || len(data) == 0 {
-				return nil
+			if appendCoverage(&merged, path) {
+				count++
 			}
-			merged.Write(data)
-			if data[len(data)-1] != '\n' {
-				merged.WriteByte('\n')
-			}
-			count++
 			return nil
 		})
 		if walkErr != nil {
@@ -115,6 +109,32 @@ func collectIndividualCoverageFiles(ctx context.Context, workspace string, targe
 		return nil, 0, nil
 	}
 	return merged.Bytes(), count, nil
+}
+
+func mergeCoverageFiles(paths []string) ([]byte, int) {
+	var merged bytes.Buffer
+	var count int
+	for _, path := range paths {
+		if appendCoverage(&merged, path) {
+			count++
+		}
+	}
+	if count == 0 {
+		return nil, 0
+	}
+	return merged.Bytes(), count
+}
+
+func appendCoverage(merged *bytes.Buffer, path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return false
+	}
+	merged.Write(data)
+	if data[len(data)-1] != '\n' {
+		merged.WriteByte('\n')
+	}
+	return true
 }
 
 func resolveTestlogsDir(ctx context.Context, workspace string) (string, error) {

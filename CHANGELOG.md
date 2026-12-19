@@ -2,6 +2,10 @@
 
 ### CLI
 
+- **Fixed: a scoped run no longer updates the baseline.** `gavel lint
+  --affected` and `--target-file` analyse only part of a project, yet they
+  replaced the project's baseline with that partial result, so the next full run
+  reported everything outside the scope as new.
 - **Breaking: `gavel lint` replaces `gavel judge --quick`.** The findings-only
   run is its own verb and the `--quick` flag is gone. `--affected`,
   `--target-file` and `--base-ref`, which implied it, moved to `gavel lint`;

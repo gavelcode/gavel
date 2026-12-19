@@ -1180,6 +1180,72 @@ func TestRun_AffectedResolvesWithScopedTargets(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func newBaselinedProject(t *testing.T) projectmodel.Project {
+	t.Helper()
+	proj := newProject(t, "core", "//core/...")
+	proj.UpdateBaseline(testDefaultBranch, []string{"fp-old"}, []string{"arch-old"}, nil, nil)
+	return proj
+}
+
+func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectmodel.Project, args ...string) projectmodel.Baseline {
+	t.Helper()
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(args)
+	require.NoError(t, cmd.Execute())
+
+	stored, err := dependencies.projectRepo.FindByID(context.Background(), tenant.LocalTenantID, proj.ID())
+	require.NoError(t, err)
+	return stored.Baseline(testDefaultBranch)
+}
+
+func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--target-file=main.go")
+
+	assert.Equal(t, []string{"fp-old"}, baseline.Fingerprints())
+	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
+}
+
+func TestRun_AffectedScopedRunLeavesBaselineUntouched(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies.source = &stubSourceContextWithChanges{changes: map[string][]int{"core/pkg/main.go": {1, 2}}}
+	dependencies.targetResolver = &stubTargetResolver{affectedTargets: []string{"//core/pkg:lib"}}
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--affected")
+
+	assert.Equal(t, []string{"fp-old"}, baseline.Fingerprints())
+	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
+}
+
+func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj)
+
+	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
+}
+
+func TestRun_AffectedWithoutScopeUpdatesBaseline(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{}
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--affected")
+
+	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
+}
+
 func TestRun_EmitResultsError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")

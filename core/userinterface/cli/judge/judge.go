@@ -376,6 +376,7 @@ func runProject(
 	interactive bool,
 ) (pipeline.Result, error) {
 	var cmdOpts []collectevidence.CommandOption
+	scopedRun := false
 	if opts.TargetFile != "" && deps.targetResolver != nil {
 		ownerTarget, ownerErr := deps.targetResolver.FindOwnerTarget(ctx, workspace, opts.TargetFile)
 		if ownerErr != nil {
@@ -387,6 +388,7 @@ func runProject(
 			return pipeline.Result{}, errProjectOutOfScope
 		}
 		cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
+		scopedRun = true
 		deps.log.Debug("target-file analysis", "file", opts.TargetFile, "target", ownerTarget)
 	} else if opts.Affected && deps.targetResolver != nil {
 		baseRef := opts.BaseRef
@@ -409,6 +411,7 @@ func runProject(
 			scoped := scopeTargetsToPattern(affected, project.TargetPattern, project.ExcludePatterns)
 			if len(scoped) > 0 {
 				cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
+				scopedRun = true
 			}
 			deps.log.Debug("affected analysis",
 				"changed_files", len(changedFiles),
@@ -455,7 +458,7 @@ func runProject(
 	pipeOpts := pipeline.Options{
 		Quick:            opts.Quick,
 		Absolute:         opts.Absolute,
-		NoBaselineUpdate: opts.NoBaselineUpdate,
+		NoBaselineUpdate: opts.NoBaselineUpdate || scopedRun,
 		RequireSubmit:    opts.RequireSubmit,
 		PRNumber:         opts.PRNumber,
 		PRTitle:          opts.PRTitle,

@@ -125,7 +125,7 @@ is not restated here so it cannot drift).
 Gavel's side of the arrangement:
 
 - **It runs the build itself** over the project's targets (also under
-  `--affected` scoping) with `--output_groups=gavel_submissions` plus the
+  `--target-file` scoping) with `--output_groups=gavel_submissions` plus the
   bridge's `build_flags`, and reads only the SARIF files **that build reported**
   whose name ends in `sarif_suffix`. It never scans `bazel-bin`, so files left by
   earlier builds cannot become findings.

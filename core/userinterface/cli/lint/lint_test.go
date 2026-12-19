@@ -48,15 +48,34 @@ func TestNewCommand_RunsTheJudgePipelineInQuickMode(t *testing.T) {
 	assert.True(t, runner.calls[0].Quick)
 }
 
-func TestNewCommand_AcceptsTheLintOnlyScopingFlags(t *testing.T) {
+func TestNewCommand_AcceptsTargetFile(t *testing.T) {
 	runner := &recordingRunner{}
 
-	require.NoError(t, execute(t, runner, "--affected", "--base-ref=origin/main", "--target-file=core/a.go"))
+	require.NoError(t, execute(t, runner, "--target-file=core/a.go"))
 
 	require.Len(t, runner.calls, 1)
-	assert.True(t, runner.calls[0].Affected)
-	assert.Equal(t, "origin/main", runner.calls[0].BaseRef)
 	assert.Equal(t, "core/a.go", runner.calls[0].TargetFile)
+}
+
+func TestNewCommand_RejectsRemovedScopingFlags(t *testing.T) {
+	for _, args := range [][]string{{"--affected"}, {"--base-ref", "main"}} {
+		t.Run(args[0], func(t *testing.T) {
+			runner := &recordingRunner{}
+
+			err := execute(t, runner, args...)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "unknown flag: "+args[0])
+			assert.Empty(t, runner.calls)
+		})
+	}
+}
+
+func TestNewCommand_RegistersNoAffectedFlags(t *testing.T) {
+	cmd := lint.NewCommand(&recordingRunner{})
+
+	assert.Nil(t, cmd.Flags().Lookup("affected"))
+	assert.Nil(t, cmd.Flags().Lookup("base-ref"))
 }
 
 func TestNewCommand_ForwardsTheSharedFlags(t *testing.T) {

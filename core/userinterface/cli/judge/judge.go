@@ -32,9 +32,7 @@ var errProjectOutOfScope = errors.New("project outside target-file scope")
 type RunOptions struct {
 	Options
 	Quick      bool
-	Affected   bool
 	TargetFile string
-	BaseRef    string
 }
 
 type Runner struct {
@@ -390,34 +388,6 @@ func runProject(
 		cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
 		scopedRun = true
 		deps.log.Debug("target-file analysis", "file", opts.TargetFile, "target", ownerTarget)
-	} else if opts.Affected && deps.targetResolver != nil {
-		baseRef := opts.BaseRef
-		if baseRef == "" {
-			baseRef = project.DefaultBranch
-		}
-		changedLines, clErr := deps.source.ChangedLines(ctx, workspace, baseRef)
-		if clErr != nil {
-			return pipeline.Result{}, fmt.Errorf("changed lines: %w", clErr)
-		}
-		if len(changedLines) > 0 {
-			changedFiles := make([]string, 0, len(changedLines))
-			for f := range changedLines {
-				changedFiles = append(changedFiles, f)
-			}
-			affected, affErr := deps.targetResolver.FindAffectedTargets(ctx, workspace, changedFiles, project.TargetPattern)
-			if affErr != nil {
-				return pipeline.Result{}, fmt.Errorf("find affected targets: %w", affErr)
-			}
-			scoped := scopeTargetsToPattern(affected, project.TargetPattern, project.ExcludePatterns)
-			if len(scoped) > 0 {
-				cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
-				scopedRun = true
-			}
-			deps.log.Debug("affected analysis",
-				"changed_files", len(changedFiles),
-				"affected_targets", len(affected),
-				"scoped_targets", len(scoped))
-		}
 	}
 
 	if len(project.ExcludePatterns) > 0 {

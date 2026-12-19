@@ -278,7 +278,7 @@ commands:
       architecture violations.
       Faster than 'gavel judge' and never overwrites the cached verdict that
       'gavel report' delivers. Supports narrowing the run to the Bazel
-      targets affected by changed files or owning a single file. Exits 1 on
+      target owning a single file. Exits 1 on
       verdict fail (no error message printed) or on any runtime error
       (message printed to stderr).
     examples:
@@ -286,8 +286,6 @@ commands:
         description: Findings and architecture only, skip tests and coverage
       - command: gavel lint --project mylib
         description: Lint a single project
-      - command: gavel lint --affected
-        description: Lint only targets affected by changed files
       - command: gavel lint --target-file core/domain/model.go
         description: Lint only the target owning one file
       - command: gavel lint --output-sarif report.sarif
@@ -299,18 +297,10 @@ commands:
         type: duration
         default: 30m
         description: Maximum time for the entire lint run.
-      affected:
-        type: bool
-        default: false
-        description: Analyze only Bazel targets affected by changed files (git diff against default branch).
       target-file:
         type: string
         field: TargetFile
         description: File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.
-      base-ref:
-        type: string
-        field: BaseRef
-        description: Git ref to diff against when using --affected. Defaults to the project's defaultBranch from gavel.yaml.
 
     constraints: *judge_constraints
 

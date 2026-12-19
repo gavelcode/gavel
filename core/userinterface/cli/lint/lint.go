@@ -25,12 +25,11 @@ and the cached verdict read by gavel report is left untouched.
 
 By default, the quality gate evaluates only NEW findings (compared against the
 baseline in .gavel/baseline/). Use --absolute to evaluate all findings regardless.
-Use --affected or --target-file to narrow the run to the Bazel targets that matter.
+Use --target-file to narrow the run to the Bazel target owning one file.
 
 Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 		Example: `  gavel lint
   gavel lint --project=payments
-  gavel lint --affected
   gavel lint --target-file=core/domain/model.go
   gavel lint --json
   gavel lint --output-sarif report.sarif`,
@@ -65,8 +64,6 @@ func toRunOptions(opts Options) judge.RunOptions {
 			ServerToken:      opts.ServerToken,
 		},
 		Quick:      true,
-		Affected:   opts.Affected,
 		TargetFile: opts.TargetFile,
-		BaseRef:    opts.BaseRef,
 	}
 }

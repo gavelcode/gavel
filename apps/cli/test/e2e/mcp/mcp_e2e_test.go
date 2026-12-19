@@ -138,7 +138,7 @@ func TestCallTool_Findings(t *testing.T) {
 
 	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
 		Name:      "gavel_findings",
-		Arguments: map[string]any{"affected": true},
+		Arguments: map[string]any{},
 	})
 	require.NoError(t, err)
 	require.False(t, result.IsError, "tool call should not be an error")

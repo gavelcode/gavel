@@ -46,9 +46,9 @@ never grows. If you introduce 10 new findings and the verdict fails,
 those 10 findings stay outside the baseline and will be reported as
 "new" on every subsequent run until you fix them or the verdict passes.
 
-When `--absolute` is used, the baseline is not updated at all. Scoped runs
-(`gavel lint --affected` resolving targets, and `--target-file`) never update it
-either, since they see only part of the project.
+When `--absolute` is used, the baseline is not updated at all. A scoped run
+(`gavel lint --target-file`) never updates it either, since it sees only part of
+the project.
 
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage

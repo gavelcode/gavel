@@ -11,8 +11,6 @@ import (
 // Options holds the parsed flag values for the lint command.
 type Options struct {
 	Absolute bool
-	Affected bool
-	BaseRef string
 	Branch string
 	CommitSHA string
 	Config string
@@ -36,8 +34,6 @@ type Options struct {
 // RegisterFlags binds all lint flags to the given Options struct.
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.Absolute, "absolute", false, "Evaluate quality gate on total findings, ignoring baseline.")
-	cmd.Flags().BoolVar(&opts.Affected, "affected", false, "Analyze only Bazel targets affected by changed files (git diff against default branch).")
-	cmd.Flags().StringVar(&opts.BaseRef, "base-ref", "", "Git ref to diff against when using --affected. Defaults to the project's defaultBranch from gavel.yaml.")
 	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch name. Auto-detected from git if not provided.")
 	cmd.Flags().StringVar(&opts.CommitSHA, "commit", "", "Commit SHA. Auto-detected from git if not provided.")
 	cmd.Flags().StringVar(&opts.Config, "config", "", "Path to gavel.yaml. Resolution order: flag value, .gavel/gavel.yaml, gavel.yaml, then defaults to .gavel/gavel.yaml.")

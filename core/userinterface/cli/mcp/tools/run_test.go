@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -494,11 +495,10 @@ func TestRunFindings_InvokesTheLintVerb(t *testing.T) {
 	assert.Equal(t, "lint --no-baseline-update --project core --json", strings.TrimSpace(args()))
 }
 
-func TestRunFindings_AffectedPassesTheAffectedFlag(t *testing.T) {
-	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
-	_, err := runFindings(context.Background(), cli, FindingsInput{Affected: true})
-	require.NoError(t, err)
-	assert.Equal(t, "lint --no-baseline-update --affected --json", strings.TrimSpace(args()))
+func TestFindingsInput_HasNoAffectedField(t *testing.T) {
+	_, found := reflect.TypeOf(FindingsInput{}).FieldByName("Affected")
+
+	assert.False(t, found)
 }
 
 func TestRunLintFile_InvokesTheLintVerb(t *testing.T) {

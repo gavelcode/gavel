@@ -3,16 +3,17 @@
 ### CLI
 
 - **Fixed: a scoped run no longer updates the baseline.** `gavel lint
-  --affected` and `--target-file` analyse only part of a project, yet they
-  replaced the project's baseline with that partial result, so the next full run
-  reported everything outside the scope as new.
+  --target-file` analyses only part of a project, yet it replaced the project's
+  baseline with that partial result, so the next full run reported everything
+  outside the scope as new.
 - **Breaking: `gavel lint` replaces `gavel judge --quick`.** The findings-only
-  run is its own verb and the `--quick` flag is gone. `--affected`,
-  `--target-file` and `--base-ref`, which implied it, moved to `gavel lint`;
-  `gavel judge` is always the full run. **Action required:** change
-  `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks.
-  The `gavel_judge` MCP tool lost its `quick` and `affected` inputs;
-  `gavel_findings` takes `affected`.
+  run is its own verb and the `--quick` flag is gone. `--target-file`,
+  which implied it, moved to `gavel lint`; `gavel judge` is always the full run.
+  `--affected` and `--base-ref` are removed: a plain `gavel lint` already
+  re-runs only what changed, through Bazel's cache. **Action required:** change
+  `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks, and
+  drop `--affected` and `--base-ref`. The `gavel_judge` MCP tool lost its
+  `quick` and `affected` inputs; `gavel_findings` lost `affected`.
 - **`gavel lint` now also checks architecture.** The architecture analysis
   already runs in the same Bazel build as the lint aspects, so lint paid for it
   and discarded the result; only tests and coverage are left to `gavel judge`.

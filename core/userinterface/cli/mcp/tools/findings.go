@@ -20,7 +20,6 @@ type FindingsInput struct {
 	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
 	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity, e.g. error or warning (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
-	Affected   bool   `json:"affected,omitempty"   jsonschema:"Analyze only targets affected by changed files (git diff against the default branch)"`
 }
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
@@ -41,9 +40,6 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	args := []string{"lint", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
-	}
-	if input.Affected {
-		args = append(args, "--affected")
 	}
 
 	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)

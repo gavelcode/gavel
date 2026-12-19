@@ -47,9 +47,6 @@ type stubSourceContext struct{}
 
 func (s stubSourceContext) CommitSHA(_ context.Context) (string, error) { return "abc123", nil }
 func (s stubSourceContext) Branch(_ context.Context) (string, error)    { return testDefaultBranch, nil }
-func (s stubSourceContext) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return nil, nil
-}
 
 type stubFindingsParser struct {
 	results []ingestfind.Parsed
@@ -312,18 +309,12 @@ func (s stubFindingsCollector) CollectFindings(_ context.Context, _ string, _ []
 }
 
 type stubTargetResolver struct {
-	ownerTarget     string
-	ownerErr        error
-	affectedTargets []string
-	affectedErr     error
+	ownerTarget string
+	ownerErr    error
 }
 
 func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (string, error) {
 	return s.ownerTarget, s.ownerErr
-}
-
-func (s *stubTargetResolver) FindAffectedTargets(_ context.Context, _ string, _ []string, _ string) ([]string, error) {
-	return s.affectedTargets, s.affectedErr
 }
 
 func newGavelspace(t *testing.T, name string) gavelspacemodel.Gavelspace {
@@ -554,16 +545,6 @@ func TestRun_ProjectFilter(t *testing.T) {
 	assert.Len(t, projects, 1)
 }
 
-func TestRun_AffectedSetsQuick(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
-
-	_, err := newJudgeCommand(t, finder, "--affected")
-
-	require.NoError(t, err)
-}
-
 func TestRun_TargetFileResolvesOwner(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
@@ -630,50 +611,6 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	projects := got["projects"].([]any)
 	require.Len(t, projects, 1)
 	assert.Equal(t, "core", projects[0].(map[string]any)["name"])
-}
-
-func TestRun_AffectedResolvesTargets(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gavelspace := newGavelspace(t, "test")
-
-	changedSource := &failingSource{}
-	changedSource.commitErr = nil
-	changedSource.branchErr = nil
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/main.go": {1, 2, 3}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{
-		affectedTargets: []string{"//core:lib", "//core:test"},
-	}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := newQuickCommand(dependencies)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-}
-
-type stubSourceContextWithChanges struct {
-	changes map[string][]int
-}
-
-func (s *stubSourceContextWithChanges) CommitSHA(_ context.Context) (string, error) {
-	return "abc123", nil
-}
-func (s *stubSourceContextWithChanges) Branch(_ context.Context) (string, error) {
-	return testDefaultBranch, nil
-}
-func (s *stubSourceContextWithChanges) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return s.changes, nil
 }
 
 func newProjectWithGate(t *testing.T, key, pattern string) projectmodel.Project {
@@ -1003,85 +940,6 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestRun_AffectedNoChangedLines(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.targetResolver = &stubTargetResolver{}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := newQuickCommand(dependencies)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-}
-
-type changedLinesErrorSource struct{}
-
-func (s *changedLinesErrorSource) CommitSHA(_ context.Context) (string, error) { return "abc", nil }
-func (s *changedLinesErrorSource) Branch(_ context.Context) (string, error) {
-	return testDefaultBranch, nil
-}
-func (s *changedLinesErrorSource) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return nil, errors.New("diff failed")
-}
-
-func TestRun_AffectedChangedLinesDiffError(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.source = &changedLinesErrorSource{}
-	dependencies.targetResolver = &stubTargetResolver{}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := newQuickCommand(dependencies)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "changed lines")
-}
-
-func TestRun_AffectedFindAffectedError(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gavelspace := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/main.go": {1, 2}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{affectedErr: errors.New("resolve failed")}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := newQuickCommand(dependencies)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "find affected targets")
-}
-
 func TestRun_SummaryTableWriteError(t *testing.T) {
 	p1 := newProject(t, "core", "//core/...")
 	p2 := newProject(t, "server", "//server/...")
@@ -1154,32 +1012,6 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestRun_AffectedResolvesWithScopedTargets(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/pkg/main.go": {1, 2}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{
-		affectedTargets: []string{"//core/pkg:lib", "//core/pkg:test"},
-	}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := newQuickCommand(dependencies)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-}
-
 func newBaselinedProject(t *testing.T) projectmodel.Project {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
@@ -1215,33 +1047,11 @@ func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
 	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
 }
 
-func TestRun_AffectedScopedRunLeavesBaselineUntouched(t *testing.T) {
-	proj := newBaselinedProject(t)
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{changes: map[string][]int{"core/pkg/main.go": {1, 2}}}
-	dependencies.targetResolver = &stubTargetResolver{affectedTargets: []string{"//core/pkg:lib"}}
-
-	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--affected")
-
-	assert.Equal(t, []string{"fp-old"}, baseline.Fingerprints())
-	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
-}
-
 func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
 	proj := newBaselinedProject(t)
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
 
 	baseline := runQuickAndLoadBaseline(t, dependencies, proj)
-
-	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
-}
-
-func TestRun_AffectedWithoutScopeUpdatesBaseline(t *testing.T) {
-	proj := newBaselinedProject(t)
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
-	dependencies.targetResolver = &stubTargetResolver{}
-
-	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--affected")
 
 	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
 }
@@ -1541,14 +1351,6 @@ func TestRun_QuickRunDoesNotStoreVerdict(t *testing.T) {
 	assert.NoFileExists(t, verdict)
 }
 
-func TestRun_AffectedRunDoesNotStoreVerdict(t *testing.T) {
-	workspace, verdict := newJudgeWorkspace(t)
-
-	_ = runJudgeInWorkspace(t, workspace, lintVerb, "--affected")
-
-	assert.NoFileExists(t, verdict)
-}
-
 func TestRun_QuickRunKeepsStoredVerdict(t *testing.T) {
 	workspace, verdict := newJudgeWorkspace(t)
 	_ = runJudgeInWorkspace(t, workspace)
@@ -1571,9 +1373,7 @@ func newQuickCommand(dependencies deps) *cobra.Command {
 		},
 	}
 	RegisterFlags(cmd, &opts.Options)
-	cmd.Flags().BoolVar(&opts.Affected, "affected", false, "")
 	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "")
-	cmd.Flags().StringVar(&opts.BaseRef, "base-ref", "", "")
 	return cmd
 }
 

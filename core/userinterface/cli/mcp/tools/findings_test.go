@@ -124,12 +124,12 @@ func TestRunFindings_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel judge")
+	assert.Contains(t, err.Error(), "execute gavel lint")
 }
 
 func TestRunFindings_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse judge output")
+	assert.Contains(t, err.Error(), "parse lint output")
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -294,16 +295,6 @@ func failingCLI(t *testing.T) *executor.CLI {
 	return executor.NewWithBinary(script, tmpDir)
 }
 
-func TestRunJudge_WithAffectedAndQuick(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`
-	cli := fakeCLI(t, judgeJSON)
-
-	result, err := runJudge(context.Background(), cli, JudgeInput{Affected: true, Quick: true})
-
-	require.NoError(t, err)
-	assert.Contains(t, result, "core — PASS")
-}
-
 func TestRunJudge_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -349,14 +340,14 @@ func TestRunLintFile_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel judge")
+	assert.Contains(t, err.Error(), "execute gavel lint")
 }
 
 func TestRunLintFile_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse judge output")
+	assert.Contains(t, err.Error(), "parse lint output")
 }
 
 func TestRunTrends_CLIError(t *testing.T) {
@@ -494,6 +485,27 @@ func TestRunFindings_PassesNoBaselineUpdate(t *testing.T) {
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--no-baseline-update")
+}
+
+func TestRunFindings_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runFindings(context.Background(), cli, FindingsInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --project core --json", strings.TrimSpace(args()))
+}
+
+func TestRunFindings_AffectedPassesTheAffectedFlag(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runFindings(context.Background(), cli, FindingsInput{Affected: true})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --affected --json", strings.TrimSpace(args()))
+}
+
+func TestRunLintFile_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go", Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --target-file main.go --project core --json", strings.TrimSpace(args()))
 }
 
 func TestRunLintFile_PassesNoBaselineUpdate(t *testing.T) {

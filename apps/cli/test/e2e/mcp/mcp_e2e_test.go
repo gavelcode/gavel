@@ -119,7 +119,7 @@ func TestCallTool_Judge(t *testing.T) {
 
 	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
 		Name:      "gavel_judge",
-		Arguments: map[string]any{"quick": true},
+		Arguments: map[string]any{},
 	})
 	require.NoError(t, err)
 	require.False(t, result.IsError, "tool call should not be an error")
@@ -130,6 +130,23 @@ func TestCallTool_Judge(t *testing.T) {
 	assert.Contains(t, text, "PASS")
 	assert.Contains(t, text, "Findings: 3")
 	assert.Contains(t, text, "Coverage: 92.5%")
+}
+
+func TestCallTool_Findings(t *testing.T) {
+	cli := executor.NewWithBinary(fakeGavelPath(t), t.TempDir())
+	session := connectServerAndClient(t, cli)
+
+	result, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
+		Name:      "gavel_findings",
+		Arguments: map[string]any{"affected": true},
+	})
+	require.NoError(t, err)
+	require.False(t, result.IsError, "tool call should not be an error")
+	require.NotEmpty(t, result.Content)
+
+	text := result.Content[0].(*mcpsdk.TextContent).Text
+	assert.Contains(t, text, "varnamelen")
+	assert.Contains(t, text, "core/a.go")
 }
 
 func TestCallTool_Validate(t *testing.T) {

@@ -59,22 +59,6 @@ func TestJudge_LocalMode(t *testing.T) {
 
 }
 
-func TestJudge_QuickMode(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	result := runGavel(t, "judge", "--json", "--quick", "--project=api-gateway")
-
-	var response struct {
-		Projects []struct {
-			CoveragePct *float64 `json:"coverage_percent"`
-		} `json:"projects"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(result.Stdout), &response))
-	require.Len(t, response.Projects, 1)
-	assert.Nil(t, response.Projects[0].CoveragePct, "quick mode should skip coverage")
-}
-
 func TestJudge_ServerMode(t *testing.T) {
 	cleanWorkspace(t)
 	t.Cleanup(func() { cleanWorkspace(t) })
@@ -113,42 +97,16 @@ func TestJudge_ServerMode(t *testing.T) {
 	})
 }
 
-func TestJudge_ServerMode_AutoCreateProject(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	sf := startServer(t)
-
-	result := runGavel(t, "judge", "--quick", "--project=api-gateway",
-		"--server="+sf.URL, "--token="+sf.Token)
-
-	require.True(t, result.ExitCode == 0 || result.ExitCode == 1,
-		"judge should run; stderr: %s", result.Stderr)
-	assert.NotContains(t, result.Stderr, "server submission failed",
-		"project should be auto-created on server")
-}
-
-func TestJudge_ServerMode_GracefulFallback(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	result := runGavel(t, "judge", "--quick", "--project=api-gateway",
-		"--server=http://127.0.0.1:1", "--token=fake")
-
-	assert.True(t, result.ExitCode == 0 || result.ExitCode == 1,
-		"should produce a local verdict (0 or 1), not a server error")
-	assert.Contains(t, result.Stderr, "server",
-		"stderr should warn about server failure")
-}
-
-func TestJudge_ServerMode_RequireSubmitFails(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	result := runGavel(t, "judge", "--quick", "--project=api-gateway",
-		"--server=http://127.0.0.1:1", "--token=fake", "--require-submit")
+func TestJudge_RejectsQuickFlag(t *testing.T) {
+	result := runGavel(t, "judge", "--quick", "--project=api-gateway")
 
 	assert.NotEqual(t, 0, result.ExitCode)
-	combined := result.Stdout + result.Stderr
-	assert.Contains(t, combined, "submit")
+	assert.Contains(t, result.Stderr, "unknown flag: --quick")
+}
+
+func TestJudge_RejectsAffectedFlag(t *testing.T) {
+	result := runGavel(t, "judge", "--affected", "--project=api-gateway")
+
+	assert.NotEqual(t, 0, result.ExitCode)
+	assert.Contains(t, result.Stderr, "unknown flag: --affected")
 }

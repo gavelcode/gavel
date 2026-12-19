@@ -20,7 +20,7 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_arch",
-		Description: "Check architecture layer violations (DDD layer rules). Returns per-project violations with rule, source and target packages. Runs a full analysis (not --quick) because architecture checks are skipped in quick mode.",
+		Description: "Check architecture layer violations (DDD layer rules). Returns per-project violations with rule, source and target packages. Runs a full gavel judge because gavel lint skips architecture checks.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
 		result, err := runArch(ctx, cli, input)
 		if err != nil {

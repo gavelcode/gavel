@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge"
+	"github.com/usegavel/gavel/core/userinterface/cli/lint"
 	gavelmcp "github.com/usegavel/gavel/core/userinterface/cli/mcp"
 	"github.com/usegavel/gavel/core/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/userinterface/cli/report"
@@ -74,13 +75,15 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	}
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "Enable debug logging")
 
-	root.AddCommand(judge.NewCommand(
+	runner := judge.NewRunner(
 		deps.FindingsHandler, deps.CoverageHandler,
 		deps.SubmitHandler, deps.CollectEvHandler,
 		deps.LoadWsHandler, deps.ProjectRepo, deps.FPSeeder,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.TargetQuery, deps.JudgeTargetResolver,
-	))
+	)
+	root.AddCommand(judge.NewCommand(runner))
+	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.ConfigInstaller, deps.ToolCatalog))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier))
 	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))

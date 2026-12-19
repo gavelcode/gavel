@@ -29,7 +29,19 @@ var ErrVerdictFail = errors.New("one or more projects failed the quality gate")
 
 var errProjectOutOfScope = errors.New("project outside target-file scope")
 
-func NewCommand(
+type RunOptions struct {
+	Options
+	Quick      bool
+	Affected   bool
+	TargetFile string
+	BaseRef    string
+}
+
+type Runner struct {
+	deps deps
+}
+
+func NewRunner(
 	findings *ingestfind.Handler,
 	coverage *ingestcov.Handler,
 	submitHandler *submit.Handler,
@@ -43,7 +55,7 @@ func NewCommand(
 	logger *slog.Logger,
 	targetQuery TargetQuery,
 	targetResolver TargetResolver,
-) *cobra.Command {
+) Runner {
 	if resolveWorkspace == nil {
 		panic("judge: WorkspaceResolver must not be nil")
 	}
@@ -54,8 +66,7 @@ func NewCommand(
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 
-	opts := Options{}
-	deps := deps{
+	return Runner{deps: deps{
 		findings:         findings,
 		coverage:         coverage,
 		submitH:          submitHandler,
@@ -69,7 +80,15 @@ func NewCommand(
 		log:              logger,
 		targetQuery:      targetQuery,
 		targetResolver:   targetResolver,
-	}
+	}}
+}
+
+func (r Runner) Run(cmd *cobra.Command, opts RunOptions) error {
+	return run(cmd, opts, r.deps)
+}
+
+func NewCommand(runner Runner) *cobra.Command {
+	opts := Options{}
 
 	cmd := &cobra.Command{
 		Use:   "judge",
@@ -85,38 +104,33 @@ The pipeline for each project:
 
 By default, the quality gate evaluates only NEW findings (compared against the
 baseline in .gavel/baseline/). Use --absolute to evaluate all findings regardless.
-Steps 2 and 3 are skipped with --quick. Use --project to analyze a single project.
+Use --project to analyze a single project, or gavel lint for a findings-only run.
 
 Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 		Example: `  gavel judge
   gavel judge --project=payments
-  gavel judge --quick
   gavel judge --absolute
   gavel judge --json
   gavel judge --timeout=10m
   gavel judge --output-sarif report.sarif`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, opts, deps)
+			return runner.Run(cmd, RunOptions{Options: opts})
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func storesVerdict(opts Options) bool {
+func storesVerdict(opts RunOptions) bool {
 	return !opts.Quick
 }
 
-func run(cmd *cobra.Command, opts Options, deps deps) error {
-	if opts.Affected || opts.TargetFile != "" {
-		opts.Quick = true
-	}
-
+func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	ctx, cancel := context.WithTimeout(cmd.Context(), opts.Timeout)
 	defer cancel()
 	writer := cmd.OutOrStdout()
 
-	workspace, view, err := setupWorkspace(ctx, writer, &opts, deps)
+	workspace, view, err := setupWorkspace(ctx, writer, &opts.Options, deps)
 	if err != nil {
 		return err
 	}
@@ -160,7 +174,7 @@ func run(cmd *cobra.Command, opts Options, deps deps) error {
 		return err
 	}
 
-	if err := emitResults(writer, results, opts, startedAt); err != nil {
+	if err := emitResults(writer, results, opts.Options, startedAt); err != nil {
 		return err
 	}
 	if storesVerdict(opts) {
@@ -168,7 +182,7 @@ func run(cmd *cobra.Command, opts Options, deps deps) error {
 			return fmt.Errorf("write results cache: %w", err)
 		}
 	}
-	if err := emitSARIF(writer, results, opts); err != nil {
+	if err := emitSARIF(writer, results, opts.Options); err != nil {
 		return err
 	}
 
@@ -243,7 +257,7 @@ func executeProjects(
 	projects []loadgavelspace.ProjectView,
 	commitSHA, branch string,
 	startedAt time.Time,
-	opts Options,
+	opts RunOptions,
 ) ([]pipeline.Result, error) {
 	interactive := !opts.JSONOutput && ui.IsTerminal(writer)
 	results := make([]pipeline.Result, 0, len(projects))
@@ -358,7 +372,7 @@ func runProject(
 	project loadgavelspace.ProjectView,
 	commitSHA, branch string,
 	startedAt time.Time,
-	opts Options,
+	opts RunOptions,
 	interactive bool,
 ) (pipeline.Result, error) {
 	var cmdOpts []collectevidence.CommandOption

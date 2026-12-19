@@ -72,7 +72,7 @@ func main() {
 	nccHandler := ingestncc.NewHandler(lcovParser)
 	classifyArchHandler := classifyarch.NewHandler()
 
-	bazelRunner := collector.NewBazelRunner()
+	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	vitestCoverage := collector.NewVitestCoverageCollector(logger)
@@ -89,6 +89,7 @@ func main() {
 		collectevidence.WithPerLineParser(lcovParser),
 		collectevidence.WithToolExecutionParser(sarifParser),
 		collectevidence.WithBridgeCollector(bridgeCollector),
+		collectevidence.WithBatcher(bazelRunner),
 	)
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)

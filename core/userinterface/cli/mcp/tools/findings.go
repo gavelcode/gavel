@@ -20,13 +20,14 @@ type FindingsInput struct {
 	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
 	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity, e.g. error or warning (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
+	Affected   bool   `json:"affected,omitempty"   jsonschema:"Analyze only targets affected by changed files (git diff against the default branch)"`
 }
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_findings",
-		Description: "Discover every lint finding across a project in one call. Runs a quick analysis (findings only, no coverage), returns a by-rule summary plus a flat file:line list with gate-blocking NEW findings sorted first. Filter by project, rule, or severity.",
+		Description: "Discover every lint finding across a project in one call. Runs gavel lint (findings only, no coverage), returns a by-rule summary plus a flat file:line list with gate-blocking NEW findings sorted first. Filter by project, rule, or severity.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input FindingsInput) (*mcp.CallToolResult, any, error) {
 		result, err := runFindings(ctx, cli, input)
 		if err != nil {
@@ -37,19 +38,22 @@ func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (string, error) {
-	args := []string{"judge", "--quick", "--no-baseline-update"}
+	args := []string{"lint", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
+	}
+	if input.Affected {
+		args = append(args, "--affected")
 	}
 
 	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
-		return "", fmt.Errorf("execute gavel judge: %w", err)
+		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
-		return "", fmt.Errorf("parse judge output: %w", err)
+		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
 	filtered := filterFindings(resp, input.Rule, input.Severity)

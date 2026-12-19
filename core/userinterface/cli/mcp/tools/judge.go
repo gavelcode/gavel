@@ -14,8 +14,6 @@ import (
 type JudgeInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
-	Quick      bool   `json:"quick,omitempty"      jsonschema:"Skip coverage and architecture checks (findings only)"`
-	Affected   bool   `json:"affected,omitempty"   jsonschema:"Analyze only targets affected by changed files. Implies --quick."`
 }
 
 func RegisterJudge(server *mcp.Server, cli *executor.CLI) {
@@ -37,12 +35,6 @@ func judgeArgs(input JudgeInput) []string {
 	args := []string{"judge", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
-	}
-	if input.Affected {
-		args = append(args, "--affected")
-	}
-	if input.Quick {
-		args = append(args, "--quick")
 	}
 	return args
 }

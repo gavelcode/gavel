@@ -13,12 +13,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache Bazel
-        uses: actions/cache@v6
+      # Each job keeps its own Bazel cache: a shared key is saved once, by
+      # whichever job finishes first, and then never again. Pull requests only
+      # restore; the save step at the end refreshes it on main.
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/bazel
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
-          restore-keys: bazel-${{ runner.os }}-
+          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
+            bazel-test-${{ runner.os }}-
+            bazel-${{ runner.os }}-
 
       - name: Install Bazelisk
         run: |
@@ -57,6 +63,13 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
+      - name: Save Bazel cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/bazel
+          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+
   # Dogfooding gate: gavel judges itself across all five projects. This is the
   # only job that exercises the analyzer aspects end-to-end — a stale ESLint
   # store-repair path silently broke the TypeScript aspect because nothing in CI
@@ -74,12 +87,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache Bazel
-        uses: actions/cache@v6
+      # Each job keeps its own Bazel cache: a shared key is saved once, by
+      # whichever job finishes first, and then never again. Pull requests only
+      # restore; the save step at the end refreshes it on main.
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/bazel
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
-          restore-keys: bazel-${{ runner.os }}-
+          key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
+            bazel-dogfood-${{ runner.os }}-
+            bazel-${{ runner.os }}-
 
       - name: Install Bazelisk
         run: |
@@ -112,6 +131,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bazel-bin/apps/cli/cmd/gavel/gavel_/gavel report --commit "$HEAD_SHA" --pr "$PR_NUMBER"
+
+      - name: Save Bazel cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/bazel
+          key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
 
   # Guards generated artifacts against drift from their source of truth:
   # OpenAPI (Go DTOs + TS client) and the clispec (CLI flags.gen.go).

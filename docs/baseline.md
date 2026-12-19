@@ -48,7 +48,8 @@ those 10 findings stay outside the baseline and will be reported as
 
 When `--absolute` is used, the baseline is not updated at all. A scoped run
 (`gavel lint --target-file`) never updates it either, since it sees only part of
-the project.
+the project. Such runs and `--no-baseline-update` runs are not submitted to the
+server either.
 
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage

@@ -2,6 +2,10 @@
 
 ### CLI
 
+- **Fixed: read-only runs are no longer submitted to the server.**
+  `--no-baseline-update`, scoped `--target-file` runs and the MCP tools used to
+  create a case file for the commit and replace the server-side baseline with
+  partial evidence; they now run locally and send nothing.
 - **Fixed: a scoped run no longer updates the baseline.** `gavel lint
   --target-file` analyses only part of a project, yet it replaced the project's
   baseline with that partial result, so the next full run reported everything

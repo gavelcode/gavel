@@ -257,6 +257,61 @@ func TestRunProject_WithServerDelegatesToServer(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict)
 }
 
+func countingServer(t *testing.T) (*httptest.Server, *int) {
+	t.Helper()
+	inner := newMockServer(t)
+	count := new(int)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*count++
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(inner.Close)
+	return srv, count
+}
+
+func runProjectWithServer(t *testing.T, opts Options) (Result, error, int) {
+	t.Helper()
+	srv, count := countingServer(t)
+	deps, projectRepo := newTestDeps(t)
+	client, err := apiclient.New(srv.URL, "test-token")
+	require.NoError(t, err)
+	deps.ServerClient = client
+	project, pErr := newTestProject(t, projectRepo)
+	require.NoError(t, pErr)
+
+	result, runErr := RunProject(
+		context.Background(), deps, "/workspace",
+		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	return result, runErr, *count
+}
+
+func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
+	result, err, requests := runProjectWithServer(t, Options{Quick: true, NoBaselineUpdate: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Zero(t, requests)
+}
+
+func TestRunProject_BaselineUpdateSubmits(t *testing.T) {
+	_, err, requests := runProjectWithServer(t, Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Positive(t, requests)
+}
+
+func TestRunProject_RequireSubmitWithNoBaselineUpdateFails(t *testing.T) {
+	_, err, requests := runProjectWithServer(t, Options{Quick: true, NoBaselineUpdate: true, RequireSubmit: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--require-submit")
+	assert.Zero(t, requests)
+}
+
 func TestTryCreateProject_DefaultsTargetPattern(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

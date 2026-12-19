@@ -81,7 +81,7 @@ commands:
         type: bool
         default: false
         field: NoBaselineUpdate
-        description: Evaluate the delta but do not persist any baseline changes. Used by read-only tooling; the normal gate still updates the baseline.
+        description: Evaluate the delta but do not persist any baseline changes or submit the run to the server. Used by read-only tooling; the normal gate still updates the baseline.
       server:
         type: string
         field: ServerURL

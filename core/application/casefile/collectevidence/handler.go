@@ -86,7 +86,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 	}
 
-	if h.batcher != nil && !cmd.Quick() {
+	if h.batcher != nil {
 		end := h.batcher.Begin(CollectionPlan{
 			Workspace:     cmd.Workspace(),
 			Targets:       targets,

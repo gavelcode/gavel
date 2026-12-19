@@ -30,6 +30,7 @@
   the normal ones. A repeated judge of an unchanged project is served from
   cache. The first coverage run after upgrading rebuilds once into the new
   directory. A bridge's `build_flags` apply to the whole lint build.
+  `gavel lint` runs that same build, so a judge after a lint reuses it.
 
 ### Findings
 

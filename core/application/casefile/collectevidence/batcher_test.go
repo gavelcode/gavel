@@ -60,14 +60,16 @@ func TestExecute_FullRunAnnouncesThePlanBeforeAnyCollectorAndEndsAfterThem(t *te
 	}, batcher.plans[0])
 }
 
-func TestExecute_QuickRunNeverAnnouncesAPlan(t *testing.T) {
+func TestExecute_QuickRunAnnouncesThePlanSoItsCollectorsShareOneBuild(t *testing.T) {
 	batcher := &recordingBatcher{}
-	handler := newHandlerWith(&fakeFindingsCollector{}, collectevidence.WithBatcher(batcher))
+	handler := collectevidence.NewHandler(
+		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
+		nil, nil, nil, nil, collectevidence.WithBatcher(batcher))
 
 	_, err := handler.Execute(context.Background(), batchCommand(t, true))
 
 	require.NoError(t, err)
-	assert.Empty(t, batcher.events)
+	assert.Equal(t, []string{"begin", "findings", "end"}, batcher.events)
 }
 
 func TestExecute_FullRunWithoutABatcherStillWorks(t *testing.T) {

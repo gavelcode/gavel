@@ -453,7 +453,7 @@ func TestRunArch_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runArch(context.Background(), cli, ArchInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel judge")
+	assert.Contains(t, err.Error(), "execute gavel lint")
 }
 
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
@@ -520,6 +520,13 @@ func TestRunCoverage_PassesNoBaselineUpdate(t *testing.T) {
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--no-baseline-update")
+}
+
+func TestRunArch_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runArch(context.Background(), cli, ArchInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --project core --json", strings.TrimSpace(args()))
 }
 
 func TestRunArch_PassesNoBaselineUpdate(t *testing.T) {

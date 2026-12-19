@@ -45,8 +45,8 @@ report with all findings from all tools.
 gavel lint --output-sarif .gavel/report.sarif
 ```
 
-`gavel lint` skips coverage and architecture checks. Faster feedback loop during
-development.
+`gavel lint` skips tests and coverage; it still checks architecture. Faster feedback
+loop during development.
 
 ### Single project
 

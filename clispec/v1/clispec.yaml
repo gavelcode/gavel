@@ -212,7 +212,7 @@ commands:
                     violations:
                       type: array
                       nullable: true
-                      description: Architecture violations. Omitted when architecture checks were skipped.
+                      description: Architecture violations. Omitted when no architecture violations were collected.
                       items:
                         type: object
                         properties:
@@ -271,10 +271,11 @@ commands:
 
   lint:
     package: core/userinterface/cli/lint
-    summary: Run lint analyzers only and report findings
+    summary: Run lint and architecture analyzers and report findings
     description: >
-      Runs the Bazel lint aspects only, skipping coverage collection and
-      architecture checks, and evaluates the quality gate on findings.
+      Runs the Bazel lint and architecture aspects only, skipping tests and
+      coverage collection, and evaluates the quality gate on findings and
+      architecture violations.
       Faster than 'gavel judge' and never overwrites the cached verdict that
       'gavel report' delivers. Supports narrowing the run to the Bazel
       targets affected by changed files or owning a single file. Exits 1 on
@@ -282,7 +283,7 @@ commands:
       (message printed to stderr).
     examples:
       - command: gavel lint
-        description: Findings only, skip coverage and architecture
+        description: Findings and architecture only, skip tests and coverage
       - command: gavel lint --project mylib
         description: Lint a single project
       - command: gavel lint --affected

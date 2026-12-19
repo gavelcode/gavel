@@ -173,4 +173,4 @@ See [Configuration Reference](configuration.md) for the full schema.
 | `--absolute` | Evaluate all findings, ignore baseline (release gates) |
 | `--output-sarif report.sarif` | Export SARIF for IDE/GitHub integration |
 
-Run `gavel lint` instead of `gavel judge` for a faster findings-only run that skips coverage and architecture checks.
+Run `gavel lint` instead of `gavel judge` for a faster run that skips tests and coverage but still reports findings and architecture violations.

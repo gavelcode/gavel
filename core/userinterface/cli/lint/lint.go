@@ -15,12 +15,13 @@ func NewCommand(runner Runner) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "lint",
-		Short: "Run lint analyzers only and report findings",
+		Short: "Run lint and architecture analyzers and report findings",
 		Long: `Run the lint aspects (per-language: golangci-lint, PMD, SpotBugs, etc.) for each
-project defined in gavel.yaml and evaluate the quality gate on findings.
+project defined in gavel.yaml, check the architecture rules, and evaluate the quality
+gate on findings and architecture violations.
 
-Coverage collection and architecture checks are skipped, so it is faster than
-gavel judge, and the cached verdict read by gavel report is left untouched.
+Tests and coverage collection are skipped, so it is faster than gavel judge,
+and the cached verdict read by gavel report is left untouched.
 
 By default, the quality gate evaluates only NEW findings (compared against the
 baseline in .gavel/baseline/). Use --absolute to evaluate all findings regardless.

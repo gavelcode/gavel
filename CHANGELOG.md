@@ -9,6 +9,10 @@
   `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks.
   The `gavel_judge` MCP tool lost its `quick` and `affected` inputs;
   `gavel_findings` takes `affected`.
+- **`gavel lint` now also checks architecture.** The architecture analysis
+  already runs in the same Bazel build as the lint aspects, so lint paid for it
+  and discarded the result; only tests and coverage are left to `gavel judge`.
+  The `gavel_arch` MCP tool uses it and no longer runs the tests.
 
 ### MCP
 

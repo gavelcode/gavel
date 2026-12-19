@@ -36,9 +36,11 @@ type fakeCoverageCollector struct {
 	warning collectevidence.CoverageWarning
 	tests   collectevidence.TestOutcome
 	err     error
+	calls   int
 }
 
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+	f.calls++
 	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
@@ -119,6 +121,31 @@ func TestExecute_FindingsOnly_QuickMode(t *testing.T) {
 	assert.Equal(t, 1, result.FindingsCount)
 	assert.Len(t, result.Fingerprints, 1)
 	assert.Equal(t, "fp1", result.Fingerprints[0])
+}
+
+func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
+	archEv := &evidencedto.Evidence{
+		Subtype: "architecture",
+		Architecture: &evidencedto.Architecture{
+			Violations: []evidencedto.Violation{
+				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
+			},
+		},
+	}
+	coverage := &fakeCoverageCollector{}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
+
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.ViolationsCount)
+	assert.Len(t, result.Violations, 1)
+	assert.Len(t, result.ArchIDs, 1)
+	assert.Equal(t, 0, coverage.calls, "quick mode must not collect coverage")
+	assert.False(t, result.NoCoverageData)
 }
 
 func TestExecute_PropagatesBuildWarning(t *testing.T) {

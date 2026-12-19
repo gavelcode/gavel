@@ -138,10 +138,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return Result{}, err
 		}
 
-		archEvidence, archCount, archIDs, archDelta, err = h.collectArchitecture(ctx, cmd, targets, &evidences)
-		if err != nil {
-			return Result{}, err
-		}
+	}
+
+	archEvidence, archCount, archIDs, archDelta, err = h.collectArchitecture(ctx, cmd, targets, &evidences)
+	if err != nil {
+		return Result{}, err
 	}
 
 	coverageByFile, err := h.coverageByFile(rawLCOV)

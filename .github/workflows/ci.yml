@@ -38,8 +38,18 @@ jobs:
       - name: Test
         run: bazel test //...
 
+      - name: Collect JUnit test reports
+        if: always()
+        run: |
+          mkdir -p test-results
+          find -L bazel-testlogs -name test.xml 2>/dev/null \
+            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
+
+      # Coverage gets its own output directory: instrumented outputs would
+      # otherwise replace the ones Build and Test produced, and the cache this
+      # job saves would make the next run redo both.
       - name: Coverage
-        run: bazel coverage //core/... --combined_report=lcov || true
+        run: bazel coverage //core/... --combined_report=lcov --platform_suffix=coverage || true
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
@@ -47,13 +57,6 @@ jobs:
           files: bazel-out/_coverage/_coverage_report.dat
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
-
-      - name: Collect JUnit test reports
-        if: always()
-        run: |
-          mkdir -p test-results
-          find -L bazel-testlogs -name test.xml 2>/dev/null \
-            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
 
       - name: Upload test results to Codecov
         if: always()

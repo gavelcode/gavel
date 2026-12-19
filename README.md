@@ -130,7 +130,8 @@ Working today:
 
 - `gavel init` — scaffold config + Bazel integration
 - `gavel judge` — analyze, evaluate the gate, show findings and the delta
-- `gavel judge --project <name>` · `--quick` · `--summary` · `--affected` — scope and shape the run
+- `gavel judge --project <name>` · `--summary` — scope and shape the run
+- `gavel lint` — findings only, no coverage or architecture; `--affected` limits it to the targets the graph says changed
 - `gavel judge --absolute` — evaluate all findings (release gates, nightly)
 - `gavel judge --json` · `--output-sarif report.sarif` — structured output for CI, IDEs, GitHub Code Scanning
 - `gavel judge --server URL --token TOKEN` — shared team baseline: fetch and submit

@@ -49,13 +49,13 @@ gavel judge --output-sarif .gavel/report.sarif
 Runs linting, coverage, and architecture checks. Produces a merged SARIF
 report with all findings from all tools.
 
-### Quick mode (findings only)
+### Lint only (findings only)
 
 ```bash
-gavel judge --quick --output-sarif .gavel/report.sarif
+gavel lint --output-sarif .gavel/report.sarif
 ```
 
-Skips coverage and architecture checks. Faster feedback loop during
+`gavel lint` skips coverage and architecture checks. Faster feedback loop during
 development.
 
 ### Single project

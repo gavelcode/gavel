@@ -9,6 +9,12 @@ case "$1" in
 EOF
     exit 0
     ;;
+  lint)
+    cat <<'EOF'
+{"projects":[{"name":"core","verdict":"pass","findings_count":1,"violations_count":0,"rulings":[],"findings":[{"tool":"golangci-lint","rule_id":"varnamelen","severity":"warning","file_path":"core/a.go","line":3,"message":"short name","fingerprint":"fp1"}]}]}
+EOF
+    exit 0
+    ;;
   validate)
     echo "All checks passed."
     exit 0

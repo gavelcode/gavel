@@ -164,7 +164,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 		if proj.CoveragePercent != nil {
 			fmt.Fprintf(&builder, "Coverage: %.1f%%\n", *proj.CoveragePercent)
 		} else {
-			builder.WriteString("Coverage: not collected (use full analysis, not --quick)\n")
+			builder.WriteString("Coverage: not collected (run gavel judge for a full analysis)\n")
 		}
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {

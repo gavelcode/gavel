@@ -82,11 +82,7 @@ func TestJudgeArgs_DefaultsToNoBaselineUpdate(t *testing.T) {
 }
 
 func TestJudgeArgs_AllFlags(t *testing.T) {
-	args := judgeArgs(JudgeInput{Project: "core", Quick: true, Affected: true})
+	args := judgeArgs(JudgeInput{Project: "core"})
 
-	assert.Contains(t, args, "--no-baseline-update")
-	assert.Contains(t, args, "--project")
-	assert.Contains(t, args, "core")
-	assert.Contains(t, args, "--affected")
-	assert.Contains(t, args, "--quick")
+	assert.Equal(t, []string{"judge", "--no-baseline-update", "--project", "core"}, args)
 }

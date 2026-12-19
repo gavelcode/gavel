@@ -1,15 +1,24 @@
 ## Unreleased
 
+### CLI
+
+- **Breaking: `gavel lint` replaces `gavel judge --quick`.** The findings-only
+  run is its own verb and the `--quick` flag is gone. `--affected`,
+  `--target-file` and `--base-ref`, which implied it, moved to `gavel lint`;
+  `gavel judge` is always the full run. **Action required:** change
+  `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks.
+  The `gavel_judge` MCP tool lost its `quick` and `affected` inputs;
+  `gavel_findings` takes `affected`.
+
 ### MCP
 
 - **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
   rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
   other analysis tools already were.
-- **Fixed: a quick or scoped run no longer replaces the stored verdict.**
-  `gavel judge --quick`, `--affected` and `--target-file` (and every MCP tool
-  built on them) overwrote `.gavel/results/<project>/verdict.json` with a
-  partial result, which `gavel report` then delivered as the verdict. Only a
-  full run stores it.
+- **Fixed: a findings-only run no longer replaces the stored verdict.**
+  `gavel lint` (and every MCP tool built on it) overwrote
+  `.gavel/results/<project>/verdict.json` with a partial result, which
+  `gavel report` then delivered as the verdict. Only a full run stores it.
 
 ### Performance
 

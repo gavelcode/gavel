@@ -16,6 +16,7 @@ go_library(
         "//core/userinterface/cli/config",
         "//core/userinterface/cli/initgavel",
         "//core/userinterface/cli/judge",
+        "//core/userinterface/cli/lint",
         "//core/userinterface/cli/mcp",
         "//core/userinterface/cli/projects",
         "//core/userinterface/cli/report",

@@ -75,8 +75,10 @@ jobs:
         if: always()
         run: |
           mkdir -p test-results
-          find -L bazel-out/*-gavel-coverage/testlogs -name test.xml 2>/dev/null \
+          ls -d bazel-out/*/testlogs || true
+          find -L bazel-out/*/testlogs -name test.xml \
             | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
+          ls test-results | wc -l
 
       - name: Upload test results to Codecov
         if: always()

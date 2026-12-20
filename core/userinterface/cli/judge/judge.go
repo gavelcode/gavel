@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -181,6 +183,9 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		}
 	}
 	if err := emitSARIF(writer, results, opts.Options); err != nil {
+		return err
+	}
+	if err := emitLCOV(writer, results, opts.Options); err != nil {
 		return err
 	}
 
@@ -359,6 +364,46 @@ func emitSARIF(writer io.Writer, results []pipeline.Result, opts Options) error 
 		}
 	}
 	return nil
+}
+
+const (
+	lcovDirPermission  = 0o755
+	lcovFilePermission = 0o644
+)
+
+func emitLCOV(writer io.Writer, results []pipeline.Result, opts Options) error {
+	if opts.OutputLCOV == "" {
+		return nil
+	}
+	var merged []byte
+	for _, r := range results {
+		if len(r.RawLCOV) == 0 {
+			continue
+		}
+		merged = append(merged, r.RawLCOV...)
+		if merged[len(merged)-1] != '\n' {
+			merged = append(merged, '\n')
+		}
+	}
+	if len(merged) == 0 {
+		return nil
+	}
+	if err := writeLCOV(opts.OutputLCOV, merged); err != nil {
+		return fmt.Errorf("write LCOV output: %w", err)
+	}
+	if !opts.JSONOutput {
+		if _, err := fmt.Fprintf(writer, "\n  LCOV report written to %s\n", opts.OutputLCOV); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeLCOV(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), lcovDirPermission); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, lcovFilePermission)
 }
 
 func runProject(

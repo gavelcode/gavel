@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -1383,4 +1384,84 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 	}
 	return NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
 		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)), args
+}
+
+func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
+	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
+	results := []pipeline.Result{
+		{RawLCOV: []byte("SF:a.go\nDA:1,1\nend_of_record")},
+		{RawLCOV: []byte("SF:b.go\nDA:1,0\nend_of_record\n")},
+	}
+
+	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
+
+	require.NoError(t, err)
+	got, readErr := os.ReadFile(lcovPath)
+	require.NoError(t, readErr)
+	assert.Equal(t, "SF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nDA:1,0\nend_of_record\n", string(got))
+}
+
+func TestEmitLCOV_SkipsProjectWithoutCoverage(t *testing.T) {
+	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
+	results := []pipeline.Result{
+		{RawLCOV: nil},
+		{RawLCOV: []byte("SF:b.go\nend_of_record\n")},
+	}
+
+	err := emitLCOV(io.Discard, results, Options{OutputLCOV: lcovPath})
+
+	require.NoError(t, err)
+	got, readErr := os.ReadFile(lcovPath)
+	require.NoError(t, readErr)
+	assert.Equal(t, "SF:b.go\nend_of_record\n", string(got))
+}
+
+func TestEmitLCOV_FlagUnsetWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	results := []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+
+	err := emitLCOV(io.Discard, results, Options{})
+
+	require.NoError(t, err)
+	entries, readErr := os.ReadDir(dir)
+	require.NoError(t, readErr)
+	assert.Empty(t, entries)
+}
+
+func TestEmitLCOV_NoCoverageDataCreatesNoFile(t *testing.T) {
+	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
+
+	err := emitLCOV(io.Discard, []pipeline.Result{{}, {}}, Options{OutputLCOV: lcovPath})
+
+	require.NoError(t, err)
+	_, statErr := os.Stat(lcovPath)
+	assert.True(t, os.IsNotExist(statErr))
+}
+
+func TestEmitLCOV_PrintsConfirmation(t *testing.T) {
+	lcovPath := filepath.Join(t.TempDir(), "coverage.lcov")
+	var out strings.Builder
+
+	err := emitLCOV(&out, []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}, Options{OutputLCOV: lcovPath})
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "LCOV report written to "+lcovPath)
+}
+
+func TestEmitLCOV_WriteError(t *testing.T) {
+	results := []pipeline.Result{{RawLCOV: []byte("SF:a.go\nend_of_record\n")}}
+
+	err := emitLCOV(io.Discard, results, Options{OutputLCOV: "/dev/null/bad/coverage.lcov"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write LCOV output")
+}
+
+func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
+	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+
+	flag := cmd.Flags().Lookup("output-lcov")
+	require.NotNil(t, flag)
+	assert.Equal(t, "", flag.DefValue)
 }

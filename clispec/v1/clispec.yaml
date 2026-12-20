@@ -98,11 +98,17 @@ commands:
         description: Run with server baseline
       - command: gavel judge --output-sarif report.sarif
         description: Write merged SARIF report
+      - command: gavel judge --output-lcov coverage.lcov
+        description: Write merged LCOV coverage report
       - command: gavel judge --json
         description: Output results as JSON
 
     flags:
       <<: *analysis_flags
+      output-lcov:
+        type: string
+        field: OutputLCOV
+        description: Write the merged LCOV coverage report to the specified file path.
       require-submit:
         type: bool
         default: false
@@ -271,6 +277,11 @@ commands:
           description: >
             SARIF 2.1.0 merged report written to a file.
             Schema defined by the OASIS SARIF 2.1.0 standard.
+        lcov:
+          flag: output-lcov
+          description: >
+            Merged LCOV coverage report of every judged project written to a
+            file. Not written when no project produced coverage data.
 
   lint:
     package: core/userinterface/cli/lint

@@ -2,6 +2,11 @@
 
 ### CLI
 
+- **Added: `gavel judge --output-lcov <path>`.** Writes the merged LCOV coverage
+  report of every judged project to one file, so an external coverage service
+  consumes exactly what gavel measured. Nothing is written when no project
+  produced coverage data; `gavel lint` does not measure coverage and has no
+  such flag.
 - **Fixed: read-only runs are no longer submitted to the server.**
   `--no-baseline-update`, scoped `--target-file` runs and the MCP tools used to
   create a case file for the commit and replace the server-side baseline with

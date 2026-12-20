@@ -26,6 +26,7 @@ type Result struct {
 	Delta                  Delta
 	FirstRun               bool
 	RawSARIFDocs           [][]byte
+	RawLCOV                []byte
 	ServerFailed           bool
 	BuildWarning           string
 	CoverageWarning        string

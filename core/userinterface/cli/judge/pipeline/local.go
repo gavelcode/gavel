@@ -94,6 +94,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		},
 		FirstRun:        res.BaselineCreated,
 		RawSARIFDocs:    collected.SARIFDocs,
+		RawLCOV:         collected.RawLCOV,
 		BuildWarning:    collected.BuildWarning,
 		CoverageWarning: coverageWarningMessage(collected.CoverageWarning, collected.NoCoverageData),
 		NoCoverageData:  collected.NoCoverageData,

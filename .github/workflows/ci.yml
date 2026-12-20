@@ -13,12 +13,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache Bazel
-        uses: actions/cache@v6
+      # Each job keeps its own Bazel cache: a shared key is saved once, by
+      # whichever job finishes first, and then never again. Pull requests only
+      # restore; the save step at the end refreshes it on main.
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/bazel
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
-          restore-keys: bazel-${{ runner.os }}-
+          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
+            bazel-test-${{ runner.os }}-
+            bazel-${{ runner.os }}-
 
       - name: Install Bazelisk
         run: |
@@ -32,8 +38,18 @@ jobs:
       - name: Test
         run: bazel test //...
 
+      - name: Collect JUnit test reports
+        if: always()
+        run: |
+          mkdir -p test-results
+          find -L bazel-testlogs -name test.xml 2>/dev/null \
+            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
+
+      # Coverage gets its own output directory: instrumented outputs would
+      # otherwise replace the ones Build and Test produced, and the cache this
+      # job saves would make the next run redo both.
       - name: Coverage
-        run: bazel coverage //core/... --combined_report=lcov || true
+        run: bazel coverage //core/... --combined_report=lcov --platform_suffix=coverage || true
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
@@ -42,13 +58,6 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
-      - name: Collect JUnit test reports
-        if: always()
-        run: |
-          mkdir -p test-results
-          find -L bazel-testlogs -name test.xml 2>/dev/null \
-            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
-
       - name: Upload test results to Codecov
         if: always()
         uses: codecov/test-results-action@v1
@@ -56,6 +65,13 @@ jobs:
           directory: test-results
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+      - name: Save Bazel cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/bazel
+          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
 
   # Dogfooding gate: gavel judges itself across all five projects. This is the
   # only job that exercises the analyzer aspects end-to-end — a stale ESLint
@@ -74,12 +90,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache Bazel
-        uses: actions/cache@v6
+      # Each job keeps its own Bazel cache: a shared key is saved once, by
+      # whichever job finishes first, and then never again. Pull requests only
+      # restore; the save step at the end refreshes it on main.
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/bazel
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
-          restore-keys: bazel-${{ runner.os }}-
+          key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
+            bazel-dogfood-${{ runner.os }}-
+            bazel-${{ runner.os }}-
 
       - name: Install Bazelisk
         run: |
@@ -112,6 +134,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bazel-bin/apps/cli/cmd/gavel/gavel_/gavel report --commit "$HEAD_SHA" --pr "$PR_NUMBER"
+
+      - name: Save Bazel cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/bazel
+          key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
 
   # Guards generated artifacts against drift from their source of truth:
   # OpenAPI (Go DTOs + TS client) and the clispec (CLI flags.gen.go).

@@ -56,7 +56,7 @@ func spec(name string) collectevidence.BridgeSpec {
 func files(docs ...string) *runner.BridgeResult {
 	result := &runner.BridgeResult{}
 	for index, doc := range docs {
-		result.Files = append(result.Files, runner.BridgeFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
+		result.Files = append(result.Files, runner.SARIFFile{Name: fmt.Sprintf("pkg%d/x.sarif", index), Data: []byte(doc)})
 	}
 	return result
 }

@@ -39,10 +39,6 @@ func (f *failingSource) Branch(_ context.Context) (string, error) {
 	return "", f.branchErr
 }
 
-func (f *failingSource) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return nil, nil
-}
-
 type issueVerifier struct {
 	issues []string
 	err    error

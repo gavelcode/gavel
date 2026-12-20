@@ -6,6 +6,7 @@ go_library(
     name = "collector",
     srcs = [
         "architecture.go",
+        "batch.go",
         "bridges.go",
         "coverage.go",
         "findings.go",
@@ -30,6 +31,7 @@ go_test(
     name = "collector_test",
     srcs = [
         "architecture_test.go",
+        "batch_test.go",
         "bridges_test.go",
         "coverage_test.go",
         "fakes_test.go",
@@ -42,6 +44,7 @@ go_test(
         "//core/application/casefile/evidencedto",
         "//core/application/casefile/ingestfindings",
         "//core/domain/casefile/model/evidence",
+        "//core/infrastructure/platform/bazel/catalog",
         "//core/infrastructure/platform/bazel/runner",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

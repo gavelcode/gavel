@@ -21,7 +21,7 @@ func RegisterLintFile(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_lint_file",
-		Description: "Get lint findings for a specific file. Runs a quick analysis (findings only, no coverage) and returns findings filtered to the requested file path.",
+		Description: "Get lint findings for a specific file. Runs gavel lint (findings only, no coverage) and returns findings filtered to the requested file path.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input LintFileInput) (*mcp.CallToolResult, any, error) {
 		result, err := runLintFile(ctx, cli, input)
 		if err != nil {
@@ -60,19 +60,19 @@ type lintProject struct {
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
-	args := []string{"judge", "--quick", "--no-baseline-update", "--target-file", input.File}
+	args := []string{"lint", "--no-baseline-update", "--target-file", input.File}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}
 
 	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
-		return "", fmt.Errorf("execute gavel judge: %w", err)
+		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
 
 	var resp lintResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
-		return "", fmt.Errorf("parse judge output: %w", err)
+		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
 	var matched []lintFinding

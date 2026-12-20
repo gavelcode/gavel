@@ -1,24 +1,13 @@
 package runner
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
-const (
-	// maxBuildEventBytes caps one JSON line of the build event stream; a NamedSetOfFiles event can be large.
-	maxBuildEventBytes      = 64 << 20
-	initialBuildEventBuffer = 1 << 20
-	submissionsOutputGroup  = "gavel_submissions"
-	failureOutputTailLines  = 15
-)
+const failureOutputTailLines = 15
 
 // BridgeConfig describes one project-declared aspect to build and collect.
 type BridgeConfig struct {
@@ -30,14 +19,15 @@ type BridgeConfig struct {
 	BazelConfigs []string
 }
 
-type BridgeFile struct {
+// SARIFFile is one SARIF output the build reported.
+type SARIFFile struct {
 	// Name is the output's path relative to bazel-bin, for messages.
 	Name string
 	Data []byte
 }
 
 type BridgeResult struct {
-	Files []BridgeFile
+	Files []SARIFFile
 }
 
 // RunBridge builds the bridge's aspect and returns the SARIF files that this
@@ -50,12 +40,11 @@ func RunBridge(ctx context.Context, config BridgeConfig) (*BridgeResult, error) 
 }
 
 func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*BridgeResult, error) {
-	workDir, err := os.MkdirTemp("", "gavel-bridge-")
+	bepPath, cleanup, err := newBuildEventFile("gavel-bridge-")
 	if err != nil {
-		return nil, fmt.Errorf("create bridge scratch dir: %w", err)
+		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(workDir) }()
-	bepPath := filepath.Join(workDir, "bep.json")
+	defer cleanup()
 
 	args, err := buildBridgeArgs(config, bepPath)
 	if err != nil {
@@ -79,12 +68,16 @@ func runBridge(ctx context.Context, cmd CommandRunner, config BridgeConfig) (*Br
 		if readErr != nil {
 			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, readErr)
 		}
-		result.Files = append(result.Files, BridgeFile{Name: file.name, Data: data})
+		result.Files = append(result.Files, SARIFFile{Name: file.name, Data: data})
 	}
 	if len(result.Files) == 0 {
-		return nil, fmt.Errorf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", config.SARIFSuffix, submissionsOutputGroup)
+		return nil, NoBridgeSubmissionsError(config.SARIFSuffix)
 	}
 	return &result, nil
+}
+
+func NoBridgeSubmissionsError(suffix string) error {
+	return fmt.Errorf("the build produced no SARIF files ending in %q in output group %s; the aspect must emit one per analyzed target (even when it has no findings)", suffix, submissionsOutputGroup)
 }
 
 func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
@@ -106,118 +99,6 @@ func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
 	args = append(args, "--")
 	args = append(args, config.Targets...)
 	return args, nil
-}
-
-type reportedFile struct {
-	name string
-	path string
-}
-
-type bepEvent struct {
-	ID struct {
-		NamedSet struct {
-			ID string `json:"id"`
-		} `json:"namedSet"`
-		TargetCompleted *struct {
-			Aspect string `json:"aspect"`
-		} `json:"targetCompleted"`
-	} `json:"id"`
-	NamedSetOfFiles *struct {
-		Files []struct {
-			Name string `json:"name"`
-			URI  string `json:"uri"`
-		} `json:"files"`
-		FileSets []struct {
-			ID string `json:"id"`
-		} `json:"fileSets"`
-	} `json:"namedSetOfFiles"`
-	Completed *struct {
-		OutputGroup []struct {
-			Name     string `json:"name"`
-			FileSets []struct {
-				ID string `json:"id"`
-			} `json:"fileSets"`
-		} `json:"outputGroup"`
-	} `json:"completed"`
-}
-
-// submissionFiles resolves the files the build reported, for aspects, in the gavel_submissions group.
-func submissionFiles(bepPath string) ([]reportedFile, error) {
-	data, err := os.ReadFile(bepPath)
-	if err != nil {
-		return nil, fmt.Errorf("read build event stream: %w", err)
-	}
-	sets := make(map[string]*bepEvent)
-	var roots []string
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 0, initialBuildEventBuffer), maxBuildEventBytes)
-	for scanner.Scan() {
-		var event bepEvent
-		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil {
-			return nil, fmt.Errorf("decode build event: %w", err)
-		}
-		switch {
-		case event.NamedSetOfFiles != nil:
-			sets[event.ID.NamedSet.ID] = &event
-		case event.ID.TargetCompleted != nil && event.ID.TargetCompleted.Aspect != "" && event.Completed != nil:
-			for _, group := range event.Completed.OutputGroup {
-				if group.Name != submissionsOutputGroup {
-					continue
-				}
-				for _, set := range group.FileSets {
-					roots = append(roots, set.ID)
-				}
-			}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read build event stream: %w", err)
-	}
-
-	var files []reportedFile
-	seenSets := make(map[string]bool)
-	seenFiles := make(map[string]bool)
-	var visit func(setID string) error
-	visit = func(setID string) error {
-		if seenSets[setID] {
-			return nil
-		}
-		seenSets[setID] = true
-		set, ok := sets[setID]
-		if !ok {
-			return fmt.Errorf("build event stream references unknown file set %q", setID)
-		}
-		for _, file := range set.NamedSetOfFiles.Files {
-			path, err := localPath(file.URI)
-			if err != nil {
-				return err
-			}
-			if !seenFiles[path] {
-				seenFiles[path] = true
-				files = append(files, reportedFile{name: file.Name, path: path})
-			}
-		}
-		for _, child := range set.NamedSetOfFiles.FileSets {
-			if err := visit(child.ID); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for _, root := range roots {
-		if err := visit(root); err != nil {
-			return nil, err
-		}
-	}
-	return files, nil
-}
-
-func localPath(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
-		return "", fmt.Errorf("build reported an output that is not a local file: %q", uri)
-	}
-	return parsed.Path, nil
 }
 
 func tailLines(text string, count int) string {

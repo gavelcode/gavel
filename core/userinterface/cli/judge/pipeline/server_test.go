@@ -257,6 +257,69 @@ func TestRunProject_WithServerDelegatesToServer(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict)
 }
 
+func countingServer(t *testing.T) (*httptest.Server, *int) {
+	t.Helper()
+	inner := newMockServer(t)
+	count := new(int)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*count++
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(inner.Close)
+	return srv, count
+}
+
+func runProjectWithServer(t *testing.T, opts Options) (Result, int, error) {
+	t.Helper()
+	srv, count := countingServer(t)
+	deps, projectRepo := newTestDeps(t)
+	client, err := apiclient.New(srv.URL, "test-token")
+	require.NoError(t, err)
+	deps.ServerClient = client
+	project, pErr := newTestProject(t, projectRepo)
+	require.NoError(t, pErr)
+
+	result, runErr := RunProject(
+		context.Background(), deps, "/workspace",
+		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	return result, *count, runErr
+}
+
+func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
+	result, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Zero(t, requests)
+}
+
+func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
+	result, requests, err := runProjectWithServer(t, Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Zero(t, requests)
+}
+
+func TestRunProject_FullRunSubmits(t *testing.T) {
+	_, requests, err := runProjectWithServer(t, Options{})
+
+	require.NoError(t, err)
+	assert.Positive(t, requests)
+}
+
+func TestRunProject_RequireSubmitWithNoBaselineUpdateFails(t *testing.T) {
+	_, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true, RequireSubmit: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--require-submit")
+	assert.Zero(t, requests)
+}
+
 func TestTryCreateProject_DefaultsTargetPattern(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

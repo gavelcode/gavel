@@ -16,7 +16,6 @@ import (
 type SourceContext interface {
 	CommitSHA(ctx context.Context) (string, error)
 	Branch(ctx context.Context) (string, error)
-	ChangedLines(ctx context.Context, workspace, baseRef string) (map[string][]int, error)
 }
 
 type TargetQuery interface {
@@ -24,7 +23,6 @@ type TargetQuery interface {
 }
 
 type TargetResolver interface {
-	FindAffectedTargets(ctx context.Context, workspace string, changedFiles []string, scope string) ([]string, error)
 	FindOwnerTarget(ctx context.Context, workspace, file string) (string, error)
 }
 

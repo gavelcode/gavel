@@ -291,21 +291,17 @@ func updateBaseline(ctx context.Context, projects projectservice.ProjectReposito
 		return false
 	}
 
-	effectiveArchIDs := archIDs
 	effectiveCoveragePercent := &coveragePercent
 	effectiveFileCoverage := fileCoverage
 	existing := project.Baseline(branch)
-	if quick {
-		effectiveArchIDs = existing.ArchIDs()
-	}
 	if quick || !coverageMeasured {
 		effectiveCoveragePercent = existing.CoveragePercent()
 		effectiveFileCoverage = existing.FileCoverage()
 	}
 
-	if project.SeedBaselineIfAbsent(branch, fingerprints, effectiveArchIDs, effectiveCoveragePercent, effectiveFileCoverage) {
+	if project.SeedBaselineIfAbsent(branch, fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage) {
 		if branch != project.DefaultBranch() && !project.Baseline(project.DefaultBranch()).HasPrevious() {
-			project.SeedBaselineIfAbsent(project.DefaultBranch(), fingerprints, effectiveArchIDs, effectiveCoveragePercent, effectiveFileCoverage)
+			project.SeedBaselineIfAbsent(project.DefaultBranch(), fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage)
 			log.Info("seeded default branch baseline from feature branch analysis",
 				"branch", branch, "defaultBranch", project.DefaultBranch())
 		}
@@ -317,9 +313,9 @@ func updateBaseline(ctx context.Context, projects projectservice.ProjectReposito
 	}
 
 	if outcome.ShouldRecordAsBaseline() {
-		project.UpdateBaseline(branch, fingerprints, effectiveArchIDs, effectiveCoveragePercent, effectiveFileCoverage)
+		project.UpdateBaseline(branch, fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage)
 	} else {
-		project.RatchetBaseline(branch, fingerprints, effectiveArchIDs)
+		project.RatchetBaseline(branch, fingerprints, archIDs)
 	}
 
 	if err := projects.Save(ctx, project); err != nil {

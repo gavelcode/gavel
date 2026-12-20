@@ -495,6 +495,23 @@ func TestRunLocal_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict)
 }
 
+func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := projectWithCoverageGate(t, projectRepo)
+	violation := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"}
+	collected := collectevidence.Result{
+		Evidences:       []evidencedto.Evidence{minimalEvidence()},
+		ViolationsCount: 1,
+		Violations:      []evidencedto.Violation{violation},
+	}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.ViolationsCount)
+	assert.Equal(t, []evidencedto.Violation{violation}, result.Violations)
+}
+
 func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite(t *testing.T) {
 	deps, projectRepo := newTestDeps(t)
 	project := projectWithCoverageGate(t, projectRepo)

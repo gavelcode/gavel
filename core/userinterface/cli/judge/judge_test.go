@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -37,15 +38,15 @@ import (
 	"github.com/usegavel/gavel/core/userinterface/cli/judge/pipeline"
 )
 
-const testDefaultBranch = "main"
+const (
+	testDefaultBranch = "main"
+	lintVerb          = "lint"
+)
 
 type stubSourceContext struct{}
 
 func (s stubSourceContext) CommitSHA(_ context.Context) (string, error) { return "abc123", nil }
 func (s stubSourceContext) Branch(_ context.Context) (string, error)    { return testDefaultBranch, nil }
-func (s stubSourceContext) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return nil, nil
-}
 
 type stubFindingsParser struct {
 	results []ingestfind.Parsed
@@ -162,31 +163,46 @@ var _ StructureVerifier = stubStructureVerifier{}
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil)
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
 }
 
-func TestNewCommand_HasQuickFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
+	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
+		t.Run(flagName, func(t *testing.T) {
+			dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
-	flag := cmd.Flags().Lookup("quick")
-	require.NotNil(t, flag)
-	assert.Equal(t, "q", flag.Shorthand)
-	assert.Equal(t, "false", flag.DefValue)
+			assert.Nil(t, cmd.Flags().Lookup(flagName))
+			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
+		})
+	}
+}
+
+func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
+	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--quick"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown flag: --quick")
 }
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -220,7 +236,7 @@ func TestIngestFindings_ReturnsEvidence(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -229,7 +245,7 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -250,7 +266,7 @@ func TestProjectBaseline_LoadsFromAggregate(t *testing.T) {
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -268,7 +284,7 @@ func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil)
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 	})
 }
 
@@ -293,18 +309,12 @@ func (s stubFindingsCollector) CollectFindings(_ context.Context, _ string, _ []
 }
 
 type stubTargetResolver struct {
-	ownerTarget     string
-	ownerErr        error
-	affectedTargets []string
-	affectedErr     error
+	ownerTarget string
+	ownerErr    error
 }
 
 func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (string, error) {
 	return s.ownerTarget, s.ownerErr
-}
-
-func (s *stubTargetResolver) FindAffectedTargets(_ context.Context, _ string, _ []string, _ string) ([]string, error) {
-	return s.affectedTargets, s.affectedErr
 }
 
 func newGavelspace(t *testing.T, name string) gavelspacemodel.Gavelspace {
@@ -380,13 +390,12 @@ func newJudgeCommand(t *testing.T, finder fakeFinder, args ...string) (*bytes.Bu
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs(append([]string{"--quick"}, args...))
+	cmd.SetArgs(args)
 
 	err := cmd.Execute()
 	return &buf, err
@@ -454,11 +463,10 @@ func TestRun_WorkspaceResolverError(t *testing.T) {
 	dependencies := newRunDeps(t, fakeFinder{})
 	dependencies.resolveWorkspace = func() (string, error) { return "", errors.New("no workspace") }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -485,11 +493,10 @@ func TestRun_GitInfoError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -538,16 +545,6 @@ func TestRun_ProjectFilter(t *testing.T) {
 	assert.Len(t, projects, 1)
 }
 
-func TestRun_AffectedSetsQuick(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
-
-	_, err := newJudgeCommand(t, finder, "--affected")
-
-	require.NoError(t, err)
-}
-
 func TestRun_TargetFileResolvesOwner(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
@@ -558,8 +555,7 @@ func TestRun_TargetFileResolvesOwner(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--target-file=main.go"})
@@ -579,8 +575,7 @@ func TestRun_TargetFileResolverError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--target-file=main.go"})
@@ -602,8 +597,7 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
+	cmd := newQuickCommand(dependencies)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
@@ -617,51 +611,6 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	projects := got["projects"].([]any)
 	require.Len(t, projects, 1)
 	assert.Equal(t, "core", projects[0].(map[string]any)["name"])
-}
-
-func TestRun_AffectedResolvesTargets(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gavelspace := newGavelspace(t, "test")
-
-	changedSource := &failingSource{}
-	changedSource.commitErr = nil
-	changedSource.branchErr = nil
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/main.go": {1, 2, 3}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{
-		affectedTargets: []string{"//core:lib", "//core:test"},
-	}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-}
-
-type stubSourceContextWithChanges struct {
-	changes map[string][]int
-}
-
-func (s *stubSourceContextWithChanges) CommitSHA(_ context.Context) (string, error) {
-	return "abc123", nil
-}
-func (s *stubSourceContextWithChanges) Branch(_ context.Context) (string, error) {
-	return testDefaultBranch, nil
-}
-func (s *stubSourceContextWithChanges) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return s.changes, nil
 }
 
 func newProjectWithGate(t *testing.T, key, pattern string) projectmodel.Project {
@@ -703,11 +652,10 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 		nil, nil, findingsHandler, dependencies.coverage, nil, nil,
 	)
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick", "--absolute"})
+	cmd.SetArgs([]string{"--absolute"})
 
 	err := cmd.Execute()
 
@@ -874,7 +822,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	}
 
 	_, err := executeProjects(context.Background(), failWriter{}, dependencies, t.TempDir(),
-		localTenantID, projects, "abc123", "main", time.Now(), Options{Quick: true})
+		localTenantID, projects, "abc123", "main", time.Now(), RunOptions{Quick: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -890,11 +838,10 @@ func TestRun_ValidateStructureError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -924,11 +871,10 @@ func TestRun_CollectEvidenceError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -959,13 +905,12 @@ func TestRun_BuildWarning(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -983,99 +928,16 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
 	require.NoError(t, err)
-}
-
-func TestRun_AffectedNoChangedLines(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.targetResolver = &stubTargetResolver{}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-}
-
-type changedLinesErrorSource struct{}
-
-func (s *changedLinesErrorSource) CommitSHA(_ context.Context) (string, error) { return "abc", nil }
-func (s *changedLinesErrorSource) Branch(_ context.Context) (string, error) {
-	return testDefaultBranch, nil
-}
-func (s *changedLinesErrorSource) ChangedLines(_ context.Context, _, _ string) (map[string][]int, error) {
-	return nil, errors.New("diff failed")
-}
-
-func TestRun_AffectedChangedLinesDiffError(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.source = &changedLinesErrorSource{}
-	dependencies.targetResolver = &stubTargetResolver{}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "changed lines")
-}
-
-func TestRun_AffectedFindAffectedError(t *testing.T) {
-	proj := newProject(t, "core", "//core/...")
-	gavelspace := newGavelspace(t, "test")
-
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/main.go": {1, 2}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{affectedErr: errors.New("resolve failed")}
-
-	workspace := t.TempDir()
-	writeGavelConfig(t, workspace)
-	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
-
-	err := cmd.Execute()
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "find affected targets")
 }
 
 func TestRun_SummaryTableWriteError(t *testing.T) {
@@ -1088,11 +950,10 @@ func TestRun_SummaryTableWriteError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&countFailWriter{max: 15})
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -1108,11 +969,10 @@ func TestRun_BaselineStatusWriteError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&countFailWriter{max: 0})
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -1152,31 +1012,48 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestRun_AffectedResolvesWithScopedTargets(t *testing.T) {
+func newBaselinedProject(t *testing.T) projectmodel.Project {
+	t.Helper()
 	proj := newProject(t, "core", "//core/...")
-	gs := newGavelspace(t, "test")
+	proj.UpdateBaseline(testDefaultBranch, []string{"fp-old"}, []string{"arch-old"}, nil, nil)
+	return proj
+}
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
-	dependencies.source = &stubSourceContextWithChanges{
-		changes: map[string][]int{"core/pkg/main.go": {1, 2}},
-	}
-	dependencies.targetResolver = &stubTargetResolver{
-		affectedTargets: []string{"//core/pkg:lib", "//core/pkg:test"},
-	}
-
+func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectmodel.Project, args ...string) projectmodel.Baseline {
+	t.Helper()
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.targetResolver)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--affected"})
+	cmd.SetArgs(args)
+	require.NoError(t, cmd.Execute())
 
-	err := cmd.Execute()
-
+	stored, err := dependencies.projectRepo.FindByID(context.Background(), tenant.LocalTenantID, proj.ID())
 	require.NoError(t, err)
+	return stored.Baseline(testDefaultBranch)
+}
+
+func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--target-file=main.go")
+
+	assert.Equal(t, []string{"fp-old"}, baseline.Fingerprints())
+	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
+}
+
+func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
+	proj := newBaselinedProject(t)
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+
+	baseline := runQuickAndLoadBaseline(t, dependencies, proj)
+
+	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
 }
 
 func TestRun_EmitResultsError(t *testing.T) {
@@ -1188,11 +1065,10 @@ func TestRun_EmitResultsError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&countFailWriter{max: 4})
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -1208,13 +1084,12 @@ func TestRun_EmitSARIFError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--quick", "--output-sarif=/dev/null/bad/path/report.sarif"})
+	cmd.SetArgs([]string{"--output-sarif=/dev/null/bad/path/report.sarif"})
 
 	err := cmd.Execute()
 
@@ -1229,8 +1104,8 @@ func TestRun_WriteCacheError(t *testing.T) {
 
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
-	writeCmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	writeCmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1251,11 +1126,10 @@ func TestRun_JudgeHeaderWriteError(t *testing.T) {
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&countFailWriter{max: 1})
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--quick"})
+	cmd.SetArgs(nil)
 
 	err := cmd.Execute()
 
@@ -1316,8 +1190,7 @@ func runJudgeWithArgs(t *testing.T, proj projectmodel.Project, args ...string) (
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd, args := commandFor(dependencies, args)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
@@ -1343,7 +1216,7 @@ func TestRun_UnmeasuredCoverageWithoutACoverageRuleStillPasses(t *testing.T) {
 }
 
 func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
-	_, err := runJudgeWithArgs(t, projectWithCoverageRule(t), "--quick")
+	_, err := runJudgeWithArgs(t, projectWithCoverageRule(t), lintVerb)
 
 	require.NoError(t, err)
 }
@@ -1373,8 +1246,7 @@ func runJudgeWithCoverage(t *testing.T, proj projectmodel.Project, coverage coll
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd, args := commandFor(dependencies, args)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
@@ -1423,7 +1295,7 @@ func TestRun_PassingTestsShowAPassingTestsRuling(t *testing.T) {
 }
 
 func TestRun_QuickRunPrintsNothingAboutTests(t *testing.T) {
-	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, "--quick")
+	out, err := runJudgeWithCoverage(t, newProject(t, "web", "//apps/web/..."), testsFailedCoverage{}, lintVerb)
 
 	require.NoError(t, err)
 	assert.NotContains(t, out, "tests:")
@@ -1448,8 +1320,7 @@ func runJudgeInWorkspace(t *testing.T, workspace string, args ...string) error {
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	cmd := NewCommand(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)
+	cmd, args := commandFor(dependencies, args)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
@@ -1475,15 +1346,7 @@ func TestRun_FullRunStoresVerdict(t *testing.T) {
 func TestRun_QuickRunDoesNotStoreVerdict(t *testing.T) {
 	workspace, verdict := newJudgeWorkspace(t)
 
-	_ = runJudgeInWorkspace(t, workspace, "--quick")
-
-	assert.NoFileExists(t, verdict)
-}
-
-func TestRun_AffectedRunDoesNotStoreVerdict(t *testing.T) {
-	workspace, verdict := newJudgeWorkspace(t)
-
-	_ = runJudgeInWorkspace(t, workspace, "--affected")
+	_ = runJudgeInWorkspace(t, workspace, lintVerb)
 
 	assert.NoFileExists(t, verdict)
 }
@@ -1494,9 +1357,30 @@ func TestRun_QuickRunKeepsStoredVerdict(t *testing.T) {
 	before, err := os.ReadFile(verdict)
 	require.NoError(t, err)
 
-	_ = runJudgeInWorkspace(t, workspace, "--quick")
+	_ = runJudgeInWorkspace(t, workspace, lintVerb)
 
 	after, err := os.ReadFile(verdict)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after))
+}
+
+func newQuickCommand(dependencies deps) *cobra.Command {
+	opts := RunOptions{Quick: true}
+	cmd := &cobra.Command{
+		Use: "lint",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return run(cmd, opts, dependencies)
+		},
+	}
+	RegisterFlags(cmd, &opts.Options)
+	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "")
+	return cmd
+}
+
+func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
+	if len(args) > 0 && args[0] == lintVerb {
+		return newQuickCommand(dependencies), args[1:]
+	}
+	return NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)), args
 }

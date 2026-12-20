@@ -20,7 +20,7 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_arch",
-		Description: "Check architecture layer violations (DDD layer rules). Returns per-project violations with rule, source and target packages. Runs a full analysis (not --quick) because architecture checks are skipped in quick mode.",
+		Description: "Check architecture layer violations (DDD layer rules). Returns per-project violations with rule, source and target packages. Runs gavel lint, so it does not run the tests.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
 		result, err := runArch(ctx, cli, input)
 		if err != nil {
@@ -31,14 +31,14 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, error) {
-	args := []string{"judge", "--no-baseline-update"}
+	args := []string{"lint", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
 	}
 
 	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
-		return "", fmt.Errorf("execute gavel judge: %w", err)
+		return "", fmt.Errorf("execute gavel lint: %w", err)
 	}
 
 	return formatArchOutput(output)
@@ -47,7 +47,7 @@ func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, e
 func formatArchOutput(output []byte) (string, error) {
 	var resp judgeResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
-		return "", fmt.Errorf("parse judge output: %w", err)
+		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
 	totalViolations := 0

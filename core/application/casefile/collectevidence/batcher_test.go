@@ -1,0 +1,81 @@
+package collectevidence_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
+	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
+)
+
+type recordingBatcher struct {
+	events []string
+	plans  []collectevidence.CollectionPlan
+}
+
+func (b *recordingBatcher) Begin(plan collectevidence.CollectionPlan) func() {
+	b.events = append(b.events, "begin")
+	b.plans = append(b.plans, plan)
+	return func() { b.events = append(b.events, "end") }
+}
+
+type eventFindings struct{ batcher *recordingBatcher }
+
+func (f *eventFindings) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+	f.batcher.events = append(f.batcher.events, "findings")
+	return nil, nil, "", nil, nil
+}
+
+func batchCommand(t *testing.T, quick bool) collectevidence.Command {
+	t.Helper()
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, quick, false, nil,
+		collectevidence.WithExcludePatterns([]string{"//app/gen/..."}),
+		collectevidence.WithToolSelection(map[string][]string{"go": {"golangci-lint"}}),
+		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}),
+		collectevidence.WithBazelConfigs([]string{"ci"}))
+	require.NoError(t, err)
+	return cmd
+}
+
+func TestExecute_FullRunAnnouncesThePlanBeforeAnyCollectorAndEndsAfterThem(t *testing.T) {
+	batcher := &recordingBatcher{}
+	handler := collectevidence.NewHandler(
+		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
+		nil, nil, nil, nil, collectevidence.WithBatcher(batcher))
+
+	_, err := handler.Execute(context.Background(), batchCommand(t, false))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"begin", "findings", "end"}, batcher.events)
+	require.Len(t, batcher.plans, 1)
+	assert.Equal(t, collectevidence.CollectionPlan{
+		Workspace:     "/ws",
+		Targets:       []string{"//app/...", "-//app/gen/..."},
+		ToolSelection: map[string][]string{"go": {"golangci-lint"}},
+		Bridges:       []collectevidence.BridgeSpec{bridgeSpec()},
+		BazelConfigs:  []string{"ci"},
+	}, batcher.plans[0])
+}
+
+func TestExecute_QuickRunAnnouncesThePlanSoItsCollectorsShareOneBuild(t *testing.T) {
+	batcher := &recordingBatcher{}
+	handler := collectevidence.NewHandler(
+		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
+		nil, nil, nil, nil, collectevidence.WithBatcher(batcher))
+
+	_, err := handler.Execute(context.Background(), batchCommand(t, true))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"begin", "findings", "end"}, batcher.events)
+}
+
+func TestExecute_FullRunWithoutABatcherStillWorks(t *testing.T) {
+	handler := newHandlerWith(&fakeFindingsCollector{})
+
+	_, err := handler.Execute(context.Background(), batchCommand(t, false))
+
+	require.NoError(t, err)
+}

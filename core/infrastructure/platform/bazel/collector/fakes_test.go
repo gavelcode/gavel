@@ -2,6 +2,7 @@ package collector_test
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
@@ -24,7 +25,7 @@ func (f *fakeAnalysisRunner) RunAnalysis(_ context.Context, config runner.Analys
 		return nil, f.err
 	}
 	return &runner.AnalysisResult{
-		SARIFFiles:      f.sarifFiles,
+		SARIFFiles:      namedFiles(f.sarifFiles),
 		CoverageData:    f.coverageData,
 		BuildWarning:    f.buildWarning,
 		CoverageWarning: f.coverageWarn,
@@ -42,4 +43,17 @@ func (f *fakeFindingsParser) Execute(_ context.Context, _ ingestfind.Command) (i
 		return ingestfind.Result{}, f.err
 	}
 	return ingestfind.Result{Evidence: evidencedto.Evidence{Subtype: "code_quality"}}, nil
+}
+
+func namedFiles(docs map[string][][]byte) map[string][]runner.SARIFFile {
+	if docs == nil {
+		return nil
+	}
+	files := make(map[string][]runner.SARIFFile, len(docs))
+	for name, list := range docs {
+		for index, data := range list {
+			files[name] = append(files[name], runner.SARIFFile{Name: fmt.Sprintf("%s/%d.sarif", name, index), Data: data})
+		}
+	}
+	return files
 }

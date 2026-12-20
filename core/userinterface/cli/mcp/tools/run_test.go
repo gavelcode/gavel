@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -294,16 +296,6 @@ func failingCLI(t *testing.T) *executor.CLI {
 	return executor.NewWithBinary(script, tmpDir)
 }
 
-func TestRunJudge_WithAffectedAndQuick(t *testing.T) {
-	judgeJSON := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`
-	cli := fakeCLI(t, judgeJSON)
-
-	result, err := runJudge(context.Background(), cli, JudgeInput{Affected: true, Quick: true})
-
-	require.NoError(t, err)
-	assert.Contains(t, result, "core — PASS")
-}
-
 func TestRunJudge_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runJudge(context.Background(), cli, JudgeInput{})
@@ -349,14 +341,14 @@ func TestRunLintFile_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel judge")
+	assert.Contains(t, err.Error(), "execute gavel lint")
 }
 
 func TestRunLintFile_ParseError(t *testing.T) {
 	cli := fakeCLI(t, "not json")
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse judge output")
+	assert.Contains(t, err.Error(), "parse lint output")
 }
 
 func TestRunTrends_CLIError(t *testing.T) {
@@ -462,7 +454,7 @@ func TestRunArch_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := runArch(context.Background(), cli, ArchInput{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "execute gavel judge")
+	assert.Contains(t, err.Error(), "execute gavel lint")
 }
 
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
@@ -496,6 +488,26 @@ func TestRunFindings_PassesNoBaselineUpdate(t *testing.T) {
 	assert.Contains(t, args(), "--no-baseline-update")
 }
 
+func TestRunFindings_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runFindings(context.Background(), cli, FindingsInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --project core --json", strings.TrimSpace(args()))
+}
+
+func TestFindingsInput_HasNoAffectedField(t *testing.T) {
+	_, found := reflect.TypeOf(FindingsInput{}).FieldByName("Affected")
+
+	assert.False(t, found)
+}
+
+func TestRunLintFile_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go", Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --target-file main.go --project core --json", strings.TrimSpace(args()))
+}
+
 func TestRunLintFile_PassesNoBaselineUpdate(t *testing.T) {
 	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
 	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
@@ -508,6 +520,13 @@ func TestRunCoverage_PassesNoBaselineUpdate(t *testing.T) {
 	_, err := runCoverage(context.Background(), cli, CoverageInput{})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--no-baseline-update")
+}
+
+func TestRunArch_InvokesTheLintVerb(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `{"projects":[]}`)
+	_, err := runArch(context.Background(), cli, ArchInput{Project: "core"})
+	require.NoError(t, err)
+	assert.Equal(t, "lint --no-baseline-update --project core --json", strings.TrimSpace(args()))
 }
 
 func TestRunArch_PassesNoBaselineUpdate(t *testing.T) {

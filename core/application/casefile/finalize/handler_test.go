@@ -275,7 +275,7 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	assert.True(t, result.Delta.HasArchPrevious)
 }
 
-func TestExecuteQuickSkipsArchBaseline(t *testing.T) {
+func TestExecuteQuickUpdatesArchBaselineLikeFingerprints(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
@@ -299,10 +299,121 @@ func TestExecuteQuickSkipsArchBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.Equal(t, []string{"old-arch"}, baseline.ArchIDs())
+	baseline := projRepo.lastSaved().Baseline("main")
+	assert.Equal(t, []string{"new-arch"}, baseline.ArchIDs())
 	assert.Equal(t, []string{"fp-1"}, baseline.Fingerprints())
+}
+
+func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := newFakeProjectRepo()
+
+	project := mustProject(t, "test", "test", "//test/...")
+	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, nil, nil)
+	project.UpdateQualityGate(mustFailingGate(), time.Now())
+	projRepo.seed(project)
+
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithFingerprints([]string{"fp-existing", "fp-new"}),
+		finalize.WithArchIDs([]string{"a1", "a-new"}),
+		finalize.WithQuick(true),
+	)
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+
+	baseline := projRepo.lastSaved().Baseline("main")
+	assert.Equal(t, []string{"fp-existing"}, baseline.Fingerprints())
+	assert.Equal(t, []string{"a1"}, baseline.ArchIDs())
+}
+
+func TestExecuteQuickWithoutBaselineUpdateLeavesArchBaselineAlone(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := newFakeProjectRepo()
+
+	project := mustProject(t, "test", "test", "//test/...")
+	project.UpdateBaseline("main", []string{"fp-existing"}, []string{"old-arch"}, nil, nil)
+	projRepo.seed(project)
+	saves := len(projRepo.saved)
+
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithArchIDs([]string{"new-arch"}),
+		finalize.WithQuick(true),
+		finalize.WithoutBaselineUpdate(true),
+	)
+	require.NoError(t, err)
+
+	_, err = newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Len(t, projRepo.saved, saves)
+}
+
+func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := newFakeProjectRepo()
+
+	archRule, err := qualitygate.NewRule(evidence.SubtypeArchitecture, mustMaxViolations(t, 0))
+	require.NoError(t, err)
+	covRule, err := qualitygate.NewRule(evidence.SubtypeCoverage, mustMinPercentage(t, 90))
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{archRule, covRule})
+	require.NoError(t, err)
+
+	project := mustProject(t, "test", "test", "//test/...")
+	project.UpdateQualityGate(gate, time.Now())
+	projRepo.seed(project)
+
+	now := time.Now().UTC()
+	caseF, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
+	require.NoError(t, err)
+	archContent, err := architecture.NewContent([]architecture.Violation{
+		mustViolation(t, "layer", "api", "domain", "forbidden import"),
+	})
+	require.NoError(t, err)
+	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", archContent, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(archEv, now))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithArchDelta(finalize.ArchDeltaInput{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
+		finalize.WithQuick(true),
+	)
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+	passedBySubtype := map[string]bool{}
+	for _, ruling := range result.Verdict.Rulings {
+		passedBySubtype[ruling.Subtype] = ruling.Passed
+	}
+	assert.False(t, passedBySubtype[evidence.SubtypeArchitecture.String()], "the architecture rule must fail on the new violation")
+	assert.True(t, passedBySubtype[evidence.SubtypeCoverage.String()], "the coverage rule must not fail a run that measured no coverage")
+}
+
+func mustMaxViolations(t *testing.T, limit int) qualitygate.MaxViolations {
+	t.Helper()
+	strategy, err := qualitygate.NewMaxViolations(limit)
+	require.NoError(t, err)
+	return strategy
+}
+
+func mustMinPercentage(t *testing.T, floor float64) qualitygate.MinPercentage {
+	t.Helper()
+	strategy, err := qualitygate.NewMinPercentage(floor)
+	require.NoError(t, err)
+	return strategy
 }
 
 func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {

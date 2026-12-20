@@ -1,15 +1,52 @@
 ## Unreleased
 
+### CLI
+
+- **Fixed: read-only runs are no longer submitted to the server.**
+  `--no-baseline-update`, scoped `--target-file` runs and the MCP tools used to
+  create a case file for the commit and replace the server-side baseline with
+  partial evidence; they now run locally and send nothing.
+- **Fixed: a scoped run no longer updates the baseline.** `gavel lint
+  --target-file` analyses only part of a project, yet it replaced the project's
+  baseline with that partial result, so the next full run reported everything
+  outside the scope as new.
+- **`gavel lint` never submits to the server.** It may still read the shared
+  baseline with `--server`, but it lost `--require-submit` and the `--pr-*`
+  flags; only a full `gavel judge` that updates the baseline submits.
+- **Breaking: `gavel lint` replaces `gavel judge --quick`.** The findings-only
+  run is its own verb and the `--quick` flag is gone. `--target-file`,
+  which implied it, moved to `gavel lint`; `gavel judge` is always the full run.
+  `--affected` and `--base-ref` are removed: a plain `gavel lint` already
+  re-runs only what changed, through Bazel's cache. **Action required:** change
+  `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks, and
+  drop `--affected` and `--base-ref`. The `gavel_judge` MCP tool lost its
+  `quick` and `affected` inputs; `gavel_findings` lost `affected`.
+- **`gavel lint` now also checks architecture.** The architecture analysis
+  already runs in the same Bazel build as the lint aspects, so lint paid for it
+  and discarded the result; only tests and coverage are left to `gavel judge`.
+  The `gavel_arch` MCP tool uses it and no longer runs the tests.
+
 ### MCP
 
 - **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
   rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
   other analysis tools already were.
-- **Fixed: a quick or scoped run no longer replaces the stored verdict.**
-  `gavel judge --quick`, `--affected` and `--target-file` (and every MCP tool
-  built on them) overwrote `.gavel/results/<project>/verdict.json` with a
-  partial result, which `gavel report` then delivered as the verdict. Only a
-  full run stores it.
+- **Fixed: a findings-only run no longer replaces the stored verdict.**
+  `gavel lint` (and every MCP tool built on it) overwrote
+  `.gavel/results/<project>/verdict.json` with a partial result, which
+  `gavel report` then delivered as the verdict. Only a full run stores it.
+
+### Performance
+
+- **`gavel judge` no longer makes your own `bazel build` and `bazel test`
+  redo work.** Lint, bridges and architecture now run as one `bazel build`,
+  which shares Bazel's cache with a normal build, and coverage runs as one
+  separate `bazel coverage` with `--platform_suffix=gavel-coverage`, so
+  instrumented outputs go to their own output directory instead of replacing
+  the normal ones. A repeated judge of an unchanged project is served from
+  cache. The first coverage run after upgrading rebuilds once into the new
+  directory. A bridge's `build_flags` apply to the whole lint build.
+  `gavel lint` runs that same build, so a judge after a lint reuses it.
 
 ### Findings
 
@@ -20,6 +57,11 @@
   baseline that already lists ESLint findings sees them as new once after
   upgrading; reset that project's baseline as described in
   [docs/baseline.md](docs/baseline.md#resetting-the-baseline) and commit it.
+
+- **Fixed: `gavel judge` reads only the SARIF the build reported.** It walked
+  `bazel-bin`, so reports left there by deleted packages or renamed targets
+  were judged as current. It now takes the files Bazel reports for the run,
+  as bridges already did, and no longer calls `bazel info`.
 
 ## v0.1.0 — 2026-06-28
 

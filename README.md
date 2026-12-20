@@ -56,8 +56,8 @@ bazel build //apps/cli/cmd/gavel
 Analyzers — golangci-lint, PMD, CPD, SpotBugs, Error Prone, Ruff, Bandit,
 ESLint, Clippy — run as Bazel **aspects**. They see the exact source tree,
 dependency graph, and toolchains Bazel already resolves; no separate scanner, no
-second config to drift. SonarQube re-scans the world; Gavel looks only at the
-targets the graph says changed (`--affected`), so a run stays fast as the
+second config to drift. SonarQube re-scans the world; Gavel re-runs only the
+targets the graph says changed, through Bazel's cache, so a run stays fast as the
 monorepo grows. Every tool, every language, normalized to one format: **SARIF**.
 
 ### 2. You're only tried for what you changed
@@ -130,7 +130,8 @@ Working today:
 
 - `gavel init` — scaffold config + Bazel integration
 - `gavel judge` — analyze, evaluate the gate, show findings and the delta
-- `gavel judge --project <name>` · `--quick` · `--summary` · `--affected` — scope and shape the run
+- `gavel judge --project <name>` · `--summary` — scope and shape the run
+- `gavel lint` — findings and architecture, no tests or coverage; `--target-file` limits it to the target owning one file
 - `gavel judge --absolute` — evaluate all findings (release gates, nightly)
 - `gavel judge --json` · `--output-sarif report.sarif` — structured output for CI, IDEs, GitHub Code Scanning
 - `gavel judge --server URL --token TOKEN` — shared team baseline: fetch and submit

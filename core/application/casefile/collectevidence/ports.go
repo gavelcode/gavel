@@ -71,3 +71,19 @@ type BridgeResult struct {
 type BridgeCollector interface {
 	CollectBridges(ctx context.Context, workspace string, targets []string, bridges []BridgeSpec, bazelConfigs []string) (BridgeResult, error)
 }
+
+// CollectionPlan announces everything one Execute will ask its collectors for,
+// so collectors sharing a backend can serve it from a single run.
+type CollectionPlan struct {
+	Workspace     string
+	Targets       []string
+	ToolSelection map[string][]string
+	Bridges       []BridgeSpec
+	BazelConfigs  []string
+}
+
+// Batcher is told about a full run before its collectors are called; the
+// returned end function releases the plan once the run is over.
+type Batcher interface {
+	Begin(plan CollectionPlan) (end func())
+}

@@ -125,7 +125,7 @@ is not restated here so it cannot drift).
 Gavel's side of the arrangement:
 
 - **It runs the build itself** over the project's targets (also under
-  `--affected` scoping) with `--output_groups=gavel_submissions` plus the
+  `--target-file` scoping) with `--output_groups=gavel_submissions` plus the
   bridge's `build_flags`, and reads only the SARIF files **that build reported**
   whose name ends in `sarif_suffix`. It never scans `bazel-bin`, so files left by
   earlier builds cannot become findings.
@@ -191,10 +191,10 @@ to be resolved per run.
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present. Optional `min_delta` requires coverage
 to improve by at least the given amount per run (e.g., `min_delta: 0.0`
-means "do not regress"). A full run (not `--quick`) that cannot measure
+means "do not regress"). A full `gavel judge` run that cannot measure
 coverage — tests failed, no tests were found, or no coverage data was produced
 — fails this rule (and `new_code_coverage`) with
-`coverage was not measured: <reason>`; `--quick` does not evaluate it.
+`coverage was not measured: <reason>`; `gavel lint` does not evaluate it.
 
 **`architecture_violations`** — maximum allowed new architecture rule
 violations. The `max` field is required when this rule is present.

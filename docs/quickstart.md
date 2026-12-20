@@ -171,5 +171,6 @@ See [Configuration Reference](configuration.md) for the full schema.
 | `--project <name>` | Analyze a single project |
 | `--json` | Structured output for CI pipelines |
 | `--absolute` | Evaluate all findings, ignore baseline (release gates) |
-| `--quick` | Skip coverage and architecture checks |
 | `--output-sarif report.sarif` | Export SARIF for IDE/GitHub integration |
+
+Run `gavel lint` instead of `gavel judge` for a faster run that skips tests and coverage but still reports findings and architecture violations.

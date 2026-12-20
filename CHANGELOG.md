@@ -52,6 +52,10 @@
   cache. The first coverage run after upgrading rebuilds once into the new
   directory. A bridge's `build_flags` apply to the whole lint build.
   `gavel lint` runs that same build, so a judge after a lint reuses it.
+- **Go lint no longer builds with `export_stdlib`.** That flag generated about
+  180 MB of extra stdlib export data per Go project and slowed the first lint;
+  the analyzer reads the stdlib archives rules_go builds anyway. Findings are
+  unchanged.
 
 ### Findings
 

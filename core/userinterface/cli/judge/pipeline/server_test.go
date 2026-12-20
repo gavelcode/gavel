@@ -270,7 +270,7 @@ func countingServer(t *testing.T) (*httptest.Server, *int) {
 	return srv, count
 }
 
-func runProjectWithServer(t *testing.T, opts Options) (Result, error, int) {
+func runProjectWithServer(t *testing.T, opts Options) (Result, int, error) {
 	t.Helper()
 	srv, count := countingServer(t)
 	deps, projectRepo := newTestDeps(t)
@@ -286,11 +286,11 @@ func runProjectWithServer(t *testing.T, opts Options) (Result, error, int) {
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), opts,
 	)
-	return result, runErr, *count
+	return result, *count, runErr
 }
 
 func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
-	result, err, requests := runProjectWithServer(t, Options{Quick: true, NoBaselineUpdate: true})
+	result, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -298,7 +298,7 @@ func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
 }
 
 func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
-	result, err, requests := runProjectWithServer(t, Options{Quick: true})
+	result, requests, err := runProjectWithServer(t, Options{Quick: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -306,14 +306,14 @@ func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
 }
 
 func TestRunProject_FullRunSubmits(t *testing.T) {
-	_, err, requests := runProjectWithServer(t, Options{})
+	_, requests, err := runProjectWithServer(t, Options{})
 
 	require.NoError(t, err)
 	assert.Positive(t, requests)
 }
 
 func TestRunProject_RequireSubmitWithNoBaselineUpdateFails(t *testing.T) {
-	_, err, requests := runProjectWithServer(t, Options{Quick: true, NoBaselineUpdate: true, RequireSubmit: true})
+	_, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true, RequireSubmit: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--require-submit")

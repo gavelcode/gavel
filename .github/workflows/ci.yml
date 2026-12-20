@@ -7,76 +7,10 @@ on:
     branches: [main]
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      # Each job keeps its own Bazel cache: a shared key is saved once, by
-      # whichever job finishes first, and then never again. Pull requests only
-      # restore; the save step at the end refreshes it on main.
-      - name: Restore Bazel cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/bazel
-          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
-          restore-keys: |
-            bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
-            bazel-test-${{ runner.os }}-
-            bazel-${{ runner.os }}-
-
-      - name: Install Bazelisk
-        run: |
-          sudo curl -fsSL -o /usr/local/bin/bazel \
-            https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
-          sudo chmod +x /usr/local/bin/bazel
-
-      - name: Build
-        run: bazel build //...
-
-      - name: Test
-        run: bazel test //...
-
-      - name: Collect JUnit test reports
-        if: always()
-        run: |
-          mkdir -p test-results
-          find -L bazel-testlogs -name test.xml 2>/dev/null \
-            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
-
-      # Coverage gets its own output directory: instrumented outputs would
-      # otherwise replace the ones Build and Test produced, and the cache this
-      # job saves would make the next run redo both.
-      - name: Coverage
-        run: bazel coverage //core/... --combined_report=lcov --platform_suffix=coverage || true
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          files: bazel-out/_coverage/_coverage_report.dat
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
-
-      - name: Upload test results to Codecov
-        if: always()
-        uses: codecov/test-results-action@v1
-        with:
-          directory: test-results
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
-
-      - name: Save Bazel cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/bazel
-          key: bazel-test-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
-
-  # Dogfooding gate: gavel judges itself across all five projects. This is the
-  # only job that exercises the analyzer aspects end-to-end — a stale ESLint
-  # store-repair path silently broke the TypeScript aspect because nothing in CI
-  # ran `gavel judge`.
+  # Dogfooding gate: gavel judges itself across all five projects. It is also
+  # the only place the tests run: every test in the repository belongs to one of
+  # those projects, and a failing test fails the verdict. Running them again in
+  # a job of their own paid for a second build and a second cache.
   dogfood:
     runs-on: ubuntu-latest
     permissions:
@@ -90,9 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Each job keeps its own Bazel cache: a shared key is saved once, by
-      # whichever job finishes first, and then never again. Pull requests only
-      # restore; the save step at the end refreshes it on main.
+      # Pull requests only restore the cache; the save step at the end
+      # refreshes it on main, with the commit in the key so each push saves.
       - name: Restore Bazel cache
         uses: actions/cache/restore@v6
         with:
@@ -101,7 +34,6 @@ jobs:
           restore-keys: |
             bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
             bazel-dogfood-${{ runner.os }}-
-            bazel-${{ runner.os }}-
 
       - name: Install Bazelisk
         run: |
@@ -121,11 +53,38 @@ jobs:
       - name: Install web deps
         run: cd apps/web && pnpm install --frozen-lockfile
 
-      - name: Build gavel CLI
-        run: bazel build //apps/cli/cmd/gavel
+      # gavel judge builds what it analyzes and tests; this also links every
+      # binary and bundle, and produces the CLI the next steps run.
+      - name: Build
+        run: bazel build //...
 
       - name: Judge (gavel gates itself)
-        run: bazel-bin/apps/cli/cmd/gavel/gavel_/gavel judge
+        run: bazel-bin/apps/cli/cmd/gavel/gavel_/gavel judge --output-lcov coverage.lcov
+
+      # Codecov gets the coverage gavel measured, not a second measurement.
+      - name: Upload coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage.lcov
+          disable_search: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+      - name: Collect JUnit test reports
+        if: always()
+        run: |
+          mkdir -p test-results
+          find -L bazel-out/*-gavel-coverage/testlogs -name test.xml 2>/dev/null \
+            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
+
+      - name: Upload test results to Codecov
+        if: always()
+        uses: codecov/test-results-action@v1
+        with:
+          directory: test-results
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
 
       - name: Report the verdict to the PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository

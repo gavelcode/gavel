@@ -128,3 +128,9 @@ func TestNewCommand_DoesNotExposeSubmissionFlags(t *testing.T) {
 	assert.NotNil(t, cmd.Flags().Lookup("server"))
 	assert.NotNil(t, cmd.Flags().Lookup("token"))
 }
+
+func TestNewCommand_DoesNotExposeOutputLCOV(t *testing.T) {
+	cmd := lint.NewCommand(&recordingRunner{})
+
+	assert.Nil(t, cmd.Flags().Lookup("output-lcov"))
+}

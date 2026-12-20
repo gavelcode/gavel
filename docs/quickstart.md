@@ -172,5 +172,6 @@ See [Configuration Reference](configuration.md) for the full schema.
 | `--json` | Structured output for CI pipelines |
 | `--absolute` | Evaluate all findings, ignore baseline (release gates) |
 | `--output-sarif report.sarif` | Export SARIF for IDE/GitHub integration |
+| `--output-lcov coverage.lcov` | Export the merged LCOV coverage report (`gavel judge` only) |
 
 Run `gavel lint` instead of `gavel judge` for a faster run that skips tests and coverage but still reports findings and architecture violations.

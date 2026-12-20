@@ -75,8 +75,9 @@ jobs:
         if: always()
         run: |
           mkdir -p test-results
-          find -L bazel-out/*-gavel-coverage/testlogs -name test.xml \
-            | while read -r f; do cp "$f" "test-results/$(echo "${f#*/testlogs/}" | tr '/' '_')"; done
+          find -L bazel-out/*-gavel-coverage/testlogs -name test.xml | sort \
+            | awk '{ printf "%s test-results/junit-%d.xml\n", $0, NR }' \
+            | while read -r src dst; do cp "$src" "$dst"; done
           ls test-results | wc -l
 
       - name: Upload test results to Codecov

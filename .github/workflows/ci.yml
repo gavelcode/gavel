@@ -76,7 +76,7 @@ jobs:
         run: |
           mkdir -p test-results
           find -L bazel-out/*-gavel-coverage/testlogs -name test.xml \
-            | while read -r f; do cp "$f" "test-results/$(echo "$f" | tr '/' '_')"; done
+            | while read -r f; do cp "$f" "test-results/$(echo "${f#*/testlogs/}" | tr '/' '_')"; done
           ls test-results | wc -l
 
       - name: Upload test results to Codecov

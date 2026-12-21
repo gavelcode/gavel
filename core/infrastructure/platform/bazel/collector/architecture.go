@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
-	coresarif "github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	coresarif "github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/moduledeps"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/runner"

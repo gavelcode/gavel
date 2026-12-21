@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "service",
+    srcs = ["repository.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/service",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/model",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/iam/domain/model/tenant",
+        "//core/project/domain/model",
+    ],
+)

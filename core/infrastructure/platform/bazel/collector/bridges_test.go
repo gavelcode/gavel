@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/collector"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/runner"
 )

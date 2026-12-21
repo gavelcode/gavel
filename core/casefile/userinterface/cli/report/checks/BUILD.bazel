@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_test(
+    name = "checks_test",
+    srcs = ["build_test.go"],
+    deps = [
+        ":checks",
+        "//core/casefile/userinterface/cli/judge/output/json",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)
+
+go_library(
+    name = "checks",
+    srcs = ["build.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/userinterface/cli/judge/output/json",
+        "//core/userinterface/cli/ui",
+    ],
+)

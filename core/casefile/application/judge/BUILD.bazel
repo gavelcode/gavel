@@ -1,0 +1,51 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "judge",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+        "ruling_view.go",
+        "verdict_view.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/judge",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/application/shared/event",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/model",
+        "//core/casefile/domain/model/qualitygate",
+        "//core/casefile/domain/model/tracking",
+        "//core/casefile/domain/model/verdict",
+        "//core/casefile/domain/service",
+        "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
+        "//core/project/domain/service",
+    ],
+)
+
+go_test(
+    name = "judge_test",
+    srcs = [
+        "command_test.go",
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":judge",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/model",
+        "//core/casefile/domain/model/evidence",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/model/qualitygate",
+        "//core/casefile/domain/model/verdict",
+        "//core/iam/domain/model/tenant",
+        "//core/project/domain/model",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

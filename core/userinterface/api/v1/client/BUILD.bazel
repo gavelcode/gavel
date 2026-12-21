@@ -6,7 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/userinterface/api/v1/client",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/casefile/evidencedto",
+        "//core/casefile/application/evidencedto",
         "//core/userinterface/api/v1/gen",
     ],
 )
@@ -16,7 +16,7 @@ go_test(
     srcs = ["client_test.go"],
     deps = [
         ":client",
-        "//core/application/casefile/evidencedto",
+        "//core/casefile/application/evidencedto",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

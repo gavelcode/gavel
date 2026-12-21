@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
-	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/supporting/source"

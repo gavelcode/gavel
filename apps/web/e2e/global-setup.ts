@@ -123,7 +123,7 @@ async function seedTestData(cookie: string): Promise<void> {
           tool: "golangci-lint",
           rule_id: "errcheck",
           severity: "warning",
-          file_path: "core/domain/casefile/model/casefile.go",
+          file_path: "core/casefile/domain/model/casefile.go",
           line: 42,
           message: "Error return value not checked",
           fingerprint: "e2e-fp-001",

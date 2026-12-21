@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
-	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
+	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
+	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"

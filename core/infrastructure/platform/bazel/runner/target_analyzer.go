@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/application/supporting/analyzetarget"
-	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/moduledeps"
 )

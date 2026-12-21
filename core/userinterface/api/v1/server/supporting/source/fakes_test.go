@@ -3,8 +3,8 @@ package source_test
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
-	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"

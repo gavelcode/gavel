@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/runner"
 )
 

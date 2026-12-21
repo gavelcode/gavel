@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "json",
+    srcs = [
+        "cache.go",
+        "json.go",
+        "load.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json",
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/judge",
+        "//core/casefile/userinterface/cli/judge/output/tree",
+        "//core/casefile/userinterface/cli/judge/pipeline",
+    ],
+)
+
+go_test(
+    name = "json_test",
+    srcs = [
+        "cache_test.go",
+        "json_test.go",
+        "load_test.go",
+    ],
+    deps = [
+        ":json",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/judge",
+        "//core/casefile/userinterface/cli/judge/pipeline",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

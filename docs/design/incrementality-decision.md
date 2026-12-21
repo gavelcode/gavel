@@ -87,7 +87,7 @@ a0b1c2d3e4f56789...
 ```
 
 Source: SARIF `fingerprints`/`partialFingerprints` fields when available.
-Fallback: `sha256(tool:ruleID:filePath:line)` (computed in `core/infrastructure/casefile/sarif/parser.go`).
+Fallback: `sha256(tool:ruleID:filePath:line)` (computed in `core/casefile/infrastructure/sarif/parser.go`).
 
 ### `architecture` file
 
@@ -145,7 +145,7 @@ LCOV handles "what's coverable" automatically: lines without `DA:` records
 
 | Component | Lines | Location |
 |-----------|-------|----------|
-| Extend LCOV parser with `DA:` records | ~30 | `core/infrastructure/casefile/lcov/` |
+| Extend LCOV parser with `DA:` records | ~30 | `core/casefile/infrastructure/lcov/` |
 | Git diff parser (hunk headers → line numbers) | ~60 | `core/infrastructure/platform/git/` |
 | Intersection logic | ~30 | New application use case |
 | Types / value objects | ~20 | |

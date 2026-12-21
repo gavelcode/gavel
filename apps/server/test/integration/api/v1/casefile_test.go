@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	casefileget "github.com/usegavel/gavel/core/application/casefile/get"
-	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
+	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 )
 
 func seedCaseFile(f *testFixture, projectID string) string {

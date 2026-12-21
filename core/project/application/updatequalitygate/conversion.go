@@ -3,7 +3,7 @@ package updatequalitygate
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 

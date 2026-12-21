@@ -38,11 +38,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load project: %w", err)
 	}
 
-	if project.Gate().Equal(cmd.Gate()) {
+	if project.GatePolicy().Equal(cmd.GatePolicy()) {
 		return Result{Changed: false}, nil
 	}
 
-	project.UpdateQualityGate(cmd.Gate(), time.Now().UTC())
+	project.UpdateGatePolicy(cmd.GatePolicy(), time.Now().UTC())
 
 	events := project.Events()
 	project.ClearEvents()

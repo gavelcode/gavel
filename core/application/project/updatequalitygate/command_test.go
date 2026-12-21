@@ -163,7 +163,7 @@ func TestNewCommand(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, testCase.projectID, cmd.ProjectID())
-			assert.Equal(t, len(testCase.input.Rules), len(cmd.Gate().Rules()))
+			assert.Equal(t, len(testCase.input.Rules), len(cmd.GatePolicy().Rules()))
 		})
 	}
 }

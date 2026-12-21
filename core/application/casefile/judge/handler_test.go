@@ -9,15 +9,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -67,6 +69,27 @@ func TestHandlerExecuteFailingGate(t *testing.T) {
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.Equal(t, verdict.OutcomeFail.String(), result.Verdict.Outcome)
+}
+
+func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
+	caseFiles := newFakeCaseFileRepo()
+	projects := newFakeProjectRepo()
+	rule, err := gatepolicy.NewRule("code_quality", "mystery")
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	project := buildProject(t, policy)
+	projects.seed(project)
+	caseFile, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	require.NoError(t, err)
+	caseFiles.seed(caseFile)
+
+	handler := judge.NewHandler(caseFiles, projects)
+	_, err = handler.Execute(context.Background(), mustCommand(t, caseFile.ID().String(), nil))
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+	assert.Equal(t, 0, caseFiles.saveCalls)
 }
 
 func TestHandlerExecuteCaseFileNotFound(t *testing.T) {
@@ -185,7 +208,7 @@ func mustCommand(t *testing.T, id string, tracking *evidencedto.Tracking) judge.
 
 func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefile.CaseFile, projectmodel.Project) {
 	t.Helper()
-	project := buildProject(t, qualitygate.Gate{})
+	project := buildProject(t, gatepolicy.Policy{})
 	projects.seed(project)
 
 	caseFile, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
@@ -196,12 +219,9 @@ func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 
 func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefile.CaseFile, projectmodel.Project) {
 	t.Helper()
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCodeQuality,
-		qualitygate.NewZeroTolerance(),
-	)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
 	require.NoError(t, err)
-	qg, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	qg, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	project := buildProject(t, qg)
@@ -214,11 +234,11 @@ func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 	return caseFile, project
 }
 
-func buildProject(t *testing.T, qg qualitygate.Gate) projectmodel.Project {
+func buildProject(t *testing.T, qg gatepolicy.Policy) projectmodel.Project {
 	t.Helper()
 	p, err := projectmodel.NewProject(testTenant, "svc", "svc", "//svc/...")
 	require.NoError(t, err)
-	p.UpdateQualityGate(qg, time.Now().UTC())
+	p.UpdateGatePolicy(qg, time.Now().UTC())
 	p.ClearEvents()
 	return p
 }

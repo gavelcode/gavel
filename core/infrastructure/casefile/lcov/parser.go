@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 type Parser struct{}
@@ -159,7 +160,7 @@ func buildLanguageStats(accum map[string]*langTotals, order []string) ([]coverag
 	result := make([]coverage.LanguageStats, 0, len(order))
 	for _, langName := range order {
 		acc := accum[langName]
-		lang, err := coverage.NewLanguage(langName)
+		lang, err := language.NewLanguage(langName)
 		if err != nil {
 			return nil, fmt.Errorf("language %q: %w", langName, err)
 		}

@@ -32,4 +32,5 @@ ddd:
   kernel: ["core/domain/shared/..."]
   roles:
     aggregates: [model]
+    valueobjects: [valueobjects]
     services: [service]

@@ -8,10 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
 )
 
@@ -87,14 +86,14 @@ func TestCoreProjectRepoSaveWithLanguages(t *testing.T) {
 	project, err := projectmodel.NewProject(testTenantID, "polyglot", "Polyglot", "//...")
 	require.NoError(t, err)
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	golang, err := coverage.NewLanguage("go")
+	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java, golang},
-		project.Gate(), nil, nil,
+		project.DefaultBranch(), []language.Language{java, golang},
+		project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 
@@ -117,33 +116,21 @@ func TestCoreProjectRepoSaveWithQualityGate(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	zeroTolerance := qualitygate.NewZeroTolerance()
-	cbs, err := qualitygate.NewCountBySeverity(0, 5, 10)
-	require.NoError(t, err)
-	minPercentage, err := qualitygate.NewMinPercentage(80.0)
-	require.NoError(t, err)
-	forbiddenList, err := qualitygate.NewForbiddenList([]string{"eval", "exec"})
-	require.NoError(t, err)
-	maxViolations, err := qualitygate.NewMaxViolations(3)
-	require.NoError(t, err)
-	mncc, err := qualitygate.NewMinNewCodeCoverage(70.0)
-	require.NoError(t, err)
-
-	ruleCodeQuality, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zeroTolerance)
-	require.NoError(t, err)
-	ruleSAST, err := qualitygate.NewRule(evidence.SubtypeSAST, cbs)
-	require.NoError(t, err)
-	ruleCoverage, err := qualitygate.NewRule(evidence.SubtypeCoverage, minPercentage)
-	require.NoError(t, err)
-	ruleLicense, err := qualitygate.NewRule(evidence.SubtypeLicense, forbiddenList)
-	require.NoError(t, err)
-	ruleArchitecture, err := qualitygate.NewRule(evidence.SubtypeArchitecture, maxViolations)
-	require.NoError(t, err)
-	ruleNewCodeCoverage, err := qualitygate.NewRule(evidence.SubtypeNewCodeCoverage, mncc)
-	require.NoError(t, err)
-
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{ruleCodeQuality, ruleSAST, ruleCoverage, ruleLicense, ruleArchitecture, ruleNewCodeCoverage})
-	require.NoError(t, err)
+	qualityGate := mustPolicy(t,
+		mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance),
+		mustRule(t, "sast", gatepolicy.StrategyCountBySeverity,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 5),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 10)),
+		mustRule(t, "coverage", gatepolicy.StrategyMinPercentage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80)),
+		mustRule(t, "license", gatepolicy.StrategyForbiddenList,
+			gatepolicy.WithForbidden([]string{"eval", "exec"})),
+		mustRule(t, "architecture", gatepolicy.StrategyMaxViolations,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 3)),
+		mustRule(t, "new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 70)),
+	)
 
 	project, err := projectmodel.NewProject(testTenantID, "gated", "Gated Project", "//gated/...")
 	require.NoError(t, err)
@@ -158,39 +145,13 @@ func TestCoreProjectRepoSaveWithQualityGate(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 
-	rules := found.Gate().Rules()
+	assert.True(t, qualityGate.Equal(found.GatePolicy()))
+	rules := found.GatePolicy().Rules()
 	require.Len(t, rules, 6)
-
-	assert.Equal(t, "code_quality", rules[0].Subtype().String())
-	_, isZT := rules[0].Strategy().(qualitygate.ZeroTolerance)
-	assert.True(t, isZT)
-
-	assert.Equal(t, "sast", rules[1].Subtype().String())
-	loadedCBS, isCBS := rules[1].Strategy().(qualitygate.CountBySeverity)
-	require.True(t, isCBS)
-	assert.Equal(t, 0, loadedCBS.MaxError())
-	assert.Equal(t, 5, loadedCBS.MaxWarning())
-	assert.Equal(t, 10, loadedCBS.MaxNote())
-
-	assert.Equal(t, "coverage", rules[2].Subtype().String())
-	loadedMP, isMP := rules[2].Strategy().(qualitygate.MinPercentage)
-	require.True(t, isMP)
-	assert.InDelta(t, 80.0, loadedMP.Min(), 0.01)
-
-	assert.Equal(t, "license", rules[3].Subtype().String())
-	loadedFL, isFL := rules[3].Strategy().(qualitygate.ForbiddenList)
-	require.True(t, isFL)
-	assert.Equal(t, []string{"eval", "exec"}, loadedFL.Forbidden())
-
-	assert.Equal(t, "architecture", rules[4].Subtype().String())
-	loadedMV, isMV := rules[4].Strategy().(qualitygate.MaxViolations)
-	require.True(t, isMV)
-	assert.Equal(t, 3, loadedMV.Max())
-
-	assert.Equal(t, "new_code_coverage", rules[5].Subtype().String())
-	loadedMNCC, isMNCC := rules[5].Strategy().(qualitygate.MinNewCodeCoverage)
-	require.True(t, isMNCC)
-	assert.InDelta(t, 70.0, loadedMNCC.Min(), 0.01)
+	assert.Equal(t, "code_quality", rules[0].Subtype())
+	assert.Equal(t, gatepolicy.StrategyZeroTolerance, rules[0].Strategy())
+	assert.Equal(t, map[string]float64{"maxError": 0, "maxWarning": 5, "maxNote": 10}, rules[1].Thresholds())
+	assert.Equal(t, []string{"eval", "exec"}, rules[3].Forbidden())
 }
 
 func TestCoreProjectRepoSaveOverwritesExisting(t *testing.T) {
@@ -204,7 +165,7 @@ func TestCoreProjectRepoSaveOverwritesExisting(t *testing.T) {
 
 	updated, err := projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), "Service V2", "//svc/v2/...",
-		project.DefaultBranch(), nil, project.Gate(), nil, nil,
+		project.DefaultBranch(), nil, project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, updated))
@@ -373,11 +334,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
+	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
 	project, err := projectmodel.NewProject(testTenantID, "corrupt-strat", "Corrupt Strategy", "//corrupt/...")
 	require.NoError(t, err)
@@ -404,25 +361,28 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyParams(t *testing.T) 
 	ctx := context.Background()
 
 	strategies := []struct {
-		name     string
-		key      string
-		subtype  evidence.Subtype
-		strategy qualitygate.Strategy
+		name string
+		key  string
+		rule gatepolicy.Rule
 	}{
-		{"count_by_severity", "bad-cbs", evidence.SubtypeCodeQuality, mustCountBySeverity(t, 0, 5, 10)},
-		{"min_percentage", "bad-mp", evidence.SubtypeCoverage, mustMinPercentage(t, 80.0)},
-		{"forbidden_list", "bad-fl", evidence.SubtypeLicense, mustForbiddenList(t, []string{"eval"})},
-		{"max_violations", "bad-mv", evidence.SubtypeArchitecture, mustMaxViolations(t, 3)},
-		{"min_new_code_coverage", "bad-mncc", evidence.SubtypeNewCodeCoverage, mustMinNewCodeCoverage(t, 70.0)},
+		{"count_by_severity", "bad-cbs", mustRule(t, "code_quality", gatepolicy.StrategyCountBySeverity,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 5),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 10))},
+		{"min_percentage", "bad-mp", mustRule(t, "coverage", gatepolicy.StrategyMinPercentage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80))},
+		{"forbidden_list", "bad-fl", mustRule(t, "license", gatepolicy.StrategyForbiddenList,
+			gatepolicy.WithForbidden([]string{"eval"}))},
+		{"max_violations", "bad-mv", mustRule(t, "architecture", gatepolicy.StrategyMaxViolations,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 3))},
+		{"min_new_code_coverage", "bad-mncc", mustRule(t, "new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 70))},
 	}
 
 	for _, tc := range strategies {
 		t.Run(tc.name, func(t *testing.T) {
 			key := tc.key
-			rule, err := qualitygate.NewRule(tc.subtype, tc.strategy)
-			require.NoError(t, err)
-			qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-			require.NoError(t, err)
+			qualityGate := mustPolicy(t, tc.rule)
 
 			project, err := projectmodel.NewProject(testTenantID, key, "Bad Params", "//bad/...")
 			require.NoError(t, err)
@@ -450,11 +410,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedSubtype(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
+	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
 	project, err := projectmodel.NewProject(testTenantID, "bad-subtype", "Bad Subtype", "//bad/...")
 	require.NoError(t, err)
@@ -480,14 +436,14 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedLanguage(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
 	project, err := projectmodel.NewProject(testTenantID, "bad-lang", "Bad Lang", "//bad/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java}, project.Gate(), nil, nil,
+		project.DefaultBranch(), []language.Language{java}, project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
@@ -547,14 +503,14 @@ func TestCoreProjectRepoFindReturnsErrorOnCancelledContextForLanguages(t *testin
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
 	project, err := projectmodel.NewProject(testTenantID, "ctx-lang", "Ctx Lang", "//ctx/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java}, project.Gate(), nil, nil,
+		project.DefaultBranch(), []language.Language{java}, project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
@@ -645,17 +601,17 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	golang, err := coverage.NewLanguage("go")
+	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
 	project, err := projectmodel.NewProject(testTenantID, "lang-replace", "Lang Replace", "//lang/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java, golang},
-		project.Gate(), nil, nil,
+		project.DefaultBranch(), []language.Language{java, golang},
+		project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
@@ -664,17 +620,17 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, found.Languages(), 2)
 
-	python, err := coverage.NewLanguage("python")
+	python, err := language.NewLanguage("python")
 	require.NoError(t, err)
-	typescript, err := coverage.NewLanguage("typescript")
+	typescript, err := language.NewLanguage("typescript")
 	require.NoError(t, err)
-	rust, err := coverage.NewLanguage("rust")
+	rust, err := language.NewLanguage("rust")
 	require.NoError(t, err)
 
 	updated, err := projectmodel.ReconstituteProject(
 		found.ID(), testTenantID, found.Key(), found.Name(), found.TargetPattern(),
-		found.DefaultBranch(), []coverage.Language{python, typescript, rust},
-		found.Gate(), nil, found.Baselines(),
+		found.DefaultBranch(), []language.Language{python, typescript, rust},
+		found.GatePolicy(), nil, found.Baselines(),
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, updated))
@@ -699,15 +655,15 @@ func TestCoreProjectRepoLanguageClearedOnUpdate(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
 	project, err := projectmodel.NewProject(testTenantID, "lang-clear", "Lang Clear", "//lang/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java},
-		project.Gate(), nil, nil,
+		project.DefaultBranch(), []language.Language{java},
+		project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
@@ -715,7 +671,7 @@ func TestCoreProjectRepoLanguageClearedOnUpdate(t *testing.T) {
 	cleared, err := projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
 		project.DefaultBranch(), nil,
-		project.Gate(), nil, nil,
+		project.GatePolicy(), nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, cleared))
@@ -730,11 +686,7 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	zt := qualitygate.NewZeroTolerance()
-	rule1, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	gate1, err := qualitygate.NewGate([]qualitygate.Rule{rule1})
-	require.NoError(t, err)
+	gate1 := zeroToleranceCodeQualityPolicy(t)
 
 	project, err := projectmodel.NewProject(testTenantID, "qg-replace", "QG Replace", "//qg/...")
 	require.NoError(t, err)
@@ -745,16 +697,14 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
-	cbs, err := qualitygate.NewCountBySeverity(1, 2, 3)
-	require.NoError(t, err)
-	mp, err := qualitygate.NewMinPercentage(75.0)
-	require.NoError(t, err)
-	rule2, err := qualitygate.NewRule(evidence.SubtypeSAST, cbs)
-	require.NoError(t, err)
-	rule3, err := qualitygate.NewRule(evidence.SubtypeCoverage, mp)
-	require.NoError(t, err)
-	gate2, err := qualitygate.NewGate([]qualitygate.Rule{rule2, rule3})
-	require.NoError(t, err)
+	gate2 := mustPolicy(t,
+		mustRule(t, "sast", gatepolicy.StrategyCountBySeverity,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 1),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 2),
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 3)),
+		mustRule(t, "coverage", gatepolicy.StrategyMinPercentage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 75)),
+	)
 
 	updated, err := projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
@@ -766,20 +716,12 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 
-	rules := found.Gate().Rules()
+	rules := found.GatePolicy().Rules()
 	require.Len(t, rules, 2, "old rule should be replaced, not appended")
 
-	assert.Equal(t, "sast", rules[0].Subtype().String())
-	loadedCBS, isCBS := rules[0].Strategy().(qualitygate.CountBySeverity)
-	require.True(t, isCBS)
-	assert.Equal(t, 1, loadedCBS.MaxError())
-	assert.Equal(t, 2, loadedCBS.MaxWarning())
-	assert.Equal(t, 3, loadedCBS.MaxNote())
-
-	assert.Equal(t, "coverage", rules[1].Subtype().String())
-	loadedMP, isMP := rules[1].Strategy().(qualitygate.MinPercentage)
-	require.True(t, isMP)
-	assert.InDelta(t, 75.0, loadedMP.Min(), 0.01)
+	assert.True(t, gate2.Equal(found.GatePolicy()))
+	assert.Equal(t, "sast", rules[0].Subtype())
+	assert.Equal(t, "coverage", rules[1].Subtype())
 }
 
 func TestCoreProjectRepoBaselineEmptyArchIDs(t *testing.T) {
@@ -839,52 +781,17 @@ func TestCoreProjectRepoBaselineMultipleBranches(t *testing.T) {
 	assert.Nil(t, relBL.CoveragePercent())
 }
 
-func mustCountBySeverity(t *testing.T, maxErr, maxWarn, maxNote int) qualitygate.CountBySeverity {
-	t.Helper()
-	s, err := qualitygate.NewCountBySeverity(maxErr, maxWarn, maxNote)
-	require.NoError(t, err)
-	return s
-}
-
-func mustMinPercentage(t *testing.T, min float64) qualitygate.MinPercentage {
-	t.Helper()
-	s, err := qualitygate.NewMinPercentage(min)
-	require.NoError(t, err)
-	return s
-}
-
-func mustForbiddenList(t *testing.T, forbidden []string) qualitygate.ForbiddenList {
-	t.Helper()
-	s, err := qualitygate.NewForbiddenList(forbidden)
-	require.NoError(t, err)
-	return s
-}
-
-func mustMaxViolations(t *testing.T, max int) qualitygate.MaxViolations {
-	t.Helper()
-	s, err := qualitygate.NewMaxViolations(max)
-	require.NoError(t, err)
-	return s
-}
-
-func mustMinNewCodeCoverage(t *testing.T, min float64) qualitygate.MinNewCodeCoverage {
-	t.Helper()
-	s, err := qualitygate.NewMinNewCodeCoverage(min)
-	require.NoError(t, err)
-	return s
-}
-
 func TestCoreProjectRepoSaveReturnsErrorOnLanguageInsertFailure(t *testing.T) {
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	lang, err := coverage.NewLanguage("go")
+	lang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 	project, err := projectmodel.NewProject(testTenantID, "lang-fail", "Lang Fail", "//lang/...")
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	project.UpdateLanguages([]coverage.Language{lang}, now)
+	project.UpdateLanguages([]language.Language{lang}, now)
 
 	_, err = testDB.ExecContext(ctx,
 		"ALTER TABLE project_languages ADD COLUMN extra TEXT NOT NULL")
@@ -906,12 +813,8 @@ func TestCoreProjectRepoSaveReturnsErrorOnQualityGateInsertFailure(t *testing.T)
 
 	project, err := projectmodel.NewProject(testTenantID, "qg-fail", "QG Fail", "//qg/...")
 	require.NoError(t, err)
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
-	project.UpdateQualityGate(gate, time.Now().UTC())
+	gate := zeroToleranceCodeQualityPolicy(t)
+	project.UpdateGatePolicy(gate, time.Now().UTC())
 
 	_, err = testDB.ExecContext(ctx,
 		"ALTER TABLE project_quality_gate_rules ADD COLUMN extra TEXT NOT NULL")

@@ -7,15 +7,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 func TestNewLanguageCoverage(t *testing.T) {
-	validLang, err := coverage.NewLanguage("go")
+	validLang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
 	tests := []struct {
 		name         string
-		language     coverage.Language
+		language     language.Language
 		totalLines   int
 		coveredLines int
 		wantErr      bool
@@ -74,7 +75,7 @@ func TestNewLanguageCoverage(t *testing.T) {
 }
 
 func TestLanguageCoveragePercent(t *testing.T) {
-	lang, err := coverage.NewLanguage("go")
+	lang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
 	tests := []struct {

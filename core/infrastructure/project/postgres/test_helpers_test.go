@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
 )
@@ -102,4 +103,23 @@ func newTestVerdict(t *testing.T) verdict.Result {
 	v, err := verdict.Compose([]verdict.Ruling{r1, r2}, time.Now().UTC())
 	require.NoError(t, err)
 	return v
+}
+
+func mustRule(t *testing.T, subtype, strategy string, opts ...gatepolicy.RuleOption) gatepolicy.Rule {
+	t.Helper()
+	rule, err := gatepolicy.NewRule(subtype, strategy, opts...)
+	require.NoError(t, err)
+	return rule
+}
+
+func mustPolicy(t *testing.T, rules ...gatepolicy.Rule) gatepolicy.Policy {
+	t.Helper()
+	policy, err := gatepolicy.NewPolicy(rules)
+	require.NoError(t, err)
+	return policy
+}
+
+func zeroToleranceCodeQualityPolicy(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	return mustPolicy(t, mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance))
 }

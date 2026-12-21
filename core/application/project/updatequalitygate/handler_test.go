@@ -24,7 +24,7 @@ func TestHandlerExecuteSuccessful(t *testing.T) {
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
-	assert.Equal(t, 1, len(persisted.Gate().Rules()), "quality gate updated and saved")
+	assert.Equal(t, 1, len(persisted.GatePolicy().Rules()), "quality gate updated and saved")
 }
 
 func TestHandlerExecuteInvalidProjectID(t *testing.T) {
@@ -157,7 +157,7 @@ func TestHandlerExecuteMaxViolationsStrategy(t *testing.T) {
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
-	assert.Equal(t, 1, len(persisted.Gate().Rules()))
+	assert.Equal(t, 1, len(persisted.GatePolicy().Rules()))
 }
 
 func TestHandlerExecuteMinNewCodeCoverageStrategy(t *testing.T) {
@@ -183,7 +183,7 @@ func TestHandlerExecuteMinNewCodeCoverageStrategy(t *testing.T) {
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
-	assert.Equal(t, 1, len(persisted.Gate().Rules()))
+	assert.Equal(t, 1, len(persisted.GatePolicy().Rules()))
 }
 
 func strictGateInput() updatequalitygate.Input {

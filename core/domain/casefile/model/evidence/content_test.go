@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/license"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 var (
@@ -32,7 +33,7 @@ func validFinding(t *testing.T, tool, ruleID string) finding.Finding {
 
 func validLanguageCoverage(t *testing.T, lang string, total, covered int) coverage.LanguageStats {
 	t.Helper()
-	l, err := coverage.NewLanguage(lang)
+	l, err := language.NewLanguage(lang)
 	require.NoError(t, err)
 	langCov, err := coverage.NewLanguageStats(l, total, covered)
 	require.NoError(t, err)

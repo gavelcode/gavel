@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 type Coverage struct {
@@ -33,7 +34,7 @@ func fromDomainCoverage(content coverage.Content) Coverage {
 func toDomainCoverage(input Coverage) (coverage.Content, error) {
 	langs := make([]coverage.LanguageStats, 0, len(input.ByLanguage))
 	for index, l := range input.ByLanguage {
-		lang, err := coverage.NewLanguage(l.Language)
+		lang, err := language.NewLanguage(l.Language)
 		if err != nil {
 			return coverage.Content{}, fmt.Errorf("byLanguage[%d] language: %w", index, err)
 		}

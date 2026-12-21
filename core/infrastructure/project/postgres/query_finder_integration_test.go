@@ -10,10 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
 	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
 )
@@ -64,19 +62,15 @@ func TestProjectQueryGetByID(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
+	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
 	project, err := projectmodel.NewProject(testTenantID, "detailed", "Detailed Project", "//detailed/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
@@ -248,20 +242,16 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
+	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
 	project, err := projectmodel.NewProject(testTenantID, "qg-key", "QG Key Project", "//qg/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
@@ -291,19 +281,15 @@ func TestProjectQueryGetByIDWithoutCasefiles(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	zt := qualitygate.NewZeroTolerance()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, zt)
-	require.NoError(t, err)
-	qualityGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
+	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
 	project, err := projectmodel.NewProject(testTenantID, "no-cases", "No CaseFiles", "//nocase/...")
 	require.NoError(t, err)
 	project, err = projectmodel.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []coverage.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))

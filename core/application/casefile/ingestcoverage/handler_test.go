@@ -7,10 +7,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	ingest "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 func TestHandlerExecuteSuccessfulIngest(t *testing.T) {
@@ -160,7 +162,7 @@ func mustCommand(t *testing.T, data []byte, format, source string) ingest.Comman
 
 func validLanguageCoverage(t *testing.T, langName string, total, covered int) coverage.LanguageStats {
 	t.Helper()
-	lang, err := coverage.NewLanguage(langName)
+	lang, err := language.NewLanguage(langName)
 	require.NoError(t, err)
 	lc, err := coverage.NewLanguageStats(lang, total, covered)
 	require.NoError(t, err)

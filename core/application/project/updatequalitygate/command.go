@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
 )
 
 type Command struct {
-	tenantID    string
-	projectID   string
-	qualityGate qualitygate.Gate
+	tenantID   string
+	projectID  string
+	gatePolicy gatepolicy.Policy
 }
 
 func NewCommand(tenantID, projectID string, input Input) (Command, error) {
@@ -20,17 +20,17 @@ func NewCommand(tenantID, projectID string, input Input) (Command, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
 	}
-	qualityGate, err := toDomain(input)
+	gatePolicy, err := toPolicy(input)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: %s", ErrInvalidCommand, err.Error())
 	}
 	return Command{
-		tenantID:    tenantID,
-		projectID:   projectID,
-		qualityGate: qualityGate,
+		tenantID:   tenantID,
+		projectID:  projectID,
+		gatePolicy: gatePolicy,
 	}, nil
 }
 
-func (c Command) TenantID() string       { return c.tenantID }
-func (c Command) ProjectID() string      { return c.projectID }
-func (c Command) Gate() qualitygate.Gate { return c.qualityGate }
+func (c Command) TenantID() string              { return c.tenantID }
+func (c Command) ProjectID() string             { return c.projectID }
+func (c Command) GatePolicy() gatepolicy.Policy { return c.gatePolicy }

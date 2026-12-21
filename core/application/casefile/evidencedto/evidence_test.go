@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/architecture"
@@ -13,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/license"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 func TestFindingsEvidenceRoundTrip(t *testing.T) {
@@ -187,7 +189,7 @@ func buildFindingsEvidence(t *testing.T) evidence.Evidence {
 
 func buildCoverageEvidence(t *testing.T) evidence.Evidence {
 	t.Helper()
-	lang, err := coverage.NewLanguage("go")
+	lang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 	lc, err := coverage.NewLanguageStats(lang, 100, 80)
 	require.NoError(t, err)

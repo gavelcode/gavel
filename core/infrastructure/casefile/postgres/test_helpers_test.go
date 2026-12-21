@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	dbpkg "github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
 	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
@@ -87,7 +88,7 @@ func newFindingsEvidence(t *testing.T) evidence.Evidence {
 
 func newCoverageEvidence(t *testing.T) evidence.Evidence {
 	t.Helper()
-	lang, err := coverage.NewLanguage("java")
+	lang, err := language.NewLanguage("java")
 	require.NoError(t, err)
 	lc, err := coverage.NewLanguageStats(lang, 100, 80)
 	require.NoError(t, err)

@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 )
 
@@ -191,7 +192,7 @@ func TestCaseFileRepositoryFindFingerprintsByBranchSkipsNonFindingEvidence(t *te
 	ctx := context.Background()
 	projectID := mustGenerateProjectID(t)
 
-	covLang, err := coverage.NewLanguage("go")
+	covLang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 	langStats, err := coverage.NewLanguageStats(covLang, 10, 8)
 	require.NoError(t, err)

@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 )
@@ -426,7 +427,7 @@ func (r *Repository) loadCoverageContent(ctx context.Context, evidenceID uuid.UU
 		if err := langRows.Scan(&langStr, &langTotal, &langCovered); err != nil {
 			return nil, err
 		}
-		lang, err := coverage.NewLanguage(langStr)
+		lang, err := language.NewLanguage(langStr)
 		if err != nil {
 			return nil, err
 		}

@@ -1,25 +1,25 @@
-package coverage_test
+package language_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 func TestNewLanguage(t *testing.T) {
-	lang, err := coverage.NewLanguage("java")
+	lang, err := language.NewLanguage("java")
 
 	require.NoError(t, err)
 	assert.Equal(t, "java", lang.String())
 }
 
 func TestNewLanguageEmptyRejected(t *testing.T) {
-	_, err := coverage.NewLanguage("")
+	_, err := language.NewLanguage("")
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, coverage.ErrInvalidLanguage)
+	assert.ErrorIs(t, err, language.ErrInvalidLanguage)
 }
 
 func TestNewLanguageNormalizesToLowercase(t *testing.T) {
@@ -35,7 +35,7 @@ func TestNewLanguageNormalizesToLowercase(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			lang, err := coverage.NewLanguage(tcase.input)
+			lang, err := language.NewLanguage(tcase.input)
 
 			require.NoError(t, err)
 			assert.Equal(t, tcase.expected, lang.String())
@@ -44,31 +44,31 @@ func TestNewLanguageNormalizesToLowercase(t *testing.T) {
 }
 
 func TestLanguageString(t *testing.T) {
-	lang, err := coverage.NewLanguage("python")
+	lang, err := language.NewLanguage("python")
 
 	require.NoError(t, err)
 	assert.Equal(t, "python", lang.String())
 }
 
 func TestLanguageEqualityAfterNormalization(t *testing.T) {
-	language, err := coverage.NewLanguage("Java")
+	java, err := language.NewLanguage("Java")
 	require.NoError(t, err)
 
-	normalized, err := coverage.NewLanguage("java")
+	normalized, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	assert.Equal(t, language, normalized)
+	assert.Equal(t, java, normalized)
 }
 
 func TestLanguageEqual(t *testing.T) {
-	goLanguage, err := coverage.NewLanguage("go")
+	goLanguage, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	goUpperCase, err := coverage.NewLanguage("GO")
+	goUpperCase, err := language.NewLanguage("GO")
 	require.NoError(t, err)
-	pythonLanguage, err := coverage.NewLanguage("python")
+	pythonLanguage, err := language.NewLanguage("python")
 	require.NoError(t, err)
 
 	assert.True(t, goLanguage.Equal(goUpperCase), "equality ignores original casing")
 	assert.False(t, goLanguage.Equal(pythonLanguage))
-	assert.False(t, goLanguage.Equal(coverage.Language{}))
+	assert.False(t, goLanguage.Equal(language.Language{}))
 }

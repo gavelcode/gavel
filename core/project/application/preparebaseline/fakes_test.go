@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var (
@@ -112,7 +113,7 @@ func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey, branch string
 
 func seedProject(t *testing.T, repo *fakeProjectRepo, name string) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, name, name, "//"+name+"/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, name), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+name+"/..."))
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project

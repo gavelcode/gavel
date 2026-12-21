@@ -19,15 +19,14 @@ type Gavelspace struct {
 	events       []event.DomainEvent
 }
 
-func NewGavelspace(tenantID tenant.TenantID, name string) (Gavelspace, error) {
+func NewGavelspace(tenantID tenant.TenantID, gavelspaceID gavelspacevo.GavelspaceID) (Gavelspace, error) {
 	if tenantID.IsZero() {
 		return Gavelspace{}, fmt.Errorf("%w: tenantID must not be zero", gavelspacevo.ErrInvalidGavelspace)
 	}
-	id, err := gavelspacevo.NewGavelspaceID(name)
-	if err != nil {
-		return Gavelspace{}, err
+	if gavelspaceID.IsZero() {
+		return Gavelspace{}, fmt.Errorf("%w: gavelspace name must not be empty", gavelspacevo.ErrInvalidGavelspace)
 	}
-	return Gavelspace{id: id, tenantID: tenantID}, nil
+	return Gavelspace{id: gavelspaceID, tenantID: tenantID}, nil
 }
 
 func ReconstituteGavelspace(gavelspaceID gavelspacevo.GavelspaceID, tenantID tenant.TenantID, projects []gavelspacevo.ProjectRef) (Gavelspace, error) {
@@ -74,7 +73,7 @@ func (g *Gavelspace) AddProject(ref gavelspacevo.ProjectRef, occurredAt time.Tim
 		}
 	}
 	g.projects = append(g.projects, ref)
-	g.events = append(g.events, NewProjectAdded(g.id, ref.ID(), ref.TargetPattern(), occurredAt))
+	g.events = append(g.events, NewProjectAdded(g.id, ref.ID(), ref.Pattern(), occurredAt))
 	return nil
 }
 

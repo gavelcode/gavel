@@ -145,8 +145,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 		if !cmd.Absolute() {
 			delta := computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
-			deltaInput := buildDeltaInput(delta, project, caseFile.Branch(), coveragePercent, coverageMeasured)
-			judgeOpts = append(judgeOpts, judge.WithDeltaInput(&deltaInput))
+			baselineDelta := buildBaselineDelta(delta, project, caseFile.Branch(), coveragePercent, coverageMeasured)
+			judgeOpts = append(judgeOpts, judge.WithBaselineDelta(&baselineDelta))
 		}
 
 		judgeCmd, err := judge.NewCommand(cmd.TenantID(), caseFile.ID().String(), trackingPtr, judgeOpts...)
@@ -236,17 +236,13 @@ func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters
 	}
 }
 
-func buildDeltaInput(delta Delta, project projectagg.Project, branch string, coveragePercent float64, coverageMeasured bool) casefileagg.DeltaInput {
-	deltaInput := casefileagg.DeltaInput{
-		FindingsResolved: delta.FixedCount,
-		ArchResolved:     delta.FixedViolationsCount,
-		CurrentCoverage:  coveragePercent,
-	}
+func buildBaselineDelta(delta Delta, project projectagg.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilevo.BaselineDelta {
+	var previousCoverage *float64
 	baseline := project.Baseline(branch)
 	if cp := baseline.CoveragePercent(); cp != nil && coverageMeasured {
-		deltaInput.PreviousCoverage = cp
+		previousCoverage = cp
 	}
-	return deltaInput
+	return casefilevo.NewBaselineDelta(delta.FixedCount, delta.FixedViolationsCount, previousCoverage, coveragePercent)
 }
 
 func computeDelta(project projectagg.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {

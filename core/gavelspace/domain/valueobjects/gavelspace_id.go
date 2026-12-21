@@ -23,3 +23,7 @@ func (n GavelspaceID) String() string {
 func (n GavelspaceID) Equal(other GavelspaceID) bool {
 	return n.value == other.value
 }
+
+func (n GavelspaceID) IsZero() bool {
+	return n.value == ""
+}

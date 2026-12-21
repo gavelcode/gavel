@@ -33,11 +33,13 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 const (
@@ -255,7 +257,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 }
 
 func TestProjectBaseline_LoadsFromAggregate(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp1", "fp2"}, []string{"rule:a:b"}, nil, nil)
 
@@ -321,14 +323,14 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, name)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name))
 	require.NoError(t, err)
 	return gs
 }
 
 func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, key, key, pattern)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
 	return p
 }
@@ -625,7 +627,7 @@ func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
-	p, err := projectagg.NewProject(tenant.LocalTenantID, key, key, pattern)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
 	p.UpdateGatePolicy(gate, time.Now())
 	return p

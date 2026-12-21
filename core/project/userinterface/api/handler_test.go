@@ -16,6 +16,7 @@ import (
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -221,7 +222,7 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, detail.Key, detail.Name, detail.TargetPattern)
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
@@ -305,7 +306,7 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid2, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid2, detail.Key, detail.Name, detail.TargetPattern)
+	proj, err := aggregates.NewProject(tid2, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 

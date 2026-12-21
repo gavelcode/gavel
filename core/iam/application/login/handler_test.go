@@ -15,6 +15,7 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -42,13 +43,13 @@ func newSetup(t *testing.T) *setup {
 	secrets := memiam.NewFakeSecretGenerator()
 
 	slug, _ := tenantvo.NewSlug("acme")
-	foundTenant, _ := tenant.NewTenant(slug, "Acme", testTime)
+	foundTenant, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))
 
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(foundTenant.ID(), email, "Alice", uservo.RoleAdmin, hash, false, testTime)
+	foundUser, err := user.NewUser(foundTenant.ID(), email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))

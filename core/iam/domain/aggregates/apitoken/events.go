@@ -17,11 +17,11 @@ type Issued struct {
 	tokenID    apitokenvo.APITokenID
 	tenantID   tenant.TenantID
 	userID     user.UserID
-	name       string
+	name       apitokenvo.Name
 	occurredAt time.Time
 }
 
-func NewIssued(tokenID apitokenvo.APITokenID, tenantID tenant.TenantID, userID user.UserID, name string, occurredAt time.Time) Issued {
+func NewIssued(tokenID apitokenvo.APITokenID, tenantID tenant.TenantID, userID user.UserID, name apitokenvo.Name, occurredAt time.Time) Issued {
 	return Issued{tokenID: tokenID, tenantID: tenantID, userID: userID, name: name, occurredAt: occurredAt}
 }
 
@@ -30,7 +30,7 @@ func (e Issued) OccurredAt() time.Time          { return e.occurredAt }
 func (e Issued) TokenID() apitokenvo.APITokenID { return e.tokenID }
 func (e Issued) TenantID() tenant.TenantID      { return e.tenantID }
 func (e Issued) UserID() user.UserID            { return e.userID }
-func (e Issued) Name() string                   { return e.name }
+func (e Issued) Name() string                   { return e.name.String() }
 
 type Revoked struct {
 	tokenID    apitokenvo.APITokenID

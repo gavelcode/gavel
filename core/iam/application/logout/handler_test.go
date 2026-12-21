@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
 	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -27,7 +28,7 @@ func seedSession(t *testing.T, sessions *memiam.SessionRepository) (session.Sess
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
-	sess, err := session.NewSession(token, testUser, "test-agent", "127.0.0.1", testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(token, testUser, iamtest.UserAgent("test-agent"), iamtest.IPAddress("127.0.0.1"), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, sessions.Save(context.Background(), sess))

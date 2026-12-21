@@ -2,22 +2,22 @@ package valueobjects
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type ProjectRef struct {
 	id            valueobjects.ProjectID
-	targetPattern string
+	targetPattern valueobjects.TargetPattern
 }
 
-func NewProjectRef(id valueobjects.ProjectID, targetPattern string) (ProjectRef, error) {
-	if strings.TrimSpace(targetPattern) == "" {
+func NewProjectRef(id valueobjects.ProjectID, targetPattern valueobjects.TargetPattern) (ProjectRef, error) {
+	if targetPattern.IsZero() {
 		return ProjectRef{}, fmt.Errorf("%w: target pattern must not be empty", ErrInvalidGavelspace)
 	}
 	return ProjectRef{id: id, targetPattern: targetPattern}, nil
 }
 
-func (r ProjectRef) ID() valueobjects.ProjectID { return r.id }
-func (r ProjectRef) TargetPattern() string      { return r.targetPattern }
+func (r ProjectRef) ID() valueobjects.ProjectID          { return r.id }
+func (r ProjectRef) TargetPattern() string               { return r.targetPattern.String() }
+func (r ProjectRef) Pattern() valueobjects.TargetPattern { return r.targetPattern }

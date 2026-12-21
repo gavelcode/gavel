@@ -50,7 +50,11 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, fmt.Errorf("%w: must define at least one project", ErrParseConfig)
 	}
 
-	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, dto.Name)
+	gavelspaceID, err := gavelspacevo.NewGavelspaceID(dto.Name)
+	if err != nil {
+		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
+	}
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspaceID)
 	if err != nil {
 		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
 	}
@@ -65,7 +69,11 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
 
-		ref, err := gavelspacevo.NewProjectRef(project.ID(), pdto.Pattern)
+		pattern, err := projectvo.NewTargetPattern(pdto.Pattern)
+		if err != nil {
+			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: project ref: %w", index, pdto.Name, err)
+		}
+		ref, err := gavelspacevo.NewProjectRef(project.ID(), pattern)
 		if err != nil {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: project ref: %w", index, pdto.Name, err)
 		}
@@ -105,8 +113,19 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 }
 
 func buildProject(dto projectDTO, now time.Time) (projectagg.Project, error) {
-	key := slugify(dto.Name)
-	project, err := projectagg.NewProject(tenant.LocalTenantID, key, dto.Name, dto.Pattern)
+	key, err := projectvo.NewKey(slugify(dto.Name))
+	if err != nil {
+		return projectagg.Project{}, err
+	}
+	name, err := projectvo.NewName(dto.Name)
+	if err != nil {
+		return projectagg.Project{}, err
+	}
+	pattern, err := projectvo.NewTargetPattern(dto.Pattern)
+	if err != nil {
+		return projectagg.Project{}, err
+	}
+	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern)
 	if err != nil {
 		return projectagg.Project{}, err
 	}

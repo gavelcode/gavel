@@ -17,11 +17,11 @@ func TestNewProjectRef(t *testing.T) {
 	tests := []struct {
 		name          string
 		id            projectvo.ProjectID
-		targetPattern string
+		targetPattern projectvo.TargetPattern
 		wantError     bool
 	}{
-		{name: "valid", id: validID, targetPattern: "//src/..."},
-		{name: "empty target pattern rejected", id: validID, targetPattern: "", wantError: true},
+		{name: "valid", id: validID, targetPattern: mustTargetPattern(t, "//src/...")},
+		{name: "zero target pattern rejected", id: validID, targetPattern: projectvo.TargetPattern{}, wantError: true},
 	}
 
 	for _, tcase := range tests {
@@ -36,7 +36,14 @@ func TestNewProjectRef(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.True(t, tcase.id.Equal(ref.ID()))
-			assert.Equal(t, tcase.targetPattern, ref.TargetPattern())
+			assert.Equal(t, tcase.targetPattern.String(), ref.TargetPattern())
 		})
 	}
+}
+
+func mustTargetPattern(t *testing.T, value string) projectvo.TargetPattern {
+	t.Helper()
+	pattern, err := projectvo.NewTargetPattern(value)
+	require.NoError(t, err)
+	return pattern
 }

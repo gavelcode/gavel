@@ -2,6 +2,8 @@ package search_test
 
 import (
 	"context"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -257,26 +259,34 @@ func TestSearch_ReturnsErrorWhenScanFails(t *testing.T) {
 
 func seedProject(t *testing.T, db *database.DB, key, name, pattern string) projectvo.ProjectID {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, key, name, pattern)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project.ID()
 }
 
-func seedCaseFile(t *testing.T, db *database.DB, projectID projectvo.ProjectID, commitSHA, branch string) {
+func seedCaseFile(t *testing.T, connection *database.DB, projectID projectvo.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
-	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
+	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
 	require.NoError(t, err)
-	repo := casefilepostgres.NewRepository(db)
+	branch1, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, now, now)
+	require.NoError(t, err)
+	repo := casefilepostgres.NewRepository(connection)
 	require.NoError(t, repo.Save(context.Background(), cf))
 }
 
 func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID projectvo.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
-	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
+	commitSHA2, err := casefilevo.NewCommitSHA(commitSHA)
+	require.NoError(t, err)
+	branch2, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
 	fp1, err := finding.NewFingerprintID("fp-search-aaa")

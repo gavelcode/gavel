@@ -28,6 +28,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 const (
@@ -143,7 +144,7 @@ func withBaseline(branch string, fingerprints []string) projectOption {
 func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) aggregates.Project {
 	t.Helper()
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, key, "Test "+key, "//...")
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 
 	for _, opt := range opts {

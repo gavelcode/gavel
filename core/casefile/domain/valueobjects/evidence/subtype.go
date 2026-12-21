@@ -68,6 +68,6 @@ func (s Subtype) Equal(other Subtype) bool {
 	return s.value == other.value && s.parentType.Equal(other.parentType)
 }
 
-func IsSubtypeFindingBased(subtype Subtype) bool {
-	return !nonFindingBasedSubtypes[subtype]
+func (s Subtype) IsFindingBased() bool {
+	return !nonFindingBasedSubtypes[s]
 }

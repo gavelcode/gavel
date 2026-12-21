@@ -54,7 +54,7 @@ func NewRule(subtype evidence.Subtype, strategy Strategy, opts ...RuleOption) (R
 func validateCompatibility(subtype evidence.Subtype, strategy Strategy) error {
 	switch strategy.(type) {
 	case CountBySeverity, ZeroTolerance:
-		if !evidence.IsSubtypeFindingBased(subtype) {
+		if !subtype.IsFindingBased() {
 			return fmt.Errorf("%w: strategy requires finding-based subtype", ErrInvalidRule)
 		}
 	case MinPercentage:

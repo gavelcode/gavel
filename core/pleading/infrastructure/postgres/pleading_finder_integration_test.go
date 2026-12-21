@@ -3,6 +3,8 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -24,7 +26,7 @@ import (
 
 func insertProjectWithKey(t *testing.T, testDB *database.DB, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, key, name, "//"+key+"/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."))
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), project))
@@ -43,7 +45,11 @@ func insertPleading(t *testing.T, testDB *database.DB, projectID projectvo.Proje
 func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string, passed bool) casefileagg.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
-	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, "main", startedAt, startedAt)
+	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt)
 	require.NoError(t, err)
 
 	fp, err := finding.NewFingerprintID("fp-" + commitSHA)

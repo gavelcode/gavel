@@ -15,11 +15,11 @@ const (
 type ProjectAdded struct {
 	gavelspaceName gavelspacevo.GavelspaceID
 	projectID      projectvo.ProjectID
-	targetPattern  string
+	targetPattern  projectvo.TargetPattern
 	occurredAt     time.Time
 }
 
-func NewProjectAdded(gavelspaceName gavelspacevo.GavelspaceID, projectID projectvo.ProjectID, targetPattern string, occurredAt time.Time) ProjectAdded {
+func NewProjectAdded(gavelspaceName gavelspacevo.GavelspaceID, projectID projectvo.ProjectID, targetPattern projectvo.TargetPattern, occurredAt time.Time) ProjectAdded {
 	return ProjectAdded{
 		gavelspaceName: gavelspaceName,
 		projectID:      projectID,
@@ -32,7 +32,7 @@ func (e ProjectAdded) EventName() string                       { return EventNam
 func (e ProjectAdded) OccurredAt() time.Time                   { return e.occurredAt }
 func (e ProjectAdded) GavelspaceID() gavelspacevo.GavelspaceID { return e.gavelspaceName }
 func (e ProjectAdded) ProjectID() projectvo.ProjectID          { return e.projectID }
-func (e ProjectAdded) TargetPattern() string                   { return e.targetPattern }
+func (e ProjectAdded) TargetPattern() string                   { return e.targetPattern.String() }
 
 type ProjectRemoved struct {
 	gavelspaceName gavelspacevo.GavelspaceID

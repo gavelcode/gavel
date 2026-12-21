@@ -25,6 +25,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -377,7 +378,11 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	projRepo.seed(project)
 
 	now := time.Now().UTC()
-	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
+	commitSHA1, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA1, branch1, now, now)
 	require.NoError(t, err)
 	archContent, err := architecture.NewContent([]architecture.Violation{
 		mustViolation(t, "layer", "api", "domain", "forbidden import"),
@@ -496,7 +501,7 @@ func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(testTenant, key, name, target)
+	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, target))
 	require.NoError(t, err)
 	return p
 }
@@ -504,7 +509,11 @@ func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	commitSHA2, err := casefilevo.NewCommitSHA("abc123")
+	require.NoError(t, err)
+	branch2, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -529,7 +538,11 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	commitSHA3, err := casefilevo.NewCommitSHA("abc123")
+	require.NoError(t, err)
+	branch3, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -993,7 +1006,11 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fps1, fps2 []string) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	commitSHA4, err := casefilevo.NewCommitSHA("abc123")
+	require.NoError(t, err)
+	branch4, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA4, branch4, now, now)
 	require.NoError(t, err)
 
 	for i, fps := range [][]string{fps1, fps2} {
@@ -1245,7 +1262,11 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	projRepo.seed(project)
 
 	now := time.Now().UTC()
-	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
+	commitSHA5, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch5, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA5, branch5, now, now)
 	require.NoError(t, err)
 
 	archContent, err := architecture.NewContent([]architecture.Violation{

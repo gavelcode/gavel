@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/application/tenant/activate"
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -21,7 +22,7 @@ func seedSuspendedTenant(t *testing.T, tenants *memiam.TenantRepository, slugRaw
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	foundTenant, err := tenant.NewTenant(slug, "Display "+slugRaw, testTime)
+	foundTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Display "+slugRaw), testTime)
 	require.NoError(t, err)
 	require.NoError(t, foundTenant.Suspend(testTime.Add(time.Hour)))
 	foundTenant.ClearEvents()
@@ -58,7 +59,7 @@ func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
 	tenants := memiam.NewTenantRepository()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	active, err := tenant.NewTenant(slug, "Acme", testTime)
+	active, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
 	require.NoError(t, err)
 	active.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), active))

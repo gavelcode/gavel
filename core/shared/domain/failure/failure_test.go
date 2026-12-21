@@ -24,7 +24,7 @@ func TestNew(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			err := failure.New(tcase.msg, tcase.kind)
+			err := failure.New(failure.Message(tcase.msg), tcase.kind)
 
 			require.Error(t, err)
 			assert.Equal(t, tcase.msg, err.Error())
@@ -48,4 +48,19 @@ func TestOfUnwrapsWrappedFailure(t *testing.T) {
 	wrapped := fmt.Errorf("load project: %w", inner)
 
 	assert.Equal(t, failure.NotFound, failure.Of(wrapped))
+}
+
+func TestNewReturnsFailureExposingKind(t *testing.T) {
+	got := failure.New("gone", failure.NotFound)
+
+	assert.Equal(t, failure.NotFound, got.Kind())
+	assert.EqualError(t, got, "gone")
+}
+
+func TestNewFailureMatchesWithErrorsIs(t *testing.T) {
+	sentinel := failure.New("conflict", failure.Conflict)
+	wrapped := fmt.Errorf("save: %w", sentinel)
+
+	assert.ErrorIs(t, wrapped, sentinel)
+	assert.Equal(t, failure.Conflict, failure.Of(wrapped))
 }

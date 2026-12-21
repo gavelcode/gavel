@@ -28,6 +28,7 @@ go_test(
     deps = [
         "//core/iam/domain/aggregates/tenant",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/iamtest",
         "//core/iam/infrastructure/memory",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

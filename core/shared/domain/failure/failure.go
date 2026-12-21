@@ -14,16 +14,23 @@ const (
 	Conflict
 )
 
+type Message string
+
+type Failure interface {
+	error
+	Kind() Kind
+}
+
 type sentinel struct {
-	msg  string
+	msg  Message
 	kind Kind
 }
 
-func (s *sentinel) Error() string { return s.msg }
+func (s *sentinel) Error() string { return string(s.msg) }
 
 func (s *sentinel) Kind() Kind { return s.kind }
 
-func New(msg string, kind Kind) error {
+func New(msg Message, kind Kind) Failure {
 	return &sentinel{msg: msg, kind: kind}
 }
 

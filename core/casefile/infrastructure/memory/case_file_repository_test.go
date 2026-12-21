@@ -237,7 +237,11 @@ func newTestCaseFile(t *testing.T, commitSHA, branch string) casefileagg.CaseFil
 
 func newCaseFileWithProject(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time) casefileagg.CaseFile {
 	t.Helper()
-	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt)
 	require.NoError(t, err)
 	return cf
 }

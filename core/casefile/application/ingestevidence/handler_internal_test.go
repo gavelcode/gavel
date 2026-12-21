@@ -63,7 +63,11 @@ func TestExecuteParseCaseFileIDError(t *testing.T) {
 func TestExecuteEvidenceToDomainError(t *testing.T) {
 	now := time.Now().UTC()
 	projectID := projectvo.NewProjectID(uuid.New())
-	cf, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	commitSHA1, err := casefilevo.NewCommitSHA("sha")
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	cf, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA1, branch1, now, now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf}}
@@ -80,7 +84,11 @@ func TestExecuteEvidenceToDomainError(t *testing.T) {
 func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	now := time.Now().UTC()
 	projectID := projectvo.NewProjectID(uuid.New())
-	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	commitSHA2, err := casefilevo.NewCommitSHA("sha")
+	require.NoError(t, err)
+	branch2, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
 	_, err = caseFile.Judge(qualitygate.Gate{}, nil, now, nil)
@@ -106,7 +114,11 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 func TestExecuteSaveError(t *testing.T) {
 	now := time.Now().UTC()
 	projectID := projectvo.NewProjectID(uuid.New())
-	cf, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	commitSHA3, err := casefilevo.NewCommitSHA("sha")
+	require.NoError(t, err)
+	branch3, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	cf, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA3, branch3, now, now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf, saveErr: errors.New("disk full")}}

@@ -53,6 +53,7 @@ go_test(
         "//core/project/application/projectview",
         "//core/project/domain/aggregates",
         "//core/project/infrastructure/memory",
+        "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -3,6 +3,8 @@ package removeproject_test
 import (
 	"context"
 	"errors"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -45,7 +47,7 @@ func TestHandlerExecuteGavelspaceNotFound(t *testing.T) {
 
 func TestHandlerExecuteProjectNotInGavelspace(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "monorepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "monorepo"))
 	require.NoError(t, err)
 	gavelspaces.seed(gavelspace)
 
@@ -73,7 +75,7 @@ func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 
 func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "monorepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "monorepo"))
 	require.NoError(t, err)
 	gavelspaces.seed(gavelspace)
 
@@ -118,9 +120,9 @@ func mustCommand(t *testing.T, gavelspaceName, projectID string) removeproject.C
 
 func seededGavelspace(t *testing.T, name string, projectID projectvo.ProjectID, targetPattern string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, name)
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, name))
 	require.NoError(t, err)
-	ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
+	ref, err := gavelspacevo.NewProjectRef(projectID, projecttest.TargetPattern(t, targetPattern))
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
 	return gavelspace

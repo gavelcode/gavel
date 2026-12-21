@@ -44,7 +44,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load gavelspace: %w", err)
 	}
 
-	ref, err := gavelspacevo.NewProjectRef(projectID, cmd.TargetPattern())
+	targetPattern, err := projectvo.NewTargetPattern(cmd.TargetPattern())
+	if err != nil {
+		return Result{}, fmt.Errorf("new project ref: %w", err)
+	}
+
+	ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
 	if err != nil {
 		return Result{}, fmt.Errorf("new project ref: %w", err)
 	}

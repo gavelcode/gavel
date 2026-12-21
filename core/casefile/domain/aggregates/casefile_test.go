@@ -26,6 +26,20 @@ var (
 	testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 )
 
+func mustCommitSHA(t *testing.T, value string) casefilevo.CommitSHA {
+	t.Helper()
+	sha, err := casefilevo.NewCommitSHA(value)
+	require.NoError(t, err)
+	return sha
+}
+
+func mustBranch(t *testing.T, value string) casefilevo.Branch {
+	t.Helper()
+	branch, err := casefilevo.NewBranch(value)
+	require.NoError(t, err)
+	return branch
+}
+
 func mustProjectID(t *testing.T) projectvo.ProjectID {
 	t.Helper()
 	id := projectvo.NewProjectID(uuid.New())
@@ -101,7 +115,9 @@ func TestNewCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			caseF, err := casefileagg.NewCaseFile(testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.createdAt)
+			sha, _ := casefilevo.NewCommitSHA(tcase.commitSHA)
+			branch, _ := casefilevo.NewBranch(tcase.branch)
+			caseF, err := casefileagg.NewCaseFile(testTenant, tcase.projectID, sha, branch, tcase.startedAt, tcase.createdAt)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -126,7 +142,7 @@ func TestCaseFileOpenedEventUsesCreatedAtNotStartedAt(t *testing.T) {
 	startedAt := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	createdAt := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
 
-	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), "abc123", "main", startedAt, createdAt)
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), startedAt, createdAt)
 	require.NoError(t, err)
 
 	events := caseF.Events()
@@ -501,7 +517,7 @@ func TestCaseFileJudgeRejectsZeroEvaluatedAt(t *testing.T) {
 }
 
 func TestCaseFileOpenedEventGetters(t *testing.T) {
-	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), "abc123", "main", testTime, testTime)
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime)
 	require.NoError(t, err)
 
 	events := caseF.Events()
@@ -593,9 +609,8 @@ func TestCaseFileJudgeMinResolvedPasses(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	delta := &casefileagg.DeltaInput{
-		FindingsResolved: 3,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(3, 0, nil, 0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -616,9 +631,8 @@ func TestCaseFileJudgeMinResolvedFails(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	delta := &casefileagg.DeltaInput{
-		FindingsResolved: 2,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(2, 0, nil, 0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -642,9 +656,8 @@ func TestCaseFileJudgeArchMinResolvedFails(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	delta := &casefileagg.DeltaInput{
-		ArchResolved: 1,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(0, 1, nil, 0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -669,10 +682,8 @@ func TestCaseFileJudgeCoverageMinDeltaPasses(t *testing.T) {
 	require.NoError(t, err)
 
 	prev := 80.0
-	delta := &casefileagg.DeltaInput{
-		PreviousCoverage: &prev,
-		CurrentCoverage:  85.0,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(0, 0, &prev, 85.0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -696,10 +707,8 @@ func TestCaseFileJudgeCoverageMinDeltaFails(t *testing.T) {
 	require.NoError(t, err)
 
 	prev := 80.0
-	delta := &casefileagg.DeltaInput{
-		PreviousCoverage: &prev,
-		CurrentCoverage:  75.0,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(0, 0, &prev, 75.0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -723,9 +732,8 @@ func TestCaseFileJudgeCoverageNoPreviousPassesDelta(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	delta := &casefileagg.DeltaInput{
-		CurrentCoverage: 85.0,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(0, 0, nil, 85.0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -749,9 +757,8 @@ func TestCaseFileJudgeCompoundFailAbsoluteAndDelta(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	delta := &casefileagg.DeltaInput{
-		FindingsResolved: 1,
-	}
+	deltaValue := casefilevo.NewBaselineDelta(1, 0, nil, 0)
+	delta := &deltaValue
 
 	v, err := caseF.Judge(qGate, nil, testTime, delta)
 	require.NoError(t, err)
@@ -895,7 +902,7 @@ func TestCaseFileEvidencesDefensiveCopy(t *testing.T) {
 
 func mustNewCaseFile(t *testing.T) *casefileagg.CaseFile {
 	t.Helper()
-	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), "abc123", "main", testTime, testTime)
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime)
 	require.NoError(t, err)
 	return &caseF
 }
@@ -945,7 +952,7 @@ func mustFinding(t *testing.T, tool, ruleID string, severity finding.Severity, f
 }
 
 func TestNewCaseFileRejectsZeroTenant(t *testing.T) {
-	_, err := casefileagg.NewCaseFile(tenant.TenantID{}, mustProjectID(t), "abc123", "main", testTime, testTime)
+	_, err := casefileagg.NewCaseFile(tenant.TenantID{}, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
@@ -1043,7 +1050,8 @@ func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	for name, delta := range map[string]*casefileagg.DeltaInput{"delta mode": {}, "absolute mode": nil} {
+	emptyDelta := casefilevo.NewBaselineDelta(0, 0, nil, 0)
+	for name, delta := range map[string]*casefilevo.BaselineDelta{"delta mode": &emptyDelta, "absolute mode": nil} {
 		t.Run(name, func(t *testing.T) {
 			caseF := mustNewCaseFile(t)
 

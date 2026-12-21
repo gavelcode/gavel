@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "iamtest",
+    srcs = ["iamtest.go"],
+    importpath = "github.com/usegavel/gavel/core/iam/iamtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/domain/valueobjects/user",
+        "@com_github_stretchr_testify//require",
+    ],
+)

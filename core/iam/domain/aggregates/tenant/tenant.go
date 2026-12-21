@@ -2,7 +2,6 @@ package tenant
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,15 +13,14 @@ import (
 type Tenant struct {
 	id          tenantvo.TenantID
 	slug        tenantvo.Slug
-	displayName string
+	displayName tenantvo.DisplayName
 	status      tenantvo.Status
 	createdAt   time.Time
 	events      []event.DomainEvent
 }
 
-func NewTenant(slug tenantvo.Slug, displayName string, createdAt time.Time) (Tenant, error) {
-	trimmedName := strings.TrimSpace(displayName)
-	if trimmedName == "" {
+func NewTenant(slug tenantvo.Slug, displayName tenantvo.DisplayName, createdAt time.Time) (Tenant, error) {
+	if displayName.IsZero() {
 		return Tenant{}, fmt.Errorf("%w: display name must not be empty", tenantvo.ErrInvalidTenant)
 	}
 	if createdAt.IsZero() {
@@ -32,16 +30,17 @@ func NewTenant(slug tenantvo.Slug, displayName string, createdAt time.Time) (Ten
 	return Tenant{
 		id:          tenantID,
 		slug:        slug,
-		displayName: trimmedName,
+		displayName: displayName,
 		status:      tenantvo.StatusActive,
 		createdAt:   createdAt,
-		events:      []event.DomainEvent{NewTenantCreated(tenantID, slug, trimmedName, createdAt)},
+		events:      []event.DomainEvent{NewTenantCreated(tenantID, slug, displayName, createdAt)},
 	}, nil
 }
 
 func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, status tenantvo.Status, createdAt time.Time) (Tenant, error) {
-	if strings.TrimSpace(displayName) == "" {
-		return Tenant{}, fmt.Errorf("%w: display name must not be empty", tenantvo.ErrInvalidTenant)
+	displayNameVO, err := tenantvo.NewDisplayName(displayName)
+	if err != nil {
+		return Tenant{}, err
 	}
 	if createdAt.IsZero() {
 		return Tenant{}, fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)
@@ -49,7 +48,7 @@ func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayN
 	return Tenant{
 		id:          tenantID,
 		slug:        slug,
-		displayName: displayName,
+		displayName: displayNameVO,
 		status:      status,
 		createdAt:   createdAt,
 	}, nil
@@ -57,7 +56,7 @@ func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayN
 
 func (t *Tenant) ID() tenantvo.TenantID   { return t.id }
 func (t *Tenant) Slug() tenantvo.Slug     { return t.slug }
-func (t *Tenant) DisplayName() string     { return t.displayName }
+func (t *Tenant) DisplayName() string     { return t.displayName.String() }
 func (t *Tenant) Status() tenantvo.Status { return t.status }
 func (t *Tenant) CreatedAt() time.Time    { return t.createdAt }
 

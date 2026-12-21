@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"testing"
 	"time"
 
@@ -45,7 +46,11 @@ func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 func newTestCaseFile(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string) casefileagg.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
-	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt)
 	require.NoError(t, err)
 	return cf
 }

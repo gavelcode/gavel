@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
 	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 )
 
 var internalTestTime = time.Date(2026, time.June, 18, 12, 0, 0, 0, time.UTC)
@@ -34,7 +35,7 @@ func TestExecuteReturnsErrorOnInvalidSessionToken(t *testing.T) {
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	userID := user.NewUserID(uuid.New())
 	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	sess, err := session.NewSession(tok, userID, "ua", "ip", internalTestTime, internalTestTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, userID, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 

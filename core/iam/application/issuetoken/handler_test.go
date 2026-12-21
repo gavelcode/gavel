@@ -15,6 +15,7 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -27,7 +28,7 @@ func seedUser(t *testing.T, users *memiam.UserRepository, active bool) user.User
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
+	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {

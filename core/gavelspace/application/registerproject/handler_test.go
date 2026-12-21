@@ -12,12 +12,13 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestHandlerRegistersExistingProject(t *testing.T) {
 	repo := newFakeGavelspaceRepo()
-	gs, err := gavelspaceagg.NewGavelspace(testTenantID, "alpha")
+	gs, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "alpha"))
 	require.NoError(t, err)
 	gs.ClearEvents()
 	repo.seed(gs)
@@ -56,7 +57,7 @@ func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
 
 func TestHandlerExecuteInvalidProjectID(t *testing.T) {
 	repo := newFakeGavelspaceRepo()
-	gs, err := gavelspaceagg.NewGavelspace(testTenantID, "alpha")
+	gs, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "alpha"))
 	require.NoError(t, err)
 	repo.seed(gs)
 
@@ -71,7 +72,7 @@ func TestHandlerExecuteInvalidProjectID(t *testing.T) {
 
 func TestHandlerExecuteSaveError(t *testing.T) {
 	repo := newFakeGavelspaceRepo()
-	gs, err := gavelspaceagg.NewGavelspace(testTenantID, "alpha")
+	gs, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "alpha"))
 	require.NoError(t, err)
 	gs.ClearEvents()
 	repo.seed(gs)

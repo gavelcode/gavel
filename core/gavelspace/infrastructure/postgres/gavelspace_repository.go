@@ -108,7 +108,11 @@ func (r *Repository) loadProjectRefs(ctx context.Context, tenantID tenant.Tenant
 			return nil, err
 		}
 		projectID := projectvo.NewProjectID(projectIDVal)
-		ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
+		pattern, err := projectvo.NewTargetPattern(targetPattern)
+		if err != nil {
+			return nil, fmt.Errorf("reconstitute project ref: %w", err)
+		}
+		ref, err := gavelspacevo.NewProjectRef(projectID, pattern)
 		if err != nil {
 			return nil, fmt.Errorf("reconstitute project ref: %w", err)
 		}

@@ -3,8 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "user",
     srcs = [
+        "display_name.go",
         "email.go",
         "errors.go",
+        "password_change.go",
         "password_hash.go",
         "role.go",
         "user_id.go",
@@ -20,7 +22,9 @@ go_library(
 go_test(
     name = "user_test",
     srcs = [
+        "display_name_test.go",
         "email_test.go",
+        "password_change_test.go",
         "password_hash_test.go",
         "role_test.go",
         "user_id_test.go",

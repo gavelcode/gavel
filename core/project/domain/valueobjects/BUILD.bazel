@@ -6,7 +6,10 @@ go_library(
         "baseline.go",
         "bridge.go",
         "errors.go",
+        "key.go",
+        "name.go",
         "project_id.go",
+        "target_pattern.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/domain/valueobjects",
     visibility = ["//visibility:public"],
@@ -21,7 +24,10 @@ go_test(
     srcs = [
         "baseline_test.go",
         "bridge_test.go",
+        "key_test.go",
+        "name_test.go",
         "project_id_test.go",
+        "target_pattern_test.go",
     ],
     deps = [
         ":valueobjects",

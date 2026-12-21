@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "gavelspacetest",
+    srcs = ["gavelspacetest.go"],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/gavelspacetest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/gavelspace/domain/valueobjects",
+        "@com_github_stretchr_testify//require",
+    ],
+)

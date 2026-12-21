@@ -8,10 +8,11 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 )
 
 func TestGavelspace_ServerConfig(t *testing.T) {
-	gspace, err := aggregates.NewGavelspace(testTenant, "myrepo")
+	gspace, err := aggregates.NewGavelspace(testTenant, gavelspacetest.ID(t, "myrepo"))
 	require.NoError(t, err)
 
 	assert.False(t, gspace.ServerConfig().IsConfigured())
@@ -24,7 +25,7 @@ func TestGavelspace_ServerConfig(t *testing.T) {
 }
 
 func TestGavelspace_BazelConfigs(t *testing.T) {
-	gspace, err := aggregates.NewGavelspace(testTenant, "myrepo")
+	gspace, err := aggregates.NewGavelspace(testTenant, gavelspacetest.ID(t, "myrepo"))
 	require.NoError(t, err)
 
 	assert.Empty(t, gspace.BazelConfigs())
@@ -35,7 +36,7 @@ func TestGavelspace_BazelConfigs(t *testing.T) {
 }
 
 func TestGavelspace_BazelConfigsDefensiveCopy(t *testing.T) {
-	gspace, err := aggregates.NewGavelspace(testTenant, "myrepo")
+	gspace, err := aggregates.NewGavelspace(testTenant, gavelspacetest.ID(t, "myrepo"))
 	require.NoError(t, err)
 
 	input := []string{"remote"}

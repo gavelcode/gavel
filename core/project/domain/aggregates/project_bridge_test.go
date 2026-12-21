@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func mustBridge(t *testing.T, name string) valueobjects.Bridge {
@@ -18,7 +19,7 @@ func mustBridge(t *testing.T, name string) valueobjects.Bridge {
 }
 
 func TestProjectUpdateBridges(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "payments", "payments", "//payments/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "payments"), projecttest.Name(t, "payments"), projecttest.TargetPattern(t, "//payments/..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 
@@ -31,7 +32,7 @@ func TestProjectUpdateBridges(t *testing.T) {
 }
 
 func TestProjectUpdateBridgesRejectsDuplicateNames(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "payments", "payments", "//payments/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "payments"), projecttest.Name(t, "payments"), projecttest.TargetPattern(t, "//payments/..."))
 	require.NoError(t, err)
 
 	err = project.UpdateBridges([]valueobjects.Bridge{mustBridge(t, "shellcheck"), mustBridge(t, "shellcheck")}, testTime)
@@ -43,7 +44,7 @@ func TestProjectUpdateBridgesRejectsDuplicateNames(t *testing.T) {
 }
 
 func TestProjectUpdateBridgesRejectsClashWithCatalogToolOfTheProject(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "payments", "payments", "//payments/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "payments"), projecttest.Name(t, "payments"), projecttest.TargetPattern(t, "//payments/..."))
 	require.NoError(t, err)
 	project.UpdateToolSelection(map[string][]string{"go": {"golangci-lint"}}, testTime)
 
@@ -55,7 +56,7 @@ func TestProjectUpdateBridgesRejectsClashWithCatalogToolOfTheProject(t *testing.
 }
 
 func TestProjectBridgesReturnsDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "payments", "payments", "//payments/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "payments"), projecttest.Name(t, "payments"), projecttest.TargetPattern(t, "//payments/..."))
 	require.NoError(t, err)
 	require.NoError(t, project.UpdateBridges([]valueobjects.Bridge{mustBridge(t, "shellcheck")}, testTime))
 

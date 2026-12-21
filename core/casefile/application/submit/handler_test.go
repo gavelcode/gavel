@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -243,7 +244,7 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *subm
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 	return p
 }

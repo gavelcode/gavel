@@ -13,6 +13,7 @@ import (
 	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	"github.com/usegavel/gavel/core/iam/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
@@ -23,7 +24,7 @@ func buildTenant(t *testing.T, slugRaw string) tenantagg.Tenant {
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	newTenant, err := tenantagg.NewTenant(slug, "Display "+slugRaw, provisionerTestTime)
+	newTenant, err := tenantagg.NewTenant(slug, iamtest.TenantDisplayName(t, "Display "+slugRaw), provisionerTestTime)
 	require.NoError(t, err)
 	return newTenant
 }
@@ -34,7 +35,7 @@ func buildAdmin(t *testing.T, tenantID tenantvo.TenantID, emailRaw string) usera
 	require.NoError(t, err)
 	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$YWJjZGVmZ2hpamts$c29tZWtleXZhbHVlaGVy")
 	require.NoError(t, err)
-	admin, err := useragg.NewUser(tenantID, email, "Administrator", uservo.RoleAdmin, hash, true, provisionerTestTime)
+	admin, err := useragg.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Administrator"), uservo.RoleAdmin, hash, iamtest.PasswordChange(true), provisionerTestTime)
 	require.NoError(t, err)
 	return admin
 }

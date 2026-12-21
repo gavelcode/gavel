@@ -12,7 +12,7 @@ type Content struct {
 }
 
 func NewContent(subtype evidence.Subtype, findings []Finding) (Content, error) {
-	if !evidence.IsSubtypeFindingBased(subtype) {
+	if !subtype.IsFindingBased() {
 		return Content{}, fmt.Errorf("%w: subtype %q is not finding-based", ErrInvalidContent, subtype)
 	}
 

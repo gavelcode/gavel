@@ -16,11 +16,13 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
@@ -40,14 +42,14 @@ func workspaceFail() (string, error) { return "", errors.New("no workspace") }
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, name)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name))
 	require.NoError(t, err)
 	return gs
 }
 
 func newProject(t *testing.T, name, pattern string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, name+"-key", name, pattern)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, name+"-key"), projecttest.Name(t, name), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
 	return p
 }

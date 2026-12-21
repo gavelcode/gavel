@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -58,7 +59,7 @@ func (s *stubProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ stri
 }
 
 func TestExecuteNewCaseFileDomainError(t *testing.T) {
-	project, err := projectagg.NewProject(testTenant, "test", "test", "//...")
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 
 	handler := &Handler{
@@ -80,7 +81,7 @@ func TestExecuteNewCaseFileDomainError(t *testing.T) {
 }
 
 func TestExecuteSaveError(t *testing.T) {
-	project, err := projectagg.NewProject(testTenant, "test", "test", "//...")
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 
 	handler := &Handler{

@@ -26,7 +26,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	newTenant, err := tenant.NewTenant(slug, cmd.DisplayName(), cmd.OccurredAt())
+	displayName, err := tenantvo.NewDisplayName(cmd.DisplayName())
+	if err != nil {
+		return Result{}, fmt.Errorf("new tenant: %w", err)
+	}
+	newTenant, err := tenant.NewTenant(slug, displayName, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new tenant: %w", err)
 	}

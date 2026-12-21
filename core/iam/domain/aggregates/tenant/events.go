@@ -15,11 +15,11 @@ const (
 type TenantCreated struct {
 	tenantID    tenantvo.TenantID
 	slug        tenantvo.Slug
-	displayName string
+	displayName tenantvo.DisplayName
 	occurredAt  time.Time
 }
 
-func NewTenantCreated(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, occurredAt time.Time) TenantCreated {
+func NewTenantCreated(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName tenantvo.DisplayName, occurredAt time.Time) TenantCreated {
 	return TenantCreated{
 		tenantID:    tenantID,
 		slug:        slug,
@@ -32,7 +32,7 @@ func (e TenantCreated) EventName() string           { return EventNameTenantCrea
 func (e TenantCreated) OccurredAt() time.Time       { return e.occurredAt }
 func (e TenantCreated) TenantID() tenantvo.TenantID { return e.tenantID }
 func (e TenantCreated) Slug() tenantvo.Slug         { return e.slug }
-func (e TenantCreated) DisplayName() string         { return e.displayName }
+func (e TenantCreated) DisplayName() string         { return e.displayName.String() }
 
 type TenantSuspended struct {
 	tenantID   tenantvo.TenantID

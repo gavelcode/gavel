@@ -36,6 +36,7 @@ go_test(
         "//core/iam/domain/valueobjects/session",
         "//core/iam/domain/valueobjects/tenant",
         "//core/iam/domain/valueobjects/user",
+        "//core/iam/iamtest",
         "//core/iam/infrastructure/memory",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

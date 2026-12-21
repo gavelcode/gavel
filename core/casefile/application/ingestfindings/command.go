@@ -30,7 +30,7 @@ func NewCommand(data []byte, format, source, subtype string) (Command, error) {
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: %s", ErrInvalidCommand, err.Error())
 	}
-	if !evidence.IsSubtypeFindingBased(parsedSubtype) {
+	if !parsedSubtype.IsFindingBased() {
 		return Command{}, fmt.Errorf("%w: subtype %q is not finding-based", ErrInvalidCommand, subtype)
 	}
 	copied := make([]byte, len(data))

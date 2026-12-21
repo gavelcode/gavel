@@ -50,6 +50,7 @@ type bazelrcData struct {
 	Python     bool
 	TypeScript bool
 	Rust       bool
+	Common     bool
 	Bridges    []loadgavelspace.BridgeView
 	deps       catalog.Deps
 }
@@ -83,6 +84,7 @@ func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps c
 		Python:     set["python"],
 		TypeScript: set["typescript"],
 		Rust:       set["rust"],
+		Common:     set[catalog.CommonTooling],
 		Bridges:    bridges,
 		deps:       deps,
 	}

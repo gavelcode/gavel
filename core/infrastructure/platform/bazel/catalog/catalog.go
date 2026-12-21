@@ -10,6 +10,8 @@ import (
 // CoreModule is the module that publishes a tool's aspect when the catalog does not say otherwise.
 const CoreModule = "gavel_tools"
 
+const CommonTooling = "common"
+
 type Tool struct {
 	Name string
 	// Module and AspectsBzl are the effective values: the tool's own, else the defaults.
@@ -44,6 +46,7 @@ type catalogDTO struct {
 	Version    int                  `yaml:"version"`
 	AspectsBzl string               `yaml:"aspects_bzl"`
 	Languages  map[string][]toolDTO `yaml:"languages"`
+	Common     []toolDTO            `yaml:"common"`
 }
 
 type toolDTO struct {
@@ -77,31 +80,55 @@ func ParseCatalog(data []byte) (*Catalog, error) {
 		return nil, fmt.Errorf("parse catalog: no languages")
 	}
 
-	languages := make(map[string][]Tool, len(dto.Languages))
+	if _, reserved := dto.Languages[CommonTooling]; reserved {
+		return nil, fmt.Errorf("parse catalog: %q is reserved for common tools and cannot be a language", CommonTooling)
+	}
+
+	languages := make(map[string][]Tool, len(dto.Languages)+1)
 	for language, tools := range dto.Languages {
-		converted := make([]Tool, 0, len(tools))
-		for _, tool := range tools {
-			if tool.Aspect == "" {
-				return nil, fmt.Errorf("parse catalog: tool %q in %q has no aspect", tool.Name, language)
-			}
-			variants, err := convertVariants(language, tool)
-			if err != nil {
-				return nil, err
-			}
-			converted = append(converted, Tool{
-				Name:        tool.Name,
-				Module:      moduleOrCore(tool.Module),
-				AspectsBzl:  firstNonEmpty(tool.AspectsBzl, dto.AspectsBzl),
-				Aspect:      tool.Aspect,
-				SARIFSuffix: tool.SARIFSuffix,
-				BuildFlags:  tool.BuildFlags,
-				Binary:      tool.Binary,
-				Variants:    variants,
-			})
+		converted, err := convertTools(language, tools, dto.AspectsBzl)
+		if err != nil {
+			return nil, err
 		}
 		languages[language] = converted
 	}
+	for _, tool := range dto.Common {
+		if len(tool.Variants) > 0 {
+			return nil, fmt.Errorf("parse catalog: common tool %q cannot have variants", tool.Name)
+		}
+	}
+	common, err := convertTools(CommonTooling, dto.Common, dto.AspectsBzl)
+	if err != nil {
+		return nil, err
+	}
+	if len(common) > 0 {
+		languages[CommonTooling] = common
+	}
 	return &Catalog{aspectsBzl: dto.AspectsBzl, languages: languages}, nil
+}
+
+func convertTools(language string, tools []toolDTO, defaultAspectsBzl string) ([]Tool, error) {
+	converted := make([]Tool, 0, len(tools))
+	for _, tool := range tools {
+		if tool.Aspect == "" {
+			return nil, fmt.Errorf("parse catalog: tool %q in %q has no aspect", tool.Name, language)
+		}
+		variants, err := convertVariants(language, tool)
+		if err != nil {
+			return nil, err
+		}
+		converted = append(converted, Tool{
+			Name:        tool.Name,
+			Module:      moduleOrCore(tool.Module),
+			AspectsBzl:  firstNonEmpty(tool.AspectsBzl, defaultAspectsBzl),
+			Aspect:      tool.Aspect,
+			SARIFSuffix: tool.SARIFSuffix,
+			BuildFlags:  tool.BuildFlags,
+			Binary:      tool.Binary,
+			Variants:    variants,
+		})
+	}
+	return converted, nil
 }
 
 // Explicit, never implicit: a variant that does not say what it is gets rejected rather than guessed.

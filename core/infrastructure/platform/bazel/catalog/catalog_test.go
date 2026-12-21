@@ -43,6 +43,8 @@ languages:
           aspect: rust_clippy_submission_aspect
           build_flags: ["--@rules_rust//rust/settings:capture_clippy_output=True"]
     - {name: archtest, aspect: rust_archtest_submission_aspect, sarif_suffix: .archtest.sarif}
+common:
+  - {name: nocomments, aspect: nocomments_submission_aspect, sarif_suffix: .nocomments.sarif}
 `
 
 func TestMain(m *testing.M) {
@@ -410,4 +412,54 @@ languages:
 	assert.Equal(t, "@m//other:aspects.bzl%a", custom.Path)
 	assert.Equal(t, "@m//lint/aspects:defs.bzl%b", plain.Path)
 	assert.Equal(t, "@v//other:aspects.bzl%c", variant.Path, "a variant without aspects_bzl inherits the tool's effective one")
+}
+
+func TestSelectedAspects_ResolvesCommonTools(t *testing.T) {
+	aspects, err := catalog.SelectedAspects(map[string][]string{catalog.CommonTooling: {"nocomments"}}, nil)
+
+	require.NoError(t, err)
+	require.Len(t, aspects, 1)
+	assert.Equal(t, "@gavel_tools//lint/aspects:defs.bzl%nocomments_submission_aspect", aspects[0].Path)
+}
+
+func TestAspectFor_ResolvesCommonTool(t *testing.T) {
+	aspect, ok := catalog.AspectFor(catalog.CommonTooling, "nocomments", nil)
+
+	require.True(t, ok)
+	assert.Equal(t, ".nocomments.sarif", aspect.SARIFSuffix)
+	assert.Equal(t, []string{"nocomments"}, catalog.ToolNamesForLanguage(catalog.CommonTooling))
+}
+
+func TestParseCatalog_RejectsALanguageNamedCommon(t *testing.T) {
+	yaml := "version: 1\naspects_bzl: //a:b\nlanguages:\n  common:\n    - {name: t, aspect: x}\n"
+
+	_, err := catalog.ParseCatalog([]byte(yaml))
+
+	assert.ErrorContains(t, err, "common")
+	assert.ErrorContains(t, err, "reserved")
+}
+
+func TestParseCatalog_RejectsCommonToolWithVariants(t *testing.T) {
+	yaml := "version: 1\naspects_bzl: //a:b\nlanguages:\n  go:\n    - {name: t, aspect: x}\ncommon:\n  - {name: nocomments, aspect: x, variants: [{when_bazel_dep: d, module: m, aspect: a}]}\n"
+
+	_, err := catalog.ParseCatalog([]byte(yaml))
+
+	assert.ErrorContains(t, err, "nocomments")
+	assert.ErrorContains(t, err, "variants")
+}
+
+func TestParseCatalog_RejectsCommonToolWithoutAspect(t *testing.T) {
+	yaml := "version: 1\naspects_bzl: //a:b\nlanguages:\n  go:\n    - {name: t, aspect: x}\ncommon:\n  - {name: nocomments}\n"
+
+	_, err := catalog.ParseCatalog([]byte(yaml))
+
+	assert.ErrorContains(t, err, "no aspect")
+}
+
+func TestParseCatalog_AbsentCommonIsFine(t *testing.T) {
+	yaml := "version: 1\naspects_bzl: //a:b\nlanguages:\n  go:\n    - {name: t, aspect: x}\n"
+
+	_, err := catalog.ParseCatalog([]byte(yaml))
+
+	assert.NoError(t, err)
 }

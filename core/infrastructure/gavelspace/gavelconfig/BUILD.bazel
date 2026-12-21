@@ -30,6 +30,7 @@ go_library(
         "//core/domain/project/model",
         "//core/domain/project/model/qualitygate",
         "//core/domain/shared/failure",
+        "//core/infrastructure/platform/bazel/catalog",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )

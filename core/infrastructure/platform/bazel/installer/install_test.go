@@ -382,6 +382,39 @@ func TestInstall_BazelrcUsesEachToolsModule(t *testing.T) {
 	assert.NotContains(t, bazelrc, "@gavel//")
 }
 
+func TestInstall_Go_WritesDddcheckConfig(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	bazelrc := readFile(t, filepath.Join(root, installer.GavelBazelrc))
+	assert.Contains(t, bazelrc, "build:gavel-go-dddcheck --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_dddcheck_submission_aspect")
+	assert.Contains(t, bazelrc, "build:gavel-go-dddcheck --output_groups=gavel_submissions")
+}
+
+func TestInstall_Common_WritesNocommentsConfigAndNoExtraModule(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"common"})
+	require.NoError(t, err)
+
+	bazelrc := readFile(t, filepath.Join(root, installer.GavelBazelrc))
+	assert.Contains(t, bazelrc, "# --- Common (any language) ---")
+	assert.Contains(t, bazelrc, "build:gavel-nocomments --aspects=@gavel_tools//lint/aspects:defs.bzl%nocomments_submission_aspect")
+	assert.Contains(t, bazelrc, "build:gavel-nocomments --output_groups=gavel_submissions")
+	assert.Empty(t, moduleDepNames(t, root), "nocomments lives in the core module, already a root dep")
+}
+
+func TestInstall_WithoutCommon_OmitsCommonSection(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	assert.NotContains(t, readFile(t, filepath.Join(root, installer.GavelBazelrc)), "nocomments")
+}
+
 func moduleDepNames(t *testing.T, root string) []string {
 	t.Helper()
 	var names []string

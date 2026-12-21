@@ -6,6 +6,8 @@ build:gavel --aspects={{ .Label "go" "golangci-lint" }}
 build:gavel --output_groups=gavel_submissions
 build:gavel-go-archtest --aspects={{ .Label "go" "archtest" }}
 build:gavel-go-archtest --output_groups=gavel_submissions
+build:gavel-go-dddcheck --aspects={{ .Label "go" "dddcheck" }}
+build:gavel-go-dddcheck --output_groups=gavel_submissions
 {{- end }}
 {{- if .Java }}
 
@@ -51,6 +53,12 @@ build:gavel-rust-clippy {{ . }}
 {{- end }}
 build:gavel-rust-archtest --aspects={{ .Label "rust" "archtest" }}
 build:gavel-rust-archtest --output_groups=gavel_submissions
+{{- end }}
+{{- if .Common }}
+
+# --- Common (any language) ---
+build:gavel-nocomments --aspects={{ .Label "common" "nocomments" }}
+build:gavel-nocomments --output_groups=gavel_submissions
 {{- end }}
 {{- if .Bridges }}
 

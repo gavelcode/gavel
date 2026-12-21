@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 type FileCoverageStore struct {

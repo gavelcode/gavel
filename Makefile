@@ -1,12 +1,12 @@
 OAPI_CODEGEN_VERSION := v2.7.0
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
 
-V1_DIR := core/userinterface/api/v1
+V1_DIR := core/platform/userinterface/api
 V1_GEN_DIR := $(V1_DIR)/gen
 V1_SPEC := openapi/v1/openapi.yaml
 V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
-CATALOG_DST := core/infrastructure/platform/bazel/catalog/catalog.yaml
+CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
 .PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check e2e release
 
@@ -30,7 +30,7 @@ clispec-gen:
 	cd tools && go run ./clispec-gen ../clispec/v1/clispec.yaml
 
 clispec-check: clispec-gen
-	@git diff --exit-code -- core/userinterface/cli/*/flags.gen.go core/*/userinterface/cli/*/flags.gen.go \
+	@git diff --exit-code -- core/*/userinterface/cli/*/flags.gen.go \
 		|| (echo "clispec drift detected: run 'make clispec-gen' and commit"; exit 1)
 	bazel test //apps/cli/test/integration/clispec/...
 

@@ -11,12 +11,12 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/pleading/application/file",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/shared/event",
-        "//core/domain/shared/failure",
         "//core/iam/domain/model/tenant",
         "//core/pleading/domain/model",
         "//core/pleading/domain/service",
         "//core/project/domain/model",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
     ],
 )
 

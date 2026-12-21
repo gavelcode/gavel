@@ -1,10 +1,10 @@
 package api
 
 import (
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 )
 
 func pleadingFromSummary(summary pleadinglist.PleadingSummary) gen.Pleading {

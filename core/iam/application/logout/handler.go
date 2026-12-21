@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/application/shared/event"
 	"github.com/usegavel/gavel/core/iam/domain/model/session"
 	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {

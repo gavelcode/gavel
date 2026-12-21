@@ -1,6 +1,6 @@
 package archconfig
 
-import "github.com/usegavel/gavel/core/domain/shared/failure"
+import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
 	ErrReadConfig  = failure.New("read architecture config", failure.Validation)

@@ -20,9 +20,9 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
 )
 
 const (

@@ -33,7 +33,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
 	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
 	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
@@ -45,6 +44,8 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
@@ -56,8 +57,7 @@ import (
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
-	opsv1 "github.com/usegavel/gavel/core/userinterface/api/v1/server/ops"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 )

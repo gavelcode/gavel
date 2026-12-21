@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/iam/domain/model/user"
 	"github.com/usegavel/gavel/core/iam/domain/service"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 type APITokenRepo struct {

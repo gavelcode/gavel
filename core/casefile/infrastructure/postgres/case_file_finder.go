@@ -8,7 +8,7 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 type CaseFileFinder struct {

@@ -7,13 +7,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/shared/apperr"
 	"github.com/usegavel/gavel/core/iam/application/issuetoken"
 	"github.com/usegavel/gavel/core/iam/application/listmytokens"
 	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 func (h *Handler) ListMyTokens(ctx context.Context, _ gen.ListMyTokensRequestObject) (gen.ListMyTokensResponseObject, error) {

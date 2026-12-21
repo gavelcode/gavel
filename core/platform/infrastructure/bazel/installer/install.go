@@ -1,0 +1,258 @@
+package installer
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
+)
+
+// Matches single- and multi-line module() so gavel/gavel_tools never self-inject a bazel_dep.
+const (
+	dirPermission  = 0o755
+	filePermission = 0o644
+)
+
+var selfModuleRe = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
+
+// Install wires gavel into the workspace. Bridges are optional: they only add
+// `gavel-bridge-<name>` configs to gavel.bazelrc (never a bazel_dep, since a
+// bridge's aspect lives in the consumer's own workspace).
+func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
+	declared, err := distinctBridges(bridges)
+	if err != nil {
+		return nil, err
+	}
+
+	modified := make(map[string]bool)
+
+	if err := os.MkdirAll(filepath.Join(workspace, gavelDir), dirPermission); err != nil {
+		return nil, fmt.Errorf("create %s directory: %w", gavelDir, err)
+	}
+
+	deps := moduledeps.Detect(workspace)
+
+	bazelrcMod, err := i.installBazelrc(workspace, tooling, declared, deps)
+	if err != nil {
+		return nil, fmt.Errorf("install bazelrc: %w", err)
+	}
+	for k, v := range bazelrcMod {
+		modified[k] = v
+	}
+
+	moduleMod, err := i.installModule(workspace, tooling, deps)
+	if err != nil {
+		return nil, fmt.Errorf("install module: %w", err)
+	}
+	for k, v := range moduleMod {
+		modified[k] = v
+	}
+
+	buildChanged, err := installLintConfigFilegroup(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("install lint config filegroup: %w", err)
+	}
+	if buildChanged {
+		modified["BUILD.bazel"] = true
+	}
+
+	return modified, nil
+}
+
+func (i *Installer) installBazelrc(root string, tooling []string, bridges []loadgavelspace.BridgeView, deps catalog.Deps) (map[string]bool, error) {
+	block, err := renderTemplate(bazelrcTmpl, toBazelrcData(tooling, bridges, deps))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := os.WriteFile(filepath.Join(root, GavelBazelrc), []byte(block), filePermission); err != nil {
+		return nil, fmt.Errorf("write %s: %w", GavelBazelrc, err)
+	}
+
+	registryChanged, err := ensureRegistryLines(root)
+	if err != nil {
+		return nil, err
+	}
+
+	includeChanged, err := ensureIncludeLine(root, ".bazelrc", bazelrcInclude)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]bool{
+		GavelBazelrc: true,
+		".bazelrc":   registryChanged || includeChanged,
+	}, nil
+}
+
+func (i *Installer) installModule(root string, tooling []string, deps catalog.Deps) (map[string]bool, error) {
+	block, err := renderTemplate(moduleTmpl, toModuleData(tooling, deps))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := os.WriteFile(filepath.Join(root, GavelModule), []byte(block), filePermission); err != nil {
+		return nil, fmt.Errorf("write %s: %w", GavelModule, err)
+	}
+
+	moduleChanged := false
+	if !isSelfModule(root) {
+		changed, err := ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
+		if err != nil {
+			return nil, err
+		}
+		moduleChanged = changed
+	}
+
+	changed, err := ensureIncludeLine(root, "MODULE.bazel", moduleInclude)
+	if err != nil {
+		return nil, err
+	}
+	moduleChanged = moduleChanged || changed
+
+	return map[string]bool{
+		GavelModule:    true,
+		"MODULE.bazel": moduleChanged,
+	}, nil
+}
+
+func isSelfModule(root string) bool {
+	data, err := os.ReadFile(filepath.Join(root, "MODULE.bazel"))
+	if err != nil {
+		return false
+	}
+	return selfModuleRe.Match(data)
+}
+
+const lintConfigFilegroup = `filegroup(
+    name = "gavel_lint_config",
+    srcs = glob(
+        [
+            ".golangci.yml",
+            ".golangci.yaml",
+            "ruff.toml",
+            "pyproject.toml",
+            ".bandit",
+            "clippy.toml",
+            ".clippy.toml",
+            "eslint.config.*",
+            ".eslintrc.*",
+            ".gavel/architecture.yml",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)`
+
+func rootBuildFile(root string) string {
+	bazelStyle := filepath.Join(root, "BUILD.bazel")
+	if _, err := os.Stat(bazelStyle); err == nil {
+		return bazelStyle
+	}
+	if _, err := os.Stat(filepath.Join(root, "BUILD")); err == nil {
+		return filepath.Join(root, "BUILD")
+	}
+	return bazelStyle
+}
+
+func installLintConfigFilegroup(root string) (bool, error) {
+	path := rootBuildFile(root)
+	existing, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return false, fmt.Errorf("read %s: %w", filepath.Base(path), err)
+	}
+
+	if strings.Contains(string(existing), "gavel_lint_config") {
+		return false, nil
+	}
+
+	var builder strings.Builder
+	content := string(existing)
+	if content != "" {
+		builder.WriteString(strings.TrimRight(content, "\n"))
+		builder.WriteString("\n\n")
+	}
+	builder.WriteString(lintConfigFilegroup)
+	builder.WriteString("\n")
+
+	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+}
+
+const (
+	// TEMPORARY (bazel-central-registry#12091): gavel_tools 0.4.x is served from
+	// the gavel registry until BCR merges it. When it does, delete
+	// gavelRegistryLine, gavelRegistryComment and their use in ensureRegistryLines.
+	gavelRegistryComment = "# TEMPORARY (bazel-central-registry#12091): serve gavel_tools until BCR merges; then drop this line."
+	gavelRegistryLine    = "common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/"
+	bcrRegistryLine      = "common --registry=https://bcr.bazel.build"
+	registryLineCount    = 2
+)
+
+// Bazel drops its implicit BCR default once any --registry is set, so both must
+// be listed. Registries are consulted in order, so BCR goes first: the consumer's
+// own modules keep resolving from BCR with the checksums already in their lockfile,
+// and the gavel registry serves only as the fallback for gavel_tools. Listing gavel
+// first re-resolves every module through it and breaks repos with lockfile_mode=error.
+func ensureRegistryLines(root string) (bool, error) {
+	path := filepath.Join(root, ".bazelrc")
+	existing, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return false, fmt.Errorf("read .bazelrc: %w", err)
+	}
+	content := string(existing)
+
+	missing := make([]string, 0, registryLineCount)
+	if !strings.Contains(content, bcrRegistryLine) {
+		missing = append(missing, bcrRegistryLine)
+	}
+	if !strings.Contains(content, gavelRegistryLine) {
+		missing = append(missing, gavelRegistryLine)
+	}
+	if len(missing) == 0 {
+		return false, nil
+	}
+
+	var builder strings.Builder
+	if content != "" {
+		builder.WriteString(strings.TrimRight(content, "\n"))
+		builder.WriteString("\n")
+	}
+	for _, line := range missing {
+		if line == gavelRegistryLine {
+			builder.WriteString(gavelRegistryComment)
+			builder.WriteString("\n")
+		}
+		builder.WriteString(line)
+		builder.WriteString("\n")
+	}
+
+	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+}
+
+func ensureIncludeLine(root, filename, line string) (bool, error) {
+	path := filepath.Join(root, filename)
+	existing, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return false, fmt.Errorf("read %s: %w", filename, err)
+	}
+
+	content := string(existing)
+	if strings.Contains(content, line) {
+		return false, nil
+	}
+
+	var builder strings.Builder
+	if content != "" {
+		builder.WriteString(strings.TrimRight(content, "\n"))
+		builder.WriteString("\n\n")
+	}
+	builder.WriteString(line)
+	builder.WriteString("\n")
+
+	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+}

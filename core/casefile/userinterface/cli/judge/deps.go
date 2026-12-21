@@ -9,8 +9,8 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
 )
 
 type SourceContext interface {

@@ -1,5 +1,5 @@
 package loadgavelspace
 
-import "github.com/usegavel/gavel/core/domain/shared/failure"
+import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var ErrInvalidQuery = failure.New("invalid loadgavelspace query", failure.Validation)

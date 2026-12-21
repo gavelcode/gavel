@@ -6,10 +6,10 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
         "//core/gavelspace/domain/service",
         "//core/iam/domain/model/tenant",
+        "//core/shared/domain/failure",
     ],
 )
 

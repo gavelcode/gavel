@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "apperr",
+    srcs = ["apperr.go"],
+    importpath = "github.com/usegavel/gavel/core/shared/application/apperr",
+    visibility = ["//visibility:public"],
+    deps = ["//core/shared/domain/failure"],
+)
+
+go_test(
+    name = "apperr_test",
+    srcs = ["apperr_test.go"],
+    deps = [
+        ":apperr",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

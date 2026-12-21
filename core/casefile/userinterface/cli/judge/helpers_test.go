@@ -17,9 +17,9 @@ import (
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"

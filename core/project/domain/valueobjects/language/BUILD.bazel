@@ -8,7 +8,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/project/domain/valueobjects/language",
     visibility = ["//visibility:public"],
-    deps = ["//core/domain/shared/failure"],
+    deps = ["//core/shared/domain/failure"],
 )
 
 go_test(

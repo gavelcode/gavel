@@ -46,11 +46,11 @@ core/userinterface/cli/        # Cobra commands (no core/domain or core/infrastr
 ├── mcp/                       # gavel mcp — MCP server (subprocess wrapper over the CLI)
 └── ui/                        # terminal output formatting
 
-core/infrastructure/platform/  # CLI-facing adapters, shared with the server
+core/platform/infrastructure/  # CLI-facing adapters, shared with the server
 ├── bazel/{catalog,runner,installer,collector}/   # aspect mapping · aspect+coverage runners · bazelrc/MODULE gen · evidence collectors
 └── git/                       # commit SHA, branch, diff/changed lines
 
-core/userinterface/api/v1/client/   # HTTP client for server mode
+core/platform/userinterface/api/client/   # HTTP client for server mode
 ```
 
 ## Key decisions
@@ -69,6 +69,6 @@ core/userinterface/api/v1/client/   # HTTP client for server mode
 - **Server mode is optional.** `--server` + `--token` (or env vars) enable
   fetching baseline from server and submitting results back. Without these,
   the CLI works fully offline.
-- **Bazel integration lives in `core/infrastructure/platform/bazel/`**, not in
+- **Bazel integration lives in `core/platform/infrastructure/bazel/`**, not in
   `apps/cli/`, so both the CLI and (where relevant) the server consume the same
   aspect catalog, runner, and installer.

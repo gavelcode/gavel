@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
 const (

@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/shared/event"
 	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
 	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {

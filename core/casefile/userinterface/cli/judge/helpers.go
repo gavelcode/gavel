@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/usegavel/gavel/apps/cli/ui"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
-	"github.com/usegavel/gavel/core/userinterface/cli/ui"
 )
 
 func bridgeSpecs(project loadgavelspace.ProjectView) []collectevidence.BridgeSpec {

@@ -11,12 +11,12 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/removeproject",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/shared/event",
-        "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
         "//core/gavelspace/domain/service",
         "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
     ],
 )
 

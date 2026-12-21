@@ -1,6 +1,6 @@
 package ingestncc
 
-import "github.com/usegavel/gavel/core/domain/shared/failure"
+import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
 	ErrInvalidCommand = failure.New("invalid ingestncc command", failure.Validation)

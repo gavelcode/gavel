@@ -6,7 +6,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 type Deps struct {

@@ -53,10 +53,10 @@ modes:
 ## Coverage: composite strategy
 
 TypeScript coverage uses a two-tier approach in
-`core/infrastructure/platform/bazel/collector/composite/coverage.go`:
+`core/platform/infrastructure/bazel/collector/composite/coverage.go`:
 
 1. **Primary** — vitest coverage JSON, converted to LCOV by
-   `core/infrastructure/platform/bazel/runner/jscoverage.go`, which runs
+   `core/platform/infrastructure/bazel/runner/jscoverage.go`, which runs
    `npx vitest run --coverage` in the project.
 2. **Fallback** — Bazel's `--combined_report=lcov`.
 

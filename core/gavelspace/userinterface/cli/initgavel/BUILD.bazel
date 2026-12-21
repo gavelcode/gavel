@@ -13,8 +13,8 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel",
     deps = [
+        "//apps/cli/ui",
         "//core/gavelspace/application/loadgavelspace",
-        "//core/userinterface/cli/ui",
         "@com_github_charmbracelet_huh//:huh",
         "@com_github_spf13_cobra//:cobra",
         "@in_gopkg_yaml_v3//:yaml_v3",

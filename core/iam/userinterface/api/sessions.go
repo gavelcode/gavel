@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
 type sessionCreated struct {

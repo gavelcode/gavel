@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "collector",
+    srcs = [
+        "architecture.go",
+        "batch.go",
+        "bridges.go",
+        "coverage.go",
+        "findings.go",
+        "runner_adapter.go",
+        "vitest.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/collectevidence",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/ingestfindings",
+        "//core/casefile/domain/model/evidence",
+        "//core/casefile/infrastructure/sarif",
+        "//core/platform/infrastructure/bazel/catalog",
+        "//core/platform/infrastructure/bazel/moduledeps",
+        "//core/platform/infrastructure/bazel/runner",
+    ],
+)
+
+go_test(
+    name = "collector_test",
+    srcs = [
+        "architecture_test.go",
+        "batch_test.go",
+        "bridges_test.go",
+        "coverage_test.go",
+        "fakes_test.go",
+        "findings_test.go",
+        "vitest_test.go",
+    ],
+    deps = [
+        ":collector",
+        "//core/casefile/application/collectevidence",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/ingestfindings",
+        "//core/casefile/domain/model/evidence",
+        "//core/platform/infrastructure/bazel/catalog",
+        "//core/platform/infrastructure/bazel/runner",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

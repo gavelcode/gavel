@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func newPleading(t *testing.T, projectID projectmodel.ProjectID, number int, commitSHA string) model.Pleading {

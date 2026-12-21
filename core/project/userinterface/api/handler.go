@@ -4,15 +4,15 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/usegavel/gavel/core/application/shared/apperr"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {

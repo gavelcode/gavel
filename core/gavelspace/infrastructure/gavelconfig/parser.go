@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
+	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"

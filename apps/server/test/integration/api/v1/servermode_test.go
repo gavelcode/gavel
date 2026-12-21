@@ -38,6 +38,9 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
@@ -47,9 +50,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
-	opsv1 "github.com/usegavel/gavel/core/userinterface/api/v1/server/ops"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 )

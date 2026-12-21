@@ -506,7 +506,7 @@ commands:
           description: Project details with baselines and architecture.
 
   mcp:
-    package: core/userinterface/cli/mcp
+    package: apps/cli/mcp
     summary: Start MCP server for LLM agent integration
     description: >
       Start a Model Context Protocol server on stdio. Exposes Gavel

@@ -71,7 +71,7 @@ core/application/
 Every query uses the **Finder** pattern (Evans/Vernon CQRS read side): a
 `finder.go` with a single-method `type Finder interface`. The Postgres
 implementation lives in `core/infrastructure/<bc>/postgres/` (or
-`core/infrastructure/supporting/search/` for the cross-BC search).
+`core/supporting/infrastructure/search/` for the cross-BC search).
 
 ### Configuration use cases (Gavelspace / Project)
 
@@ -165,7 +165,7 @@ submit.Result{ CaseFileID string; Verdict judge.VerdictView; Events []event.Even
 Use cases that do not produce domain output beyond events (`removeproject`,
 `updatequalitygate`, `updatelanguages`) return `(Result, error)` where
 `Result` carries only `Events []event.Event` (from
-`core/application/shared/event/`) — the application layer drains domain
+`core/shared/application/event/`) — the application layer drains domain
 events and translates them through `event.EventsFromDomain` into the
 Shared Kernel DTO.
 
@@ -281,11 +281,11 @@ clarity.
 ## Errors and the Published Language
 
 Every sentinel error in the system is declared with
-[`core/domain/shared/failure.New(msg, kind)`](../domain/failure/failure.go). Each
+[`core/shared/domain/failure.New(msg, kind)`](../domain/failure/failure.go). Each
 sentinel carries its own `Kind` — `Validation`, `NotFound`, `Conflict`,
 `Internal` — so no central registry has to enumerate them.
 
-The classifier `failure.Of(err)` (in `core/domain/shared/failure`) walks the error chain with
+The classifier `failure.Of(err)` (in `core/shared/domain/failure`) walks the error chain with
 `errors.As` and returns the first declared `Kind`. `shared.MapDomainError`
 switches on that `Kind` to produce the right RFC 7807 Problem Details:
 
@@ -296,8 +296,8 @@ switches on that `Kind` to produce the right RFC 7807 Problem Details:
 | `Conflict` | 409 | `https://gavel.dev/problems/conflict` |
 | `Internal` (default) | 500 | `https://gavel.dev/problems/internal` |
 
-Layering: `core/domain/shared/failure` holds `Kind` and the `New` constructor for kinded sentinels;
-`core/domain/shared/failure` re-exports `Kind` via type alias plus the `New`
+Layering: `core/shared/domain/failure` holds `Kind` and the `New` constructor for kinded sentinels;
+`core/shared/domain/failure` re-exports `Kind` via type alias plus the `New`
 helper and the `Of` classifier. The userinterface layer imports only the
 application package, so the "userinterface never imports domain" rule still
 holds.
@@ -330,7 +330,7 @@ to exercise failure paths. Tests verify behavior, not implementation.
 
 - HTTP routing, multipart parsing, auth middleware → `core/userinterface/api/v1/<bc>/` (per BC) + `platform/middleware/`
 - SQL queries → `core/infrastructure/<bc>/postgres/`
-- Bazel/git invocations → `core/infrastructure/platform/{bazel,git}/`
+- Bazel/git invocations → `core/platform/infrastructure/{bazel,git}/`
 - Cobra command wiring → `core/userinterface/cli/<command>/`
 - JSON serialization → `core/userinterface/api/v1/<bc>/` DTOs (Published Language)
 - Format-specific parsing (SARIF, LCOV) → `core/casefile/infrastructure/{sarif,lcov}/`

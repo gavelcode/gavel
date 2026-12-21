@@ -13,8 +13,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/archconfig",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/domain/shared/failure",
         "//core/project/domain/model/archpolicy",
+        "//core/shared/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],
 )
@@ -27,7 +27,7 @@ go_test(
     ],
     deps = [
         ":archconfig",
-        "//core/domain/shared/failure",
+        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

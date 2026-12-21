@@ -8,9 +8,9 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
 const maxIngestBodyBytes = 10 << 20

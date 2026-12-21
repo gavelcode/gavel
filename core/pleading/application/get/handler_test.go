@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/pleading/application/get"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestNewQuery(t *testing.T) {

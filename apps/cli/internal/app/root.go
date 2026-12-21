@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/application/supporting/analyzetarget"
+	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
@@ -21,7 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	gavelmcp "github.com/usegavel/gavel/core/userinterface/cli/mcp"
+	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
 type Deps struct {

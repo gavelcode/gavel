@@ -16,11 +16,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var errCaseFileNotFound = failure.New("case file not found", failure.NotFound)

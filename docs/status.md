@@ -161,7 +161,7 @@ and logged once; it is hashed with a per-install random Argon2id salt.
   implement the domain Repository ports plus the application Finder
   ports. The dbkit wrapper, pgx connection, embedded goose migrations,
   first-boot seed, and testcontainer helper live in
-  `core/infrastructure/platform/database/`.
+  `core/platform/infrastructure/database/`.
 - All HTTP paths are declared in `openapi/v1/*.yaml` and served under
   `/api/v1`. Highlights:
   - **Auth**: `POST /sessions`, `DELETE /sessions/current`, `GET /me`,
@@ -216,17 +216,17 @@ and logged once; it is hashed with a per-install random Argon2id salt.
   - `report/`: reads the verdict cached by `judge` (`.gavel/results/`) and
     delivers it to a sink via an injected `ChecksPublisher`; `checks/` builds
     the GitHub check-run payload, `github/` is the Checks API HTTP client.
-- Bazel integration lives in `core/infrastructure/platform/bazel/`:
+- Bazel integration lives in `core/platform/infrastructure/bazel/`:
   aspect catalog, runner (aspect + coverage + JS coverage + target
   analysis), installer (bazelrc/MODULE generation), collector adapters
   (implement `collectevidence` ports).
-- Git integration: `core/infrastructure/platform/git/` — commit SHA,
+- Git integration: `core/platform/infrastructure/git/` — commit SHA,
   branch detection, diff/changed lines.
-- MCP server: `core/userinterface/cli/mcp/` — `gavel mcp` subcommand.
+- MCP server: `apps/cli/mcp/` — `gavel mcp` subcommand.
   Stdio transport, delegates everything to the CLI binary via subprocess.
   Zero `core/` imports in MCP — pure subprocess wrapper.
 - Server mode: `--server URL` + `--token TOKEN` delegates to the server's
-  Open Host Service. HTTP client in `core/userinterface/api/v1/client/`
+  Open Host Service. HTTP client in `core/platform/userinterface/api/client/`
   wraps the generated OpenAPI client.
 - CLI specification: `clispec/v1/clispec.yaml` — source of truth for all
   commands, flags, exit codes, output schemas.

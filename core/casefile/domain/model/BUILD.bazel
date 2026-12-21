@@ -19,10 +19,10 @@ go_library(
         "//core/casefile/domain/model/qualitygate",
         "//core/casefile/domain/model/tracking",
         "//core/casefile/domain/model/verdict",
-        "//core/domain/shared/event",
-        "//core/domain/shared/failure",
         "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
+        "//core/shared/domain/event",
+        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
     ],
 )

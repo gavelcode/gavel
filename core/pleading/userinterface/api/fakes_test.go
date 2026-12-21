@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (

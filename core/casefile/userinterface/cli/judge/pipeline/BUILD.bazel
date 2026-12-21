@@ -24,7 +24,7 @@ go_library(
         "//core/casefile/application/ingestfindings",
         "//core/casefile/application/judge",
         "//core/casefile/application/submit",
-        "//core/userinterface/api/v1/client",
+        "//core/platform/userinterface/api/client",
     ],
 )
 
@@ -50,10 +50,10 @@ go_test(
         "//core/casefile/domain/model/evidence/finding",
         "//core/casefile/infrastructure/memory",
         "//core/iam/domain/model/tenant",
+        "//core/platform/userinterface/api/client",
         "//core/project/domain/model",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/infrastructure/memory",
-        "//core/userinterface/api/v1/client",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -19,7 +19,7 @@ go_library(
         "//core/casefile/application/ingestncc",
         "//core/casefile/domain/model",
         "//core/casefile/domain/model/evidence",
-        "//core/domain/shared/failure",
+        "//core/shared/domain/failure",
     ],
 )
 

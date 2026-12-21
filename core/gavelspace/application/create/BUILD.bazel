@@ -11,11 +11,11 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/create",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/shared/event",
-        "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
         "//core/gavelspace/domain/service",
         "//core/iam/domain/model/tenant",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
     ],
 )
 

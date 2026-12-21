@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/usegavel/gavel/core/application/supporting/analyzetarget"
+	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
 type syncBuffer struct {

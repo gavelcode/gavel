@@ -12,12 +12,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/apps/cli/ui"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
-	"github.com/usegavel/gavel/core/userinterface/cli/ui"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"

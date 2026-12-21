@@ -1,6 +1,6 @@
 package apitoken
 
-import "github.com/usegavel/gavel/core/domain/shared/failure"
+import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
 	ErrInvalid  = failure.New("invalid api token", failure.Validation)

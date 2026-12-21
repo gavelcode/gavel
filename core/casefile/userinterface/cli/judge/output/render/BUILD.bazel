@@ -7,9 +7,9 @@ go_library(
     srcs = ["render.go"],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render",
     deps = [
+        "//apps/cli/ui",
         "//core/casefile/userinterface/cli/judge/output/tree",
         "//core/casefile/userinterface/cli/judge/pipeline",
-        "//core/userinterface/cli/ui",
     ],
 )
 

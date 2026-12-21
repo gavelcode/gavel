@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/application/gavelspace/loadgavelspace"
 	"github.com/usegavel/gavel/core/application/project/preparebaseline"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
 	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"

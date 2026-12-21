@@ -402,7 +402,7 @@ commands:
             annotation count.
 
   init:
-    package: core/userinterface/cli/initgavel
+    package: core/gavelspace/userinterface/cli/initgavel
     summary: Initialize Gavel configuration for this Bazel workspace
     description: >
       Creates gavel.yaml, registers analysis aspects in .bazelrc, and
@@ -454,7 +454,7 @@ commands:
             Step-by-step progress output (CONFIG, BAZEL, MODULE phases).
 
   config:
-    package: core/userinterface/cli/config
+    package: core/gavelspace/userinterface/cli/config
     summary: Show workspace configuration
     description: >
       Read gavel.yaml and output the parsed workspace configuration as JSON.
@@ -480,7 +480,7 @@ commands:
           description: Parsed workspace configuration.
 
   projects:
-    package: core/userinterface/cli/projects
+    package: core/gavelspace/userinterface/cli/projects
     summary: List configured projects with quality gates and baselines
     description: >
       Read gavel.yaml and baseline data, output project details as JSON.
@@ -582,7 +582,7 @@ commands:
           description: JSON array of trend entries.
 
   validate:
-    package: core/userinterface/cli/validate
+    package: core/gavelspace/userinterface/cli/validate
     summary: Validate Gavel structural setup (files, includes)
     description: >
       Checks that required files exist, .bazelrc includes are in place,

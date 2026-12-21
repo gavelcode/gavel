@@ -30,7 +30,7 @@ clispec-gen:
 	cd tools && go run ./clispec-gen ../clispec/v1/clispec.yaml
 
 clispec-check: clispec-gen
-	@git diff --exit-code -- core/userinterface/cli/*/flags.gen.go \
+	@git diff --exit-code -- core/userinterface/cli/*/flags.gen.go core/*/userinterface/cli/*/flags.gen.go \
 		|| (echo "clispec drift detected: run 'make clispec-gen' and commit"; exit 1)
 	bazel test //apps/cli/test/integration/clispec/...
 

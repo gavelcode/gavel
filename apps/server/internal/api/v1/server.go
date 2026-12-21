@@ -1,10 +1,10 @@
 package v1
 
 import (
+	gavelspace "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/casefile"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/gavelspace"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/iam"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/ops"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/project"

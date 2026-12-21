@@ -118,7 +118,7 @@ func TestRun_SkipsCommandsWithoutFlags(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(specPath), 0o755))
 	specContent := `commands:
   validate:
-    package: core/userinterface/cli/validate
+    package: core/gavelspace/userinterface/cli/validate
 `
 	require.NoError(t, os.WriteFile(specPath, []byte(specContent), 0o644))
 

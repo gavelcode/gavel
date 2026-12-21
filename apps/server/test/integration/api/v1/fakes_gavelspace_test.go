@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	gsget "github.com/usegavel/gavel/core/application/gavelspace/get"
-	gslist "github.com/usegavel/gavel/core/application/gavelspace/list"
-	gsmodel "github.com/usegavel/gavel/core/domain/gavelspace/model"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
+	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
+	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 )
 
 type gavelspaceStore struct {

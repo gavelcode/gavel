@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
-var _ service.APITokenRepository = (*APITokenRepository)(nil)
+var _ repositories.APITokenRepository = (*APITokenRepository)(nil)
 
 type APITokenRepository struct {
 	mu       sync.RWMutex
@@ -35,7 +36,7 @@ func (r *APITokenRepository) Save(_ context.Context, token apitoken.APIToken) er
 	return nil
 }
 
-func (r *APITokenRepository) ByID(_ context.Context, id apitoken.APITokenID) (apitoken.APIToken, error) {
+func (r *APITokenRepository) ByID(_ context.Context, id apitokenvo.APITokenID) (apitoken.APIToken, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	tok, ok := r.byID[id.String()]
@@ -45,7 +46,7 @@ func (r *APITokenRepository) ByID(_ context.Context, id apitoken.APITokenID) (ap
 	return tok, nil
 }
 
-func (r *APITokenRepository) ByTokenHash(_ context.Context, hash apitoken.SecretHash) (apitoken.APIToken, error) {
+func (r *APITokenRepository) ByTokenHash(_ context.Context, hash apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	id, ok := r.idByHash[hash.String()]

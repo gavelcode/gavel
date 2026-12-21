@@ -14,8 +14,8 @@ go_library(
     deps = [
         "//core/casefile/userinterface/api",
         "//core/gavelspace/userinterface/api",
-        "//core/iam/domain/model/apitoken",
-        "//core/iam/domain/model/user",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/user",
         "//core/iam/userinterface/api",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",

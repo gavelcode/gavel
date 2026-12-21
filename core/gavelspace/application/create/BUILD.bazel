@@ -13,7 +13,7 @@ go_library(
     deps = [
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/repositories",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/shared/application/event",
         "//core/shared/domain/failure",
     ],
@@ -30,7 +30,7 @@ go_test(
         ":create",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

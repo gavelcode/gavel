@@ -11,7 +11,7 @@ go_test(
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/judge",
         "//core/casefile/infrastructure/postgres",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/project/domain/aggregates",

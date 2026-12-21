@@ -9,16 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	searchinfra "github.com/usegavel/gavel/core/supporting/infrastructure/search"
 )
@@ -255,28 +255,28 @@ func TestSearch_ReturnsErrorWhenScanFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "scan search result:")
 }
 
-func seedProject(t *testing.T, db *database.DB, key, name, pattern string) valueobjects.ProjectID {
+func seedProject(t *testing.T, db *database.DB, key, name, pattern string) projectvo.ProjectID {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, key, name, pattern)
+	project, err := projectagg.NewProject(testTenantID, key, name, pattern)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project.ID()
 }
 
-func seedCaseFile(t *testing.T, db *database.DB, projectID valueobjects.ProjectID, commitSHA, branch string) {
+func seedCaseFile(t *testing.T, db *database.DB, projectID projectvo.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
-	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
 	require.NoError(t, err)
 	repo := casefilepostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), cf))
 }
 
-func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID valueobjects.ProjectID, commitSHA, branch string) {
+func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID projectvo.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
-	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
 	require.NoError(t, err)
 
 	fp1, err := finding.NewFingerprintID("fp-search-aaa")
@@ -298,7 +298,7 @@ func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID val
 	r1 := verdict.NewRuling(evidence.SubtypeCodeQuality, true, "0 errors")
 	v, err := verdict.Compose([]verdict.Ruling{r1}, now)
 	require.NoError(t, err)
-	caseFile, err = casefile.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &v, false)
+	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &v, false)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewRepository(database)

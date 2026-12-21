@@ -4,19 +4,21 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users   service.UserRepository
-	tokens  service.APITokenRepository
-	secrets service.SecretGenerator
+	users   repositories.UserRepository
+	tokens  repositories.APITokenRepository
+	secrets services.SecretGenerator
 }
 
-func NewHandler(users service.UserRepository, tokens service.APITokenRepository, secrets service.SecretGenerator) *Handler {
+func NewHandler(users repositories.UserRepository, tokens repositories.APITokenRepository, secrets services.SecretGenerator) *Handler {
 	if users == nil {
 		panic("iam/issuetoken: users repository must not be nil")
 	}
@@ -43,7 +45,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("find user: %w", err)
 	}
 	if !foundUser.IsActive() {
-		return Result{}, fmt.Errorf("%w: cannot issue token for inactive user", apitoken.ErrInvalid)
+		return Result{}, fmt.Errorf("%w: cannot issue token for inactive user", apitokenvo.ErrInvalid)
 	}
 
 	secret, err := h.secrets.NewAPITokenSecret()
@@ -81,10 +83,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func parseScopes(raw []string) (apitoken.Scopes, error) {
-	out := make(apitoken.Scopes, 0, len(raw))
+func parseScopes(raw []string) (apitokenvo.Scopes, error) {
+	out := make(apitokenvo.Scopes, 0, len(raw))
 	for _, r := range raw {
-		s, err := apitoken.NewScope(r)
+		s, err := apitokenvo.NewScope(r)
 		if err != nil {
 			return nil, err
 		}

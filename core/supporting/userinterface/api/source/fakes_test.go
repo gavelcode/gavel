@@ -5,7 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/projectview"

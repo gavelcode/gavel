@@ -8,9 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -18,13 +19,13 @@ type UserRepo struct {
 	db database.Querier
 }
 
-var _ service.UserRepository = (*UserRepo)(nil)
+var _ repositories.UserRepository = (*UserRepo)(nil)
 
 func NewUserRepo(db database.Querier) *UserRepo {
 	return &UserRepo{db: db}
 }
 
-func (r *UserRepo) Save(ctx context.Context, user usermodel.User) error {
+func (r *UserRepo) Save(ctx context.Context, user useragg.User) error {
 	var lastLogin any
 	if !user.LastLoginAt().IsZero() {
 		lastLogin = user.LastLoginAt()
@@ -49,22 +50,22 @@ func (r *UserRepo) Save(ctx context.Context, user usermodel.User) error {
 	)
 	if err != nil {
 		if isUniqueViolation(err, "iam_users_tenant_id_email_key") {
-			return fmt.Errorf("%w: %s", usermodel.ErrEmailAlreadyInUse, user.Email())
+			return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email())
 		}
 		return fmt.Errorf("save user: %w", err)
 	}
 	return nil
 }
 
-func (r *UserRepo) ByID(ctx context.Context, id usermodel.UserID) (usermodel.User, error) {
+func (r *UserRepo) ByID(ctx context.Context, id uservo.UserID) (useragg.User, error) {
 	return r.scanOne(ctx, `WHERE id = ?`, id.UUID())
 }
 
-func (r *UserRepo) ByEmail(ctx context.Context, tenantID tenantmodel.TenantID, email usermodel.Email) (usermodel.User, error) {
+func (r *UserRepo) ByEmail(ctx context.Context, tenantID tenantagg.TenantID, email uservo.Email) (useragg.User, error) {
 	return r.scanOne(ctx, `WHERE tenant_id = ? AND email = ?`, tenantID.UUID(), email.String())
 }
 
-func (r *UserRepo) CountByTenant(ctx context.Context, tenantID tenantmodel.TenantID) (int, error) {
+func (r *UserRepo) CountByTenant(ctx context.Context, tenantID tenantagg.TenantID) (int, error) {
 	row := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM iam_users WHERE tenant_id = ?`, tenantID.UUID())
 	var n int
 	if err := row.Scan(&n); err != nil {
@@ -73,7 +74,7 @@ func (r *UserRepo) CountByTenant(ctx context.Context, tenantID tenantmodel.Tenan
 	return n, nil
 }
 
-func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (usermodel.User, error) {
+func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (useragg.User, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, tenant_id, email, display_name, role, password_hash,
 		       must_change_password, is_active, created_at, last_login_at
@@ -87,26 +88,26 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 	var lastLoginAt sql.NullTime
 	if err := row.Scan(&idVal, &tenantIDVal, &emailRaw, &displayName, &roleRaw, &hashRaw, &mustChange, &isActive, &createdAt, &lastLoginAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return usermodel.User{}, fmt.Errorf("%w", usermodel.ErrUserNotFound)
+			return useragg.User{}, fmt.Errorf("%w", useragg.ErrUserNotFound)
 		}
-		return usermodel.User{}, fmt.Errorf("scan user: %w", err)
+		return useragg.User{}, fmt.Errorf("scan user: %w", err)
 	}
 
-	userID := usermodel.NewUserID(idVal)
-	tenantID := tenantmodel.NewTenantID(tenantIDVal)
-	email, err := usermodel.NewEmail(emailRaw)
+	userID := uservo.NewUserID(idVal)
+	tenantID := tenantagg.NewTenantID(tenantIDVal)
+	email, err := uservo.NewEmail(emailRaw)
 	if err != nil {
-		return usermodel.User{}, fmt.Errorf("hydrate email: %w", err)
+		return useragg.User{}, fmt.Errorf("hydrate email: %w", err)
 	}
-	role, err := usermodel.NewRole(roleRaw)
+	role, err := uservo.NewRole(roleRaw)
 	if err != nil {
-		return usermodel.User{}, fmt.Errorf("hydrate role: %w", err)
+		return useragg.User{}, fmt.Errorf("hydrate role: %w", err)
 	}
-	hash, err := usermodel.NewPasswordHash(hashRaw)
+	hash, err := uservo.NewPasswordHash(hashRaw)
 	if err != nil {
-		return usermodel.User{}, fmt.Errorf("hydrate password hash: %w", err)
+		return useragg.User{}, fmt.Errorf("hydrate password hash: %w", err)
 	}
 
-	return usermodel.ReconstituteUser(
+	return useragg.ReconstituteUser(
 		userID, tenantID, email, displayName, role, hash, mustChange, isActive, createdAt.Time, lastLoginAt.Time)
 }

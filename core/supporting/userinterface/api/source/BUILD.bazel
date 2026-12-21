@@ -28,7 +28,7 @@ go_test(
         ":source",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/listfindings",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",

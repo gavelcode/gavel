@@ -6,22 +6,23 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
-	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/repositories"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	caseFiles caseservice.CaseFileRepository
-	projects  repositories.ProjectRepository
+	caseFiles casefilerepo.CaseFileRepository
+	projects  projectrepo.ProjectRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository, projects repositories.ProjectRepository) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, projects projectrepo.ProjectRepository) *Handler {
 	if caseFiles == nil {
 		panic("judge: caseFiles repository must not be nil")
 	}
@@ -37,7 +38,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	caseFileID, err := casefile.ParseCaseFileID(cmd.CaseFileID())
+	caseFileID, err := casefilevo.ParseCaseFileID(cmd.CaseFileID())
 	if err != nil {
 		return Result{}, fmt.Errorf("reconstitute case file ID: %w", err)
 	}
@@ -66,12 +67,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		domainTracking = &t
 	}
 
-	var judgeOpts []casefile.JudgeOption
+	var judgeOpts []casefileagg.JudgeOption
 	if reason := cmd.UnmeasuredCoverage(); reason != nil {
-		judgeOpts = append(judgeOpts, casefile.WithUnmeasuredCoverage(*reason))
+		judgeOpts = append(judgeOpts, casefileagg.WithUnmeasuredCoverage(*reason))
 	}
 	if result := cmd.TestResult(); result != nil {
-		judgeOpts = append(judgeOpts, casefile.WithTestResult(*result))
+		judgeOpts = append(judgeOpts, casefileagg.WithTestResult(*result))
 	}
 	verdictResult, err := caseFile.Judge(gate, domainTracking, time.Now().UTC(), cmd.DeltaInput(), judgeOpts...)
 	if err != nil {

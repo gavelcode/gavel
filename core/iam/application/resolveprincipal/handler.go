@@ -5,19 +5,21 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 )
 
 type Handler struct {
-	users    service.UserRepository
-	sessions service.SessionRepository
-	tokens   service.APITokenRepository
+	users    repositories.UserRepository
+	sessions repositories.SessionRepository
+	tokens   repositories.APITokenRepository
 }
 
-func NewHandler(users service.UserRepository, sessions service.SessionRepository, tokens service.APITokenRepository) *Handler {
+func NewHandler(users repositories.UserRepository, sessions repositories.SessionRepository, tokens repositories.APITokenRepository) *Handler {
 	if users == nil {
 		panic("iam/resolveprincipal: users repository must not be nil")
 	}
@@ -41,11 +43,11 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Principal, error) {
 }
 
 func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, error) {
-	secret, err := apitoken.NewSecret(query.BearerToken())
+	secret, err := apitokenvo.NewSecret(query.BearerToken())
 	if err != nil {
 		return Principal{}, ErrUnauthenticated
 	}
-	hash := apitoken.HashSecret(secret)
+	hash := apitokenvo.HashSecret(secret)
 
 	token, err := h.tokens.ByTokenHash(ctx, hash)
 	if err != nil {
@@ -89,11 +91,11 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 }
 
 func (h *Handler) resolveCookie(ctx context.Context, query Query) (Principal, error) {
-	cookie, err := session.NewToken(query.SessionCookie())
+	cookie, err := sessionvo.NewToken(query.SessionCookie())
 	if err != nil {
 		return Principal{}, ErrUnauthenticated
 	}
-	hash := session.HashToken(cookie)
+	hash := sessionvo.HashToken(cookie)
 
 	sess, err := h.sessions.ByTokenHash(ctx, hash)
 	if err != nil {

@@ -12,14 +12,14 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -81,7 +81,7 @@ func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
 	require.NoError(t, err)
 	project := buildProject(t, policy)
 	projects.seed(project)
-	caseFile, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 
@@ -107,8 +107,8 @@ func TestHandlerExecuteCaseFileNotFound(t *testing.T) {
 func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
 	projects := newFakeProjectRepo()
-	projectID := valueobjects.NewProjectID(uuid.New())
-	caseFile, err := casefile.NewCaseFile(testTenant, projectID, "abc", "main", time.Now().UTC(), time.Now().UTC())
+	projectID := projectvo.NewProjectID(uuid.New())
+	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, "abc", "main", time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 
@@ -132,7 +132,7 @@ func TestHandlerExecutePropagatesAlreadyJudged(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, casefile.ErrAlreadyJudged)
+	assert.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
 }
 
 func TestHandlerExecutePassesTracking(t *testing.T) {
@@ -207,18 +207,18 @@ func mustCommand(t *testing.T, id string, tracking *evidencedto.Tracking) judge.
 	return cmd
 }
 
-func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefile.CaseFile, aggregates.Project) {
+func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefileagg.CaseFile, projectagg.Project) {
 	t.Helper()
 	project := buildProject(t, gatepolicy.Policy{})
 	projects.seed(project)
 
-	caseFile, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 	return caseFile, project
 }
 
-func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefile.CaseFile, aggregates.Project) {
+func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefileagg.CaseFile, projectagg.Project) {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
 	require.NoError(t, err)
@@ -228,16 +228,16 @@ func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 	project := buildProject(t, qg)
 	projects.seed(project)
 
-	caseFile, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(buildFindingsEvidence(t), time.Now().UTC()))
 	caseFiles.seed(caseFile)
 	return caseFile, project
 }
 
-func buildProject(t *testing.T, qg gatepolicy.Policy) aggregates.Project {
+func buildProject(t *testing.T, qg gatepolicy.Policy) projectagg.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, "svc", "svc", "//svc/...")
+	p, err := projectagg.NewProject(testTenant, "svc", "svc", "//svc/...")
 	require.NoError(t, err)
 	p.UpdateGatePolicy(qg, time.Now().UTC())
 	p.ClearEvents()

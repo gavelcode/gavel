@@ -7,7 +7,7 @@ import (
 
 	gavelspacerepo "github.com/usegavel/gavel/core/gavelspace/domain/repositories"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )

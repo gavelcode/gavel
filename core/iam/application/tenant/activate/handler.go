@@ -4,16 +4,16 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants service.TenantRepository
+	tenants repositories.TenantRepository
 }
 
-func NewHandler(tenants service.TenantRepository) *Handler {
+func NewHandler(tenants repositories.TenantRepository) *Handler {
 	if tenants == nil {
 		panic("iam/tenant/activate: tenants repository must not be nil")
 	}

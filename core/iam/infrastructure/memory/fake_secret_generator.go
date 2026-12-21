@@ -5,9 +5,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 )
 
 type FakeSecretGenerator struct {
@@ -15,7 +15,7 @@ type FakeSecretGenerator struct {
 	n  atomic.Uint64
 }
 
-var _ service.SecretGenerator = (*FakeSecretGenerator)(nil)
+var _ services.SecretGenerator = (*FakeSecretGenerator)(nil)
 
 func NewFakeSecretGenerator() *FakeSecretGenerator { return &FakeSecretGenerator{} }
 

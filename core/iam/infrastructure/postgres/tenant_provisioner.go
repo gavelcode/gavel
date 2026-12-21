@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/services"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -14,13 +14,13 @@ type TenantProvisioner struct {
 	db *database.DB
 }
 
-var _ service.TenantProvisioner = (*TenantProvisioner)(nil)
+var _ services.TenantProvisioner = (*TenantProvisioner)(nil)
 
 func NewTenantProvisioner(db *database.DB) *TenantProvisioner {
 	return &TenantProvisioner{db: db}
 }
 
-func (p *TenantProvisioner) Provision(ctx context.Context, tenant tenantmodel.Tenant, admin usermodel.User) error {
+func (p *TenantProvisioner) Provision(ctx context.Context, tenant tenantagg.Tenant, admin useragg.User) error {
 	transaction, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin provision tx: %w", err)

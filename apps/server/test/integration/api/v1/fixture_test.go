@@ -11,13 +11,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
-
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -36,8 +36,10 @@ import (
 	iamlogout "github.com/usegavel/gavel/core/iam/application/logout"
 	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -58,8 +60,6 @@ import (
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
 	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
-
-	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 )
 
 const (
@@ -105,15 +105,15 @@ func newTestFixture(t *testing.T) *testFixture {
 	hasher := memiam.NewFakeHasher()
 	secrets := memiam.NewFakeSecretGenerator()
 
-	slug, err := tenant.NewSlug(defaultTenantSlug)
+	slug, err := tenantvo.NewSlug(defaultTenantSlug)
 	require.NoError(t, err)
 	defaultTenant, err := tenant.NewTenant(slug, "Default", testNow)
 	require.NoError(t, err)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	admin := seedUser(t, ctx, users, hasher, defaultTenant, adminEmail, "Admin", user.RoleAdmin, adminPassword)
-	viewer := seedUser(t, ctx, users, hasher, defaultTenant, viewerEmail, "Viewer", user.RoleViewer, viewerPassword)
+	admin := seedUser(t, ctx, users, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
+	viewer := seedUser(t, ctx, users, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
 	loginH := iamlogin.NewHandler(tenants, users, sessions, hasher, secrets)
 	logoutH := iamlogout.NewHandler(sessions)
@@ -242,9 +242,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	}
 }
 
-func seedUser(t *testing.T, ctx context.Context, users *memiam.UserRepository, hasher *memiam.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role user.Role, password string) user.User {
+func seedUser(t *testing.T, ctx context.Context, users *memiam.UserRepository, hasher *memiam.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
 	t.Helper()
-	email, err := user.NewEmail(emailStr)
+	email, err := uservo.NewEmail(emailStr)
 	require.NoError(t, err)
 	hash, err := hasher.Hash(password)
 	require.NoError(t, err)

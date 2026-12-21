@@ -3,7 +3,7 @@ package evidencedto
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 )
 
 type Architecture struct {

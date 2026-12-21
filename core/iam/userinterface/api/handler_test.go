@@ -19,8 +19,10 @@ import (
 	"github.com/usegavel/gavel/core/iam/application/login"
 	"github.com/usegavel/gavel/core/iam/application/logout"
 	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iam "github.com/usegavel/gavel/core/iam/userinterface/api"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
@@ -49,15 +51,15 @@ func newTestFixture(t *testing.T) testFixture {
 	hasher := memiam.NewFakeHasher()
 	secretGen := memiam.NewFakeSecretGenerator()
 
-	slug, err := tenant.NewSlug(testTenantSlug)
+	slug, err := tenantvo.NewSlug(testTenantSlug)
 	require.NoError(t, err)
 	testTenant, err := tenant.NewTenant(slug, "Test Tenant", fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, tenantRepo.Save(context.Background(), testTenant))
 
-	email, err := user.NewEmail("test@example.com")
+	email, err := uservo.NewEmail("test@example.com")
 	require.NoError(t, err)
-	role, err := user.NewRole("admin")
+	role, err := uservo.NewRole("admin")
 	require.NoError(t, err)
 	hash, err := hasher.Hash("password123")
 	require.NoError(t, err)

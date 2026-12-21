@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -26,9 +27,9 @@ const validSecret = "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 func seedToken(t *testing.T, tokens *memiam.APITokenRepository, userID user.UserID) apitoken.APIToken {
 	t.Helper()
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
@@ -81,7 +82,7 @@ func TestExecuteRejectsDoubleRevoke(t *testing.T) {
 
 	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrInvalid)
+	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

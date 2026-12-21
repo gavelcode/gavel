@@ -9,16 +9,17 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	"github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/toolexecution"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -33,7 +34,7 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, caseFile model.CaseFile) error {
+func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -59,7 +60,7 @@ func (r *Repository) Save(ctx context.Context, caseFile model.CaseFile) error {
 	return transaction.Commit()
 }
 
-func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.Tx, caseFile model.CaseFile) error {
+func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {
 	_, err := transaction.ExecContext(ctx, `
 		DELETE FROM casefiles WHERE project_id = ? AND commit_sha = ? AND id != ?
 	`, caseFile.ProjectID().UUID(), caseFile.CommitSHA(), caseFile.ID().UUID())
@@ -235,7 +236,7 @@ func (r *Repository) WriteCounters(ctx context.Context, caseFileID string, count
 	return err
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID model.CaseFileID) (model.CaseFile, error) {
+func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var cfID, projectID, tenantID uuid.UUID
 	var commitSHA, branch, startedAtStr string
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
@@ -249,34 +250,34 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return model.CaseFile{}, fmt.Errorf("%w: %s", errCaseFileNotFound, caseFileID)
+			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", errCaseFileNotFound, caseFileID)
 		}
-		return model.CaseFile{}, fmt.Errorf("query casefile: %w", err)
+		return casefileagg.CaseFile{}, fmt.Errorf("query casefile: %w", err)
 	}
 
 	startedAt, err := database.ParseTime(startedAtStr)
 	if err != nil {
-		return model.CaseFile{}, fmt.Errorf("parse started_at: %w", err)
+		return casefileagg.CaseFile{}, fmt.Errorf("parse started_at: %w", err)
 	}
 
 	evidences, err := r.loadEvidences(ctx, cfID)
 	if err != nil {
-		return model.CaseFile{}, fmt.Errorf("load evidences: %w", err)
+		return casefileagg.CaseFile{}, fmt.Errorf("load evidences: %w", err)
 	}
 
 	var verdict *verdict.Result
 	if verdictOutcome.Valid {
 		v, err := r.loadVerdict(ctx, cfID, verdictOutcome.String, verdictEvaluatedAt.String)
 		if err != nil {
-			return model.CaseFile{}, fmt.Errorf("load verdict: %w", err)
+			return casefileagg.CaseFile{}, fmt.Errorf("load verdict: %w", err)
 		}
 		verdict = &v
 	}
 
-	scannedCaseFileID := model.NewCaseFileID(cfID)
-	projID := valueobjects.NewProjectID(projectID)
+	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
+	projID := projectvo.NewProjectID(projectID)
 
-	return model.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval)
+	return casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval)
 }
 
 func (r *Repository) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evidence.Evidence, error) {
@@ -551,7 +552,7 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
 }
 
-func (r *Repository) FindByProject(ctx context.Context, projectID valueobjects.ProjectID) ([]model.CaseFile, error) {
+func (r *Repository) FindByProject(ctx context.Context, projectID projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, is_fresh_evaluation
 		FROM casefiles WHERE project_id = ?
@@ -579,15 +580,15 @@ func (r *Repository) FindByProject(ctx context.Context, projectID valueobjects.P
 		return nil, err
 	}
 
-	var result []model.CaseFile
+	var result []casefileagg.CaseFile
 	for _, row := range scanned {
 		startedAt, err := database.ParseTime(row.startedAt)
 		if err != nil {
 			return nil, err
 		}
-		caseFileID := model.NewCaseFileID(row.id)
-		projID := valueobjects.NewProjectID(row.projectID)
-		cf, err := model.ReconstituteCaseFile(caseFileID, tenant.NewTenantID(row.tenantID), projID, row.commitSHA, row.branch, startedAt, nil, nil, row.isFreshEval)
+		caseFileID := casefilevo.NewCaseFileID(row.id)
+		projID := projectvo.NewProjectID(row.projectID)
+		cf, err := casefileagg.ReconstituteCaseFile(caseFileID, tenant.NewTenantID(row.tenantID), projID, row.commitSHA, row.branch, startedAt, nil, nil, row.isFreshEval)
 		if err != nil {
 			return nil, err
 		}
@@ -596,7 +597,7 @@ func (r *Repository) FindByProject(ctx context.Context, projectID valueobjects.P
 	return result, nil
 }
 
-func (r *Repository) FindLatestByBranch(ctx context.Context, projectID valueobjects.ProjectID, branch string) (model.CaseFile, error) {
+func (r *Repository) FindLatestByBranch(ctx context.Context, projectID projectvo.ProjectID, branch string) (casefileagg.CaseFile, error) {
 	var cfID, tenantID uuid.UUID
 	err := r.db.QueryRowContext(ctx, `
 		SELECT id, tenant_id FROM casefiles
@@ -605,16 +606,16 @@ func (r *Repository) FindLatestByBranch(ctx context.Context, projectID valueobje
 	`, projectID.UUID(), branch).Scan(&cfID, &tenantID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return model.CaseFile{}, fmt.Errorf("%w: project %s branch %s", errCaseFileNotFound, projectID, branch)
+			return casefileagg.CaseFile{}, fmt.Errorf("%w: project %s branch %s", errCaseFileNotFound, projectID, branch)
 		}
-		return model.CaseFile{}, fmt.Errorf("query latest casefile: %w", err)
+		return casefileagg.CaseFile{}, fmt.Errorf("query latest casefile: %w", err)
 	}
 
-	id := model.NewCaseFileID(cfID)
+	id := casefilevo.NewCaseFileID(cfID)
 	return r.FindByID(ctx, tenant.NewTenantID(tenantID), id)
 }
 
-func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID valueobjects.ProjectID, branch string) ([]finding.FingerprintID, error) {
+func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID projectvo.ProjectID, branch string) ([]finding.FingerprintID, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT f.fingerprint
 		FROM findings f
@@ -647,7 +648,7 @@ func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID v
 	return fingerprints, rows.Err()
 }
 
-func countTotalFindings(cf model.CaseFile) int {
+func countTotalFindings(cf casefileagg.CaseFile) int {
 	seen := make(map[string]struct{})
 	for _, ev := range cf.Evidences() {
 		fc, ok := ev.Content().(finding.Content)

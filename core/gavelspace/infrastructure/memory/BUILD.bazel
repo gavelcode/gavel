@@ -9,7 +9,7 @@ go_library(
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/repositories",
         "//core/gavelspace/domain/valueobjects",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -21,7 +21,7 @@ go_test(
         ":memory",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

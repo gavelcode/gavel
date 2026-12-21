@@ -29,9 +29,9 @@ import (
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
@@ -41,8 +41,10 @@ import (
 	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
 	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -235,18 +237,18 @@ func startServer(t *testing.T) *serverFixture {
 	hasher := memiam.NewFakeHasher()
 	secrets := memiam.NewFakeSecretGenerator()
 
-	slug, err := tenant.NewSlug("default")
+	slug, err := tenantvo.NewSlug("default")
 	require.NoError(t, err)
 	tn, err := tenant.NewTenant(slug, "Default", e2eTestNow)
 	require.NoError(t, err)
 	tn.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, tn))
 
-	email, err := user.NewEmail(e2eAdminEmail)
+	email, err := uservo.NewEmail(e2eAdminEmail)
 	require.NoError(t, err)
 	hash, err := hasher.Hash(e2eAdminPassword)
 	require.NoError(t, err)
-	admin, err := user.NewUser(tn.ID(), email, "Admin", user.RoleAdmin, hash, false, e2eTestNow)
+	admin, err := user.NewUser(tn.ID(), email, "Admin", uservo.RoleAdmin, hash, false, e2eTestNow)
 	require.NoError(t, err)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
@@ -398,7 +400,7 @@ type e2eCaseFileFinder struct {
 }
 
 func (f *e2eCaseFileFinder) GetByID(ctx context.Context, id string) (*casefileget.CaseFileDetail, error) {
-	cfID, err := casefile.ParseCaseFileID(id)
+	cfID, err := casefilevo.ParseCaseFileID(id)
 	if err != nil {
 		return nil, err
 	}

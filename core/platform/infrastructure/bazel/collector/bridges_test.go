@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )

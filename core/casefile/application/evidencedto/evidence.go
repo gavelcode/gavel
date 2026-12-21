@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/license"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 )
 
 type Evidence struct {

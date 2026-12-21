@@ -9,10 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -27,22 +31,22 @@ const (
 	validSession2 = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA"
 )
 
-func newTenantForTest(t *testing.T, slugRaw string) tenantmodel.Tenant {
+func newTenantForTest(t *testing.T, slugRaw string) tenantagg.Tenant {
 	t.Helper()
-	slug, err := tenantmodel.NewSlug(slugRaw)
+	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	tenant, err := tenantmodel.NewTenant(slug, "Display "+slugRaw, testTime)
+	tenant, err := tenantagg.NewTenant(slug, "Display "+slugRaw, testTime)
 	require.NoError(t, err)
 	return tenant
 }
 
-func newUserForTest(t *testing.T, tenantID tenantmodel.TenantID, emailRaw string) usermodel.User {
+func newUserForTest(t *testing.T, tenantID tenantvo.TenantID, emailRaw string) useragg.User {
 	t.Helper()
-	email, err := usermodel.NewEmail(emailRaw)
+	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := usermodel.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	u, err := usermodel.NewUser(tenantID, email, "Alice", usermodel.RoleAdmin, hash, false, testTime)
+	u, err := useragg.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	return u
 }
@@ -62,13 +66,13 @@ func TestTenantRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, tenant.ID().Equal(gotBySlug.ID()))
 
-	_, err = repo.ByID(ctx, tenantmodel.TenantID{})
+	_, err = repo.ByID(ctx, tenantvo.TenantID{})
 	require.Error(t, err)
 
-	missing := tenantmodel.NewTenantID(uuid.New())
+	missing := tenantvo.NewTenantID(uuid.New())
 	_, err = repo.ByID(ctx, missing)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantmodel.ErrTenantNotFound)
+	assert.ErrorIs(t, err, tenantagg.ErrTenantNotFound)
 }
 
 func TestTenantRepositoryRejectsDuplicateSlug(t *testing.T) {
@@ -81,7 +85,7 @@ func TestTenantRepositoryRejectsDuplicateSlug(t *testing.T) {
 	second := newTenantForTest(t, "acme")
 	err := repo.Save(ctx, second)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantmodel.ErrSlugTaken)
+	assert.ErrorIs(t, err, tenantagg.ErrSlugTaken)
 }
 
 func TestTenantRepositorySaveAllowsUpdate(t *testing.T) {
@@ -98,7 +102,7 @@ func TestUserRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewUserRepository()
 
-	tenantID := tenantmodel.NewTenantID(uuid.New())
+	tenantID := tenantvo.NewTenantID(uuid.New())
 	user := newUserForTest(t, tenantID, "alice@example.com")
 	require.NoError(t, repo.Save(ctx, user))
 
@@ -110,32 +114,32 @@ func TestUserRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, user.ID().Equal(gotByEmail.ID()))
 
-	missing := usermodel.NewUserID(uuid.New())
+	missing := uservo.NewUserID(uuid.New())
 	_, err = repo.ByID(ctx, missing)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, usermodel.ErrUserNotFound)
+	assert.ErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
 func TestUserRepositoryRejectsDuplicateEmailWithinTenant(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewUserRepository()
 
-	tenantID := tenantmodel.NewTenantID(uuid.New())
+	tenantID := tenantvo.NewTenantID(uuid.New())
 	first := newUserForTest(t, tenantID, "alice@example.com")
 	require.NoError(t, repo.Save(ctx, first))
 
 	second := newUserForTest(t, tenantID, "alice@example.com")
 	err := repo.Save(ctx, second)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, usermodel.ErrEmailAlreadyInUse)
+	assert.ErrorIs(t, err, useragg.ErrEmailAlreadyInUse)
 }
 
 func TestUserRepositoryAllowsSameEmailAcrossTenants(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewUserRepository()
 
-	tenantA := tenantmodel.NewTenantID(uuid.New())
-	tenantB := tenantmodel.NewTenantID(uuid.New())
+	tenantA := tenantvo.NewTenantID(uuid.New())
+	tenantB := tenantvo.NewTenantID(uuid.New())
 	require.NoError(t, repo.Save(ctx, newUserForTest(t, tenantA, "alice@example.com")))
 	require.NoError(t, repo.Save(ctx, newUserForTest(t, tenantB, "alice@example.com")))
 }
@@ -144,11 +148,11 @@ func TestUserRepositoryCountByTenant(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewUserRepository()
 
-	tenantID := tenantmodel.NewTenantID(uuid.New())
+	tenantID := tenantvo.NewTenantID(uuid.New())
 	require.NoError(t, repo.Save(ctx, newUserForTest(t, tenantID, "a@example.com")))
 	require.NoError(t, repo.Save(ctx, newUserForTest(t, tenantID, "b@example.com")))
 
-	otherTenant := tenantmodel.NewTenantID(uuid.New())
+	otherTenant := tenantvo.NewTenantID(uuid.New())
 	require.NoError(t, repo.Save(ctx, newUserForTest(t, otherTenant, "a@example.com")))
 
 	count, err := repo.CountByTenant(ctx, tenantID)
@@ -164,8 +168,8 @@ func TestSessionRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewSessionRepository()
 
-	tok, _ := session.NewToken(validSession)
-	uid := usermodel.NewUserID(uuid.New())
+	tok, _ := sessionvo.NewToken(validSession)
+	uid := uservo.NewUserID(uuid.New())
 	sess, err := session.NewSession(tok, uid, "ua", "ip", testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 
@@ -175,7 +179,7 @@ func TestSessionRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, sess.UserID().Equal(got.UserID()))
 
-	missing, _ := session.NewTokenHash(validHash)
+	missing, _ := sessionvo.NewTokenHash(validHash)
 	_, err = repo.ByTokenHash(ctx, missing)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, session.ErrNotFound)
@@ -185,13 +189,13 @@ func TestSessionRepositoryDeleteAllForUser(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewSessionRepository()
 
-	uid := usermodel.NewUserID(uuid.New())
-	tok1, _ := session.NewToken(validSession)
+	uid := uservo.NewUserID(uuid.New())
+	tok1, _ := sessionvo.NewToken(validSession)
 	session1, _ := session.NewSession(tok1, uid, "ua", "ip", testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, repo.Save(ctx, session1))
 
-	tok2, _ := session.NewToken(validSession2)
-	otherUser := usermodel.NewUserID(uuid.New())
+	tok2, _ := sessionvo.NewToken(validSession2)
+	otherUser := uservo.NewUserID(uuid.New())
 	session2, _ := session.NewSession(tok2, otherUser, "ua", "ip", testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, repo.Save(ctx, session2))
 
@@ -207,8 +211,8 @@ func TestSessionRepositoryDeleteExpired(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewSessionRepository()
 
-	tok, _ := session.NewToken(validSession)
-	uid := usermodel.NewUserID(uuid.New())
+	tok, _ := sessionvo.NewToken(validSession)
+	uid := uservo.NewUserID(uuid.New())
 	sess, _ := session.NewSession(tok, uid, "ua", "ip", testTime, testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, sess))
 
@@ -224,10 +228,10 @@ func TestAPITokenRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewAPITokenRepository()
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	tenantID := tenantmodel.NewTenantID(uuid.New())
-	uid := usermodel.NewUserID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	tenantID := tenantvo.NewTenantID(uuid.New())
+	uid := uservo.NewUserID(uuid.New())
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 
 	tok, err := apitoken.NewAPIToken(secret, tenantID, uid, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
@@ -242,12 +246,12 @@ func TestAPITokenRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, tok.ID().Equal(gotByHash.ID()))
 
-	missingID := apitoken.NewAPITokenID(uuid.New())
+	missingID := apitokenvo.NewAPITokenID(uuid.New())
 	_, err = repo.ByID(ctx, missingID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitoken.ErrNotFound)
 
-	missingHash, _ := apitoken.NewSecretHash(validHash)
+	missingHash, _ := apitokenvo.NewSecretHash(validHash)
 	_, err = repo.ByTokenHash(ctx, missingHash)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitoken.ErrNotFound)
@@ -257,17 +261,17 @@ func TestAPITokenRepositoryListByUser(t *testing.T) {
 	ctx := context.Background()
 	repo := memiam.NewAPITokenRepository()
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	tenantID := tenantmodel.NewTenantID(uuid.New())
-	uid := usermodel.NewUserID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	tenantID := tenantvo.NewTenantID(uuid.New())
+	uid := uservo.NewUserID(uuid.New())
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 
 	tok1, _ := apitoken.NewAPIToken(secret, tenantID, uid, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	tok2, _ := apitoken.NewAPIToken(secret, tenantID, uid, "release-bot", scopes, testTime.Add(time.Minute), testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, tok1))
 	require.NoError(t, repo.Save(ctx, tok2))
 
-	otherUser := usermodel.NewUserID(uuid.New())
+	otherUser := uservo.NewUserID(uuid.New())
 	tok3, _ := apitoken.NewAPIToken(secret, tenantID, otherUser, "personal", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, tok3))
 

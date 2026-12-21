@@ -9,10 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/iam/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
@@ -28,24 +32,24 @@ const (
 
 func setupDB(t *testing.T) *database.DB { return testkit.TestDB(t) }
 
-func seedTenant(t *testing.T, database *database.DB, slugRaw string) tenantmodel.Tenant {
+func seedTenant(t *testing.T, database *database.DB, slugRaw string) tenantagg.Tenant {
 	t.Helper()
-	slug, err := tenantmodel.NewSlug(slugRaw)
+	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	tenant, err := tenantmodel.NewTenant(slug, "Display "+slugRaw, testTime)
+	tenant, err := tenantagg.NewTenant(slug, "Display "+slugRaw, testTime)
 	require.NoError(t, err)
 	tenant.ClearEvents()
 	require.NoError(t, postgres.NewTenantRepo(database).Save(context.Background(), tenant))
 	return tenant
 }
 
-func seedUser(t *testing.T, database *database.DB, tenantID tenantmodel.TenantID, emailRaw string) usermodel.User {
+func seedUser(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, emailRaw string) useragg.User {
 	t.Helper()
-	email, err := usermodel.NewEmail(emailRaw)
+	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := usermodel.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	user, err := usermodel.NewUser(tenantID, email, "Alice", usermodel.RoleAdmin, hash, false, testTime)
+	user, err := useragg.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 	require.NoError(t, postgres.NewUserRepo(database).Save(context.Background(), user))
@@ -69,10 +73,10 @@ func TestTenantRepoRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, tenant.ID().Equal(bySlug.ID()))
 
-	missingID := tenantmodel.NewTenantID(uuid.New())
+	missingID := tenantvo.NewTenantID(uuid.New())
 	_, err = repo.ByID(context.Background(), missingID)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantmodel.ErrTenantNotFound)
+	assert.ErrorIs(t, err, tenantagg.ErrTenantNotFound)
 }
 
 func TestTenantRepoUpdateOnConflict(t *testing.T) {
@@ -109,10 +113,10 @@ func TestUserRepoRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 
-	missingID := usermodel.NewUserID(uuid.New())
+	missingID := uservo.NewUserID(uuid.New())
 	_, err = repo.ByID(context.Background(), missingID)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, usermodel.ErrUserNotFound)
+	assert.ErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
 func TestUserRepoRejectsDuplicateEmailWithinTenant(t *testing.T) {
@@ -120,15 +124,15 @@ func TestUserRepoRejectsDuplicateEmailWithinTenant(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	_ = seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	dup, err := usermodel.NewEmail("alice@example.com")
+	dup, err := uservo.NewEmail("alice@example.com")
 	require.NoError(t, err)
-	hash, _ := usermodel.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	user, err := usermodel.NewUser(tenant.ID(), dup, "Other Alice", usermodel.RoleViewer, hash, false, testTime)
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	user, err := useragg.NewUser(tenant.ID(), dup, "Other Alice", uservo.RoleViewer, hash, false, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 	err = postgres.NewUserRepo(database).Save(context.Background(), user)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, usermodel.ErrEmailAlreadyInUse)
+	assert.ErrorIs(t, err, useragg.ErrEmailAlreadyInUse)
 }
 
 func TestSessionRepoRoundTrip(t *testing.T) {
@@ -137,7 +141,7 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, err := session.NewToken(validSession)
+	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
 	sess, err := session.NewSession(tok, user.ID(), "Mozilla/5.0", "203.0.113.42", testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
@@ -150,7 +154,7 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 	assert.Equal(t, "Mozilla/5.0", got.UserAgent())
 	assert.False(t, got.IsRevoked())
 
-	missing, _ := session.NewTokenHash(validHash)
+	missing, _ := sessionvo.NewTokenHash(validHash)
 	_, err = repo.ByTokenHash(context.Background(), missing)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, session.ErrNotFound)
@@ -162,7 +166,7 @@ func TestSessionRepoDeleteAllForUser(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -178,7 +182,7 @@ func TestSessionRepoDeleteExpired(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -194,8 +198,8 @@ func TestAPITokenRepoRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest, apitoken.ScopeRead}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), "ci-bot", scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 	token.ClearEvents()
@@ -211,8 +215,8 @@ func TestAPITokenRepoRoundTrip(t *testing.T) {
 	assert.Equal(t, secret.Prefix(), got.TokenPrefix())
 	gotScopes := got.Scopes()
 	assert.Len(t, gotScopes, 2)
-	assert.True(t, gotScopes.Contains(apitoken.ScopeIngest))
-	assert.True(t, gotScopes.Contains(apitoken.ScopeRead))
+	assert.True(t, gotScopes.Contains(apitokenvo.ScopeIngest))
+	assert.True(t, gotScopes.Contains(apitokenvo.ScopeRead))
 
 	byHash, err := repo.ByTokenHash(context.Background(), token.TokenHash())
 	require.NoError(t, err)
@@ -222,7 +226,7 @@ func TestAPITokenRepoRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
 
-	missingID := apitoken.NewAPITokenID(uuid.New())
+	missingID := apitokenvo.NewAPITokenID(uuid.New())
 	_, err = repo.ByID(context.Background(), missingID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitoken.ErrNotFound)
@@ -234,8 +238,8 @@ func TestAPITokenRepoZeroExpiresAtMeansNeverExpires(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), "perpetual", scopes, testTime, time.Time{})
 	require.NoError(t, err)
 	token.ClearEvents()
@@ -250,27 +254,27 @@ func TestTenantRepoBySlugNotFound(t *testing.T) {
 	database := setupDB(t)
 	repo := postgres.NewTenantRepo(database)
 
-	slug, err := tenantmodel.NewSlug("nonexistent")
+	slug, err := tenantvo.NewSlug("nonexistent")
 	require.NoError(t, err)
 
 	_, err = repo.BySlug(context.Background(), slug)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantmodel.ErrTenantNotFound)
+	assert.ErrorIs(t, err, tenantagg.ErrTenantNotFound)
 }
 
 func TestTenantRepoRejectsDuplicateSlug(t *testing.T) {
 	database := setupDB(t)
 	_ = seedTenant(t, database, "acme")
 
-	slug, err := tenantmodel.NewSlug("acme")
+	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	dup, err := tenantmodel.NewTenant(slug, "Another Acme", testTime)
+	dup, err := tenantagg.NewTenant(slug, "Another Acme", testTime)
 	require.NoError(t, err)
 	dup.ClearEvents()
 
 	err = postgres.NewTenantRepo(database).Save(context.Background(), dup)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantmodel.ErrSlugTaken)
+	assert.ErrorIs(t, err, tenantagg.ErrSlugTaken)
 }
 
 func TestUserRepoByEmailNotFound(t *testing.T) {
@@ -278,12 +282,12 @@ func TestUserRepoByEmailNotFound(t *testing.T) {
 	repo := postgres.NewUserRepo(database)
 	tenant := seedTenant(t, database, "acme")
 
-	email, err := usermodel.NewEmail("nobody@example.com")
+	email, err := uservo.NewEmail("nobody@example.com")
 	require.NoError(t, err)
 
 	_, err = repo.ByEmail(context.Background(), tenant.ID(), email)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, usermodel.ErrUserNotFound)
+	assert.ErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
 func TestUserRepoUpdateLastLogin(t *testing.T) {
@@ -324,7 +328,7 @@ func TestAPITokenRepoByTokenHashNotFound(t *testing.T) {
 	database := setupDB(t)
 	repo := postgres.NewAPITokenRepo(database)
 
-	hash, err := apitoken.NewSecretHash(validHash)
+	hash, err := apitokenvo.NewSecretHash(validHash)
 	require.NoError(t, err)
 
 	_, err = repo.ByTokenHash(context.Background(), hash)
@@ -338,8 +342,8 @@ func TestAPITokenRepoLastUsedAtRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), "ci-bot", scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 
@@ -370,14 +374,14 @@ func TestAPITokenRepoListByUserOrdering(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret1, _ := apitoken.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
+	secret1, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	tok1, err := apitoken.NewAPIToken(secret1, tenant.ID(), user.ID(), "first", scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 	tok1.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), tok1))
 
-	secret2, _ := apitoken.NewSecret("gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+	secret2, _ := apitokenvo.NewSecret("gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
 	tok2, err := apitoken.NewAPIToken(secret2, tenant.ID(), user.ID(), "second", scopes, testTime.Add(time.Hour), testTime.Add(31*24*time.Hour))
 	require.NoError(t, err)
 	tok2.ClearEvents()
@@ -396,8 +400,8 @@ func TestAPITokenRepoRevokedTokenRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitoken.NewSecret(validSecret)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), "ci-bot", scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 	token.ClearEvents()
@@ -418,7 +422,7 @@ func TestSessionRepoRevokedSessionRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, user.ID(), "Mozilla/5.0", "203.0.113.42", testTime, testTime.Add(24*time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -438,7 +442,7 @@ func TestSessionRepoDeleteExpiredIncludesRevoked(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, user.ID(), "ua", "ip", testTime, testTime.Add(24*time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -459,17 +463,17 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 	other := seedUser(t, database, tenant.ID(), "bob@example.com")
 
-	tok1, _ := session.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	tok1, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	sess1, _ := session.NewSession(tok1, user.ID(), "ua1", "ip1", testTime, testTime.Add(time.Hour))
 	sess1.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess1))
 
-	tok2, _ := session.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+	tok2, _ := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
 	sess2, _ := session.NewSession(tok2, user.ID(), "ua2", "ip2", testTime, testTime.Add(time.Hour))
 	sess2.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess2))
 
-	tok3, _ := session.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
+	tok3, _ := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
 	sess3, _ := session.NewSession(tok3, other.ID(), "ua3", "ip3", testTime, testTime.Add(time.Hour))
 	sess3.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess3))
@@ -486,11 +490,11 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 	assert.True(t, other.ID().Equal(got.UserID()))
 }
 
-func seedAPIToken(t *testing.T, database *database.DB, tenantID tenantmodel.TenantID, userID usermodel.UserID, secretStr string) apitoken.APIToken {
+func seedAPIToken(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, userID uservo.UserID, secretStr string) apitoken.APIToken {
 	t.Helper()
-	secret, err := apitoken.NewSecret(secretStr)
+	secret, err := apitokenvo.NewSecret(secretStr)
 	require.NoError(t, err)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenantID, userID, "test-token", scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 	token.ClearEvents()
@@ -500,9 +504,9 @@ func seedAPIToken(t *testing.T, database *database.DB, tenantID tenantmodel.Tena
 
 func TestTenantSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
-	slug, err := tenantmodel.NewSlug("cancel-save")
+	slug, err := tenantvo.NewSlug("cancel-save")
 	require.NoError(t, err)
-	tenant, err := tenantmodel.NewTenant(slug, "Cancel Save", testTime)
+	tenant, err := tenantagg.NewTenant(slug, "Cancel Save", testTime)
 	require.NoError(t, err)
 	tenant.ClearEvents()
 
@@ -519,18 +523,18 @@ func TestTenantByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := postgres.NewTenantRepo(database).ByID(ctx, tenantmodel.NewTenantID(uuid.New()))
+	_, err := postgres.NewTenantRepo(database).ByID(ctx, tenantvo.NewTenantID(uuid.New()))
 	assert.Error(t, err)
-	assert.NotErrorIs(t, err, tenantmodel.ErrTenantNotFound)
+	assert.NotErrorIs(t, err, tenantagg.ErrTenantNotFound)
 }
 
 func TestUserSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
-	email, err := usermodel.NewEmail("cancel@example.com")
+	email, err := uservo.NewEmail("cancel@example.com")
 	require.NoError(t, err)
-	hash, err := usermodel.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	user, err := usermodel.NewUser(tenantmodel.NewTenantID(uuid.New()), email, "Cancel", usermodel.RoleAdmin, hash, false, testTime)
+	user, err := useragg.NewUser(tenantvo.NewTenantID(uuid.New()), email, "Cancel", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 
@@ -547,7 +551,7 @@ func TestUserCountByTenantReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := postgres.NewUserRepo(database).CountByTenant(ctx, tenantmodel.NewTenantID(uuid.New()))
+	_, err := postgres.NewUserRepo(database).CountByTenant(ctx, tenantvo.NewTenantID(uuid.New()))
 	assert.Error(t, err)
 }
 
@@ -557,16 +561,16 @@ func TestUserByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := postgres.NewUserRepo(database).ByID(ctx, usermodel.NewUserID(uuid.New()))
+	_, err := postgres.NewUserRepo(database).ByID(ctx, uservo.NewUserID(uuid.New()))
 	assert.Error(t, err)
-	assert.NotErrorIs(t, err, usermodel.ErrUserNotFound)
+	assert.NotErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
 func TestSessionSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
-	tok, err := session.NewToken(validSession)
+	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, usermodel.NewUserID(uuid.New()), "ua", "ip", testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uservo.NewUserID(uuid.New()), "ua", "ip", testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 
@@ -579,7 +583,7 @@ func TestSessionSaveReturnsErrorOnCancelledContext(t *testing.T) {
 
 func TestSessionByTokenHashReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
-	hash, err := session.NewTokenHash(validHash)
+	hash, err := sessionvo.NewTokenHash(validHash)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -596,7 +600,7 @@ func TestSessionDeleteAllForUserReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := postgres.NewSessionRepo(database).DeleteAllForUser(ctx, usermodel.NewUserID(uuid.New()))
+	err := postgres.NewSessionRepo(database).DeleteAllForUser(ctx, uservo.NewUserID(uuid.New()))
 	assert.Error(t, err)
 }
 
@@ -612,10 +616,10 @@ func TestSessionDeleteExpiredReturnsErrorOnCancelledContext(t *testing.T) {
 
 func TestAPITokenSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
-	secret, err := apitoken.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
 	require.NoError(t, err)
-	scopes := apitoken.Scopes{apitoken.ScopeIngest}
-	token, err := apitoken.NewAPIToken(secret, tenantmodel.NewTenantID(uuid.New()), usermodel.NewUserID(uuid.New()), "cancel", scopes, testTime, testTime.Add(time.Hour))
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
+	token, err := apitoken.NewAPIToken(secret, tenantvo.NewTenantID(uuid.New()), uservo.NewUserID(uuid.New()), "cancel", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	token.ClearEvents()
 
@@ -632,7 +636,7 @@ func TestAPITokenListByUserReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := postgres.NewAPITokenRepo(database).ListByUser(ctx, usermodel.NewUserID(uuid.New()))
+	_, err := postgres.NewAPITokenRepo(database).ListByUser(ctx, uservo.NewUserID(uuid.New()))
 	assert.Error(t, err)
 }
 
@@ -642,7 +646,7 @@ func TestAPITokenByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := postgres.NewAPITokenRepo(database).ByID(ctx, apitoken.NewAPITokenID(uuid.New()))
+	_, err := postgres.NewAPITokenRepo(database).ByID(ctx, apitokenvo.NewAPITokenID(uuid.New()))
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, apitoken.ErrNotFound)
 }

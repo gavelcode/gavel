@@ -9,9 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -19,7 +20,7 @@ type SessionRepo struct {
 	db *database.DB
 }
 
-var _ service.SessionRepository = (*SessionRepo)(nil)
+var _ repositories.SessionRepository = (*SessionRepo)(nil)
 
 func NewSessionRepo(db *database.DB) *SessionRepo {
 	return &SessionRepo{db: db}
@@ -47,7 +48,7 @@ func (r *SessionRepo) Save(ctx context.Context, sess session.Session) error {
 	return nil
 }
 
-func (r *SessionRepo) ByTokenHash(ctx context.Context, hash session.TokenHash) (session.Session, error) {
+func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash) (session.Session, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, token_hash, user_id, user_agent, ip_address,
 		       created_at, expires_at, last_seen_at, is_revoked
@@ -66,11 +67,11 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, hash session.TokenHash) (
 		return session.Session{}, fmt.Errorf("scan session: %w", err)
 	}
 
-	tokenHash, err := session.NewTokenHash(tokenHashRaw)
+	tokenHash, err := sessionvo.NewTokenHash(tokenHashRaw)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("hydrate token hash: %w", err)
 	}
-	id := session.NewSessionID(idVal)
+	id := sessionvo.NewSessionID(idVal)
 	userID := user.NewUserID(userIDVal)
 	return session.ReconstituteSession(id, tokenHash, userID, userAgent, ipAddress, createdAt.Time, expiresAt.Time, lastSeenAt.Time, isRevoked)
 }

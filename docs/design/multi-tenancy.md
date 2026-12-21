@@ -28,7 +28,7 @@ tags: [multi-tenancy, tenant, isolation, postgres, design-record]
 | Schema-per-tenant | **Rejected** | See [below](#alternatives-considered) — migration multiplication, catalog bloat, and *no* real DB-level enforcement anyway |
 | Database-per-tenant | **Rejected** (kept as a possible future *dedicated* tier) | Connection-pool limits (PgBouncer pools are per-database) and no cross-tenant queries |
 
-The tenant is a value object in the IAM bounded context (`core/iam/domain/model/tenant`); the judicial aggregates reference it by typed ID, never by pointer. The column/constraint story is the migration set (`core/platform/infrastructure/database/migrations/`); the write-path guarantee is the aggregate constructors. This record is the *why*; those are the *what*.
+The tenant is a value object in the IAM bounded context (`core/iam/domain/valueobjects/tenant`); the judicial aggregates reference it by typed ID, never by pointer. The column/constraint story is the migration set (`core/platform/infrastructure/database/migrations/`); the write-path guarantee is the aggregate constructors. This record is the *why*; those are the *what*.
 
 ## Why the tenant is in the aggregate identity, not just a column
 

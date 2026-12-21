@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "apitoken",
+    srcs = [
+        "apitoken_id.go",
+        "errors.go",
+        "scope.go",
+        "scopes.go",
+        "secret.go",
+        "secret_hash.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "apitoken_test",
+    srcs = [
+        "apitoken_id_test.go",
+        "scope_test.go",
+        "secret_test.go",
+    ],
+    deps = [
+        ":apitoken",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

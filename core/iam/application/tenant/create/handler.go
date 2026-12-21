@@ -4,16 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants service.TenantRepository
+	tenants repositories.TenantRepository
 }
 
-func NewHandler(tenants service.TenantRepository) *Handler {
+func NewHandler(tenants repositories.TenantRepository) *Handler {
 	if tenants == nil {
 		panic("iam/tenant/create: tenants repository must not be nil")
 	}
@@ -21,7 +22,7 @@ func NewHandler(tenants service.TenantRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	slug, err := tenant.NewSlug(cmd.Slug())
+	slug, err := tenantvo.NewSlug(cmd.Slug())
 	if err != nil {
 		return Result{}, err
 	}

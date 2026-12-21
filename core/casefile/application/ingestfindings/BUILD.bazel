@@ -14,8 +14,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
-        "//core/casefile/domain/model/evidence",
-        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/shared/domain/failure",
     ],
 )
@@ -30,8 +30,8 @@ go_test(
     ],
     embed = [":ingestfindings"],
     deps = [
-        "//core/casefile/domain/model/evidence",
-        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/finding",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

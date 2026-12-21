@@ -9,7 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/tenant/create"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -32,7 +33,7 @@ func TestExecuteCreatesTenant(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, tenant.EventNameTenantCreated, result.Events[0].Name)
 
-	tenantID, _ := tenant.ParseTenantID(result.TenantID)
+	tenantID, _ := tenantvo.ParseTenantID(result.TenantID)
 	saved, err := tenants.ByID(context.Background(), tenantID)
 	require.NoError(t, err)
 	assert.True(t, saved.Status().IsActive())
@@ -79,5 +80,5 @@ func TestExecutePropagatesDomainValidationError(t *testing.T) {
 	cmd, _ := create.NewCommand("ACME corp!", "Acme", testTime)
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects slug with whitespace and uppercase")
-	assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }

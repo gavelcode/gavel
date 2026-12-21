@@ -6,9 +6,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/iam/infrastructure/crypto",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/model/apitoken",
-        "//core/iam/domain/model/session",
-        "//core/iam/domain/service",
+        "//core/iam/domain/services",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
     ],
 )
 

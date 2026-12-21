@@ -3,9 +3,9 @@ package iam
 import (
 	"context"
 
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/services"
 )
 
 type Provisioner struct {
@@ -13,13 +13,13 @@ type Provisioner struct {
 	users   *UserRepository
 }
 
-var _ service.TenantProvisioner = (*Provisioner)(nil)
+var _ services.TenantProvisioner = (*Provisioner)(nil)
 
 func NewProvisioner(tenants *TenantRepository, users *UserRepository) *Provisioner {
 	return &Provisioner{tenants: tenants, users: users}
 }
 
-func (p *Provisioner) Provision(ctx context.Context, tenant tenantmodel.Tenant, admin usermodel.User) error {
+func (p *Provisioner) Provision(ctx context.Context, tenant tenantagg.Tenant, admin useragg.User) error {
 	if err := p.tenants.Save(ctx, tenant); err != nil {
 		return err
 	}

@@ -6,7 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/domain/repositories",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
     ],

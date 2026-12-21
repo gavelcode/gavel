@@ -1,0 +1,49 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "aggregates",
+    srcs = [
+        "casefile.go",
+        "delta_input.go",
+        "errors.go",
+        "events.go",
+        "judge_option.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/aggregates",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/domain/valueobjects/tracking",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/event",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "aggregates_test",
+    srcs = ["casefile_test.go"],
+    deps = [
+        ":aggregates",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/domain/valueobjects/tracking",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

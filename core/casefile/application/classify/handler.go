@@ -5,16 +5,16 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
-	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
-	caseFiles caseservice.CaseFileRepository
+	caseFiles casefilerepo.CaseFileRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository) *Handler {
 	if caseFiles == nil {
 		panic("classify: caseFiles repository must not be nil")
 	}
@@ -22,7 +22,7 @@ func NewHandler(caseFiles caseservice.CaseFileRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
+	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}

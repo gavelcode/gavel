@@ -9,18 +9,19 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
-	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/repositories"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -29,8 +30,8 @@ type CounterWriter interface {
 }
 
 type Handler struct {
-	caseFiles     caseservice.CaseFileRepository
-	projects      repositories.ProjectRepository
+	caseFiles     casefilerepo.CaseFileRepository
+	projects      projectrepo.ProjectRepository
 	classify      *classify.Handler
 	judge         *judge.Handler
 	counterWriter CounterWriter
@@ -44,8 +45,8 @@ func WithLogger(log *slog.Logger) HandlerOption {
 }
 
 func NewHandler(
-	caseFiles caseservice.CaseFileRepository,
-	projects repositories.ProjectRepository,
+	caseFiles casefilerepo.CaseFileRepository,
+	projects projectrepo.ProjectRepository,
 	classifyH *classify.Handler,
 	judgeH *judge.Handler,
 	counterWriter CounterWriter,
@@ -82,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	cfID, err := casefilemodel.ParseCaseFileID(cmd.CaseFileID())
+	cfID, err := casefilevo.ParseCaseFileID(cmd.CaseFileID())
 	if err != nil {
 		return Result{}, fmt.Errorf("case file id: %w", err)
 	}
@@ -184,7 +185,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefilemodel.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {
+func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {
 	var rulings []verdict.Ruling
 	for _, r := range precomputed.Rulings {
 		subtype, err := evidence.NewSubtype(r.Subtype)
@@ -235,8 +236,8 @@ func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters
 	}
 }
 
-func buildDeltaInput(delta Delta, project aggregates.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilemodel.DeltaInput {
-	deltaInput := casefilemodel.DeltaInput{
+func buildDeltaInput(delta Delta, project projectagg.Project, branch string, coveragePercent float64, coverageMeasured bool) casefileagg.DeltaInput {
+	deltaInput := casefileagg.DeltaInput{
 		FindingsResolved: delta.FixedCount,
 		ArchResolved:     delta.FixedViolationsCount,
 		CurrentCoverage:  coveragePercent,
@@ -248,7 +249,7 @@ func buildDeltaInput(delta Delta, project aggregates.Project, branch string, cov
 	return deltaInput
 }
 
-func computeDelta(project aggregates.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {
+func computeDelta(project projectagg.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {
 	baseline := project.Baseline(branch)
 
 	classified := tracking.ClassifyIdentifiers(fingerprints, baseline.Fingerprints())
@@ -271,7 +272,7 @@ func computeDelta(project aggregates.Project, branch string, fingerprints []stri
 	}
 }
 
-func toEvidenceFileCoverage(entries []valueobjects.FileCoverageEntry) []evidencedto.FileCoverage {
+func toEvidenceFileCoverage(entries []projectvo.FileCoverageEntry) []evidencedto.FileCoverage {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -286,7 +287,7 @@ func toEvidenceFileCoverage(entries []valueobjects.FileCoverageEntry) []evidence
 	return out
 }
 
-func updateBaseline(ctx context.Context, projects repositories.ProjectRepository, project aggregates.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []valueobjects.FileCoverageEntry, log *slog.Logger) bool {
+func updateBaseline(ctx context.Context, projects projectrepo.ProjectRepository, project projectagg.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []projectvo.FileCoverageEntry, log *slog.Logger) bool {
 	outcome, err := verdict.NewOutcome(outcomeStr)
 	if err != nil {
 		return false

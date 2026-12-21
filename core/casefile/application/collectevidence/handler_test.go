@@ -14,7 +14,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
@@ -641,11 +641,11 @@ func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
 }
 
 func TestResult_UnmeasuredCoverageNamesTheReason(t *testing.T) {
-	cases := map[collectevidence.CoverageWarning]casefile.CoverageGapReason{
-		collectevidence.CoverageWarningTestsFailed: casefile.CoverageTestsFailed,
-		collectevidence.CoverageWarningNoTests:     casefile.CoverageNoTests,
-		collectevidence.CoverageWarningPartial:     casefile.CoverageNoData,
-		collectevidence.CoverageWarningNone:        casefile.CoverageNoData,
+	cases := map[collectevidence.CoverageWarning]valueobjects.CoverageGapReason{
+		collectevidence.CoverageWarningTestsFailed: valueobjects.CoverageTestsFailed,
+		collectevidence.CoverageWarningNoTests:     valueobjects.CoverageNoTests,
+		collectevidence.CoverageWarningPartial:     valueobjects.CoverageNoData,
+		collectevidence.CoverageWarningNone:        valueobjects.CoverageNoData,
 	}
 	for warning, want := range cases {
 		got, unmeasured := collectevidence.Result{NoCoverageData: true, CoverageWarning: warning}.UnmeasuredCoverage()
@@ -667,7 +667,7 @@ func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 	got, known := result.TestResult()
 
 	assert.True(t, known)
-	assert.Equal(t, casefile.TestsFailed, got)
+	assert.Equal(t, valueobjects.TestsFailed, got)
 }
 
 func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
@@ -676,7 +676,7 @@ func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
 	got, known := result.TestResult()
 
 	assert.True(t, known)
-	assert.Equal(t, casefile.TestsIncomplete, got)
+	assert.Equal(t, valueobjects.TestsIncomplete, got)
 }
 
 func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {

@@ -14,7 +14,8 @@ import (
 	tenantactivate "github.com/usegavel/gavel/core/iam/application/tenant/activate"
 	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
 	tenantsuspend "github.com/usegavel/gavel/core/iam/application/tenant/suspend"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
 	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
@@ -161,7 +162,7 @@ func openOperatorDB(ctx context.Context) (*database.DB, *slog.Logger, error) {
 }
 
 func tenantBySlug(ctx context.Context, tenants *pgiam.TenantRepo, slugRaw string) (tenant.Tenant, error) {
-	slugVO, err := tenant.NewSlug(slugRaw)
+	slugVO, err := tenantvo.NewSlug(slugRaw)
 	if err != nil {
 		return tenant.Tenant{}, err
 	}

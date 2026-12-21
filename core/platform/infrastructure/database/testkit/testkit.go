@@ -16,7 +16,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
+	useragg "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
 	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
@@ -29,7 +29,7 @@ var (
 	once          sync.Once
 	sharedDB      *database.DB
 	sharedDSN     string
-	seedAdminHash usermodel.PasswordHash
+	seedAdminHash useragg.PasswordHash
 	initErr       error
 	seedTime      = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 )
@@ -51,10 +51,10 @@ const (
 	testIsolationAdvisoryLock = 8723451
 )
 
-type cachedHasher struct{ hash usermodel.PasswordHash }
+type cachedHasher struct{ hash useragg.PasswordHash }
 
-func (h cachedHasher) Hash(string) (usermodel.PasswordHash, error) { return h.hash, nil }
-func (h cachedHasher) Verify(plain string, hash usermodel.PasswordHash) (bool, error) {
+func (h cachedHasher) Hash(string) (useragg.PasswordHash, error) { return h.hash, nil }
+func (h cachedHasher) Verify(plain string, hash useragg.PasswordHash) (bool, error) {
 	return argon2.New(rand.Reader).Verify(plain, hash)
 }
 

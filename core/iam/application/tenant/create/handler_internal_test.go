@@ -8,7 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -30,9 +31,9 @@ func TestExecuteReturnsErrorOnNewTenantDomainFailure(t *testing.T) {
 type stubTenantRepo struct{}
 
 func (r *stubTenantRepo) Save(_ context.Context, _ tenant.Tenant) error { return nil }
-func (r *stubTenantRepo) ByID(_ context.Context, _ tenant.TenantID) (tenant.Tenant, error) {
+func (r *stubTenantRepo) ByID(_ context.Context, _ tenantvo.TenantID) (tenant.Tenant, error) {
 	return tenant.Tenant{}, nil
 }
-func (r *stubTenantRepo) BySlug(_ context.Context, _ tenant.Slug) (tenant.Tenant, error) {
+func (r *stubTenantRepo) BySlug(_ context.Context, _ tenantvo.Slug) (tenant.Tenant, error) {
 	return tenant.Tenant{}, nil
 }

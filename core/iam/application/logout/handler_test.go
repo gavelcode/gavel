@@ -10,8 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/logout"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -20,7 +21,7 @@ var (
 	testUser = user.NewUserID(uuid.New())
 )
 
-func seedSession(t *testing.T, sessions *memiam.SessionRepository) (session.Session, session.Token) {
+func seedSession(t *testing.T, sessions *memiam.SessionRepository) (session.Session, sessionvo.Token) {
 	t.Helper()
 	secrets := memiam.NewFakeSecretGenerator()
 	token, err := secrets.NewSessionToken()
@@ -46,7 +47,7 @@ func TestShouldRevokeSessionByTokenHash(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, session.EventNameRevoked, result.Events[0].Name)
 
-	got, err := sessions.ByTokenHash(context.Background(), session.HashToken(token))
+	got, err := sessions.ByTokenHash(context.Background(), sessionvo.HashToken(token))
 	require.NoError(t, err)
 	assert.True(t, got.IsRevoked())
 }
@@ -78,7 +79,7 @@ func TestShouldReturnErrorWhenAlreadyRevoked(t *testing.T) {
 
 	_, err = h.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, session.ErrInvalid)
+	assert.ErrorIs(t, err, sessionvo.ErrInvalid)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -36,7 +37,7 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 	require.Len(t, result.Events, 2, "provision must record TenantCreated + UserCreated")
 	assert.Equal(t, tenant.EventNameTenantCreated, result.Events[0].Name)
 
-	slug, _ := tenant.NewSlug("acme")
+	slug, _ := tenantvo.NewSlug("acme")
 	savedTenant, err := tenants.BySlug(context.Background(), slug)
 	require.NoError(t, err)
 	assert.True(t, savedTenant.Status().IsActive())
@@ -68,7 +69,7 @@ func TestExecuteRejectsInvalidSlug(t *testing.T) {
 	cmd, _ := provision.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects a slug with whitespace and uppercase")
-	assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestExecuteRejectsInvalidAdminEmail(t *testing.T) {

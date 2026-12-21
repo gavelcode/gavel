@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "user",
+    srcs = [
+        "errors.go",
+        "events.go",
+        "user.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/domain/aggregates/user",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/domain/valueobjects/user",
+        "//core/shared/domain/event",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "user_test",
+    srcs = ["user_test.go"],
+    deps = [
+        ":user",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/domain/valueobjects/user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

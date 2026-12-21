@@ -10,7 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/tenant/suspend"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -20,7 +21,7 @@ var (
 
 func seedTenant(t *testing.T, tenants *memiam.TenantRepository, slugRaw string) tenant.Tenant {
 	t.Helper()
-	slug, err := tenant.NewSlug(slugRaw)
+	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
 	foundTenant, err := tenant.NewTenant(slug, "Display "+slugRaw, testTime)
 	require.NoError(t, err)
@@ -64,7 +65,7 @@ func TestExecuteRejectsDoubleSuspend(t *testing.T) {
 
 	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

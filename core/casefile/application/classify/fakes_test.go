@@ -5,10 +5,11 @@ import (
 	"errors"
 	"sync"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var errNotFound = errors.New("not found")
@@ -23,13 +24,13 @@ func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{fingerprints: make(map[string][]finding.FingerprintID)}
 }
 
-func (r *fakeCaseFileRepo) seedFingerprints(projectID valueobjects.ProjectID, branch string, fps []finding.FingerprintID) {
+func (r *fakeCaseFileRepo) seedFingerprints(projectID projectvo.ProjectID, branch string, fps []finding.FingerprintID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.fingerprints[projectID.String()+"|"+branch] = fps
 }
 
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, projectID valueobjects.ProjectID, branch string) ([]finding.FingerprintID, error) {
+func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, projectID projectvo.ProjectID, branch string) ([]finding.FingerprintID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fingerprintsErr != nil {
@@ -38,18 +39,18 @@ func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, project
 	return r.fingerprints[projectID.String()+"|"+branch], nil
 }
 
-func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefile.CaseFileID) (casefile.CaseFile, error) {
-	return casefile.CaseFile{}, errNotFound
+func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
+	return casefileagg.CaseFile{}, errNotFound
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
-	return casefile.CaseFile{}, errNotFound
+func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
+	return casefileagg.CaseFile{}, errNotFound
 }
 
-func (r *fakeCaseFileRepo) Save(_ context.Context, _ casefile.CaseFile) error {
+func (r *fakeCaseFileRepo) Save(_ context.Context, _ casefileagg.CaseFile) error {
 	return nil
 }
 
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
 	return nil, nil
 }

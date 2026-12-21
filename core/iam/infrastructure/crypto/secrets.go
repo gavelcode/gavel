@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 )
 
 const randomBodyBytes = 32
@@ -16,7 +16,7 @@ type SecretGenerator struct {
 	rng io.Reader
 }
 
-var _ service.SecretGenerator = (*SecretGenerator)(nil)
+var _ services.SecretGenerator = (*SecretGenerator)(nil)
 
 func NewSecretGenerator(rng io.Reader) *SecretGenerator {
 	return &SecretGenerator{rng: rng}

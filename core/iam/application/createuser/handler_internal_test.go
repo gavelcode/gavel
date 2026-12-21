@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -39,7 +41,7 @@ func TestExecuteReturnsErrorOnInvalidTenantID(t *testing.T) {
 	cmd := Command{tenantID: "not-a-uuid", email: "a@b.com", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestExecuteReturnsErrorOnInvalidEmail(t *testing.T) {
@@ -48,7 +50,7 @@ func TestExecuteReturnsErrorOnInvalidEmail(t *testing.T) {
 	cmd := Command{tenantID: tn.ID().String(), email: "not-an-email", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidEmail)
+	assert.ErrorIs(t, err, uservo.ErrInvalidEmail)
 }
 
 func TestExecuteReturnsErrorOnInvalidRole(t *testing.T) {
@@ -57,7 +59,7 @@ func TestExecuteReturnsErrorOnInvalidRole(t *testing.T) {
 	cmd := Command{tenantID: tn.ID().String(), email: "a@b.com", displayName: "Alice", role: "emperor", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidUser)
+	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestExecuteReturnsErrorOnHashFailure(t *testing.T) {
@@ -72,7 +74,7 @@ func TestExecuteReturnsErrorOnHashFailure(t *testing.T) {
 
 func TestExecuteReturnsErrorOnNewUserDomainFailure(t *testing.T) {
 	tn := seedInternalTenant(t)
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	hasher := &stubHasher{hashResult: hash}
 	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, hasher)
 	cmd := Command{tenantID: tn.ID().String(), email: "a@b.com", displayName: "", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
@@ -83,7 +85,7 @@ func TestExecuteReturnsErrorOnNewUserDomainFailure(t *testing.T) {
 
 func seedInternalTenant(t *testing.T) tenant.Tenant {
 	t.Helper()
-	slug, err := tenant.NewSlug("acme")
+	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
 	tn, err := tenant.NewTenant(slug, "Acme", internalTestTime)
 	require.NoError(t, err)
@@ -96,10 +98,10 @@ type stubTenantRepo struct {
 }
 
 func (r *stubTenantRepo) Save(_ context.Context, _ tenant.Tenant) error { return nil }
-func (r *stubTenantRepo) ByID(_ context.Context, _ tenant.TenantID) (tenant.Tenant, error) {
+func (r *stubTenantRepo) ByID(_ context.Context, _ tenantvo.TenantID) (tenant.Tenant, error) {
 	return r.tenant, nil
 }
-func (r *stubTenantRepo) BySlug(_ context.Context, _ tenant.Slug) (tenant.Tenant, error) {
+func (r *stubTenantRepo) BySlug(_ context.Context, _ tenantvo.Slug) (tenant.Tenant, error) {
 	return r.tenant, nil
 }
 
@@ -108,20 +110,20 @@ type stubUserRepo struct {
 }
 
 func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return r.saveErr }
-func (r *stubUserRepo) ByID(_ context.Context, _ user.UserID) (user.User, error) {
+func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
 	return user.User{}, nil
 }
-func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ user.Email) (user.User, error) {
+func (r *stubUserRepo) ByEmail(_ context.Context, _ tenantvo.TenantID, _ uservo.Email) (user.User, error) {
 	return user.User{}, nil
 }
-func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenant.TenantID) (int, error) {
+func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenantvo.TenantID) (int, error) {
 	return 0, nil
 }
 
 type stubHasher struct {
-	hashResult user.PasswordHash
+	hashResult uservo.PasswordHash
 	hashErr    error
 }
 
-func (h *stubHasher) Hash(_ string) (user.PasswordHash, error)           { return h.hashResult, h.hashErr }
-func (h *stubHasher) Verify(_ string, _ user.PasswordHash) (bool, error) { return false, nil }
+func (h *stubHasher) Hash(_ string) (uservo.PasswordHash, error)           { return h.hashResult, h.hashErr }
+func (h *stubHasher) Verify(_ string, _ uservo.PasswordHash) (bool, error) { return false, nil }

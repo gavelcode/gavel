@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/application/tenant/provision",
-        "//core/iam/domain/model/user",
+        "//core/iam/domain/valueobjects/user",
         "//core/iam/infrastructure/argon2",
         "//core/iam/infrastructure/bootstrap",
         "//core/iam/infrastructure/postgres",

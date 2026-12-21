@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 const fakeHashPrefix = "$argon2id$v=19$m=65536,t=3,p=4$dGVzdHNhbHRzYWx0c2FsdA$"
 
 type FakeHasher struct{}
 
-var _ service.PasswordHasher = (*FakeHasher)(nil)
+var _ services.PasswordHasher = (*FakeHasher)(nil)
 
 func NewFakeHasher() *FakeHasher { return &FakeHasher{} }
 

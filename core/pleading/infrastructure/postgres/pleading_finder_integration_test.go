@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
@@ -40,10 +40,10 @@ func insertPleading(t *testing.T, testDB *database.DB, projectID projectvo.Proje
 	return pleading
 }
 
-func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string, passed bool) casefile.CaseFile {
+func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string, passed bool) casefileagg.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
-	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, "main", startedAt, startedAt)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, "main", startedAt, startedAt)
 	require.NoError(t, err)
 
 	fp, err := finding.NewFingerprintID("fp-" + commitSHA)
@@ -60,7 +60,7 @@ func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID proj
 	rulingCoverage := verdict.NewRuling(evidence.SubtypeCoverage, true, "85.3% coverage (min 80.0%)")
 	verdictResult, err := verdict.Compose([]verdict.Ruling{rulingCodeQuality, rulingCoverage}, startedAt)
 	require.NoError(t, err)
-	caseFile, err = casefile.ReconstituteCaseFile(
+	caseFile, err = casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), caseFile.Evidences(), &verdictResult, false,
 	)

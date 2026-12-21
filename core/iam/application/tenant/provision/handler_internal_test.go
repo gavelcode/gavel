@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -26,9 +27,9 @@ func validCommand() Command {
 	}
 }
 
-func mustHash(t *testing.T) user.PasswordHash {
+func mustHash(t *testing.T) uservo.PasswordHash {
 	t.Helper()
-	hash, err := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$YWJjZGVmZ2hpamts$c29tZWtleXZhbHVlaGVy")
+	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$YWJjZGVmZ2hpamts$c29tZWtleXZhbHVlaGVy")
 	require.NoError(t, err)
 	return hash
 }
@@ -84,11 +85,11 @@ func (p *stubProvisioner) Provision(_ context.Context, _ tenant.Tenant, _ user.U
 }
 
 type stubHasher struct {
-	hash user.PasswordHash
+	hash uservo.PasswordHash
 	err  error
 }
 
-func (h *stubHasher) Hash(_ string) (user.PasswordHash, error) { return h.hash, h.err }
-func (h *stubHasher) Verify(_ string, _ user.PasswordHash) (bool, error) {
+func (h *stubHasher) Hash(_ string) (uservo.PasswordHash, error) { return h.hash, h.err }
+func (h *stubHasher) Verify(_ string, _ uservo.PasswordHash) (bool, error) {
 	return false, nil
 }

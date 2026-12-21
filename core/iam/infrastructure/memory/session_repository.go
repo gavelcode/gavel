@@ -6,12 +6,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
-var _ service.SessionRepository = (*SessionRepository)(nil)
+var _ repositories.SessionRepository = (*SessionRepository)(nil)
 
 type SessionRepository struct {
 	mu         sync.RWMutex
@@ -38,7 +39,7 @@ func (r *SessionRepository) Save(_ context.Context, sess session.Session) error 
 	return nil
 }
 
-func (r *SessionRepository) ByTokenHash(_ context.Context, hash session.TokenHash) (session.Session, error) {
+func (r *SessionRepository) ByTokenHash(_ context.Context, hash sessionvo.TokenHash) (session.Session, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	sess, ok := r.byHash[hash.String()]

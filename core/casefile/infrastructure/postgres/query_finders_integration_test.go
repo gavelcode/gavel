@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -49,7 +49,7 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 
 	var err error
 	verdict := newTestVerdict(t)
-	caseFile, err = casefile.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false)
+	caseFile, err = aggregates.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false)
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 

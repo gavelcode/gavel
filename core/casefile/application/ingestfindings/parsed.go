@@ -1,6 +1,6 @@
 package ingestfindings
 
-import "github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 
 type Parsed struct {
 	RuleID        string

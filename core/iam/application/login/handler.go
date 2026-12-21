@@ -5,22 +5,25 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants  service.TenantRepository
-	users    service.UserRepository
-	sessions service.SessionRepository
-	hasher   service.PasswordHasher
-	secrets  service.SecretGenerator
+	tenants  repositories.TenantRepository
+	users    repositories.UserRepository
+	sessions repositories.SessionRepository
+	hasher   services.PasswordHasher
+	secrets  services.SecretGenerator
 }
 
-func NewHandler(tenants service.TenantRepository, users service.UserRepository, sessions service.SessionRepository, hasher service.PasswordHasher, secrets service.SecretGenerator) *Handler {
+func NewHandler(tenants repositories.TenantRepository, users repositories.UserRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher, secrets services.SecretGenerator) *Handler {
 	if tenants == nil {
 		panic("iam/login: tenants repository must not be nil")
 	}
@@ -40,11 +43,11 @@ func NewHandler(tenants service.TenantRepository, users service.UserRepository, 
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	slug, err := tenant.NewSlug(cmd.TenantSlug())
+	slug, err := tenantvo.NewSlug(cmd.TenantSlug())
 	if err != nil {
 		return Result{}, ErrInvalidCredentials
 	}
-	email, err := user.NewEmail(cmd.Email())
+	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
 		return Result{}, ErrInvalidCredentials
 	}

@@ -17,11 +17,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -207,7 +208,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 
 	_, err = finalizeH.Execute(context.Background(), finalizeCmd)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, casefile.ErrAlreadyJudged), "double finalize must fail with ErrAlreadyJudged")
+	assert.True(t, errors.Is(err, casefileagg.ErrAlreadyJudged), "double finalize must fail with ErrAlreadyJudged")
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *submit.Handler {
@@ -223,9 +224,9 @@ func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *fi
 	return finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 }
 
-func mustProject(t *testing.T, key, name, target string) aggregates.Project {
+func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(tenant.LocalTenantID, key, name, target)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, key, name, target)
 	require.NoError(t, err)
 	return p
 }
@@ -295,63 +296,63 @@ var errNotFound = errors.New("not found")
 
 type fakeCaseFileRepo struct {
 	mu      sync.Mutex
-	store   map[string]casefile.CaseFile
+	store   map[string]casefileagg.CaseFile
 	fpStore map[string][]finding.FingerprintID
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{
-		store:   make(map[string]casefile.CaseFile),
+		store:   make(map[string]casefileagg.CaseFile),
 		fpStore: make(map[string][]finding.FingerprintID),
 	}
 }
 
-func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefile.CaseFile) error {
+func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[cf.ID().String()] = cf
 	return nil
 }
 
-func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id casefile.CaseFileID) (casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	cf, ok := r.store[id.String()]
 	if !ok {
-		return casefile.CaseFile{}, errNotFound
+		return casefileagg.CaseFile{}, errNotFound
 	}
 	return cf, nil
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
-	return casefile.CaseFile{}, errNotFound
+func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
+	return casefileagg.CaseFile{}, errNotFound
 }
 
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
 	return nil, nil
 }
 
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) ([]finding.FingerprintID, error) {
+func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectvo.ProjectID, _ string) ([]finding.FingerprintID, error) {
 	return nil, nil
 }
 
 type fakeProjectRepo struct {
 	mu    sync.Mutex
-	store map[string]aggregates.Project
-	saved []aggregates.Project
+	store map[string]projectagg.Project
+	saved []projectagg.Project
 }
 
 func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]aggregates.Project)}
+	return &fakeProjectRepo{store: make(map[string]projectagg.Project)}
 }
 
-func (r *fakeProjectRepo) seed(p aggregates.Project) {
+func (r *fakeProjectRepo) seed(p projectagg.Project) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[p.ID().String()] = p
 }
 
-func (r *fakeProjectRepo) Save(_ context.Context, p aggregates.Project) error {
+func (r *fakeProjectRepo) Save(_ context.Context, p projectagg.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[p.ID().String()] = p
@@ -359,29 +360,29 @@ func (r *fakeProjectRepo) Save(_ context.Context, p aggregates.Project) error {
 	return nil
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
+func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id projectvo.ProjectID) (projectagg.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	p, ok := r.store[id.String()]
 	if !ok {
-		return aggregates.Project{}, errNotFound
+		return projectagg.Project{}, errNotFound
 	}
 	return p, nil
 }
 
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
+func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
+	return projectagg.Project{}, errNotFound
 }
 
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
+func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
+	return projectagg.Project{}, errNotFound
 }
 
-func (r *fakeProjectRepo) lastSaved() aggregates.Project {
+func (r *fakeProjectRepo) lastSaved() projectagg.Project {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.saved) == 0 {
-		return aggregates.Project{}
+		return projectagg.Project{}
 	}
 	return r.saved[len(r.saved)-1]
 }

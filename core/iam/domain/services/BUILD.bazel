@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "services",
+    srcs = [
+        "hasher.go",
+        "provisioner.go",
+        "secret_generator.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/domain/services",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/aggregates/tenant",
+        "//core/iam/domain/aggregates/user",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
+        "//core/iam/domain/valueobjects/user",
+    ],
+)
+
+go_test(
+    name = "services_test",
+    srcs = ["ports_test.go"],
+    deps = [
+        ":services",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
+        "//core/iam/domain/valueobjects/user",
+    ],
+)

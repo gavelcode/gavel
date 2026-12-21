@@ -8,14 +8,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -35,17 +35,17 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 	require.NoError(t, err)
 }
 
-func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
+func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 	t.Helper()
-	id, err := valueobjects.ParseProjectID(uuid.NewString())
+	id, err := projectvo.ParseProjectID(uuid.NewString())
 	require.NoError(t, err)
 	return id
 }
 
-func newTestCaseFile(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string) casefile.CaseFile {
+func newTestCaseFile(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string) casefileagg.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
-	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
 	require.NoError(t, err)
 	return cf
 }

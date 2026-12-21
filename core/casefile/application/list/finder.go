@@ -3,7 +3,7 @@ package list
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Finder interface {

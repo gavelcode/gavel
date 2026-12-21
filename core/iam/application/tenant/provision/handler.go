@@ -4,20 +4,22 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 const adminMustChangePassword = true
 
 type Handler struct {
-	provisioner service.TenantProvisioner
-	hasher      service.PasswordHasher
+	provisioner services.TenantProvisioner
+	hasher      services.PasswordHasher
 }
 
-func NewHandler(provisioner service.TenantProvisioner, hasher service.PasswordHasher) *Handler {
+func NewHandler(provisioner services.TenantProvisioner, hasher services.PasswordHasher) *Handler {
 	if provisioner == nil {
 		panic("iam/tenant/provision: provisioner must not be nil")
 	}
@@ -28,11 +30,11 @@ func NewHandler(provisioner service.TenantProvisioner, hasher service.PasswordHa
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	slug, err := tenant.NewSlug(cmd.Slug())
+	slug, err := tenantvo.NewSlug(cmd.Slug())
 	if err != nil {
 		return Result{}, err
 	}
-	email, err := user.NewEmail(cmd.AdminEmail())
+	email, err := uservo.NewEmail(cmd.AdminEmail())
 	if err != nil {
 		return Result{}, err
 	}
@@ -45,7 +47,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("hash admin password: %w", err)
 	}
 	adminUser, err := user.NewUser(
-		newTenant.ID(), email, cmd.AdminDisplayName(), user.RoleAdmin, hash, adminMustChangePassword, cmd.OccurredAt())
+		newTenant.ID(), email, cmd.AdminDisplayName(), uservo.RoleAdmin, hash, adminMustChangePassword, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new admin user: %w", err)
 	}

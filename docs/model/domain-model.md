@@ -132,7 +132,7 @@ Project by `ProjectID` (not contained in memory).
   on the matching `Update*`. Wholesale replacement, not partial mutation.
 - **Tests to re-run / extend**: `core/project/domain/{aggregates,valueobjects}/*_test.go` for
   invariants and event emission. Sub-models: `core/project/domain/valueobjects/gatepolicy/*_test.go`
-  for policy validation and `core/casefile/domain/model/qualitygate/from_policy_test.go`
+  for policy validation and `core/casefile/domain/valueobjects/qualitygate/from_policy_test.go`
   for turning a policy into a gate. Application:
   `core/project/application/{updatequalitygate,updatelanguages}/handler_test.go`.
 - **File map**: `core/project/domain/aggregates/{project.go, events.go, errors.go}` + `core/project/domain/valueobjects/{project_id.go, baseline.go, bridge.go, errors.go}`
@@ -201,14 +201,14 @@ construction; cannot be modified after).
 - **Events to keep emitting**: `EvidenceCollected` per AddEvidence,
   `VerdictRendered` once on Judge, `QualityGateFailed` only when outcome
   is `fail`.
-- **Tests to re-run / extend**: `core/casefile/domain/model/*_test.go`
+- **Tests to re-run / extend**: `core/casefile/domain/{aggregates,valueobjects}/*_test.go`
   for lifecycle (cannot-add-evidence-after-judge, terminal judge).
-  Sub-model: `core/casefile/domain/model/evidence/*_test.go` for Evidence /
+  Sub-model: `core/casefile/domain/valueobjects/evidence/*_test.go` for Evidence /
   Finding / Content invariants. Application: every handler under
   `core/casefile/application/`.
-- **File map**: `core/casefile/domain/model/{casefile.go, casefile_id.go, tracking.go, ruling.go, verdict.go, events.go, errors.go}`
-  + `core/casefile/domain/model/evidence/*.go`
-  + `core/casefile/domain/service/repository.go`.
+- **File map**: `core/casefile/domain/aggregates/{casefile.go, events.go, errors.go}`
+  + `core/casefile/domain/valueobjects/{casefile_id.go, evidence, tracking, verdict, qualitygate}`
+  + `core/casefile/domain/repositories/repository.go`.
 
 ---
 

@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "session",
+    srcs = [
+        "errors.go",
+        "session_id.go",
+        "token.go",
+        "token_hash.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/domain/valueobjects/session",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "session_test",
+    srcs = [
+        "session_id_test.go",
+        "token_hash_test.go",
+        "token_test.go",
+    ],
+    deps = [
+        ":session",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

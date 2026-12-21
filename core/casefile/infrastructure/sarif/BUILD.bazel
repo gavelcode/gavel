@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sarif",
+    srcs = [
+        "architecture.go",
+        "artifact_location.go",
+        "bridge.go",
+        "configuration.go",
+        "document.go",
+        "driver.go",
+        "errors.go",
+        "executions.go",
+        "filesource.go",
+        "invocation.go",
+        "location.go",
+        "message.go",
+        "parser.go",
+        "physical_location.go",
+        "region.go",
+        "result.go",
+        "rule_descriptor.go",
+        "run.go",
+        "tool.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/sarif",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/ingestfindings",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/domain/shared/failure",
+    ],
+)
+
+go_test(
+    name = "sarif_test",
+    srcs = [
+        "architecture_test.go",
+        "bridge_test.go",
+        "executions_test.go",
+        "filesource_test.go",
+        "parser_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":sarif"],
+    deps = [
+        "//core/casefile/domain/model/evidence/finding",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

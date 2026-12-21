@@ -5,23 +5,23 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
-	ingestcov "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
-	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/application/supporting/analyzetarget"
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
+	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	"github.com/usegavel/gavel/core/userinterface/cli/judge"
-	"github.com/usegavel/gavel/core/userinterface/cli/lint"
 	gavelmcp "github.com/usegavel/gavel/core/userinterface/cli/mcp"
-	"github.com/usegavel/gavel/core/userinterface/cli/report"
-	"github.com/usegavel/gavel/core/userinterface/cli/trends"
-	"github.com/usegavel/gavel/core/userinterface/cli/watch"
 )
 
 type Deps struct {

@@ -21,7 +21,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/application/shared/event",
-        "//core/domain/casefile/model/qualitygate",
+        "//core/casefile/domain/model/qualitygate",
         "//core/domain/shared/failure",
         "//core/iam/domain/model/tenant",
         "//core/project/domain/model",

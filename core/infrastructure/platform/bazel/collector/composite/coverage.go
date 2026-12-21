@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 )
 
 type CoverageCollector struct {

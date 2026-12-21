@@ -1,0 +1,54 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "evidencedto",
+    srcs = [
+        "architecture.go",
+        "coverage.go",
+        "dependency.go",
+        "errors.go",
+        "evidence.go",
+        "filecoverage.go",
+        "finding.go",
+        "language_stats.go",
+        "license.go",
+        "new_code_coverage.go",
+        "toolexecution.go",
+        "tracking.go",
+        "violation.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/evidencedto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/model/evidence",
+        "//core/casefile/domain/model/evidence/architecture",
+        "//core/casefile/domain/model/evidence/coverage",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/model/evidence/license",
+        "//core/casefile/domain/model/evidence/toolexecution",
+        "//core/casefile/domain/model/tracking",
+        "//core/domain/shared/failure",
+        "//core/project/domain/valueobjects/language",
+    ],
+)
+
+go_test(
+    name = "evidencedto_test",
+    srcs = [
+        "evidence_test.go",
+        "filecoverage_test.go",
+        "helpers_test.go",
+    ],
+    deps = [
+        ":evidencedto",
+        "//core/casefile/domain/model/evidence",
+        "//core/casefile/domain/model/evidence/architecture",
+        "//core/casefile/domain/model/evidence/coverage",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/model/evidence/license",
+        "//core/casefile/domain/model/evidence/toolexecution",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

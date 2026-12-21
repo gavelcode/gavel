@@ -10,8 +10,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"

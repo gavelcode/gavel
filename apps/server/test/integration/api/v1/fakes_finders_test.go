@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	casefileget "github.com/usegavel/gavel/core/application/casefile/get"
-	casefilelist "github.com/usegavel/gavel/core/application/casefile/list"
-	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
 	searchquery "github.com/usegavel/gavel/core/application/supporting/search"
+	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
+	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"

@@ -12,6 +12,7 @@ go_library(
         "//apps/server:__subpackages__",
     ],
     deps = [
+        "//core/casefile/userinterface/api",
         "//core/gavelspace/userinterface/api",
         "//core/iam/domain/model/apitoken",
         "//core/iam/domain/model/user",
@@ -19,7 +20,6 @@ go_library(
         "//core/pleading/userinterface/api",
         "//core/project/userinterface/api",
         "//core/userinterface/api/v1/gen",
-        "//core/userinterface/api/v1/server/casefile",
         "//core/userinterface/api/v1/server/httpx",
         "//core/userinterface/api/v1/server/httpx/auth",
         "//core/userinterface/api/v1/server/ops",

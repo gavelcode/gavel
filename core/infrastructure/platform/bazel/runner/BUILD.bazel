@@ -20,7 +20,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/application/supporting/analyzetarget",
-        "//core/infrastructure/casefile/sarif",
+        "//core/casefile/infrastructure/sarif",
         "//core/infrastructure/platform/bazel/catalog",
         "//core/infrastructure/platform/bazel/moduledeps",
     ],

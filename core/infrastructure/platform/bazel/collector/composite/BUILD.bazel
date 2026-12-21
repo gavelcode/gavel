@@ -7,7 +7,7 @@ go_library(
     srcs = ["coverage.go"],
     importpath = "github.com/usegavel/gavel/core/infrastructure/platform/bazel/collector/composite",
     visibility = ["//visibility:public"],
-    deps = ["//core/application/casefile/collectevidence"],
+    deps = ["//core/casefile/application/collectevidence"],
 )
 
 go_test(
@@ -15,7 +15,7 @@ go_test(
     srcs = ["coverage_test.go"],
     deps = [
         ":composite",
-        "//core/application/casefile/collectevidence",
+        "//core/casefile/application/collectevidence",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

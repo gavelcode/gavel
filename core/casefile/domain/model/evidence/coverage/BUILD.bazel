@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "coverage",
+    srcs = [
+        "content.go",
+        "errors.go",
+        "language_stats.go",
+        "patch_content.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/model/evidence",
+        "//core/domain/shared/failure",
+        "//core/project/domain/valueobjects/language",
+    ],
+)
+
+go_test(
+    name = "coverage_test",
+    srcs = [
+        "language_stats_test.go",
+        "patch_content_test.go",
+    ],
+    deps = [
+        ":coverage",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -81,7 +81,7 @@ x-analysis-flags: &analysis_flags
 
 commands:
   judge:
-    package: core/userinterface/cli/judge
+    package: core/casefile/userinterface/cli/judge
     summary: Run analyzers and evaluate quality gate
     description: >
       Loads project configuration, runs Bazel lint aspects and coverage
@@ -284,7 +284,7 @@ commands:
             file. Not written when no project produced coverage data.
 
   lint:
-    package: core/userinterface/cli/lint
+    package: core/casefile/userinterface/cli/lint
     summary: Run lint and architecture analyzers and report findings
     description: >
       Runs the Bazel lint and architecture aspects only, skipping tests and
@@ -326,7 +326,7 @@ commands:
     output: *judge_output
 
   report:
-    package: core/userinterface/cli/report
+    package: core/casefile/userinterface/cli/report
     summary: Deliver a judged verdict to an external sink (GitHub PR checks)
     description: >
       Read the cached verdict written by 'gavel judge'
@@ -529,7 +529,7 @@ commands:
           description: JSON-RPC 2.0 over stdio (MCP protocol).
 
   trends:
-    package: core/userinterface/cli/trends
+    package: core/casefile/userinterface/cli/trends
     summary: Show quality trends for a project (requires server)
     description: >
       Fetch historical analysis data from the Gavel server and display
@@ -604,7 +604,7 @@ commands:
           description: Validation results with pass/fail per check.
 
   watch:
-    package: core/userinterface/cli/watch
+    package: core/casefile/userinterface/cli/watch
     summary: Watch workspace and emit JSONL analysis events
     description: >
       Watches for file changes, determines affected Bazel targets, and runs

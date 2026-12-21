@@ -70,11 +70,11 @@ func TestExecute_Success(t *testing.T) {
 	dir := t.TempDir()
 	specPath := filepath.Join(dir, "clispec", "v1", "clispec.yaml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(specPath), 0o755))
-	pkgDir := filepath.Join(dir, "core", "userinterface", "cli", "judge")
+	pkgDir := filepath.Join(dir, "core", "casefile", "userinterface", "cli", "judge")
 	require.NoError(t, os.MkdirAll(pkgDir, 0o755))
 	specContent := `commands:
   judge:
-    package: core/userinterface/cli/judge
+    package: core/casefile/userinterface/cli/judge
     flags:
       verbose:
         type: bool

@@ -55,7 +55,7 @@ machine-readable reports stored in `bazel-bin/`. Reports can be found at:
 find $(bazel info bazel-bin) -name "*AspectRulesLint*report"
 ```
 
-Gavel already has a SARIF 2.1.0 parser (`core/infrastructure/casefile/sarif/`). The
+Gavel already has a SARIF 2.1.0 parser (`core/casefile/infrastructure/sarif/`). The
 normalization layer is already solved.
 
 ## Proposed architecture: dual mode

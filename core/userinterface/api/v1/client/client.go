@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 )
 

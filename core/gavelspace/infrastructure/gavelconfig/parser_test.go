@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"

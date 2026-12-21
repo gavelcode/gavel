@@ -147,7 +147,7 @@ Vernon-strict observations:
   boundaries since they have no identity to protect, and the application
   maps them to domain VOs in the handler.
 - Evidence enters `submit` as `[]evidencedto.Evidence` (the application
-  Evidence DTO from `core/application/casefile/evidencedto/`). Evidence is
+  Evidence DTO from `core/casefile/application/evidencedto/`). Evidence is
   a child entity of CaseFile, not an independent aggregate, so the crossing
   is permitted; the handler converts to domain `evidence.Evidence` internally.
 
@@ -247,11 +247,11 @@ All ports live in `core/domain/<aggregate>/service/`:
 | `ingestfindings.Parser` | Parse([]byte) → []findings.Parsed | `casefile/ingestfindings` (format dispatch by map) |
 | `ingestcoverage.Parser` | Parse([]byte) → coverage.Parsed | `casefile/ingestcoverage` |
 
-The two `Parser` ports live in `core/application/casefile/{ingestfindings,ingestcoverage}/`
+The two `Parser` ports live in `core/casefile/application/{ingestfindings,ingestcoverage}/`
 rather than `domain/`, because their input/output types (`findings.Parsed`,
 `coverage.Parsed`) are application-layer DTOs that translate to domain types
-inside the handler. The implementations (`core/infrastructure/casefile/sarif/`,
-`core/infrastructure/casefile/lcov/`) depend on these ports.
+inside the handler. The implementations (`core/casefile/infrastructure/sarif/`,
+`core/casefile/infrastructure/lcov/`) depend on these ports.
 
 ## Eventual consistency between aggregates
 
@@ -333,7 +333,7 @@ to exercise failure paths. Tests verify behavior, not implementation.
 - Bazel/git invocations → `core/infrastructure/platform/{bazel,git}/`
 - Cobra command wiring → `core/userinterface/cli/<command>/`
 - JSON serialization → `core/userinterface/api/v1/<bc>/` DTOs (Published Language)
-- Format-specific parsing (SARIF, LCOV) → `core/infrastructure/casefile/{sarif,lcov}/`
+- Format-specific parsing (SARIF, LCOV) → `core/casefile/infrastructure/{sarif,lcov}/`
 
 The application layer is pure orchestration: load → mutate → save → dispatch
 events. Anything mechanical or technology-specific lives outside it.

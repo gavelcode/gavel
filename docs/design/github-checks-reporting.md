@@ -32,7 +32,7 @@ class of concern. So:
 Keeping them separate means a decoration failure never masks the gate, report can
 re-run without re-judging, and the gate stays owned by one command. `report`
 never re-runs analysis: it reads the verdict `judge` cached under
-`.gavel/results/` (see [`output/json`](../../core/userinterface/cli/judge/output/json/))
+`.gavel/results/` (see [`output/json`](../../core/casefile/userinterface/cli/judge/output/json/))
 or fails telling the user to run `judge` first.
 
 This also corrects a coupling already in the tree: server submission was bolted
@@ -49,7 +49,7 @@ More fundamentally: a CLI's *outbound* HTTP call is a userinterface concern, not
 a domain/application port implementation. The repo already models this — the
 server-mode client lives in `core/userinterface/api/v1/client/`, not in
 infrastructure. So the Checks client lives at
-`core/userinterface/cli/report/github/`, beside the command it serves.
+`core/casefile/userinterface/cli/report/github/`, beside the command it serves.
 
 The command depends on a local `ChecksPublisher` port and `main.go` injects the
 concrete client, so the orchestration is testable with a fake and the real HTTP

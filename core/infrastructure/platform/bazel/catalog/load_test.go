@@ -44,3 +44,13 @@ func TestActive_PanicsWhenTheCatalogCannotLoad(t *testing.T) {
 
 	assert.Panics(t, func() { active() })
 }
+
+func TestLoadEmbedded_GolangciLintDeclaresNoBuildFlags(t *testing.T) {
+	parsed, err := loadEmbedded()
+	require.NoError(t, err)
+
+	aspects := parsed.aspects([]string{"go"}, nil, func(tool Tool) bool { return tool.Name == "golangci-lint" })
+
+	require.Len(t, aspects, 1)
+	assert.Empty(t, aspects[0].BuildFlags, "golangci-lint resolves stdlib archives from the GoStdLib provider and needs no build setting")
+}

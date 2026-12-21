@@ -79,11 +79,11 @@ self-contained.
   across all registered projects.
 - **Events to keep emitting**: `ProjectAdded` on AddProject, `ProjectRemoved`
   on RemoveProject. Removing emission breaks the application drain contract.
-- **Tests to re-run / extend**: `core/domain/gavelspace/model/*_test.go`,
+- **Tests to re-run / extend**: `core/gavelspace/domain/model/*_test.go`,
   in particular target-pattern collision and event emission. Application:
-  `core/application/gavelspace/{registerproject,removeproject}/handler_test.go`.
-- **File map**: `core/domain/gavelspace/model/{gavelspace.go, gavelspace_name.go, events.go, errors.go}`
-  + `core/domain/gavelspace/service/repository.go`.
+  `core/gavelspace/application/{registerproject,removeproject}/handler_test.go`.
+- **File map**: `core/gavelspace/domain/model/{gavelspace.go, gavelspace_name.go, events.go, errors.go}`
+  + `core/gavelspace/domain/service/repository.go`.
 
 ---
 

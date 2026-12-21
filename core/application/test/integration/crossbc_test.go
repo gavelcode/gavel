@@ -16,14 +16,14 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/ingestevidence"
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
-	gscreate "github.com/usegavel/gavel/core/application/gavelspace/create"
-	gsregister "github.com/usegavel/gavel/core/application/gavelspace/registerproject"
 	projectcreate "github.com/usegavel/gavel/core/application/project/create"
 	"github.com/usegavel/gavel/core/application/project/updatequalitygate"
+	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
+	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 
-	"github.com/usegavel/gavel/core/domain/gavelspace/model"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	memgavelspace "github.com/usegavel/gavel/core/infrastructure/gavelspace/memory"
+	"github.com/usegavel/gavel/core/gavelspace/domain/model"
+	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
 )
 

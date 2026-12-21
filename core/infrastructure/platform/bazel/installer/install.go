@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/usegavel/gavel/core/application/gavelspace/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/moduledeps"
 )

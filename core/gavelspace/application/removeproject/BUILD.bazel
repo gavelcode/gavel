@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "removeproject",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/application/removeproject",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/application/shared/event",
+        "//core/domain/iam/model/tenant",
+        "//core/domain/project/model",
+        "//core/domain/shared/failure",
+        "//core/gavelspace/domain/model",
+        "//core/gavelspace/domain/service",
+    ],
+)
+
+go_test(
+    name = "removeproject_test",
+    srcs = [
+        "command_test.go",
+        "fakes_test.go",
+        "handler_internal_test.go",
+        "handler_test.go",
+    ],
+    embed = [":removeproject"],
+    deps = [
+        "//core/domain/iam/model/tenant",
+        "//core/domain/project/model",
+        "//core/gavelspace/domain/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

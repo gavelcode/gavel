@@ -7,11 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gavelspacecreate "github.com/usegavel/gavel/core/application/gavelspace/create"
-	"github.com/usegavel/gavel/core/application/gavelspace/registerproject"
-	"github.com/usegavel/gavel/core/application/gavelspace/removeproject"
-	gsmodel "github.com/usegavel/gavel/core/domain/gavelspace/model"
-	memgavelspace "github.com/usegavel/gavel/core/infrastructure/gavelspace/memory"
+	gavelspacecreate "github.com/usegavel/gavel/core/gavelspace/application/create"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
+	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
+	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
 )
 

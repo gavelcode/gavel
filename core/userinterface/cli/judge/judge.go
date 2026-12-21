@@ -23,8 +23,8 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
-	"github.com/usegavel/gavel/core/application/gavelspace/loadgavelspace"
 	"github.com/usegavel/gavel/core/application/project/preparebaseline"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
 
 var ErrVerdictFail = errors.New("one or more projects failed the quality gate")

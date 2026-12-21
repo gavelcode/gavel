@@ -7,9 +7,9 @@ go_library(
     srcs = ["serve.go"],
     importpath = "github.com/usegavel/gavel/apps/cli/mcp",
     deps = [
-        "//apps/cli/mcp/executor",
         "//core/casefile/userinterface/mcp",
         "//core/gavelspace/userinterface/mcp",
+        "//core/platform/userinterface/mcp/executor",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -20,7 +20,7 @@ go_test(
     srcs = ["serve_test.go"],
     embed = [":mcp"],
     deps = [
-        "//apps/cli/mcp/executor",
+        "//core/platform/userinterface/mcp/executor",
         "@com_github_stretchr_testify//assert",
     ],
 )

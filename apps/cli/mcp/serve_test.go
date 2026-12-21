@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/apps/cli/mcp/executor"
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func TestNewServer_RegistersAllToolsAndResources(t *testing.T) {

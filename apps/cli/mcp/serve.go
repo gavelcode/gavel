@@ -7,9 +7,9 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/usegavel/gavel/apps/cli/mcp/executor"
 	casefilemcp "github.com/usegavel/gavel/core/casefile/userinterface/mcp"
 	gavelspacemcp "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp"
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func NewCommand(version string) *cobra.Command {

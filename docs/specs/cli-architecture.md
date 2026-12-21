@@ -36,7 +36,8 @@ server can reuse them.
 apps/cli/
 └── cmd/gavel/main.go          # Composition root — wiring only, zero business logic
 
-apps/cli/{ui,mcp}/             # binary-only plumbing: terminal output formatting · MCP server engine (mcp/executor)
+apps/cli/mcp/                  # MCP server engine (wiring of the context tools and resources)
+core/platform/userinterface/   # shared by the contexts' commands: cli/ui (terminal output) · mcp/executor (runs the CLI)
 
 core/<context>/userinterface/cli/   # Cobra commands, grouped by context (no domain or infrastructure imports)
 ├── casefile/{judge,lint,report,trends,watch}/   # judge: main pipeline (pipeline/local.go + pipeline/server.go) · watch: JSONL event stream

@@ -24,11 +24,13 @@ Composition roots contain only wiring.
 
 ## Product boundaries
 
-- `core/` — canonical Vernon-strict DDD shared library. Domain aggregates,
-  application use cases, infrastructure adapters per BC, the userinterface
-  feature folders, and the cross-cutting platform/shared/supporting wrappers.
-  Consumed by both CLI and server.
-- `apps/cli/` — developer CLI. Must not import `apps/server/internal`.
+- `core/` — canonical Vernon-strict DDD shared library, organized
+  context-first: each bounded context owns its four layers, and `shared/`,
+  `supporting/`, `platform/` sit beside the contexts. Consumed by both CLI and
+  server.
+- `apps/cli/` — developer CLI. Must not import `apps/server/internal`. Holds
+  only the binary's own plumbing (terminal UI helpers, MCP server engine); the
+  commands and MCP tools live in each context's `userinterface/`.
 - `apps/server/` — backend composition root. Wires the DI graph and hosts
   the chi router. No domain, application, or HTTP code lives here.
 - `apps/web/` — browser UI (Feature-Sliced Design, not DDD layers).
@@ -70,21 +72,21 @@ or any package from `infrastructure/`, `userinterface/`, or `application/`.
 ### Rule 2: Repository interfaces in domain, Finder ports in application
 
 ```go
-// domain/casefile/service/repository.go — write-side port (aggregate persistence)
+// core/casefile/domain/repositories/repository.go — write-side port (aggregate persistence)
 type CaseFileRepository interface {
     Save(ctx context.Context, c casefile.CaseFile) error
     FindByID(ctx context.Context, id casefile.CaseFileID) (casefile.CaseFile, error)
 }
 
-// infrastructure/casefile/postgres/case_file_repository.go — Postgres implementation
+// core/casefile/infrastructure/postgres/case_file_repository.go — Postgres implementation
 type Repository struct { db *database.DB }
 
-// application/casefile/get/finder.go — read-side port (Simple CQRS query)
+// core/casefile/application/get/finder.go — read-side port (Simple CQRS query)
 type Finder interface {
     GetByID(ctx context.Context, id string) (*CaseFileDetail, error)
 }
 
-// infrastructure/casefile/postgres/case_file_finder.go — Postgres implementation
+// core/casefile/infrastructure/postgres/case_file_finder.go — Postgres implementation
 type CaseFileFinder struct { db *database.DB }
 ```
 
@@ -107,7 +109,7 @@ domain-originated data, application translates it to DTOs first.
 
 Infrastructure knows about domain types but never imports application or
 userinterface. Adapters are organized per BC under
-`core/infrastructure/<bc>/{memory,postgres,...}/`.
+`core/<bc>/infrastructure/{memory,postgres,...}/`.
 
 ## Package naming rules
 
@@ -118,19 +120,18 @@ userinterface. Adapters are organized per BC under
 
 ### The shared/, supporting/, platform/ exception
 
-Inside each of `core/application/`, `core/infrastructure/`, and
-`core/userinterface/api/v1/` we use three named wrappers with explicit
-Vernon vocabulary, **not** generic dumping grounds:
+Three named siblings of the contexts under `core/` (layer inside, e.g.
+`core/shared/domain/`) with explicit Vernon vocabulary, **not** generic
+dumping grounds:
 
 - `shared/` — **Shared Kernel** (Vernon IDDD ch. 14): cross-BC contracts that
-  every BC depends on. E.g. `application/shared/event/` (Event DTO). Domain has
-  its own `core/shared/domain/` with `event/` + `failure/`.
+  every BC depends on (`shared/domain/{event,failure}`, `shared/application/{event,apperr}`).
 - `supporting/` — **Supporting Subdomain** (Vernon/Evans): cross-BC use cases or
-  endpoints with no owning aggregate. E.g. `application/supporting/search/`,
-  `infrastructure/supporting/search/`, `userinterface/api/v1/supporting/{search,source}/`.
-- `platform/` — platform infrastructure with no domain semantics. E.g.
-  `infrastructure/platform/{bazel/catalog,database,sourceblob}/` and
-  `userinterface/api/v1/platform/{middleware,bootstrap,router,spa}/`.
+  endpoints with no owning aggregate (search, source).
+- `platform/` — plumbing with no domain semantics, shared by several apps
+  (`platform/infrastructure/{bazel,database,git,sourceblob}`,
+  `platform/userinterface/api/{gen,client,httpx,ops}`). Plumbing of a single
+  app belongs in that app's folder under `apps/`.
 
 These three names are reserved for those meanings. Do not use them as a
 miscellany. If a piece does not fit a BC, shared, supporting, or platform,
@@ -142,31 +143,35 @@ Organize by domain concept, not by technical type:
 
 ```go
 // Right
-core/casefile/domain/
-core/project/domain/
+core/casefile/domain/{aggregates,valueobjects,repositories,services}/
 core/casefile/application/
 core/casefile/infrastructure/{memory,postgres,sarif,lcov}/
-core/userinterface/api/v1/casefile/
+core/casefile/userinterface/{api,cli,mcp}/
 
 // Wrong
-core/domain/entities/
-core/domain/valueobjects/
-core/domain/repositories/
-core/userinterface/api/v1/{dto,handlers}/   # flat by tech type
+core/domain/entities/                        # layer or technical type before the context
+core/userinterface/api/{dto,handlers}/       # flat by tech type
 ```
 
+Role directories inside a context's `domain/` are intentional: they are what
+`dddcheck` uses to tell aggregates from value objects. The rules and their
+configuration live in the `ddd:` section of `.gavel/architecture.yml`; the rule
+catalog is
+https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md.
+
 BCs are as independent as possible. Direct imports between BCs are allowed but
-minimized. For low coupling, prefer domain events. Never share a SQL table
+minimized and one-directional (casefile depends on project, never the reverse;
+every context depends on iam only for `TenantID`). For low coupling, prefer domain events. Never share a SQL table
 between BCs.
 
 ### Feature Folders in userinterface
 
 The userinterface layer uses **Feature Folders** (Bogard, Microsoft eShopOn
-Containers) — each BC has its own folder keeping its HTTP handlers and JSON
-DTOs together, not split by technical type:
+Containers) — each BC has its own folder per interface (`api`, `cli`, `mcp`)
+keeping handlers and DTOs together, not split by technical type:
 
 ```
-userinterface/api/v1/casefile/
+core/casefile/userinterface/api/
 ├── analysis_handler.go
 ├── baseline_handler.go
 ├── case_file_handler.go
@@ -202,16 +207,19 @@ gavel/
 ├── openapi/v1/                                # Published Language — split YAML API contract
 │   ├── openapi.yaml · shared/common.yaml      #   consumed by server (Go gen) + web (TS gen)
 │   └── <bc>/<bc>.yaml                          #   iam · gavelspace · project · pleading · casefile · supporting · platform
-├── core/                                      # CANONICAL Vernon DDD — shared library
-│   ├── domain/<bc>/{model,service}/           #   aggregates + VOs (model) · repository ports (service); shared/{event,failure}
-│   ├── application/<bc>/<usecase>/            #   Simple CQRS: Command/Query + Handler + finder.go; shared/ + supporting/
-│   ├── infrastructure/<bc>/{memory,postgres,…}/  # adapters; platform/{bazel,git,database,sourceblob}; supporting/
-│   └── userinterface/
-│       ├── api/v1/                            #   OpenAPI-first HTTP: gen/ (generated) + per-BC handlers + shared/
-│       └── cli/                               #   Cobra: judge · init · validate · watch · config · projects · trends · mcp
+├── core/                                      # CANONICAL Vernon DDD — shared library, context-first
+│   ├── <context>/                             #   casefile · gavelspace · iam · pleading · project
+│   │   ├── domain/{aggregates,valueobjects,repositories,services}/
+│   │   ├── application/<usecase>/             #   Simple CQRS: Command/Query + Handler + finder.go
+│   │   ├── infrastructure/{memory,postgres,…}/ #   adapters
+│   │   └── userinterface/{api,cli,mcp}/       #   HTTP handlers · Cobra commands · MCP tools
+│   ├── shared/{domain,application}/           #   Shared Kernel
+│   ├── supporting/                            #   Supporting Subdomain (search, source)
+│   ├── platform/                              #   infrastructure/{bazel,database,git,sourceblob} · userinterface/api/{gen,client,httpx,ops}
+│   └── test/integration/                      #   cross-context integration tests
 ├── clispec/v1/clispec.yaml                    # CLI spec — commands · flags · exit codes
 ├── apps/                                      # composition roots (wiring only)
-│   ├── cli/cmd/gavel/                         #   CLI entry — wires core deps + commands
+│   ├── cli/{cmd/gavel,ui,mcp}/                #   CLI entry — wires core deps + commands; binary-only plumbing
 │   ├── server/                               #   internal/api/v1 (Server + mux) + internal/platform
 │   └── web/                                   #   React + Vite + TypeScript (Feature-Sliced Design)
 ├── tools/                                     # gavel-specific Bazel tooling kept in-repo

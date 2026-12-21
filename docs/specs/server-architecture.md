@@ -46,9 +46,10 @@ apps/server/
 
 The Postgres connection, dbkit wrapper, and testcontainer helper live in
 `core/platform/infrastructure/database/`. Postgres adapters per BC live
-under `core/infrastructure/<bc>/postgres/`. The HTTP router, bootstrap,
-SPA fallback, and middleware live under
-`core/userinterface/api/v1/platform/`.
+under `core/<bc>/infrastructure/postgres/`. The HTTP router lives in
+`apps/server/internal/api/v1/`, the SPA fallback and config in
+`apps/server/internal/platform/`, and the auth middleware and HTTP helpers in
+`core/platform/userinterface/api/httpx/`.
 
 ## Key decisions
 
@@ -60,7 +61,7 @@ SPA fallback, and middleware live under
   login, token issuance, etc. live in `core/iam/application/`. Postgres
   adapters in `core/iam/infrastructure/postgres/`.
 - **Handlers use the Published Language.** HTTP DTOs and the RFC 7807
-  problem-details mapper live in `core/userinterface/api/v1/shared/`
+  problem-details mapper live in `core/platform/userinterface/api/httpx/`
   (cross-cutting) and the per-BC feature folders for resource DTOs.
 - **PostgreSQL only.** `pgx/v5` via `database/sql`. Connection pool tuning
   documented in [postgres-pool-tuning.md](../design/postgres-pool-tuning.md).

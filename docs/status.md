@@ -48,10 +48,10 @@ moves.
   **`analyzetarget`** runs lint aspects on a single Bazel target
   (supporting command for watch).
 - **Infrastructure**: adapters organized per BC under
-  `core/infrastructure/<bc>/`:
+  `core/<bc>/infrastructure/`:
   - `casefile/{memory,postgres,sarif,lcov}/` — in-memory + Postgres
     repository, SARIF + LCOV parsers (both implement
-    `application/casefile/ingest*.Parser`).
+    `core/casefile/application/ingest*.Parser`).
   - `gavelspace/{memory,postgres,gavelconfig}/` — in-memory + Postgres
     repos, `gavel.yaml` parser.
   - `iam/{memory,postgres,argon2,crypto}/` — in-memory repos + fakes,
@@ -71,20 +71,18 @@ moves.
     aggregate).
   - Cross-cutting in `supporting/`: `search/` (cross-BC Query Model
     Finder implementation).
-- **Userinterface** (`core/userinterface/api/v1/`): OpenAPI-first HTTP
-  layer with three top-level packages. `gen/` is the generated package
-  (DTOs + the generated `StrictServerInterface` + chi wrappers, from the
-  `openapi/v1/` split YAML source). `server/<bc>/` (`casefile/`,
-  `gavelspace/`, `iam/`, `pleading/`, `project/`, `supporting/`, `ops/`)
-  holds the handwritten handlers + mappers, and `server/httpx/` carries
-  the RFC 7807 problem constructors, pagination + client-IP + body-size
-  helpers, and `MustUUID`. `client/` wraps the generated OpenAPI client
-  for CLI server mode. Composition into a `Server` satisfying the
-  generated `StrictServerInterface` lives in
+- **Userinterface**: OpenAPI-first HTTP. Handwritten handlers + mappers live
+  per context in `core/<bc>/userinterface/api/` (package `api`;
+  `core/supporting/userinterface/api/` for search/source). Under
+  `core/platform/userinterface/api/`: `gen/` (generated DTOs + `StrictServerInterface`
+  + chi wrappers, from the `openapi/v1/` split YAML), `httpx/` (RFC 7807 problems,
+  pagination, client-IP, body-size, `MustUUID`, auth middleware), `ops/` (health)
+  and `client/` (generated-client wrapper for CLI server mode). Composition into
+  a `Server` satisfying `StrictServerInterface` lives in
   `apps/server/internal/api/v1/`, not here.
 - `bazel test //core/...` green across every package.
 
-## IAM bounded context (`core/iam/domain/`)
+## IAM bounded context (`core/iam/`)
 
 The `apps/server/internal/platform/identity/` package — flat CRUD wrapping
 `User`, `Session`, `APIToken` — was deleted and replaced by a Vernon-strict
@@ -117,10 +115,10 @@ bounded context in `core/`.
   `iam_tenants` / `iam_users` / `iam_sessions` / `iam_api_tokens`
   tables; `iam_sessions` keys on a `SessionID` UUID with a UNIQUE
   `token_hash` for the cookie lookup, mirroring `iam_api_tokens`).
-- **HTTP**: `core/userinterface/api/v1/iam/` carries the IAM endpoints
+- **HTTP**: `core/iam/userinterface/api/` carries the IAM endpoints
   (`auth.go`, `tokens.go`, `users.go`, plus the request-context
   middleware). DTOs are generated from `openapi/iam/iam.yaml` into the
-  `oapi` package. `core/userinterface/api/v1/platform/middleware/` hosts
+  `oapi` package. `core/platform/userinterface/api/httpx/auth/` hosts
   the `AuthMiddleware` (backed by `resolveprincipal`), the
   `SessionCookie` helper, and the body-size middleware.
 
@@ -158,7 +156,7 @@ and logged once; it is hashed with a per-install random Argon2id salt.
     the chi router and attaches the scope / role middleware groups.
   - `internal/platform/{config,frontend,spa}/` — env-var loading,
     embedded frontend FS loader, SPA fallback handler.
-- Persistence adapters live in `core/infrastructure/<bc>/postgres/` and
+- Persistence adapters live in `core/<bc>/infrastructure/postgres/` and
   implement the domain Repository ports plus the application Finder
   ports. The dbkit wrapper, pgx connection, embedded goose migrations,
   first-boot seed, and testcontainer helper live in
@@ -198,11 +196,12 @@ and logged once; it is hashed with a per-install random Argon2id salt.
 - CLI entry point: `apps/cli/cmd/gavel/main.go` — **wiring only**. Instantiates
   infrastructure adapters, application handlers, and CLI commands. Zero
   business logic.
-- Commands live in `core/userinterface/cli/` (not `apps/cli/`):
-  `init`, `judge`, `validate`, `watch`, `config`, `projects`, `trends`,
-  `report`, `mcp`.
+- Commands live in `core/<context>/userinterface/cli/` (not `apps/cli/`):
+  casefile owns `judge`, `lint`, `report`, `trends`, `watch`; gavelspace
+  owns `init`, `config`, `projects`, `validate`. MCP tools live beside them in
+  `userinterface/mcp/`.
 - **All CLI commands are Vernon-strict clean**: zero imports from
-  `core/domain/` or `core/infrastructure/` across the entire
+  any `domain/` or `infrastructure/` across every
   `userinterface/cli/` tree. Every command receives dependencies
   injected from `main.go` — no command creates infrastructure
   adapters or touches domain aggregates directly.

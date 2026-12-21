@@ -36,15 +36,13 @@ server can reuse them.
 apps/cli/
 └── cmd/gavel/main.go          # Composition root — wiring only, zero business logic
 
-core/userinterface/cli/        # Cobra commands (no core/domain or core/infrastructure imports)
-├── initgavel/                 # gavel init
-├── judge/                     # gavel judge (main pipeline: pipeline/local.go + pipeline/server.go)
-├── validate/                  # gavel validate
-├── watch/                     # gavel watch (JSONL event stream)
-├── config/  · projects/       # read-only views over loadgavelspace
-├── trends/                    # gavel trends — analysis history
-├── mcp/                       # gavel mcp — MCP server (subprocess wrapper over the CLI)
-└── ui/                        # terminal output formatting
+apps/cli/{ui,mcp}/             # binary-only plumbing: terminal output formatting · MCP server engine (mcp/executor)
+
+core/<context>/userinterface/cli/   # Cobra commands, grouped by context (no domain or infrastructure imports)
+├── casefile/{judge,lint,report,trends,watch}/   # judge: main pipeline (pipeline/local.go + pipeline/server.go) · watch: JSONL event stream
+└── gavelspace/{initgavel,config,projects,validate}/   # config · projects: read-only views over loadgavelspace
+
+core/<context>/userinterface/mcp/   # MCP tools/resources — a separate interface from the CLI, also grouped by context
 
 core/platform/infrastructure/  # CLI-facing adapters, shared with the server
 ├── bazel/{catalog,runner,installer,collector}/   # aspect mapping · aspect+coverage runners · bazelrc/MODULE gen · evidence collectors
@@ -57,7 +55,7 @@ core/platform/userinterface/api/client/   # HTTP client for server mode
 
 - **Commands are thin and live in `core/`.** Each command parses flags, takes
   dependencies injected from `main.go`, and delegates to `core/` use cases.
-  Zero imports from `core/domain/` or `core/infrastructure/` across the whole
+  Zero imports from any `domain/` or `infrastructure/` across the whole
   `userinterface/cli/` tree.
 - **judge is the main pipeline.** `pipeline/local.go` runs the full core
   pipeline (submit → finalize) locally; `pipeline/server.go` delegates to the

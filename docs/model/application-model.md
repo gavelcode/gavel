@@ -30,18 +30,19 @@ Key rules applied throughout the application layer:
    aggregates, the application service saves them sequentially, accepting
    the eventual consistency window.
 6. **Two-level DTOs** — Application Commands/Results are pure Go types (no
-   `json:` tags). The Published Language layer in `core/userinterface/api/v1/<bc>/`
+   `json:` tags). The Published Language layer in `core/<bc>/userinterface/api/`
    (per BC) defines JSON-tagged DTOs and translates between the two.
 
 ## Use cases
 
-Use cases live in `core/application/`, organized **per Bounded Context**
+Use cases live in `core/<bc>/application/`, organized **per Bounded Context**
 (Simple CQRS — commands AND queries together in the same BC tree). The
-`shared/` and `supporting/` siblings carry the Vernon Shared Kernel and
-Supporting Subdomain pieces respectively:
+`core/shared/` and `core/supporting/` siblings carry the Vernon Shared Kernel and
+Supporting Subdomain pieces respectively. Contents of each
+`application/`, grouped by context here:
 
 ```
-core/application/
+core/*/application/
 ├── casefile/
 │   ├── judge/, submit/, classify/                # commands
 │   ├── ingestfindings/, ingestcoverage/          # commands (parsers)
@@ -62,15 +63,15 @@ core/application/
 │   ├── create/, updatequalitygate/, updatelanguages/, updatetargetpattern/
 │   ├── get/, getbykey/, list/                    # queries
 │   └── projectview/                              # BC-shared view DTOs
-├── shared/
+├── shared/application/
 │   └── event/                                    # Shared Kernel: Event DTO
-└── supporting/
+└── supporting/application/
     └── search/                                   # Supporting Subdomain
 ```
 
 Every query uses the **Finder** pattern (Evans/Vernon CQRS read side): a
 `finder.go` with a single-method `type Finder interface`. The Postgres
-implementation lives in `core/infrastructure/<bc>/postgres/` (or
+implementation lives in `core/<bc>/infrastructure/postgres/` (or
 `core/supporting/infrastructure/search/` for the cross-BC search).
 
 ### Configuration use cases (Gavelspace / Project)
@@ -100,7 +101,7 @@ their input type name:
 
 ```
 # Command use case
-core/application/<group>/<usecase>/
+core/<bc>/application/<usecase>/
 ├── errors.go       ← ErrInvalidCommand (validation sentinel)
 ├── command.go      ← Command (primitives + VOs only)
 ├── command_test.go
@@ -109,7 +110,7 @@ core/application/<group>/<usecase>/
 └── handler_test.go (+ fakes_test.go for in-memory repositories)
 
 # Query use case
-core/application/<bc>/<aggregate>/<operation>/
+core/<bc>/application/<operation>/
 ├── query.go        ← Query struct + interface + Result/DTO types
 ├── handler.go      ← Handler struct, NewHandler(dep), Execute(ctx, query)
 ├── handler_test.go
@@ -237,7 +238,7 @@ the dashboard query handlers come online.
 
 ## Repository ports consumed
 
-All ports live in `core/domain/<aggregate>/service/`:
+All ports live in `core/<bc>/domain/repositories/` (non-repository ports of iam in `core/iam/domain/services/`):
 
 | Port | Methods | Used by |
 |------|---------|---------|
@@ -305,7 +306,7 @@ holds.
 Adding a new sentinel is local to the package that emits it:
 
 ```go
-// in core/domain/<aggregate>/errors.go
+// in core/<bc>/domain/aggregates/<aggregate>/errors.go
 var ErrSomethingWrong = failure.New("something wrong", failure.Validation)
 ```
 
@@ -328,11 +329,11 @@ to exercise failure paths. Tests verify behavior, not implementation.
 
 ## What is NOT in the application layer
 
-- HTTP routing, multipart parsing, auth middleware → `core/userinterface/api/v1/<bc>/` (per BC) + `platform/middleware/`
-- SQL queries → `core/infrastructure/<bc>/postgres/`
+- HTTP routing, multipart parsing, auth middleware → `core/<bc>/userinterface/api/` (per BC) + `core/platform/userinterface/api/httpx/`
+- SQL queries → `core/<bc>/infrastructure/postgres/`
 - Bazel/git invocations → `core/platform/infrastructure/{bazel,git}/`
-- Cobra command wiring → `core/userinterface/cli/<command>/`
-- JSON serialization → `core/userinterface/api/v1/<bc>/` DTOs (Published Language)
+- Cobra command wiring → `core/<bc>/userinterface/cli/<command>/`
+- JSON serialization → `core/<bc>/userinterface/api/` DTOs (Published Language)
 - Format-specific parsing (SARIF, LCOV) → `core/casefile/infrastructure/{sarif,lcov}/`
 
 The application layer is pure orchestration: load → mutate → save → dispatch

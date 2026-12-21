@@ -56,7 +56,7 @@ are enforced by `gavel judge` itself rather than restated here.
 
 ## Architecture rules
 
-- Domain imports nothing outside `core/domain/`
+- Domain imports nothing outside its own `domain/` (plus `core/shared` and `iam` for `TenantID`)
 - Application imports domain only
 - Userinterface imports application only, never domain or infrastructure
 - Infrastructure implements domain/application interfaces

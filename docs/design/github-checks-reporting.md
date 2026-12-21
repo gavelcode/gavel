@@ -42,7 +42,7 @@ bugs. `report` is the shape that mistake should have taken.
 ## Why the GitHub client is userinterface, not infrastructure
 
 The client consumes `checks.CheckRun`, a userinterface type. Putting it in
-`core/infrastructure/` would break the `userinterface`→ nothing-below rule the
+a context's `infrastructure/` would break the `userinterface`→ nothing-below rule the
 architecture gate enforces (`infrastructure` may not import `userinterface`).
 
 More fundamentally: a CLI's *outbound* HTTP call is a userinterface concern, not

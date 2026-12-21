@@ -56,9 +56,9 @@ SPA fallback, and middleware live under
   layers.** Everything is in `core/`. The server is a binary that wires the
   graph and hosts the chi listener.
 - **IAM is Vernon-strict, not flat CRUD.** Tenant, User, Session, and
-  APIToken are aggregates in `core/domain/iam/`. Application use cases for
-  login, token issuance, etc. live in `core/application/iam/`. Postgres
-  adapters in `core/infrastructure/iam/postgres/`.
+  APIToken are aggregates in `core/iam/domain/`. Application use cases for
+  login, token issuance, etc. live in `core/iam/application/`. Postgres
+  adapters in `core/iam/infrastructure/postgres/`.
 - **Handlers use the Published Language.** HTTP DTOs and the RFC 7807
   problem-details mapper live in `core/userinterface/api/v1/shared/`
   (cross-cutting) and the per-BC feature folders for resource DTOs.

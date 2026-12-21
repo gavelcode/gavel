@@ -25,9 +25,9 @@ go_library(
     deps = [
         "//core/domain/casefile/model/evidence",
         "//core/domain/casefile/model/qualitygate",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
+        "//core/iam/domain/model/tenant",
         "//core/infrastructure/platform/bazel/catalog",
         "//core/project/domain/model",
         "//core/project/domain/valueobjects/gatepolicy",

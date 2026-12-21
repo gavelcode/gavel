@@ -8,17 +8,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/application/iam/changepassword"
-	"github.com/usegavel/gavel/core/application/iam/createuser"
-	"github.com/usegavel/gavel/core/application/iam/deactivateuser"
-	"github.com/usegavel/gavel/core/application/iam/issuetoken"
-	"github.com/usegavel/gavel/core/application/iam/listmytokens"
-	"github.com/usegavel/gavel/core/application/iam/login"
-	"github.com/usegavel/gavel/core/application/iam/resolveprincipal"
-	"github.com/usegavel/gavel/core/application/iam/revoketoken"
-	tenantcreate "github.com/usegavel/gavel/core/application/iam/tenant/create"
-	tenantsuspend "github.com/usegavel/gavel/core/application/iam/tenant/suspend"
-	memiam "github.com/usegavel/gavel/core/infrastructure/iam/memory"
+	"github.com/usegavel/gavel/core/iam/application/changepassword"
+	"github.com/usegavel/gavel/core/iam/application/createuser"
+	"github.com/usegavel/gavel/core/iam/application/deactivateuser"
+	"github.com/usegavel/gavel/core/iam/application/issuetoken"
+	"github.com/usegavel/gavel/core/iam/application/listmytokens"
+	"github.com/usegavel/gavel/core/iam/application/login"
+	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/iam/application/revoketoken"
+	tenantcreate "github.com/usegavel/gavel/core/iam/application/tenant/create"
+	tenantsuspend "github.com/usegavel/gavel/core/iam/application/tenant/suspend"
+	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
 var testTime = time.Date(2026, time.June, 16, 12, 0, 0, 0, time.UTC)

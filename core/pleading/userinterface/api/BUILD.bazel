@@ -29,8 +29,8 @@ go_test(
     ],
     deps = [
         ":api",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "//core/pleading/application/file",
         "//core/pleading/application/get",
         "//core/pleading/application/list",

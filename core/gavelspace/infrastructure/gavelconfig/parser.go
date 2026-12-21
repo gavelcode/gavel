@@ -12,8 +12,8 @@ import (
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/project/application/getbykey"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectservice "github.com/usegavel/gavel/core/project/domain/service"

@@ -21,9 +21,9 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/gavelspace/domain/model"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 

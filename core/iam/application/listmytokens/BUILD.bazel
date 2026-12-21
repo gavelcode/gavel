@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "listmytokens",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+        "token_summary.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/application/listmytokens",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/domain/shared/failure",
+        "//core/iam/domain/model/user",
+        "//core/iam/domain/service",
+    ],
+)
+
+go_test(
+    name = "listmytokens_test",
+    srcs = [
+        "handler_internal_test.go",
+        "handler_test.go",
+    ],
+    embed = [":listmytokens"],
+    deps = [
+        "//core/iam/domain/model/apitoken",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "//core/iam/infrastructure/memory",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

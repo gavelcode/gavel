@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"

@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"

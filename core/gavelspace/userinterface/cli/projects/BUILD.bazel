@@ -20,9 +20,9 @@ go_test(
     srcs = ["projects_test.go"],
     deps = [
         ":projects",
-        "//core/domain/iam/model/tenant",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/model",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/model/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",

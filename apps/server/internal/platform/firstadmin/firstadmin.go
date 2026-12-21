@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/usegavel/gavel/core/infrastructure/iam/crypto"
+	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
 )
 
 func ResolvePassword(configured string, rng io.Reader) (password string, generated bool, err error) {

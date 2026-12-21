@@ -19,7 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )

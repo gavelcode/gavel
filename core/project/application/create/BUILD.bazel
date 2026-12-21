@@ -12,8 +12,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/application/shared/event",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/service",
     ],
@@ -28,7 +28,7 @@ go_test(
     ],
     deps = [
         ":create",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

@@ -41,7 +41,7 @@ go_test(
         "//core/application/casefile/judge",
         "//core/domain/casefile/model",
         "//core/domain/casefile/model/evidence/finding",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

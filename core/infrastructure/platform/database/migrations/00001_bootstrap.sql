@@ -11,7 +11,7 @@
 -- TEXT-free identity columns; they are persistence concerns the domain
 -- never sees.
 
--- IAM bounded context (core/domain/iam). These tables back the
+-- IAM bounded context (core/iam/domain). These tables back the
 -- Vernon-strict User/Session/APIToken/Tenant aggregates that replaced
 -- the original platform/identity package.
 

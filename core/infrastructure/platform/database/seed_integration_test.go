@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/user"
-	"github.com/usegavel/gavel/core/infrastructure/iam/argon2"
+	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
 )
 

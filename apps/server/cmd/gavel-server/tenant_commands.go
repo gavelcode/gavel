@@ -11,13 +11,13 @@ import (
 
 	"github.com/usegavel/gavel/apps/server/internal/platform/config"
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
-	tenantactivate "github.com/usegavel/gavel/core/application/iam/tenant/activate"
-	tenantprovision "github.com/usegavel/gavel/core/application/iam/tenant/provision"
-	tenantsuspend "github.com/usegavel/gavel/core/application/iam/tenant/suspend"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	"github.com/usegavel/gavel/core/infrastructure/iam/argon2"
-	"github.com/usegavel/gavel/core/infrastructure/iam/bootstrap"
-	pgiam "github.com/usegavel/gavel/core/infrastructure/iam/postgres"
+	tenantactivate "github.com/usegavel/gavel/core/iam/application/tenant/activate"
+	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
+	tenantsuspend "github.com/usegavel/gavel/core/iam/application/tenant/suspend"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
+	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 )
 

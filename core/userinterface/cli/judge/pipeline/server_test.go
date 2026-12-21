@@ -19,7 +19,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/application/casefile/judge"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"

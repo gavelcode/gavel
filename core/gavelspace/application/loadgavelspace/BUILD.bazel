@@ -13,9 +13,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/model/archpolicy",
     ],
@@ -26,8 +26,8 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":loadgavelspace",
-        "//core/domain/iam/model/tenant",
         "//core/gavelspace/domain/model",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/model/archpolicy",
         "@com_github_stretchr_testify//assert",

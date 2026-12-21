@@ -13,8 +13,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/application/casefile/list",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
     ],
 )
 
@@ -26,8 +26,8 @@ go_test(
     ],
     deps = [
         ":list",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

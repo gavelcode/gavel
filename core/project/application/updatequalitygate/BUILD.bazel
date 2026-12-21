@@ -22,8 +22,8 @@ go_library(
     deps = [
         "//core/application/shared/event",
         "//core/domain/casefile/model/qualitygate",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/service",
         "//core/project/domain/valueobjects/gatepolicy",
@@ -39,7 +39,7 @@ go_test(
     ],
     deps = [
         ":updatequalitygate",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

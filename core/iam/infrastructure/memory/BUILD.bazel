@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "memory",
+    srcs = [
+        "apitoken_repository.go",
+        "fake_hasher.go",
+        "fake_secret_generator.go",
+        "provisioner.go",
+        "session_repository.go",
+        "tenant_repository.go",
+        "user_repository.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/infrastructure/memory",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/model/apitoken",
+        "//core/iam/domain/model/session",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "//core/iam/domain/service",
+    ],
+)
+
+go_test(
+    name = "memory_test",
+    srcs = [
+        "fakes_test.go",
+        "iam_test.go",
+    ],
+    deps = [
+        ":memory",
+        "//core/iam/domain/model/apitoken",
+        "//core/iam/domain/model/session",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

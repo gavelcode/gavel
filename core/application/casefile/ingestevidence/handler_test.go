@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/createcasefile"
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/application/casefile/ingestevidence"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"

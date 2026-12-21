@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/application/shared/event"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
 )

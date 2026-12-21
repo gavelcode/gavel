@@ -16,7 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	casefilelist "github.com/usegavel/gavel/core/application/casefile/list"
 	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	memcf "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"

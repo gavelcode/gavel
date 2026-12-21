@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	list "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type fakeFindingLister struct {

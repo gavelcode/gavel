@@ -13,12 +13,12 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
-	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 func insertProjectWithKey(t *testing.T, testDB *database.DB, key, name string) projectmodel.Project {

@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	caseservice "github.com/usegavel/gavel/core/domain/casefile/service"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectservice "github.com/usegavel/gavel/core/domain/project/service"
+	projectservice "github.com/usegavel/gavel/core/project/domain/service"
 )
 
 type Handler struct {

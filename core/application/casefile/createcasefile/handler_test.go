@@ -11,9 +11,9 @@ import (
 
 	"github.com/usegavel/gavel/core/application/casefile/createcasefile"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
-	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 var testTenantExternal = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))

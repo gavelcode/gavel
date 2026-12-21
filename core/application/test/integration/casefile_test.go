@@ -20,8 +20,8 @@ import (
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 func TestCaseFileSubmitChainFullPipeline(t *testing.T) {

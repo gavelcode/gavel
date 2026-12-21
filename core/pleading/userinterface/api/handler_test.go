@@ -6,13 +6,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	projectgetbykey "github.com/usegavel/gavel/core/application/project/getbykey"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 )

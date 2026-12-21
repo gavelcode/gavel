@@ -12,8 +12,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/domain/casefile/model/evidence",
-        "//core/domain/project/valueobjects/language",
         "//core/domain/shared/failure",
+        "//core/project/domain/valueobjects/language",
     ],
 )
 
@@ -25,7 +25,7 @@ go_test(
     ],
     deps = [
         ":coverage",
-        "//core/domain/project/valueobjects/language",
+        "//core/project/domain/valueobjects/language",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

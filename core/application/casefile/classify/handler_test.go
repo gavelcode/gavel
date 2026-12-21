@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/application/casefile/classify"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func TestHandlerExecuteFirstAnalysisAllNew(t *testing.T) {

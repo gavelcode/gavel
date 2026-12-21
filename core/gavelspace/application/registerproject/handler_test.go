@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/google/uuid"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func TestHandlerRegistersExistingProject(t *testing.T) {

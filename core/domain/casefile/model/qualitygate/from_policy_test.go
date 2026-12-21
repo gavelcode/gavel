@@ -8,7 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 func policyOf(t *testing.T, subtype, strategy string, opts ...gatepolicy.RuleOption) gatepolicy.Policy {

@@ -1,0 +1,48 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "api",
+    srcs = [
+        "handler.go",
+        "mappers.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/userinterface/api",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/application/shared/apperr",
+        "//core/project/application/create",
+        "//core/project/application/getbykey",
+        "//core/project/application/list",
+        "//core/project/application/updatelanguages",
+        "//core/project/application/updatequalitygate",
+        "//core/userinterface/api/v1/gen",
+        "//core/userinterface/api/v1/server/httpx",
+        "//core/userinterface/api/v1/server/httpx/auth",
+    ],
+)
+
+go_test(
+    name = "api_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+        "mappers_test.go",
+    ],
+    deps = [
+        ":api",
+        "//core/domain/iam/model/tenant",
+        "//core/domain/shared/failure",
+        "//core/project/application/create",
+        "//core/project/application/getbykey",
+        "//core/project/application/list",
+        "//core/project/application/projectview",
+        "//core/project/application/updatelanguages",
+        "//core/project/application/updatequalitygate",
+        "//core/project/domain/model",
+        "//core/project/infrastructure/memory",
+        "//core/userinterface/api/v1/gen",
+        "//core/userinterface/api/v1/server/httpx/auth",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

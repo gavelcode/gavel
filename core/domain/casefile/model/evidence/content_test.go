@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/license"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 var (

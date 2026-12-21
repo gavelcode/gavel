@@ -9,9 +9,9 @@ import (
 	casefileget "github.com/usegavel/gavel/core/application/casefile/get"
 	casefilelist "github.com/usegavel/gavel/core/application/casefile/list"
 	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	"github.com/usegavel/gavel/core/application/project/projectview"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	"github.com/usegavel/gavel/core/project/application/projectview"
 )
 
 var (

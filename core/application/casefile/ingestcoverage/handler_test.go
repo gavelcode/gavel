@@ -12,7 +12,7 @@ import (
 	ingest "github.com/usegavel/gavel/core/application/casefile/ingestcoverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 func TestHandlerExecuteSuccessfulIngest(t *testing.T) {

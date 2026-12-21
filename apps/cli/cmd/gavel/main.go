@@ -32,8 +32,8 @@ import (
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/installer"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/runner"
 	"github.com/usegavel/gavel/core/infrastructure/platform/git"
-	"github.com/usegavel/gavel/core/infrastructure/project/archconfig"
-	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	"github.com/usegavel/gavel/core/project/infrastructure/archconfig"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge"
 )
 

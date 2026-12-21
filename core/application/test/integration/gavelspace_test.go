@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
-	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 func mustCreateGavelspace(t *testing.T, repo *memgavelspace.GavelspaceRepository, name string) string {

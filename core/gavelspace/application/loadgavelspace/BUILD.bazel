@@ -14,10 +14,10 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
-        "//core/domain/project/model/archpolicy",
         "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
+        "//core/project/domain/model",
+        "//core/project/domain/model/archpolicy",
     ],
 )
 
@@ -27,9 +27,9 @@ go_test(
     deps = [
         ":loadgavelspace",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
-        "//core/domain/project/model/archpolicy",
         "//core/gavelspace/domain/model",
+        "//core/project/domain/model",
+        "//core/project/domain/model/archpolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -3,7 +3,7 @@ package coverage
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 type LanguageStats struct {

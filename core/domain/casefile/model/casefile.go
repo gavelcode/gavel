@@ -14,8 +14,8 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/tracking"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/event"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type CaseFile struct {

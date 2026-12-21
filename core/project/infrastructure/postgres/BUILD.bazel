@@ -1,0 +1,54 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = [
+        "gate_rule_codec.go",
+        "project_detail_row.go",
+        "project_finder.go",
+        "project_repository.go",
+        "qg_rule_row.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/infrastructure/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/domain/casefile/model/qualitygate",
+        "//core/domain/iam/model/tenant",
+        "//core/domain/shared/failure",
+        "//core/infrastructure/platform/database",
+        "//core/project/application/get",
+        "//core/project/application/getbykey",
+        "//core/project/application/list",
+        "//core/project/domain/model",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = [
+        "gate_rule_codec_internal_test.go",
+        "project_repository_integration_test.go",
+        "query_finder_integration_test.go",
+        "test_helpers_test.go",
+    ],
+    embed = [":postgres"],
+    deps = [
+        "//core/domain/casefile/model",
+        "//core/domain/casefile/model/evidence",
+        "//core/domain/casefile/model/evidence/finding",
+        "//core/domain/casefile/model/verdict",
+        "//core/domain/iam/model/tenant",
+        "//core/infrastructure/casefile/postgres",
+        "//core/infrastructure/platform/database",
+        "//core/infrastructure/platform/database/testkit",
+        "//core/project/domain/model",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

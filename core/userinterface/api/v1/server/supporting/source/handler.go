@@ -9,8 +9,8 @@ import (
 
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	projectgetbykey "github.com/usegavel/gavel/core/application/project/getbykey"
 	"github.com/usegavel/gavel/core/application/shared/apperr"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"

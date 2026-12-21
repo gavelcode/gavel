@@ -130,14 +130,14 @@ Project by `ProjectID` (not contained in memory).
 - **Events to keep emitting**: `QualityGateUpdated`, `LanguagesUpdated`,
   `TargetPatternUpdated`, `ExcludePatternsUpdated`, `ArchitecturePolicyUpdated`
   on the matching `Update*`. Wholesale replacement, not partial mutation.
-- **Tests to re-run / extend**: `core/domain/project/model/*_test.go` for
-  invariants and event emission. Sub-models: `core/domain/project/valueobjects/gatepolicy/*_test.go`
+- **Tests to re-run / extend**: `core/project/domain/model/*_test.go` for
+  invariants and event emission. Sub-models: `core/project/domain/valueobjects/gatepolicy/*_test.go`
   for policy validation and `core/domain/casefile/model/qualitygate/from_policy_test.go`
   for turning a policy into a gate. Application:
-  `core/application/project/{updatequalitygate,updatelanguages}/handler_test.go`.
-- **File map**: `core/domain/project/model/{project.go, project_id.go, events.go, errors.go}`
-  + `core/domain/project/valueobjects/{gatepolicy,language}/*.go`
-  + `core/domain/project/service/repository.go`.
+  `core/project/application/{updatequalitygate,updatelanguages}/handler_test.go`.
+- **File map**: `core/project/domain/model/{project.go, project_id.go, events.go, errors.go}`
+  + `core/project/domain/valueobjects/{gatepolicy,language}/*.go`
+  + `core/project/domain/service/repository.go`.
 
 ---
 

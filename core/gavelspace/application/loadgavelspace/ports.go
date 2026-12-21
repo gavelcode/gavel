@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/archpolicy"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
 )
 
 type ArchPolicyLoader interface {

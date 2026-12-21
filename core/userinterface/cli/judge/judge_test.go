@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -31,11 +31,11 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
-	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge/pipeline"
 )
 

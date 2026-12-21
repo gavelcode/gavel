@@ -16,15 +16,15 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/ingestevidence"
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
-	projectcreate "github.com/usegavel/gavel/core/application/project/create"
-	"github.com/usegavel/gavel/core/application/project/updatequalitygate"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
+	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/gavelspace/domain/model"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
-	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 type crossBCFixture struct {

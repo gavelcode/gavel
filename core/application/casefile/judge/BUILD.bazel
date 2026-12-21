@@ -21,8 +21,8 @@ go_library(
         "//core/domain/casefile/model/verdict",
         "//core/domain/casefile/service",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/service",
         "//core/domain/shared/failure",
+        "//core/project/domain/service",
     ],
 )
 
@@ -42,8 +42,8 @@ go_test(
         "//core/domain/casefile/model/qualitygate",
         "//core/domain/casefile/model/verdict",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
-        "//core/domain/project/valueobjects/gatepolicy",
+        "//core/project/domain/model",
+        "//core/project/domain/valueobjects/gatepolicy",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

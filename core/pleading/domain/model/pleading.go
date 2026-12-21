@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/event"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type Pleading struct {

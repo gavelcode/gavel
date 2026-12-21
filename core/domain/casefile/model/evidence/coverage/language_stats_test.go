@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 func TestNewLanguageCoverage(t *testing.T) {

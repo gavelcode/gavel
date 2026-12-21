@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getbaseline",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/getbaseline",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/domain/iam/model/tenant",
+        "//core/domain/shared/failure",
+        "//core/project/application/getbykey",
+        "//core/project/domain/model",
+        "//core/project/domain/service",
+    ],
+)
+
+go_test(
+    name = "getbaseline_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":getbaseline",
+        "//core/domain/iam/model/tenant",
+        "//core/domain/shared/failure",
+        "//core/project/application/projectview",
+        "//core/project/domain/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

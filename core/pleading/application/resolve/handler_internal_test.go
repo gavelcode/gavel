@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type stubRepo struct {

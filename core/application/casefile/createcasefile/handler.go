@@ -8,7 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/application/shared/event"
 	casefilemodel "github.com/usegavel/gavel/core/domain/casefile/model"
 	caseservice "github.com/usegavel/gavel/core/domain/casefile/service"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectservice "github.com/usegavel/gavel/core/project/domain/service"
 )

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/iam/resolveprincipal"
+	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 )
 

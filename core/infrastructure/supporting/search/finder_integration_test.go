@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"

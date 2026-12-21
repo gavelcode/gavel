@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 var errNotFound = errors.New("not found")

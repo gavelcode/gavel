@@ -23,7 +23,7 @@ import (
 	corejudge "github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"

@@ -6,7 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/service",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/domain/iam/model/tenant",
         "//core/gavelspace/domain/model",
+        "//core/iam/domain/model/tenant",
     ],
 )

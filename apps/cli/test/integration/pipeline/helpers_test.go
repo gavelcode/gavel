@@ -22,7 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/lcov"
 	memcasefile "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"

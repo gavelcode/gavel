@@ -13,8 +13,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/domain/casefile/model/qualitygate",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "//core/infrastructure/platform/database",
         "//core/project/application/get",
         "//core/project/application/getbykey",
@@ -40,7 +40,7 @@ go_test(
         "//core/domain/casefile/model/evidence",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/verdict",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/infrastructure/casefile/postgres",
         "//core/infrastructure/platform/database",
         "//core/infrastructure/platform/database/testkit",

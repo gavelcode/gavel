@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"

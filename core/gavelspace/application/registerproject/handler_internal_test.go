@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type stubRepo struct {

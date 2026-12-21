@@ -8,7 +8,7 @@ go_library(
     deps = [
         "//core/domain/casefile/model",
         "//core/domain/casefile/model/evidence/finding",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
     ],
 )

@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type Handler struct {

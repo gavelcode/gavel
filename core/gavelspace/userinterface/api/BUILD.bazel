@@ -29,7 +29,6 @@ go_test(
     ],
     deps = [
         ":api",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
         "//core/gavelspace/application/create",
         "//core/gavelspace/application/get",
@@ -39,6 +38,7 @@ go_test(
         "//core/gavelspace/domain/model",
         "//core/gavelspace/domain/service",
         "//core/gavelspace/infrastructure/memory",
+        "//core/iam/domain/model/tenant",
         "//core/userinterface/api/v1/gen",
         "//core/userinterface/api/v1/server/httpx",
         "//core/userinterface/api/v1/server/httpx/auth",

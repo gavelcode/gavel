@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	projectget "github.com/usegavel/gavel/core/project/application/get"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"

@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/application/iam/login"
-	"github.com/usegavel/gavel/core/application/iam/resolveprincipal"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	"github.com/usegavel/gavel/core/domain/iam/model/user"
-	memiam "github.com/usegavel/gavel/core/infrastructure/iam/memory"
+	"github.com/usegavel/gavel/core/iam/application/login"
+	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
 )
 

@@ -1,0 +1,46 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = [
+        "apitoken_repo.go",
+        "helpers.go",
+        "scanner.go",
+        "session_repo.go",
+        "tenant_provisioner.go",
+        "tenant_repo.go",
+        "user_repo.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/infrastructure/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/model/apitoken",
+        "//core/iam/domain/model/session",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "//core/iam/domain/service",
+        "//core/infrastructure/platform/database",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgconn",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = [
+        "integration_test.go",
+        "tenant_provisioner_integration_test.go",
+    ],
+    deps = [
+        ":postgres",
+        "//core/iam/domain/model/apitoken",
+        "//core/iam/domain/model/session",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "//core/infrastructure/platform/database",
+        "//core/infrastructure/platform/database/testkit",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

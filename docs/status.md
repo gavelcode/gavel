@@ -84,7 +84,7 @@ moves.
   `apps/server/internal/api/v1/`, not here.
 - `bazel test //core/...` green across every package.
 
-## IAM bounded context (`core/domain/iam/`)
+## IAM bounded context (`core/iam/domain/`)
 
 The `apps/server/internal/platform/identity/` package — flat CRUD wrapping
 `User`, `Session`, `APIToken` — was deleted and replaced by a Vernon-strict
@@ -102,17 +102,17 @@ bounded context in `core/`.
   re-validates via `Reconstitute*`.
 - **Repository ports**: `TenantRepository`, `UserRepository`,
   `SessionRepository`, `APITokenRepository` in
-  `core/domain/iam/service/`. Domain services (`PasswordHasher`,
+  `core/iam/domain/service/`. Domain services (`PasswordHasher`,
   `SecretGenerator`) are ports there too.
-- **Application** (`core/application/iam/`): nine use cases — `login`,
+- **Application** (`core/iam/application/`): nine use cases — `login`,
   `changepassword`, `createuser`, `deactivateuser`, `issuetoken`,
   `revoketoken`, `resolveprincipal`, `tenant/create`, `tenant/suspend`,
   plus a `listmytokens` read.
-- **Infrastructure**: `core/infrastructure/iam/argon2/` (PasswordHasher),
-  `core/infrastructure/iam/crypto/` (SecretGenerator),
-  `core/infrastructure/iam/memory/` (in-memory repos + `FakeHasher` +
+- **Infrastructure**: `core/iam/infrastructure/argon2/` (PasswordHasher),
+  `core/iam/infrastructure/crypto/` (SecretGenerator),
+  `core/iam/infrastructure/memory/` (in-memory repos + `FakeHasher` +
   `FakeSecretGenerator` for tests), and
-  `core/infrastructure/iam/postgres/` (PostgreSQL repos against the
+  `core/iam/infrastructure/postgres/` (PostgreSQL repos against the
   `iam_tenants` / `iam_users` / `iam_sessions` / `iam_api_tokens`
   tables; `iam_sessions` keys on a `SessionID` UUID with a UNIQUE
   `token_hash` for the cookie lookup, mirroring `iam_api_tokens`).

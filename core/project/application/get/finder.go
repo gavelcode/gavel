@@ -3,7 +3,7 @@ package get
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/project/application/projectview"
 )
 

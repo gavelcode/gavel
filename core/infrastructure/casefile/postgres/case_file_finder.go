@@ -7,7 +7,7 @@ import (
 
 	casefileget "github.com/usegavel/gavel/core/application/casefile/get"
 	casefilelist "github.com/usegavel/gavel/core/application/casefile/list"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 )
 

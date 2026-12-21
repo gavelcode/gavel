@@ -15,7 +15,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/iam/resolveprincipal",
+        "//core/iam/application/resolveprincipal",
         "//core/userinterface/api/v1/server/httpx",
     ],
 )
@@ -30,11 +30,11 @@ go_test(
     ],
     deps = [
         ":auth",
-        "//core/application/iam/login",
-        "//core/application/iam/resolveprincipal",
-        "//core/domain/iam/model/tenant",
-        "//core/domain/iam/model/user",
-        "//core/infrastructure/iam/memory",
+        "//core/iam/application/login",
+        "//core/iam/application/resolveprincipal",
+        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/model/user",
+        "//core/iam/infrastructure/memory",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

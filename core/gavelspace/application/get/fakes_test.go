@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/gavelspace/application/get"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type fakeGavelspaceGetter struct {

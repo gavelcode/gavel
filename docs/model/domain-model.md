@@ -48,7 +48,7 @@ interpretation. Key Vernon rules applied throughout:
 > **CaseFile**. Two further bounded contexts exist as full Vernon-strict BCs and
 > are not re-documented here: **Pleading** (`core/pleading/domain/` — the petition
 > to judge a change, surfaced as "pull request"; `open → merged | closed`) and
-> **IAM** (`core/domain/iam/` — `Tenant`, `User`, `Session`, `APIToken`). See
+> **IAM** (`core/iam/domain/` — `Tenant`, `User`, `Session`, `APIToken`). See
 > [status.md](../status.md) for their current shape.
 
 ### Gavelspace

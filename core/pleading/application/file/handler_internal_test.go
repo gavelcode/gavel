@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )

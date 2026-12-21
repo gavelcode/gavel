@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 func TestGavelspaceRepositorySaveAndFindByName(t *testing.T) {

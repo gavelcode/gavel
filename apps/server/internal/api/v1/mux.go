@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/usegavel/gavel/core/domain/iam/model/apitoken"
-	"github.com/usegavel/gavel/core/domain/iam/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/model/user"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
 	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"

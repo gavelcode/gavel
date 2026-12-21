@@ -37,8 +37,8 @@ go_test(
     ],
     deps = [
         ":database",
-        "//core/domain/iam/model/user",
-        "//core/infrastructure/iam/argon2",
+        "//core/iam/domain/model/user",
+        "//core/iam/infrastructure/argon2",
         "//core/infrastructure/platform/database/testkit",
         "@com_github_pressly_goose_v3//:goose",
         "@com_github_stretchr_testify//assert",

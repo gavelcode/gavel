@@ -15,11 +15,11 @@ import (
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	tenantprovision "github.com/usegavel/gavel/core/application/iam/tenant/provision"
-	usermodel "github.com/usegavel/gavel/core/domain/iam/model/user"
-	"github.com/usegavel/gavel/core/infrastructure/iam/argon2"
-	"github.com/usegavel/gavel/core/infrastructure/iam/bootstrap"
-	pgiam "github.com/usegavel/gavel/core/infrastructure/iam/postgres"
+	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
+	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
+	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 )
 

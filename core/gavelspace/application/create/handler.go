@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/application/shared/event"
-	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	gsservice "github.com/usegavel/gavel/core/gavelspace/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type Handler struct {

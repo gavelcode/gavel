@@ -15,8 +15,8 @@ go_library(
         "//core/application/shared/event",
         "//core/domain/casefile/model",
         "//core/domain/casefile/service",
-        "//core/domain/iam/model/tenant",
         "//core/domain/shared/failure",
+        "//core/iam/domain/model/tenant",
         "//core/project/domain/model",
         "//core/project/domain/service",
     ],
@@ -32,7 +32,7 @@ go_test(
     deps = [
         "//core/domain/casefile/model",
         "//core/domain/casefile/model/evidence/finding",
-        "//core/domain/iam/model/tenant",
+        "//core/iam/domain/model/tenant",
         "//core/infrastructure/casefile/memory",
         "//core/project/domain/model",
         "//core/project/infrastructure/memory",

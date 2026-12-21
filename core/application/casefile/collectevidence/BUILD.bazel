@@ -26,6 +26,7 @@ go_library(
 go_test(
     name = "collectevidence_test",
     srcs = [
+        "batcher_test.go",
         "bridges_test.go",
         "command_test.go",
         "executions_internal_test.go",

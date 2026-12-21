@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	pleadingfile "github.com/usegavel/gavel/core/application/pleading/file"
-	pleadingresolve "github.com/usegavel/gavel/core/application/pleading/resolve"
 	projectcreate "github.com/usegavel/gavel/core/application/project/create"
-	pleadingmodel "github.com/usegavel/gavel/core/domain/pleading/model"
-	mempleading "github.com/usegavel/gavel/core/infrastructure/pleading/memory"
 	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
+	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
+	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
+	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 )
 
 func mustCreateProject(t *testing.T, projectRepo *memproject.ProjectRepository, key string) string {

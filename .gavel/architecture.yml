@@ -1,8 +1,8 @@
 layers:
-  domain:         ["core/domain/..."]
-  application:    ["core/application/..."]
-  infrastructure: ["core/infrastructure/..."]
-  userinterface:  ["core/userinterface/..."]
+  domain:         ["core/domain/...", "core/**/domain/..."]
+  application:    ["core/application/...", "core/**/application/..."]
+  infrastructure: ["core/infrastructure/...", "core/**/infrastructure/..."]
+  userinterface:  ["core/userinterface/...", "core/**/userinterface/..."]
 
 rules:
   - name: domain-imports-nothing
@@ -28,7 +28,7 @@ rules:
 detect_cycles: true
 
 ddd:
-  domain: ["core/domain/..."]
+  domain: ["core/domain/...", "core/**/domain/..."]
   kernel: ["core/domain/shared/..."]
   roles:
     aggregates: [model]

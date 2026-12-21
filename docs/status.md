@@ -134,7 +134,7 @@ and logged once; it is hashed with a per-install random Argon2id salt.
 > (status transitions with rules, invariants on filing, domain events) the
 > "no domain logic" carve-out no longer held, so they were promoted from a
 > flat `apps/server/` CRUD struct to the **Pleading** aggregate in
-> `core/domain/pleading/`. IAM was promoted for the same reason.
+> `core/pleading/domain/`. IAM was promoted for the same reason.
 
 ## `apps/server/` (composition root)
 

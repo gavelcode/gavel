@@ -7,8 +7,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {
@@ -82,7 +83,7 @@ func TestHandlerExecuteDrainsEvent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEmpty(t, result.Events, "QualityGateUpdated event drained to caller")
-	assert.Equal(t, projectmodel.EventNameQualityGateUpdated, result.Events[len(result.Events)-1].Name)
+	assert.Equal(t, aggregates.EventNameQualityGateUpdated, result.Events[len(result.Events)-1].Name)
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
@@ -127,9 +128,9 @@ func mustCommand(t *testing.T, projectID string, input updatequalitygate.Input) 
 	return cmd
 }
 
-func mustProject(t *testing.T) projectmodel.Project {
+func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenant, "svc", "svc", "//svc/...")
+	p, err := aggregates.NewProject(testTenant, "svc", "svc", "//svc/...")
 	require.NoError(t, err)
 	return p
 }

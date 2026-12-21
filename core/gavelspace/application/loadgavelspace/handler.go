@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 type Handler struct {
@@ -84,10 +84,10 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	return Result{Gavelspace: gavelspace, Projects: projects, View: buildView(gavelspace, projects)}, nil
 }
 
-func filterByName(projects []projectmodel.Project, name string) []projectmodel.Project {
+func filterByName(projects []aggregates.Project, name string) []aggregates.Project {
 	for _, p := range projects {
 		if p.Name() == name {
-			return []projectmodel.Project{p}
+			return []aggregates.Project{p}
 		}
 	}
 	return nil

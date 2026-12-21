@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type BaselineFetcher interface {
@@ -19,7 +19,7 @@ type RemoteBaseline struct {
 }
 
 type FingerprintSeeder interface {
-	PreloadFingerprints(projectID projectmodel.ProjectID, branch string, fingerprints []finding.FingerprintID)
+	PreloadFingerprints(projectID valueobjects.ProjectID, branch string, fingerprints []finding.FingerprintID)
 }
 
-type ProjectRepository = projectservice.ProjectRepository
+type ProjectRepository = repositories.ProjectRepository

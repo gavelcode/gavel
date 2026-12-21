@@ -12,14 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
-func seedProjectInRepo(t *testing.T, fixture *testFixture) projectmodel.Project {
+func seedProjectInRepo(t *testing.T, fixture *testFixture) aggregates.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := projectmodel.NewProject(tenantID, "ingest-test", "Ingest Test", "//...")
+	p, err := aggregates.NewProject(tenantID, "ingest-test", "Ingest Test", "//...")
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, fixture.projRepo.Save(context.Background(), p))

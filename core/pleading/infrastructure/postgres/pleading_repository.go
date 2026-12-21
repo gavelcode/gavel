@@ -9,13 +9,14 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
-	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-var _ pleadingservice.PleadingRepository = (*Repository)(nil)
+var _ pleadingrepo.PleadingRepository = (*Repository)(nil)
 
 var errPleadingNotFound = failure.New("pleading not found", failure.NotFound)
 
@@ -27,7 +28,7 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, pleading model.Pleading) error {
+func (r *Repository) Save(ctx context.Context, pleading pleadingagg.Pleading) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE pleadings SET
 			project_id = ?,
@@ -77,7 +78,7 @@ func (r *Repository) Save(ctx context.Context, pleading model.Pleading) error {
 	return nil
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pleadingID model.PleadingID) (model.Pleading, error) {
+func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pleadingID pleadingvo.PleadingID) (pleadingagg.Pleading, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, project_id, number, title, petitioner, status, source_branch, target_branch, commit_sha
 		FROM pleadings WHERE id = ? AND tenant_id = ?
@@ -90,17 +91,17 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, ple
 	)
 	if err := row.Scan(&rawID, &rawProjectID, &number, &title, &petitioner, &statusStr, &sourceBranch, &targetBranch, &commitSHA); err != nil {
 		if err == sql.ErrNoRows {
-			return model.Pleading{}, fmt.Errorf("%w: %s", errPleadingNotFound, pleadingID.String())
+			return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", errPleadingNotFound, pleadingID.String())
 		}
-		return model.Pleading{}, fmt.Errorf("scan pleading: %w", err)
+		return pleadingagg.Pleading{}, fmt.Errorf("scan pleading: %w", err)
 	}
 
-	pleadingID = model.NewPleadingID(rawID)
-	projectID := projectmodel.NewProjectID(rawProjectID)
-	status, err := model.NewStatus(statusStr)
+	pleadingID = pleadingvo.NewPleadingID(rawID)
+	projectID := projectvo.NewProjectID(rawProjectID)
+	status, err := pleadingvo.NewStatus(statusStr)
 	if err != nil {
-		return model.Pleading{}, fmt.Errorf("reconstitute pleading status: %w", err)
+		return pleadingagg.Pleading{}, fmt.Errorf("reconstitute pleading status: %w", err)
 	}
 
-	return model.ReconstitutePleading(pleadingID, tenantID, projectID, number, title, petitioner, sourceBranch, targetBranch, commitSHA, status)
+	return pleadingagg.ReconstitutePleading(pleadingID, tenantID, projectID, number, title, petitioner, sourceBranch, targetBranch, commitSHA, status)
 }

@@ -5,32 +5,34 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type fakeGavelspaceRepo struct {
-	gavelspaces map[string]gsmodel.Gavelspace
+	gavelspaces map[string]aggregates.Gavelspace
 	saveErr     error
 }
 
 func newFakeGavelspaceRepo() *fakeGavelspaceRepo {
-	return &fakeGavelspaceRepo{gavelspaces: map[string]gsmodel.Gavelspace{}}
+	return &fakeGavelspaceRepo{gavelspaces: map[string]aggregates.Gavelspace{}}
 }
 
-func (r *fakeGavelspaceRepo) seed(gs gsmodel.Gavelspace) {
+func (r *fakeGavelspaceRepo) seed(gs aggregates.Gavelspace) {
 	r.gavelspaces[gs.ID().String()] = gs
 }
 
-func (r *fakeGavelspaceRepo) FindByName(_ context.Context, _ tenant.TenantID, name gsmodel.GavelspaceID) (gsmodel.Gavelspace, error) {
+func (r *fakeGavelspaceRepo) FindByName(_ context.Context, _ tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	gs, ok := r.gavelspaces[name.String()]
 	if !ok {
-		return gsmodel.Gavelspace{}, fmt.Errorf("gavelspace not found: %s", name)
+		return aggregates.Gavelspace{}, fmt.Errorf("gavelspace not found: %s", name)
 	}
 	return gs, nil
 }
 
-func (r *fakeGavelspaceRepo) Save(_ context.Context, gs gsmodel.Gavelspace) error {
+func (r *fakeGavelspaceRepo) Save(_ context.Context, gs aggregates.Gavelspace) error {
 	if r.saveErr != nil {
 		return r.saveErr
 	}

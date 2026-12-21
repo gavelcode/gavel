@@ -15,12 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -41,22 +43,22 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 	require.NoError(t, err)
 }
 
-func insertProject(t *testing.T, testDB *database.DB, key, name string) projectmodel.Project {
+func insertProject(t *testing.T, testDB *database.DB, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantID, key, name, "//"+key+"/...")
+	project, err := projectagg.NewProject(testTenantID, key, name, "//"+key+"/...")
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
 
-func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string, projects []projectmodel.Project) gsmodel.Gavelspace {
+func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string, projects []projectagg.Project) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, name)
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, name)
 	require.NoError(t, err)
 	now := time.Now().UTC()
 	for _, project := range projects {
-		ref, err := gsmodel.NewProjectRef(project.ID(), project.TargetPattern())
+		ref, err := gavelspacevo.NewProjectRef(project.ID(), project.TargetPattern())
 		require.NoError(t, err)
 		require.NoError(t, gavelspace.AddProject(ref, now))
 	}
@@ -65,7 +67,7 @@ func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string
 	return gavelspace
 }
 
-func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, projectID projectmodel.ProjectID, commitSHA string) {
+func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string) {
 	t.Helper()
 	startedAt := time.Now().UTC()
 	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, "main", startedAt, startedAt)
@@ -101,10 +103,10 @@ func TestRepoSaveAndFindByName(t *testing.T) {
 
 	project := insertProject(t, testDB, "core", "Core")
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "my-monorepo")
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gsmodel.NewProjectRef(project.ID(), project.TargetPattern())
+	ref, err := gavelspacevo.NewProjectRef(project.ID(), project.TargetPattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 
@@ -126,15 +128,15 @@ func TestRepoSaveUpdatesExistingGavelspace(t *testing.T) {
 	projectAlpha := insertProject(t, testDB, "alpha", "Alpha")
 	projectBeta := insertProject(t, testDB, "beta", "Beta")
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "evolving")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "evolving")
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gsmodel.NewProjectRef(projectAlpha.ID(), projectAlpha.TargetPattern())
+	ref, err := gavelspacevo.NewProjectRef(projectAlpha.ID(), projectAlpha.TargetPattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
-	ref2, err := gsmodel.NewProjectRef(projectBeta.ID(), projectBeta.TargetPattern())
+	ref2, err := gavelspacevo.NewProjectRef(projectBeta.ID(), projectBeta.TargetPattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref2, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -148,7 +150,7 @@ func TestRepoFindByNameNotFound(t *testing.T) {
 	testDB := setupDB(t)
 	repo := gspostgres.NewRepository(testDB)
 
-	name, err := gsmodel.NewGavelspaceID("nonexistent")
+	name, err := gavelspacevo.NewGavelspaceID("nonexistent")
 	require.NoError(t, err)
 
 	_, err = repo.FindByName(context.Background(), testTenantID, name)
@@ -162,7 +164,7 @@ func TestRepoFindByNameReturnsErrorOnCancelledContext(t *testing.T) {
 
 	insertGavelspaceWithProjects(t, testDB, "ctx-test", nil)
 
-	name, err := gsmodel.NewGavelspaceID("ctx-test")
+	name, err := gavelspacevo.NewGavelspaceID("ctx-test")
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -176,7 +178,7 @@ func TestRepoSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	repo := gspostgres.NewRepository(testDB)
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "will-fail")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "will-fail")
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -191,7 +193,7 @@ func TestRepoSaveWithEmptyProjects(t *testing.T) {
 	repo := gspostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "empty")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "empty")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
@@ -207,7 +209,7 @@ func TestFinderList(t *testing.T) {
 
 	projectAlpha := insertProject(t, testDB, "alpha", "Alpha")
 	projectBeta := insertProject(t, testDB, "beta", "Beta")
-	insertGavelspaceWithProjects(t, testDB, "mono-a", []projectmodel.Project{projectAlpha, projectBeta})
+	insertGavelspaceWithProjects(t, testDB, "mono-a", []projectagg.Project{projectAlpha, projectBeta})
 	insertGavelspaceWithProjects(t, testDB, "mono-b", nil)
 
 	items, total, err := finder.List(ctx, testTenantID, 10, 0)
@@ -270,7 +272,7 @@ func TestFinderGetByName(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "core", "Core")
-	insertGavelspaceWithProjects(t, testDB, "detail-test", []projectmodel.Project{project})
+	insertGavelspaceWithProjects(t, testDB, "detail-test", []projectagg.Project{project})
 
 	detail, err := finder.GetByName(ctx, testTenantID, "detail-test")
 	require.NoError(t, err)
@@ -288,7 +290,7 @@ func TestFinderGetByNameWithLatestVerdict(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "judged", "Judged")
-	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectmodel.Project{project})
+	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectagg.Project{project})
 	insertCaseFileWithPassingVerdict(t, testDB, project.ID(), "sha-pass")
 
 	detail, err := finder.GetByName(ctx, testTenantID, "verdict-test")
@@ -325,7 +327,7 @@ func TestFinderFindGavelspaceNameByProjectID(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "linked", "Linked")
-	insertGavelspaceWithProjects(t, testDB, "find-by-proj", []projectmodel.Project{project})
+	insertGavelspaceWithProjects(t, testDB, "find-by-proj", []projectagg.Project{project})
 
 	name, found, err := finder.FindGavelspaceNameByProjectID(ctx, project.ID().String())
 	require.NoError(t, err)
@@ -423,7 +425,7 @@ func TestFinderGetByNameReturnsErrorOnProjectRefQueryFailure(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "ref-break", "Ref Break")
-	insertGavelspaceWithProjects(t, testDB, "proj-ref-break", []projectmodel.Project{project})
+	insertGavelspaceWithProjects(t, testDB, "proj-ref-break", []projectagg.Project{project})
 
 	_, err := testDB.ExecContext(ctx,
 		"ALTER TABLE projects RENAME TO projects_corrupted")
@@ -443,12 +445,12 @@ func TestRepoSaveReturnsErrorOnForeignKeyViolation(t *testing.T) {
 	repo := gspostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "fk-fail")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "fk-fail")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
-	fakeID := projectmodel.NewProjectID(uuid.New())
-	ref, err := gsmodel.NewProjectRef(fakeID, "//fake/...")
+	fakeID := projectvo.NewProjectID(uuid.New())
+	ref, err := gavelspacevo.NewProjectRef(fakeID, "//fake/...")
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
 
@@ -463,7 +465,7 @@ func TestRepoFindByNameReturnsErrorOnProjectRefSchemaCorruption(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "repo-break", "Repo Break")
-	gavelspace := insertGavelspaceWithProjects(t, testDB, "repo-schema", []projectmodel.Project{project})
+	gavelspace := insertGavelspaceWithProjects(t, testDB, "repo-schema", []projectagg.Project{project})
 
 	_, err := testDB.ExecContext(ctx,
 		"ALTER TABLE gavelspace_projects RENAME COLUMN target_pattern TO target_pattern_corrupted")
@@ -484,7 +486,7 @@ func TestRepoFindByNameReturnsErrorOnCorruptedTargetPattern(t *testing.T) {
 	ctx := context.Background()
 
 	project := insertProject(t, testDB, "corrupt-ref", "Corrupt Ref")
-	gavelspace := insertGavelspaceWithProjects(t, testDB, "corrupt-pattern", []projectmodel.Project{project})
+	gavelspace := insertGavelspaceWithProjects(t, testDB, "corrupt-pattern", []projectagg.Project{project})
 
 	_, err := testDB.ExecContext(ctx,
 		"UPDATE gavelspace_projects SET target_pattern = '' WHERE gavelspace_name = ?",

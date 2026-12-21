@@ -6,8 +6,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/gavelspace/domain/model",
-        "//core/gavelspace/domain/service",
+        "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/domain/repositories",
+        "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/model/tenant",
         "//core/shared/domain/failure",
     ],
@@ -18,7 +19,8 @@ go_test(
     srcs = ["gavelspace_repository_test.go"],
     deps = [
         ":memory",
-        "//core/gavelspace/domain/model",
+        "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/model/tenant",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

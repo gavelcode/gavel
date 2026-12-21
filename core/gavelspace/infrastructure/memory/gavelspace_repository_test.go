@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
-
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
@@ -18,7 +18,7 @@ func TestGavelspaceRepositorySaveAndFindByName(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -32,7 +32,7 @@ func TestGavelspaceRepositoryFindByNameNotFound(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	name, err := gsmodel.NewGavelspaceID("nonexistent")
+	name, err := valueobjects.NewGavelspaceID("nonexistent")
 	require.NoError(t, err)
 
 	_, err = repo.FindByName(ctx, testTenantID, name)
@@ -43,7 +43,7 @@ func TestGavelspaceRepositorySaveOverwrites(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -60,7 +60,7 @@ func TestGavelspaceRepositoryIsolatesByTenant(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, gavelspace))
 

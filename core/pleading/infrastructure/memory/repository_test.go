@@ -9,19 +9,20 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/memory"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestPleadingRepository_SaveAndFindByID(t *testing.T) {
 	repo := memory.NewPleadingRepository()
 	ctx := context.Background()
 
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := projectvo.NewProjectID(uuid.New())
 
 	testTenant := tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
-	pleading, err := model.FilePleading(testTenant, projectID, 1, "Fix bug", "alice", "feature", "main", "abc123")
+	pleading, err := pleadingagg.FilePleading(testTenant, projectID, 1, "Fix bug", "alice", "feature", "main", "abc123")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, pleading))
@@ -36,7 +37,7 @@ func TestPleadingRepository_FindByID_NotFound(t *testing.T) {
 	repo := memory.NewPleadingRepository()
 	ctx := context.Background()
 
-	id := model.NewPleadingID(uuid.New())
+	id := pleadingvo.NewPleadingID(uuid.New())
 	testTenant := tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	_, err := repo.FindByID(ctx, testTenant, id)
 	require.Error(t, err)

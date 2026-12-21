@@ -8,23 +8,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 )
 
 type stubRepo struct {
-	gs      gsmodel.Gavelspace
+	gs      aggregates.Gavelspace
 	findErr error
 }
 
-func (s *stubRepo) FindByName(_ context.Context, _ tenant.TenantID, _ gsmodel.GavelspaceID) (gsmodel.Gavelspace, error) {
+func (s *stubRepo) FindByName(_ context.Context, _ tenant.TenantID, _ valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	if s.findErr != nil {
-		return gsmodel.Gavelspace{}, s.findErr
+		return aggregates.Gavelspace{}, s.findErr
 	}
 	return s.gs, nil
 }
 
-func (s *stubRepo) Save(_ context.Context, _ gsmodel.Gavelspace) error { return nil }
+func (s *stubRepo) Save(_ context.Context, _ aggregates.Gavelspace) error { return nil }
 
 func TestExecuteInvalidGavelspaceNameFromDomain(t *testing.T) {
 	handler := &Handler{gavelspaces: &stubRepo{}}

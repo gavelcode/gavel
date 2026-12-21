@@ -15,31 +15,32 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
-func insertProjectWithKey(t *testing.T, testDB *database.DB, key, name string) projectmodel.Project {
+func insertProjectWithKey(t *testing.T, testDB *database.DB, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantID, key, name, "//"+key+"/...")
+	project, err := projectagg.NewProject(testTenantID, key, name, "//"+key+"/...")
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
 
-func insertPleading(t *testing.T, testDB *database.DB, projectID projectmodel.ProjectID, number int, commitSHA string) model.Pleading {
+func insertPleading(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, number int, commitSHA string) pleadingagg.Pleading {
 	t.Helper()
-	pleading, err := model.FilePleading(testTenantID, projectID, number, fmt.Sprintf("PR #%d", number), "alice", "feature", "main", commitSHA)
+	pleading, err := pleadingagg.FilePleading(testTenantID, projectID, number, fmt.Sprintf("PR #%d", number), "alice", "feature", "main", commitSHA)
 	require.NoError(t, err)
 	repo := pleadingpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), pleading))
 	return pleading
 }
 
-func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID projectmodel.ProjectID, commitSHA string, passed bool) casefile.CaseFile {
+func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID projectvo.ProjectID, commitSHA string, passed bool) casefile.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
 	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, "main", startedAt, startedAt)
@@ -70,7 +71,7 @@ func insertCaseFileWithVerdict(t *testing.T, testDB *database.DB, projectID proj
 	return caseFile
 }
 
-func insertGavelspaceWithProject(t *testing.T, testDB *database.DB, gavelspaceName string, projectID projectmodel.ProjectID) {
+func insertGavelspaceWithProject(t *testing.T, testDB *database.DB, gavelspaceName string, projectID projectvo.ProjectID) {
 	t.Helper()
 	ctx := context.Background()
 	_, err := testDB.ExecContext(ctx,

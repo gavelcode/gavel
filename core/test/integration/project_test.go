@@ -11,11 +11,12 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
-func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) projectmodel.Project {
+func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) aggregates.Project {
 	t.Helper()
 	ctx := context.Background()
 
@@ -27,7 +28,7 @@ func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, 
 	require.NoError(t, err)
 	require.NotEmpty(t, result.ProjectID)
 
-	projectID, err := projectmodel.ParseProjectID(result.ProjectID)
+	projectID, err := valueobjects.ParseProjectID(result.ProjectID)
 	require.NoError(t, err)
 
 	project, err := repo.FindByID(ctx, testTenantID, projectID)

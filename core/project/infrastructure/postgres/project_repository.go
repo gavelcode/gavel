@@ -11,7 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -27,7 +28,7 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, project model.Project) error {
+func (r *Repository) Save(ctx context.Context, project aggregates.Project) error {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -63,7 +64,7 @@ func (r *Repository) Save(ctx context.Context, project model.Project) error {
 	return transaction.Commit()
 }
 
-func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project model.Project) error {
+func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_languages WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
 		return err
@@ -80,7 +81,7 @@ func (r *Repository) replaceLanguages(ctx context.Context, transaction *database
 	return nil
 }
 
-func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *database.Tx, project model.Project) error {
+func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_quality_gate_rules WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
 		return err
@@ -104,47 +105,47 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 	return nil
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id model.ProjectID) (model.Project, error) {
+func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
 	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE id = ? AND tenant_id = ?", tenantID, id.UUID(), id.String())
 }
 
-func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (model.Project, error) {
+func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (aggregates.Project, error) {
 	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE name = ? AND tenant_id = ?", tenantID, name, name)
 }
 
-func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (model.Project, error) {
+func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {
 	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE key = ? AND tenant_id = ?", tenantID, key, key)
 }
 
-func (r *Repository) findProject(ctx context.Context, query string, tenantID tenant.TenantID, param any, label string) (model.Project, error) {
+func (r *Repository) findProject(ctx context.Context, query string, tenantID tenant.TenantID, param any, label string) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
 	err := r.db.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return model.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, label)
+			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, label)
 		}
-		return model.Project{}, fmt.Errorf("query project: %w", err)
+		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
 	}
 
-	projectID := model.NewProjectID(idVal)
+	projectID := valueobjects.NewProjectID(idVal)
 
 	languages, err := r.loadLanguages(ctx, idVal)
 	if err != nil {
-		return model.Project{}, fmt.Errorf("load languages: %w", err)
+		return aggregates.Project{}, fmt.Errorf("load languages: %w", err)
 	}
 
 	gatePolicy, err := r.loadGatePolicy(ctx, idVal)
 	if err != nil {
-		return model.Project{}, fmt.Errorf("load quality gate: %w", err)
+		return aggregates.Project{}, fmt.Errorf("load quality gate: %w", err)
 	}
 
 	baselines, err := r.loadBaselines(ctx, idVal)
 	if err != nil {
-		return model.Project{}, fmt.Errorf("load baselines: %w", err)
+		return aggregates.Project{}, fmt.Errorf("load baselines: %w", err)
 	}
 
-	return model.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil, baselines)
+	return aggregates.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil, baselines)
 }
 
 func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
@@ -208,7 +209,7 @@ func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (g
 	return policy, nil
 }
 
-func (r *Repository) replaceBaselines(ctx context.Context, transaction *database.Tx, project model.Project) error {
+func (r *Repository) replaceBaselines(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	_, err := transaction.ExecContext(ctx, "DELETE FROM project_baselines WHERE project_id = ?", project.ID().UUID())
 	if err != nil {
 		return err
@@ -247,7 +248,7 @@ func (r *Repository) replaceBaselines(ctx context.Context, transaction *database
 	return nil
 }
 
-func (r *Repository) loadBaselines(ctx context.Context, projectID uuid.UUID) (map[string]model.Baseline, error) {
+func (r *Repository) loadBaselines(ctx context.Context, projectID uuid.UUID) (map[string]valueobjects.Baseline, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT branch, fingerprints, arch_ids, coverage_percent, coverage_by_file
 		FROM project_baselines WHERE project_id = ?
@@ -257,7 +258,7 @@ func (r *Repository) loadBaselines(ctx context.Context, projectID uuid.UUID) (ma
 	}
 	defer func() { _ = rows.Close() }()
 
-	baselines := make(map[string]model.Baseline)
+	baselines := make(map[string]valueobjects.Baseline)
 	for rows.Next() {
 		var branch, fpsJSON, archJSON string
 		var covPercent *float64
@@ -273,14 +274,14 @@ func (r *Repository) loadBaselines(ctx context.Context, projectID uuid.UUID) (ma
 		if err := json.Unmarshal([]byte(archJSON), &archIDs); err != nil {
 			return nil, fmt.Errorf("unmarshal arch ids: %w", err)
 		}
-		var fileCov []model.FileCoverageEntry
+		var fileCov []valueobjects.FileCoverageEntry
 		if covByFileJSON != nil {
 			fileCov, err = unmarshalFileCoverage([]byte(*covByFileJSON))
 			if err != nil {
 				return nil, fmt.Errorf("unmarshal file coverage: %w", err)
 			}
 		}
-		baselines[branch] = model.NewBaseline(fps, archIDs, covPercent, fileCov)
+		baselines[branch] = valueobjects.NewBaseline(fps, archIDs, covPercent, fileCov)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -297,7 +298,7 @@ type fileCoverageDTO struct {
 	Uncovered []int  `json:"uncovered,omitempty"`
 }
 
-func marshalFileCoverage(entries []model.FileCoverageEntry) ([]byte, error) {
+func marshalFileCoverage(entries []valueobjects.FileCoverageEntry) ([]byte, error) {
 	dtos := make([]fileCoverageDTO, 0, len(entries))
 	for _, e := range entries {
 		dtos = append(dtos, fileCoverageDTO{
@@ -309,14 +310,14 @@ func marshalFileCoverage(entries []model.FileCoverageEntry) ([]byte, error) {
 	return json.Marshal(dtos)
 }
 
-func unmarshalFileCoverage(data []byte) ([]model.FileCoverageEntry, error) {
+func unmarshalFileCoverage(data []byte) ([]valueobjects.FileCoverageEntry, error) {
 	var dtos []fileCoverageDTO
 	if err := json.Unmarshal(data, &dtos); err != nil {
 		return nil, err
 	}
-	entries := make([]model.FileCoverageEntry, 0, len(dtos))
+	entries := make([]valueobjects.FileCoverageEntry, 0, len(dtos))
 	for _, d := range dtos {
-		entry, err := model.NewFileCoverageEntry(d.FilePath, d.Covered, d.Uncovered)
+		entry, err := valueobjects.NewFileCoverageEntry(d.FilePath, d.Covered, d.Uncovered)
 		if err != nil {
 			return nil, err
 		}

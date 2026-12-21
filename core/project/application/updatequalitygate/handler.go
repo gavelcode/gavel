@@ -6,16 +6,16 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	projects projectservice.ProjectRepository
+	projects repositories.ProjectRepository
 }
 
-func NewHandler(projects projectservice.ProjectRepository) *Handler {
+func NewHandler(projects repositories.ProjectRepository) *Handler {
 	if projects == nil {
 		panic("updatequalitygate: projects repository must not be nil")
 	}
@@ -28,7 +28,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	projectID, err := projectmodel.ParseProjectID(cmd.ProjectID())
+	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}

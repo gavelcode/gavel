@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -18,12 +18,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
-	projectcreate "github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-
-	"github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -160,7 +159,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	_, err = fixture.registerProject.Execute(ctx, regCmd)
 	require.NoError(t, err)
 
-	gsID, err := model.NewGavelspaceID("test-monorepo")
+	gsID, err := valueobjects.NewGavelspaceID("test-monorepo")
 	require.NoError(t, err)
 	gs, err := fixture.gavelspaceRepo.FindByName(ctx, testTenantID, gsID)
 	require.NoError(t, err)

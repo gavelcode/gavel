@@ -10,7 +10,7 @@ import (
 	gavelspacecreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
@@ -43,7 +43,7 @@ func TestGavelspaceLifecycle_CreateAndRetrieve(t *testing.T) {
 	require.NotEmpty(t, result.Name)
 	assert.Equal(t, "my-monorepo", result.Name)
 
-	gsID, err := gsmodel.NewGavelspaceID("my-monorepo")
+	gsID, err := valueobjects.NewGavelspaceID("my-monorepo")
 	require.NoError(t, err)
 
 	found, err := repo.FindByName(ctx, testTenantID, gsID)
@@ -68,7 +68,7 @@ func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 	_, err = regHandler.Execute(ctx, regCmd)
 	require.NoError(t, err)
 
-	gsID, err := gsmodel.NewGavelspaceID(gsName)
+	gsID, err := valueobjects.NewGavelspaceID(gsName)
 	require.NoError(t, err)
 
 	found, err := gsRepo.FindByName(ctx, testTenantID, gsID)
@@ -100,7 +100,7 @@ func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
 	_, err = rmHandler.Execute(ctx, rmCmd)
 	require.NoError(t, err)
 
-	gsID, err := gsmodel.NewGavelspaceID(gsName)
+	gsID, err := valueobjects.NewGavelspaceID(gsName)
 	require.NoError(t, err)
 
 	found, err := gsRepo.FindByName(ctx, testTenantID, gsID)

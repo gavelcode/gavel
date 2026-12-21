@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -58,7 +58,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, projects *projectmemory.ProjectRepository) string {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantExternal, "p", "P", "//...")
+	project, err := aggregates.NewProject(testTenantExternal, "p", "P", "//...")
 	require.NoError(t, err)
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))

@@ -10,7 +10,7 @@ import (
 
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
-	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
+	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -50,7 +50,7 @@ func TestPleadingLifecycle_FileAndRetrieve(t *testing.T) {
 	require.NotEmpty(t, fileResult.PleadingID)
 	assert.Equal(t, "open", fileResult.Status)
 
-	pleadingID, err := pleadingmodel.ParsePleadingID(fileResult.PleadingID)
+	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
 	require.NoError(t, err)
 
 	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
@@ -62,7 +62,7 @@ func TestPleadingLifecycle_FileAndRetrieve(t *testing.T) {
 	assert.Equal(t, "feature/login", stored.SourceBranch())
 	assert.Equal(t, "main", stored.TargetBranch())
 	assert.Equal(t, "abc123def456", stored.CommitSHA())
-	assert.Equal(t, pleadingmodel.StatusOpen, stored.Status())
+	assert.Equal(t, valueobjects.StatusOpen, stored.Status())
 }
 
 func TestPleadingLifecycle_FileAndResolve_Merged(t *testing.T) {
@@ -91,12 +91,12 @@ func TestPleadingLifecycle_FileAndResolve_Merged(t *testing.T) {
 	assert.True(t, resolveResult.Changed)
 	assert.Equal(t, "merged", resolveResult.Status)
 
-	pleadingID, err := pleadingmodel.ParsePleadingID(fileResult.PleadingID)
+	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
 	require.NoError(t, err)
 
 	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
 	require.NoError(t, err)
-	assert.Equal(t, pleadingmodel.StatusMerged, stored.Status())
+	assert.Equal(t, valueobjects.StatusMerged, stored.Status())
 }
 
 func TestPleadingLifecycle_FileAndResolve_Closed(t *testing.T) {
@@ -125,12 +125,12 @@ func TestPleadingLifecycle_FileAndResolve_Closed(t *testing.T) {
 	assert.True(t, resolveResult.Changed)
 	assert.Equal(t, "closed", resolveResult.Status)
 
-	pleadingID, err := pleadingmodel.ParsePleadingID(fileResult.PleadingID)
+	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
 	require.NoError(t, err)
 
 	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
 	require.NoError(t, err)
-	assert.Equal(t, pleadingmodel.StatusClosed, stored.Status())
+	assert.Equal(t, valueobjects.StatusClosed, stored.Status())
 }
 
 func TestPleadingLifecycle_ResolveNonExistent(t *testing.T) {

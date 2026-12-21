@@ -8,17 +8,17 @@ import (
 	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
 	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
 	caseFiles caseservice.CaseFileRepository
-	projects  projectservice.ProjectRepository
+	projects  repositories.ProjectRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository, projects projectservice.ProjectRepository) *Handler {
+func NewHandler(caseFiles caseservice.CaseFileRepository, projects repositories.ProjectRepository) *Handler {
 	if caseFiles == nil {
 		panic("createcasefile: caseFiles repository must not be nil")
 	}
@@ -34,7 +34,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	projectID, err := projectmodel.ParseProjectID(cmd.ProjectID())
+	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}

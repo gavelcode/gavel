@@ -1,0 +1,5 @@
+package aggregates
+
+import "github.com/usegavel/gavel/core/shared/domain/failure"
+
+var ErrDuplicateProjectKey = failure.New("duplicate project key", failure.Conflict)

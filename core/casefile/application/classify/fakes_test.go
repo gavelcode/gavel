@@ -8,7 +8,7 @@ import (
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var errNotFound = errors.New("not found")
@@ -23,13 +23,13 @@ func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{fingerprints: make(map[string][]finding.FingerprintID)}
 }
 
-func (r *fakeCaseFileRepo) seedFingerprints(projectID projectmodel.ProjectID, branch string, fps []finding.FingerprintID) {
+func (r *fakeCaseFileRepo) seedFingerprints(projectID valueobjects.ProjectID, branch string, fps []finding.FingerprintID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.fingerprints[projectID.String()+"|"+branch] = fps
 }
 
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, projectID projectmodel.ProjectID, branch string) ([]finding.FingerprintID, error) {
+func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, projectID valueobjects.ProjectID, branch string) ([]finding.FingerprintID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fingerprintsErr != nil {
@@ -42,7 +42,7 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ case
 	return casefile.CaseFile{}, errNotFound
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) (casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
 	return casefile.CaseFile{}, errNotFound
 }
 
@@ -50,6 +50,6 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, _ casefile.CaseFile) error {
 	return nil
 }
 
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectmodel.ProjectID) ([]casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
 	return nil, nil
 }

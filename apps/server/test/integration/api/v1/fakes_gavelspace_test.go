@@ -9,27 +9,28 @@ import (
 
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 type gavelspaceStore struct {
 	mu        sync.Mutex
-	byName    map[string]gsmodel.Gavelspace
+	byName    map[string]aggregates.Gavelspace
 	createdAt map[string]time.Time
 	clock     func() time.Time
 }
 
 func newGavelspaceStore(clock func() time.Time) *gavelspaceStore {
 	return &gavelspaceStore{
-		byName:    make(map[string]gsmodel.Gavelspace),
+		byName:    make(map[string]aggregates.Gavelspace),
 		createdAt: make(map[string]time.Time),
 		clock:     clock,
 	}
 }
 
-func (s *gavelspaceStore) Save(_ context.Context, gs gsmodel.Gavelspace) error {
+func (s *gavelspaceStore) Save(_ context.Context, gs aggregates.Gavelspace) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	name := gs.ID().String()
@@ -40,12 +41,12 @@ func (s *gavelspaceStore) Save(_ context.Context, gs gsmodel.Gavelspace) error {
 	return nil
 }
 
-func (s *gavelspaceStore) FindByName(_ context.Context, _ tenant.TenantID, name gsmodel.GavelspaceID) (gsmodel.Gavelspace, error) {
+func (s *gavelspaceStore) FindByName(_ context.Context, _ tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	gs, ok := s.byName[name.String()]
 	if !ok {
-		return gsmodel.Gavelspace{}, fmt.Errorf("%w: %s", failure.New("gavelspace not found", failure.NotFound), name.String())
+		return aggregates.Gavelspace{}, fmt.Errorf("%w: %s", failure.New("gavelspace not found", failure.NotFound), name.String())
 	}
 	return gs, nil
 }

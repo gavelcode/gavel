@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const (
@@ -25,7 +25,7 @@ func NewBaselineStore(workspace string) *BaselineStore {
 	return &BaselineStore{workspace: workspace}
 }
 
-func (s *BaselineStore) Load(projectName string) model.Baseline {
+func (s *BaselineStore) Load(projectName string) valueobjects.Baseline {
 	dir := filepath.Join(s.workspace, ".gavel", "baseline", projectName)
 	fps := readLines(filepath.Join(dir, "findings"))
 	archIDs := readLines(filepath.Join(dir, "architecture"))
@@ -34,12 +34,12 @@ func (s *BaselineStore) Load(projectName string) model.Baseline {
 		cov = readCoverage(filepath.Join(dir, "coverage"))
 	}
 	if fps == nil && archIDs == nil && cov == nil {
-		return model.Baseline{}
+		return valueobjects.Baseline{}
 	}
-	return model.NewBaseline(fps, archIDs, cov, fileCov)
+	return valueobjects.NewBaseline(fps, archIDs, cov, fileCov)
 }
 
-func (s *BaselineStore) Save(projectName string, baseline model.Baseline) error {
+func (s *BaselineStore) Save(projectName string, baseline valueobjects.Baseline) error {
 	dir := filepath.Join(s.workspace, ".gavel", "baseline", projectName)
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return err
@@ -78,7 +78,7 @@ func writeOrClearCoverage(path string, coverage *float64) error {
 	return os.WriteFile(path, []byte(content), filePermission)
 }
 
-func writeOrClearFileCoverage(path string, baseline model.Baseline) error {
+func writeOrClearFileCoverage(path string, baseline valueobjects.Baseline) error {
 	entries := baseline.FileCoverage()
 	if len(entries) == 0 {
 		return removeIfExists(path)
@@ -108,7 +108,7 @@ type coverageJSON struct {
 	ByFile  []fileCoverageJSON `json:"by_file"`
 }
 
-func writeFileCoverageJSON(path string, percent float64, entries []model.FileCoverageEntry) error {
+func writeFileCoverageJSON(path string, percent float64, entries []valueobjects.FileCoverageEntry) error {
 	byFile := make([]fileCoverageJSON, 0, len(entries))
 	for _, e := range entries {
 		byFile = append(byFile, fileCoverageJSON{
@@ -124,7 +124,7 @@ func writeFileCoverageJSON(path string, percent float64, entries []model.FileCov
 	return os.WriteFile(path, data, filePermission)
 }
 
-func readCoverageJSON(path string) (*float64, []model.FileCoverageEntry) {
+func readCoverageJSON(path string) (*float64, []valueobjects.FileCoverageEntry) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil
@@ -133,9 +133,9 @@ func readCoverageJSON(path string) (*float64, []model.FileCoverageEntry) {
 	if err := json.Unmarshal(data, &covJSON); err != nil {
 		return nil, nil
 	}
-	entries := make([]model.FileCoverageEntry, 0, len(covJSON.ByFile))
+	entries := make([]valueobjects.FileCoverageEntry, 0, len(covJSON.ByFile))
 	for _, f := range covJSON.ByFile {
-		entry, err := model.NewFileCoverageEntry(f.FilePath, f.Covered, f.Uncovered)
+		entry, err := valueobjects.NewFileCoverageEntry(f.FilePath, f.Covered, f.Uncovered)
 		if err != nil {
 			continue
 		}

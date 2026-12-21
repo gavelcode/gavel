@@ -7,8 +7,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestHandlerExecuteUpdatesPattern(t *testing.T) {
@@ -58,7 +60,7 @@ func TestHandlerExecuteInvalidPatternRejected(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, projectmodel.ErrInvalidProject)
+	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
@@ -88,7 +90,7 @@ func TestHandlerExecuteDrainsEvent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotEmpty(t, result.Events, "TargetPatternUpdated event drained to caller")
-	assert.Equal(t, projectmodel.EventNameTargetPatternUpdated, result.Events[len(result.Events)-1].Name)
+	assert.Equal(t, aggregates.EventNameTargetPatternUpdated, result.Events[len(result.Events)-1].Name)
 
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
@@ -106,9 +108,9 @@ func mustCommand(t *testing.T, projectID, pattern string) updatetargetpattern.Co
 	return cmd
 }
 
-func mustProject(t *testing.T) projectmodel.Project {
+func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenant, "svc", "svc", "//svc/...")
+	p, err := aggregates.NewProject(testTenant, "svc", "svc", "//svc/...")
 	require.NoError(t, err)
 	return p
 }

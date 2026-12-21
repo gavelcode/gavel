@@ -13,7 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
+	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -255,26 +256,26 @@ func (s *searchStore) Search(_ context.Context, _ string, limit int) ([]searchqu
 
 type pleadingMemRepo struct {
 	mu   sync.Mutex
-	byID map[string]pleadingmodel.Pleading
+	byID map[string]aggregates.Pleading
 }
 
 func newPleadingMemRepo() *pleadingMemRepo {
-	return &pleadingMemRepo{byID: make(map[string]pleadingmodel.Pleading)}
+	return &pleadingMemRepo{byID: make(map[string]aggregates.Pleading)}
 }
 
-func (r *pleadingMemRepo) Save(_ context.Context, p pleadingmodel.Pleading) error {
+func (r *pleadingMemRepo) Save(_ context.Context, p aggregates.Pleading) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.byID[p.ID().String()] = p
 	return nil
 }
 
-func (r *pleadingMemRepo) FindByID(_ context.Context, _ tenant.TenantID, id pleadingmodel.PleadingID) (pleadingmodel.Pleading, error) {
+func (r *pleadingMemRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.PleadingID) (aggregates.Pleading, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	p, ok := r.byID[id.String()]
 	if !ok {
-		return pleadingmodel.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
+		return aggregates.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
 	}
 	return p, nil
 }

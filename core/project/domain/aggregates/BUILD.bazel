@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "aggregates",
+    srcs = [
+        "errors.go",
+        "events.go",
+        "project.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/domain/aggregates",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/model/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/archpolicy",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/language",
+        "//core/shared/domain/event",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "aggregates_test",
+    srcs = [
+        "events_test.go",
+        "project_baseline_test.go",
+        "project_bridge_test.go",
+        "project_test.go",
+    ],
+    deps = [
+        ":aggregates",
+        "//core/iam/domain/model/tenant",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

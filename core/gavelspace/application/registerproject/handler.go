@@ -5,18 +5,18 @@ import (
 	"fmt"
 	"time"
 
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	gsservice "github.com/usegavel/gavel/core/gavelspace/domain/service"
+	gavelspacerepo "github.com/usegavel/gavel/core/gavelspace/domain/repositories"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	gavelspaces gsservice.GavelspaceRepository
+	gavelspaces gavelspacerepo.GavelspaceRepository
 }
 
-func NewHandler(gavelspaces gsservice.GavelspaceRepository) *Handler {
+func NewHandler(gavelspaces gavelspacerepo.GavelspaceRepository) *Handler {
 	if gavelspaces == nil {
 		panic("registerproject: gavelspaces repository must not be nil")
 	}
@@ -24,7 +24,7 @@ func NewHandler(gavelspaces gsservice.GavelspaceRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	name, err := gsmodel.NewGavelspaceID(cmd.GavelspaceID())
+	name, err := gavelspacevo.NewGavelspaceID(cmd.GavelspaceID())
 	if err != nil {
 		return Result{}, fmt.Errorf("gavelspace name: %w", err)
 	}
@@ -34,7 +34,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	projectID, err := projectmodel.ParseProjectID(cmd.ProjectID())
+	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}
@@ -44,7 +44,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load gavelspace: %w", err)
 	}
 
-	ref, err := gsmodel.NewProjectRef(projectID, cmd.TargetPattern())
+	ref, err := gavelspacevo.NewProjectRef(projectID, cmd.TargetPattern())
 	if err != nil {
 		return Result{}, fmt.Errorf("new project ref: %w", err)
 	}

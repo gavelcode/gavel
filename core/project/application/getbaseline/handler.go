@@ -6,16 +6,16 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/project/application/getbykey"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
 	byKey    getbykey.Finder
-	projects projectservice.ProjectRepository
+	projects repositories.ProjectRepository
 }
 
-func NewHandler(byKey getbykey.Finder, projects projectservice.ProjectRepository) *Handler {
+func NewHandler(byKey getbykey.Finder, projects repositories.ProjectRepository) *Handler {
 	if byKey == nil {
 		panic("getbaseline: byKey finder must not be nil")
 	}
@@ -41,7 +41,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		branch = detail.DefaultBranch
 	}
 
-	projectID, err := projectmodel.ParseProjectID(detail.ID)
+	projectID, err := valueobjects.ParseProjectID(detail.ID)
 	if err != nil {
 		return Result{}, fmt.Errorf("parse project id: %w", err)
 	}

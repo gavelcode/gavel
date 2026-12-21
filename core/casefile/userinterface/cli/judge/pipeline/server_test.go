@@ -21,7 +21,7 @@ import (
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -799,14 +799,14 @@ func TestParseEvidence_LCOVExecuteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) (projectmodel.Project, error) {
+func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) (aggregates.Project, error) {
 	t.Helper()
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
 	if err != nil {
-		return projectmodel.Project{}, fmt.Errorf("new project: %w", err)
+		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
 	}
 	if err := repo.Save(context.Background(), project); err != nil {
-		return projectmodel.Project{}, fmt.Errorf("save project: %w", err)
+		return aggregates.Project{}, fmt.Errorf("save project: %w", err)
 	}
 	return project, nil
 }

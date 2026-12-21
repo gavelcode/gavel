@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
@@ -135,9 +135,9 @@ func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {
 	require.NoError(t, err)
 }
 
-func seedProject(t *testing.T, ctx context.Context, repo *projectpostgres.Repository, key string) projectmodel.Project {
+func seedProject(t *testing.T, ctx context.Context, repo *projectpostgres.Repository, key string) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, key, "Dogfood "+key, "//...")
+	p, err := aggregates.NewProject(tenant.LocalTenantID, key, "Dogfood "+key, "//...")
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, repo.Save(ctx, p))

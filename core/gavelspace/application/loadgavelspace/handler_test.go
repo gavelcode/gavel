@@ -12,31 +12,33 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 )
 
 type fakeFinder struct {
-	gavelspace gavelspacemodel.Gavelspace
-	projects   []projectmodel.Project
+	gavelspace gavelspaceagg.Gavelspace
+	projects   []projectagg.Project
 	err        error
 }
 
-func (f *fakeFinder) LoadFromConfig(_ string) (gavelspacemodel.Gavelspace, []projectmodel.Project, error) {
+func (f *fakeFinder) LoadFromConfig(_ string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
 	return f.gavelspace, f.projects, f.err
 }
 
 func TestExecute_ReturnsGavelspaceAndProjects(t *testing.T) {
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "myrepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "myrepo")
 	require.NoError(t, err)
-	gavelspace.SetServerConfig(gavelspacemodel.NewServerConfig("https://gavel.dev", "tok"))
+	gavelspace.SetServerConfig(gavelspacevo.NewServerConfig("https://gavel.dev", "tok"))
 
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	p, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{p}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}}
 	h := loadgavelspace.NewHandler(finder)
 
 	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
@@ -78,37 +80,37 @@ func (f *fakeArchLoader) LoadPolicy(_ string) (archpolicy.Policy, error) {
 }
 
 type fakeProjectSaver struct {
-	saved []projectmodel.Project
+	saved []projectagg.Project
 }
 
-func (f *fakeProjectSaver) Save(_ context.Context, p projectmodel.Project) error {
+func (f *fakeProjectSaver) Save(_ context.Context, p projectagg.Project) error {
 	f.saved = append(f.saved, p)
 	return nil
 }
 
-func (f *fakeProjectSaver) FindByKey(_ context.Context, _ tenant.TenantID, key string) (projectmodel.Project, error) {
+func (f *fakeProjectSaver) FindByKey(_ context.Context, _ tenant.TenantID, key string) (projectagg.Project, error) {
 	for _, p := range f.saved {
 		if p.Key() == key {
 			return p, nil
 		}
 	}
-	return projectmodel.Project{}, fmt.Errorf("not found: %s", key)
+	return projectagg.Project{}, fmt.Errorf("not found: %s", key)
 }
 
 type failingProjectSaver struct {
 	err error
 }
 
-func (f *failingProjectSaver) Save(_ context.Context, _ projectmodel.Project) error {
+func (f *failingProjectSaver) Save(_ context.Context, _ projectagg.Project) error {
 	return f.err
 }
 
-func (f *failingProjectSaver) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, fmt.Errorf("not found")
+func (f *failingProjectSaver) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
+	return projectagg.Project{}, fmt.Errorf("not found")
 }
 
 func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	project, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
 	layer, err := archpolicy.NewLayer("domain", []string{"core/domain/"})
@@ -116,9 +118,9 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
 	require.NoError(t, err)
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{project}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{project}}
 	loader := &fakeArchLoader{policy: policy}
 
 	h := loadgavelspace.NewHandler(finder, loadgavelspace.WithArchPolicyLoader(loader))
@@ -133,12 +135,12 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 }
 
 func TestExecute_SavesProjectsWhenSaverProvided(t *testing.T) {
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	project, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{project}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{project}}
 	saver := &fakeProjectSaver{}
 
 	h := loadgavelspace.NewHandler(finder, loadgavelspace.WithProjectSaver(saver))
@@ -154,14 +156,14 @@ func TestExecute_SavesProjectsWhenSaverProvided(t *testing.T) {
 }
 
 func TestExecute_FiltersProjectByName(t *testing.T) {
-	coreProject, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	coreProject, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
-	webProject, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//web/...")
+	webProject, err := projectagg.NewProject(tenant.LocalTenantID, "web", "web", "//web/...")
 	require.NoError(t, err)
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{coreProject, webProject}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{coreProject, webProject}}
 
 	h := loadgavelspace.NewHandler(finder)
 
@@ -176,12 +178,12 @@ func TestExecute_FiltersProjectByName(t *testing.T) {
 }
 
 func TestExecute_FilterNotFoundReturnsError(t *testing.T) {
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	project, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{project}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{project}}
 
 	h := loadgavelspace.NewHandler(finder)
 
@@ -199,12 +201,12 @@ func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
 }
 
 func TestExecute_WithLoggerOption(t *testing.T) {
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	p, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{p}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}}
 	h := loadgavelspace.NewHandler(finder, loadgavelspace.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
 
 	q, err := loadgavelspace.NewQuery("/config.yaml")
@@ -216,12 +218,12 @@ func TestExecute_WithLoggerOption(t *testing.T) {
 }
 
 func TestExecute_ProjectSaverErrorPropagated(t *testing.T) {
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	p, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{p}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}}
 	saver := &failingProjectSaver{err: fmt.Errorf("disk full")}
 
 	h := loadgavelspace.NewHandler(finder, loadgavelspace.WithProjectSaver(saver))
@@ -235,12 +237,12 @@ func TestExecute_ProjectSaverErrorPropagated(t *testing.T) {
 }
 
 func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	p, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "test")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "test")
 	require.NoError(t, err)
-	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{p}}
+	finder := &fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}}
 	loader := &fakeArchLoader{err: fmt.Errorf("file not found")}
 
 	h := loadgavelspace.NewHandler(finder, loadgavelspace.WithArchPolicyLoader(loader))
@@ -254,14 +256,14 @@ func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
 }
 
 func TestExecute_ViewExposesProjectBridges(t *testing.T) {
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, "myrepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, "myrepo")
 	require.NoError(t, err)
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
+	p, err := projectagg.NewProject(tenant.LocalTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
-	bridge, err := projectmodel.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--flag"})
+	bridge, err := projectvo.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--flag"})
 	require.NoError(t, err)
-	require.NoError(t, p.UpdateBridges([]projectmodel.Bridge{bridge}, time.Now()))
-	h := loadgavelspace.NewHandler(&fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{p}})
+	require.NoError(t, p.UpdateBridges([]projectvo.Bridge{bridge}, time.Now()))
+	h := loadgavelspace.NewHandler(&fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}})
 	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
 	require.NoError(t, err)
 

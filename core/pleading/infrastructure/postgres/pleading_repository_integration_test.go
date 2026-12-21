@@ -9,15 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/pleading/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-func newPleading(t *testing.T, projectID projectmodel.ProjectID, number int, commitSHA string) model.Pleading {
+func newPleading(t *testing.T, projectID projectvo.ProjectID, number int, commitSHA string) pleadingagg.Pleading {
 	t.Helper()
-	p, err := model.FilePleading(testTenantID, projectID, number, "title", "alice", "feature", "main", commitSHA)
+	p, err := pleadingagg.FilePleading(testTenantID, projectID, number, "title", "alice", "feature", "main", commitSHA)
 	require.NoError(t, err)
 	return p
 }
@@ -42,14 +43,14 @@ func TestPleadingRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, "feature", found.SourceBranch())
 	assert.Equal(t, "main", found.TargetBranch())
 	assert.Equal(t, "abc123", found.CommitSHA())
-	assert.True(t, model.StatusOpen.Equal(found.Status()))
+	assert.True(t, pleadingvo.StatusOpen.Equal(found.Status()))
 }
 
 func TestPleadingRepoFindByIDNotFound(t *testing.T) {
 	db := setupDB(t)
 	repo := pleadingpostgres.NewRepository(db)
 
-	id := model.NewPleadingID(uuid.New())
+	id := pleadingvo.NewPleadingID(uuid.New())
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
 	require.Error(t, err)
@@ -70,7 +71,7 @@ func TestPleadingRepoSaveUpdatesByID(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, pleading.ID())
 	require.NoError(t, err)
-	assert.True(t, model.StatusMerged.Equal(found.Status()), "resolve mutation persisted via UPDATE-by-id")
+	assert.True(t, pleadingvo.StatusMerged.Equal(found.Status()), "resolve mutation persisted via UPDATE-by-id")
 }
 
 func TestPleadingRepoUpsertsByNaturalKey(t *testing.T) {
@@ -82,7 +83,7 @@ func TestPleadingRepoUpsertsByNaturalKey(t *testing.T) {
 	first := newPleading(t, project.ID(), 99, "sha-old")
 	require.NoError(t, repo.Save(ctx, first))
 
-	second, err := model.FilePleading(testTenantID, project.ID(), 99, "updated title", "bob", "feature-v2", "main", "sha-new")
+	second, err := pleadingagg.FilePleading(testTenantID, project.ID(), 99, "updated title", "bob", "feature-v2", "main", "sha-new")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, second))
 
@@ -105,13 +106,13 @@ func TestPleadingRepoNaturalKeyConflictPreservesStatus(t *testing.T) {
 	require.NoError(t, first.MarkMerged(time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, first))
 
-	refile, err := model.FilePleading(testTenantID, project.ID(), 7, "still merged?", "alice", "feature", "main", "sha2")
+	refile, err := pleadingagg.FilePleading(testTenantID, project.ID(), 7, "still merged?", "alice", "feature", "main", "sha2")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, refile))
 
 	stored, err := repo.FindByID(ctx, testTenantID, first.ID())
 	require.NoError(t, err)
-	assert.True(t, model.StatusMerged.Equal(stored.Status()),
+	assert.True(t, pleadingvo.StatusMerged.Equal(stored.Status()),
 		"refile via natural-key upsert must not reset a terminal status")
 	assert.Equal(t, "still merged?", stored.Title(), "non-status fields are refreshed by refile")
 }
@@ -137,7 +138,7 @@ func TestPleadingRepoSaveInsertReturnsErrorOnFKViolation(t *testing.T) {
 	testDB := setupDB(t)
 	repo := pleadingpostgres.NewRepository(testDB)
 
-	fakeProjectID := projectmodel.NewProjectID(uuid.New())
+	fakeProjectID := projectvo.NewProjectID(uuid.New())
 	pleading := newPleading(t, fakeProjectID, 1, "sha1")
 
 	err := repo.Save(context.Background(), pleading)

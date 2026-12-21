@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	gsservice "github.com/usegavel/gavel/core/gavelspace/domain/service"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	gavelspaces gsservice.GavelspaceRepository
+	gavelspaces repositories.GavelspaceRepository
 }
 
-func NewHandler(gavelspaces gsservice.GavelspaceRepository) *Handler {
+func NewHandler(gavelspaces repositories.GavelspaceRepository) *Handler {
 	if gavelspaces == nil {
 		panic("create: gavelspaces repository must not be nil")
 	}
@@ -27,7 +27,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	gavelspace, err := gsmodel.NewGavelspace(tenantID, cmd.Name())
+	gavelspace, err := aggregates.NewGavelspace(tenantID, cmd.Name())
 	if err != nil {
 		return Result{}, fmt.Errorf("new gavelspace: %w", err)
 	}

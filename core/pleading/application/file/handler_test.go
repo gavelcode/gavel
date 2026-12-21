@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/file"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
+	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 )
 
 var testProjectID = uuid.NewString()
@@ -31,7 +31,7 @@ func TestHandlerExecuteFilesPleading(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, result.PleadingID)
-	assert.Equal(t, model.StatusOpen.String(), result.Status)
+	assert.Equal(t, valueobjects.StatusOpen.String(), result.Status)
 	assert.Equal(t, 1, repo.count())
 }
 
@@ -42,7 +42,7 @@ func TestHandlerExecutePersistsAllFields(t *testing.T) {
 	result, err := handler.Execute(context.Background(), validCommand(t))
 	require.NoError(t, err)
 
-	id, err := model.ParsePleadingID(result.PleadingID)
+	id, err := valueobjects.ParsePleadingID(result.PleadingID)
 	require.NoError(t, err)
 
 	stored, err := repo.FindByID(context.Background(), tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222")), id)
@@ -54,7 +54,7 @@ func TestHandlerExecutePersistsAllFields(t *testing.T) {
 	assert.Equal(t, "feature/login", stored.SourceBranch())
 	assert.Equal(t, "main", stored.TargetBranch())
 	assert.Equal(t, "abc123", stored.CommitSHA())
-	assert.True(t, stored.Status().Equal(model.StatusOpen))
+	assert.True(t, stored.Status().Equal(valueobjects.StatusOpen))
 }
 
 func TestHandlerExecuteFilingDoesNotRecordDomainEvents(t *testing.T) {

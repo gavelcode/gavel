@@ -13,7 +13,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/archconfig",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/project/domain/model/archpolicy",
+        "//core/project/domain/valueobjects/archpolicy",
         "//core/shared/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],

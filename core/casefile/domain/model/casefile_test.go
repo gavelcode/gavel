@@ -17,7 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -25,9 +25,9 @@ var (
 	testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 )
 
-func mustProjectID(t *testing.T) projectmodel.ProjectID {
+func mustProjectID(t *testing.T) valueobjects.ProjectID {
 	t.Helper()
-	id := projectmodel.NewProjectID(uuid.New())
+	id := valueobjects.NewProjectID(uuid.New())
 	return id
 }
 
@@ -36,7 +36,7 @@ func TestNewCaseFile(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		projectID projectmodel.ProjectID
+		projectID valueobjects.ProjectID
 		commitSHA string
 		branch    string
 		startedAt time.Time
@@ -147,7 +147,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 	tests := []struct {
 		name      string
 		id        model.CaseFileID
-		projectID projectmodel.ProjectID
+		projectID valueobjects.ProjectID
 		commitSHA string
 		branch    string
 		startedAt time.Time

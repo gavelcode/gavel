@@ -13,7 +13,8 @@ import (
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -26,37 +27,37 @@ func (s *stubCaseFileRepo) Save(_ context.Context, _ casefile.CaseFile) error { 
 func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefile.CaseFileID) (casefile.CaseFile, error) {
 	return casefile.CaseFile{}, nil
 }
-func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) (casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
 	return casefile.CaseFile{}, nil
 }
-func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ projectmodel.ProjectID) ([]casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
 	return nil, nil
 }
-func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) ([]finding.FingerprintID, error) {
+func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) ([]finding.FingerprintID, error) {
 	return nil, nil
 }
 
 type stubProjectRepo struct {
-	project projectmodel.Project
+	project aggregates.Project
 	findErr error
 }
 
-func (s *stubProjectRepo) Save(_ context.Context, _ projectmodel.Project) error { return nil }
-func (s *stubProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, _ projectmodel.ProjectID) (projectmodel.Project, error) {
+func (s *stubProjectRepo) Save(_ context.Context, _ aggregates.Project) error { return nil }
+func (s *stubProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, _ valueobjects.ProjectID) (aggregates.Project, error) {
 	if s.findErr != nil {
-		return projectmodel.Project{}, s.findErr
+		return aggregates.Project{}, s.findErr
 	}
 	return s.project, nil
 }
-func (s *stubProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, nil
+func (s *stubProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
+	return aggregates.Project{}, nil
 }
-func (s *stubProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, nil
+func (s *stubProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
+	return aggregates.Project{}, nil
 }
 
 func TestExecuteNewCaseFileDomainError(t *testing.T) {
-	project, err := projectmodel.NewProject(testTenant, "test", "test", "//...")
+	project, err := aggregates.NewProject(testTenant, "test", "test", "//...")
 	require.NoError(t, err)
 
 	handler := &Handler{
@@ -78,7 +79,7 @@ func TestExecuteNewCaseFileDomainError(t *testing.T) {
 }
 
 func TestExecuteSaveError(t *testing.T) {
-	project, err := projectmodel.NewProject(testTenant, "test", "test", "//...")
+	project, err := aggregates.NewProject(testTenant, "test", "test", "//...")
 	require.NoError(t, err)
 
 	handler := &Handler{

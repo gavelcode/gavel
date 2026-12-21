@@ -10,26 +10,27 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type stubRepo struct {
-	pleading model.Pleading
+	pleading pleadingagg.Pleading
 	findErr  error
 }
 
-func (s *stubRepo) Save(_ context.Context, _ model.Pleading) error { return nil }
-func (s *stubRepo) FindByID(_ context.Context, _ tenant.TenantID, _ model.PleadingID) (model.Pleading, error) {
+func (s *stubRepo) Save(_ context.Context, _ pleadingagg.Pleading) error { return nil }
+func (s *stubRepo) FindByID(_ context.Context, _ tenant.TenantID, _ pleadingvo.PleadingID) (pleadingagg.Pleading, error) {
 	if s.findErr != nil {
-		return model.Pleading{}, s.findErr
+		return pleadingagg.Pleading{}, s.findErr
 	}
 	return s.pleading, nil
 }
 
 func TestExecuteInvalidOutcomeStatus(t *testing.T) {
-	projectID := projectmodel.NewProjectID(uuid.New())
-	pleading, err := model.FilePleading(tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222")), projectID, 1, "title", "alice", "src", "dst", "sha")
+	projectID := projectvo.NewProjectID(uuid.New())
+	pleading, err := pleadingagg.FilePleading(tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222")), projectID, 1, "title", "alice", "src", "dst", "sha")
 	require.NoError(t, err)
 
 	handler := &Handler{pleadings: &stubRepo{pleading: pleading}}
@@ -44,11 +45,11 @@ func TestExecuteInvalidOutcomeStatus(t *testing.T) {
 }
 
 func TestApplyTransitionUnsupportedStatus(t *testing.T) {
-	projectID := projectmodel.NewProjectID(uuid.New())
-	pleading, err := model.FilePleading(tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222")), projectID, 1, "title", "alice", "src", "dst", "sha")
+	projectID := projectvo.NewProjectID(uuid.New())
+	pleading, err := pleadingagg.FilePleading(tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222")), projectID, 1, "title", "alice", "src", "dst", "sha")
 	require.NoError(t, err)
 
-	err = applyTransition(&pleading, model.StatusOpen, time.Now())
+	err = applyTransition(&pleading, pleadingvo.StatusOpen, time.Now())
 	assert.Error(t, err)
-	assert.ErrorIs(t, err, model.ErrInvalidTransition)
+	assert.ErrorIs(t, err, pleadingagg.ErrInvalidTransition)
 }

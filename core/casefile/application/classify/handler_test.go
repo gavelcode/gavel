@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestHandlerExecuteFirstAnalysisAllNew(t *testing.T) {
@@ -31,7 +31,7 @@ func TestHandlerExecuteFirstAnalysisAllNew(t *testing.T) {
 
 func TestHandlerExecuteClassifiesNewExistingResolved(t *testing.T) {
 	repo := newFakeCaseFileRepo()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := valueobjects.NewProjectID(uuid.New())
 	repo.seedFingerprints(projectID, "main", []finding.FingerprintID{
 		mustFingerprintID(t, "fp-existing"),
 		mustFingerprintID(t, "fp-resolved"),
@@ -59,7 +59,7 @@ func TestHandlerExecuteClassifiesNewExistingResolved(t *testing.T) {
 
 func TestHandlerExecuteEmptyCurrentFindings(t *testing.T) {
 	repo := newFakeCaseFileRepo()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := valueobjects.NewProjectID(uuid.New())
 	repo.seedFingerprints(projectID, "main", []finding.FingerprintID{mustFingerprintID(t, "fp-1")})
 
 	handler := classify.NewHandler(repo)
@@ -93,7 +93,7 @@ func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "non-UUID project id is rejected at the domain boundary")
-	assert.ErrorIs(t, err, projectmodel.ErrInvalidProject)
+	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
 
 func TestNewHandlerRejectsNilRepo(t *testing.T) {

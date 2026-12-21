@@ -9,7 +9,8 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -82,19 +83,19 @@ func newConflictRepo() *conflictRepo {
 	return &conflictRepo{inner: memproject.NewProjectRepository()}
 }
 
-func (r *conflictRepo) Save(_ context.Context, _ projectmodel.Project) error {
+func (r *conflictRepo) Save(_ context.Context, _ aggregates.Project) error {
 	return failure.New("project key already exists", failure.Conflict)
 }
 
-func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id projectmodel.ProjectID) (projectmodel.Project, error) {
+func (r *conflictRepo) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
 	return r.inner.FindByID(ctx, tenantID, id)
 }
 
-func (r *conflictRepo) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (projectmodel.Project, error) {
+func (r *conflictRepo) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (aggregates.Project, error) {
 	return r.inner.FindByName(ctx, tenantID, name)
 }
 
-func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (projectmodel.Project, error) {
+func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {
 	return r.inner.FindByKey(ctx, tenantID, key)
 }
 

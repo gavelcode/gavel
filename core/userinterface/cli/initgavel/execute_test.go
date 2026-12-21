@@ -408,3 +408,25 @@ func TestExecuteInstallsNoBridgesForAGeneratedConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, inst.bridges)
 }
+
+func TestExecuteFromConfigPassesCommonToolingToTheInstallerWithoutPickingLayers(t *testing.T) {
+	workspace := t.TempDir()
+	configFile := filepath.Join(t.TempDir(), "gavel.yaml")
+	content := `
+name: my-project
+projects:
+  - name: api
+    pattern: //api/...
+    tooling: {common: [nocomments]}
+`
+	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o644))
+	name, projects, server, err := readFromConfig(configFile)
+	require.NoError(t, err)
+
+	inst := &fakeInstaller{}
+	_, err = execute(".gavel/gavel.yaml", workspace, name, true, projects, server, configFile, inst, &fakeCatalog{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"common"}, inst.tooling)
+	assert.NoFileExists(t, filepath.Join(workspace, architectureConfigFile))
+}

@@ -37,6 +37,7 @@ projects:                                    # list of projects (required, at le
       - <pattern>                            # Bazel pattern within `pattern`, e.g. "//payments/gen/..."
     tooling:                                 # language → tools to run (required, at least one language)
       <language>: [<tool>, ...]              # e.g. go: [golangci-lint, archtest]
+      common: [<tool>, ...]                  # language-independent tools, e.g. [nocomments] (optional)
 
     bridges:                                 # project-provided linter aspects (optional)
       - name: <string>                       # unique per project; must not clash with the project's catalog tools
@@ -101,7 +102,9 @@ gavel-tools catalog (see [Language support](languages/index.md), the single
 source of truth); a project runs exactly what it lists. Selection is
 **explicit**: a language with no tools is a config error, not a silent "run
 everything" default, and listing a tool the catalog does not publish for that
-language is likewise an error.
+language is likewise an error. Besides languages, the reserved key `common`
+selects language-independent tools from the catalog's `common` list (e.g.
+`common: [nocomments]`); each runs once per project, not once per language.
 
 **`projects[].bridges`** (list, optional)
 Linters gavel does not ship, declared by the project. See [Bridges](#bridges).

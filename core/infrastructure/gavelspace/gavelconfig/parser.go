@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
 )
 
 func ParseFile(path string) (WorkspaceConfig, error) {
@@ -113,6 +114,8 @@ func buildProject(dto projectDTO, now time.Time) (projectmodel.Project, error) {
 	}
 	if len(languages) > 0 {
 		project.UpdateLanguages(languages, now)
+	}
+	if len(selection) > 0 {
 		project.UpdateToolSelection(selection, now)
 	}
 
@@ -168,6 +171,10 @@ func buildTooling(tooling map[string][]string) ([]coverage.Language, map[string]
 		tools := tooling[name]
 		if len(tools) == 0 {
 			return nil, nil, fmt.Errorf("language %q must list at least one tool", name)
+		}
+		if name == catalog.CommonTooling {
+			selection[name] = tools
+			continue
 		}
 		lang, err := coverage.NewLanguage(name)
 		if err != nil {

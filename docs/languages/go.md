@@ -17,6 +17,7 @@ from gavel-tools.
 | **Lint tool** | golangci-lint |
 | **Aspect** | `go_golangci_lint_submission_aspect` |
 | **Archtest** | `go_archtest_submission_aspect` |
+| **dddcheck** | `go_dddcheck_submission_aspect` — configured by the optional `ddd:` section of `.gavel/architecture.yml` ([schema](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md)) |
 | **Bazel targets** | `go_library`, `go_binary`, `go_test` |
 | **SARIF suffix** | `.golangci.sarif` |
 | **Coverage** | LCOV via `bazel coverage` |

@@ -5,6 +5,8 @@ build:gavel --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_golangci_lint_su
 build:gavel --output_groups=gavel_submissions
 build:gavel-go-archtest --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_archtest_submission_aspect
 build:gavel-go-archtest --output_groups=gavel_submissions
+build:gavel-go-dddcheck --aspects=@gavel_tools_go//lint/aspects:defs.bzl%go_dddcheck_submission_aspect
+build:gavel-go-dddcheck --output_groups=gavel_submissions
 
 # --- Java ---
 build:gavel-java-pmd --aspects=@gavel_tools_java//lint/aspects:defs.bzl%java_pmd_submission_aspect

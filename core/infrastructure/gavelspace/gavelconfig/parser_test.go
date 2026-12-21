@@ -96,6 +96,55 @@ projects:
 	assert.Equal(t, "typescript", frontend.Languages()[0].String())
 }
 
+func TestParseShouldKeepCommonToolsInTheSelectionButOutOfTheLanguages(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: backend
+    pattern: //backend/...
+    tooling: {common: [nocomments], go: [golangci-lint]}
+`)
+
+	config, err := gavelconfig.Parse(data)
+	require.NoError(t, err)
+
+	backend := config.Projects()[0]
+	require.Len(t, backend.Languages(), 1)
+	assert.Equal(t, "go", backend.Languages()[0].String())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}}, backend.ToolSelection())
+}
+
+func TestParseShouldKeepAProjectWithOnlyCommonToolsSelected(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: backend
+    pattern: //backend/...
+    tooling: {common: [nocomments]}
+`)
+
+	config, err := gavelconfig.Parse(data)
+	require.NoError(t, err)
+
+	backend := config.Projects()[0]
+	assert.Empty(t, backend.Languages())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}}, backend.ToolSelection())
+}
+
+func TestParseShouldRejectCommonWithNoTools(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: backend
+    pattern: //backend/...
+    tooling: {common: []}
+`)
+
+	_, err := gavelconfig.Parse(data)
+
+	require.Error(t, err)
+}
+
 func TestParseShouldProduceProjectWithExcludePatterns(t *testing.T) {
 	data := []byte(`
 name: my-monorepo

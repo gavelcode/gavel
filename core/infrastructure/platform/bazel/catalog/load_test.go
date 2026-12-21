@@ -54,3 +54,16 @@ func TestLoadEmbedded_GolangciLintDeclaresNoBuildFlags(t *testing.T) {
 	require.Len(t, aspects, 1)
 	assert.Empty(t, aspects[0].BuildFlags, "golangci-lint resolves stdlib archives from the GoStdLib provider and needs no build setting")
 }
+
+func TestLoadEmbedded_ResolvesDddcheckAndNocomments(t *testing.T) {
+	parsed, err := loadEmbedded()
+	require.NoError(t, err)
+
+	ddd, ok := parsed.aspectForTool("go", "dddcheck", nil)
+	require.True(t, ok)
+	assert.Equal(t, "go_dddcheck_submission_aspect", ddd.Name)
+
+	common, ok := parsed.aspectForTool(CommonTooling, "nocomments", nil)
+	require.True(t, ok)
+	assert.Equal(t, "@gavel_tools//lint/aspects:defs.bzl%nocomments_submission_aspect", common.Path)
+}

@@ -20,7 +20,7 @@ all of it is **SARIF files on disk**; it never imports gavel-tools' Go.
 
 | Language | Lint tools | Architecture | Coverage |
 |----------|-----------|--------------|----------|
-| [Go](go.md) | golangci-lint | archtest | LCOV |
+| [Go](go.md) | golangci-lint, dddcheck | archtest | LCOV |
 | [Java](java.md) | PMD, CPD, SpotBugs, Error Prone | archtest | LCOV |
 | [Python](python.md) | Ruff, Bandit, pycompile | archtest | LCOV |
 | [TypeScript](typescript.md) | ESLint | archtest | vitest JSON + LCOV fallback |
@@ -54,6 +54,10 @@ declared. How each is made hermetic (the golangci package-graph driver, the
 ESLint pnpm-store repair) and the maintenance contract for keeping it working
 live in gavel-tools:
 [The hermetic analyzer driver](https://github.com/gavelcode/gavel-tools/blob/main/docs/tier-model.md).
+
+`dddcheck` (Go only) checks DDD structure rules and is configured by the
+optional `ddd:` section of `.gavel/architecture.yml`; its schema is documented in
+[gavel-tools' catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 
 ## Architecture validation
 

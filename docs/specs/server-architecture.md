@@ -45,7 +45,7 @@ apps/server/
 ```
 
 The Postgres connection, dbkit wrapper, and testcontainer helper live in
-`core/infrastructure/platform/database/`. Postgres adapters per BC live
+`core/platform/infrastructure/database/`. Postgres adapters per BC live
 under `core/infrastructure/<bc>/postgres/`. The HTTP router, bootstrap,
 SPA fallback, and middleware live under
 `core/userinterface/api/v1/platform/`.
@@ -66,7 +66,7 @@ SPA fallback, and middleware live under
   documented in [postgres-pool-tuning.md](../design/postgres-pool-tuning.md).
 - **Versioned migrations.** goose (as a library) applies numbered,
   embedded, forward-only migrations from
-  `core/infrastructure/platform/database/migrations/`, recording applied
+  `core/platform/infrastructure/database/migrations/`, recording applied
   versions in `goose_db_version` so re-runs are a no-op. `00001_bootstrap.sql`
   is the baseline schema; later changes are new numbered migrations, never
   edits to an applied one.

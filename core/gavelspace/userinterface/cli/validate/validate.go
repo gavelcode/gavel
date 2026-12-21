@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/userinterface/cli/ui"
+	"github.com/usegavel/gavel/apps/cli/ui"
 )
 
 type WorkspaceResolver func() (string, error)

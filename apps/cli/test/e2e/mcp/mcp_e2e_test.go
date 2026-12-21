@@ -12,9 +12,9 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/usegavel/gavel/core/userinterface/cli/mcp/executor"
+	"github.com/usegavel/gavel/apps/cli/mcp/executor"
 
-	gavelmcp "github.com/usegavel/gavel/core/userinterface/cli/mcp"
+	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 )
 
 func fakeGavelPath(t *testing.T) string {

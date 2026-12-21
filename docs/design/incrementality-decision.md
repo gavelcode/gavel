@@ -146,7 +146,7 @@ LCOV handles "what's coverable" automatically: lines without `DA:` records
 | Component | Lines | Location |
 |-----------|-------|----------|
 | Extend LCOV parser with `DA:` records | ~30 | `core/casefile/infrastructure/lcov/` |
-| Git diff parser (hunk headers → line numbers) | ~60 | `core/infrastructure/platform/git/` |
+| Git diff parser (hunk headers → line numbers) | ~60 | `core/platform/infrastructure/git/` |
 | Intersection logic | ~30 | New application use case |
 | Types / value objects | ~20 | |
 | Tests | ~150 | |

@@ -9,7 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/trends",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/userinterface/api/v1/client",
+        "//core/platform/userinterface/api/client",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

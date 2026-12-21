@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/shared/apperr"
 	"github.com/usegavel/gavel/core/iam/application/changepassword"
 	"github.com/usegavel/gavel/core/iam/application/createuser"
 	"github.com/usegavel/gavel/core/iam/application/issuetoken"
@@ -13,9 +12,10 @@ import (
 	"github.com/usegavel/gavel/core/iam/application/login"
 	"github.com/usegavel/gavel/core/iam/application/logout"
 	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {

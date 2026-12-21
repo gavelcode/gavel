@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/application/shared/event"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/shared/application/event"
 
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"

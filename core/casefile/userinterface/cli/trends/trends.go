@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 const (

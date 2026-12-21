@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
 	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
 func tenantCmd() *cobra.Command {

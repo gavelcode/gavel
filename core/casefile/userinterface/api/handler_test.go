@@ -19,14 +19,14 @@ import (
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefile "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/domain/model"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
 )
 
 func newQueryHandler(

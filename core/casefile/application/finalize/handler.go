@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/usegavel/gavel/core/application/shared/event"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
@@ -21,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type CounterWriter interface {

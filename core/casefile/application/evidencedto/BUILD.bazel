@@ -27,8 +27,8 @@ go_library(
         "//core/casefile/domain/model/evidence/license",
         "//core/casefile/domain/model/evidence/toolexecution",
         "//core/casefile/domain/model/tracking",
-        "//core/domain/shared/failure",
         "//core/project/domain/valueobjects/language",
+        "//core/shared/domain/failure",
     ],
 )
 

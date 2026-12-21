@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/gavelspace/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ service.GavelspaceRepository = (*GavelspaceRepository)(nil)

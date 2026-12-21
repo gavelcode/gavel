@@ -1,8 +1,8 @@
 package finalize
 
 import (
-	"github.com/usegavel/gavel/core/application/shared/event"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Result struct {

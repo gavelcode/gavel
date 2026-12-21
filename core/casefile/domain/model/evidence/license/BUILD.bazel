@@ -11,7 +11,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/model/evidence",
-        "//core/domain/shared/failure",
+        "//core/shared/domain/failure",
     ],
 )
 

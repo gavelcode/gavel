@@ -24,7 +24,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 
-	searchquery "github.com/usegavel/gavel/core/application/supporting/search"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
@@ -55,9 +54,10 @@ import (
 	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
 	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
-	"github.com/usegavel/gavel/core/infrastructure/platform/sourceblob"
-	"github.com/usegavel/gavel/core/infrastructure/supporting/search"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/sourceblob"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
@@ -72,10 +72,10 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
-	opsv1 "github.com/usegavel/gavel/core/userinterface/api/v1/server/ops"
-	searchv1 "github.com/usegavel/gavel/core/userinterface/api/v1/server/supporting/search"
-	sourcev1 "github.com/usegavel/gavel/core/userinterface/api/v1/server/supporting/source"
+	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
+	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
+	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
 )
 
 const (

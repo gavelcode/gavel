@@ -587,7 +587,7 @@ the same as built-in tools.
 
 ## Domain Events
 
-All events implement the `DomainEvent` interface defined in `core/domain/shared/event/`:
+All events implement the `DomainEvent` interface defined in `core/shared/domain/event/`:
 
 ```go
 type DomainEvent interface {

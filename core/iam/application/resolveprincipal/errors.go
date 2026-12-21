@@ -1,6 +1,6 @@
 package resolveprincipal
 
-import "github.com/usegavel/gavel/core/domain/shared/failure"
+import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
 	ErrInvalidQuery    = failure.New("invalid resolve principal query", failure.Validation)

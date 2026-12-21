@@ -24,8 +24,8 @@ go_library(
         "//core/casefile/domain/model/evidence/coverage",
         "//core/casefile/domain/model/evidence/finding",
         "//core/casefile/domain/model/evidence/license",
-        "//core/domain/shared/failure",
         "//core/project/domain/valueobjects/gatepolicy",
+        "//core/shared/domain/failure",
     ],
 )
 

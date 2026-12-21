@@ -29,7 +29,7 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/ingestfindings",
         "//core/casefile/domain/model/evidence/finding",
-        "//core/domain/shared/failure",
+        "//core/shared/domain/failure",
     ],
 )
 

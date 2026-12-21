@@ -4,11 +4,11 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/usegavel/gavel/core/application/shared/apperr"
 	"github.com/usegavel/gavel/core/iam/application/createuser"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObject) (gen.CreateUserResponseObject, error) {

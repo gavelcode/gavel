@@ -14,8 +14,8 @@ import (
 	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	usermodel "github.com/usegavel/gavel/core/iam/domain/model/user"
 	"github.com/usegavel/gavel/core/iam/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database"
-	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
@@ -16,7 +17,6 @@ import (
 	domainproject "github.com/usegavel/gavel/core/project/domain/model"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
 )
 
 func newTestHandler(listFinder *fakeListFinder, getByKeyFinder *fakeGetByKeyFinder) *project.Handler {

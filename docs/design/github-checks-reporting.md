@@ -47,7 +47,7 @@ architecture gate enforces (`infrastructure` may not import `userinterface`).
 
 More fundamentally: a CLI's *outbound* HTTP call is a userinterface concern, not
 a domain/application port implementation. The repo already models this — the
-server-mode client lives in `core/userinterface/api/v1/client/`, not in
+server-mode client lives in `core/platform/userinterface/api/client/`, not in
 infrastructure. So the Checks client lives at
 `core/casefile/userinterface/cli/report/github/`, beside the command it serves.
 

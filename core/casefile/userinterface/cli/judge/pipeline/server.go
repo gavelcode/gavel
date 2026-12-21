@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
+	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 func RunServer(

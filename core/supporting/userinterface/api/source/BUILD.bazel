@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "source",
+    srcs = ["handler.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/userinterface/api/source",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listfindings",
+        "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
+        "//core/project/application/getbykey",
+        "//core/shared/application/apperr",
+    ],
+)
+
+go_test(
+    name = "source_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":source",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listfindings",
+        "//core/iam/domain/model/tenant",
+        "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
+        "//core/project/application/getbykey",
+        "//core/project/application/projectview",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

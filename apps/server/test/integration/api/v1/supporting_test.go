@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	searchquery "github.com/usegavel/gavel/core/application/supporting/search"
+	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 )
 
 func TestSearch_EmptyQuery(t *testing.T) {

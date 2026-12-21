@@ -5,13 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	gsservice "github.com/usegavel/gavel/core/gavelspace/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (

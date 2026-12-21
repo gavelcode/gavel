@@ -11,15 +11,15 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/submit",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/application/shared/event",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/judge",
         "//core/casefile/domain/model",
-        "//core/domain/shared/failure",
         "//core/project/domain/model",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
     ],
 )
 

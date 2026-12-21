@@ -23,8 +23,8 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iam "github.com/usegavel/gavel/core/iam/userinterface/api"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
 var fixedNow = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

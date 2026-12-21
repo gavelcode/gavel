@@ -14,7 +14,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/model/evidence/coverage",
-        "//core/domain/shared/failure",
+        "//core/shared/domain/failure",
     ],
 )
 

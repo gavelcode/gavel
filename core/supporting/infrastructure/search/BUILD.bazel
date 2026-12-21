@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "search",
+    srcs = ["finder.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/search",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/platform/infrastructure/database",
+        "//core/supporting/application/search",
+    ],
+)
+
+go_test(
+    name = "search_test",
+    srcs = ["finder_integration_test.go"],
+    deps = [
+        ":search",
+        "//core/casefile/domain/model",
+        "//core/casefile/domain/model/evidence",
+        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/model/verdict",
+        "//core/casefile/infrastructure/postgres",
+        "//core/iam/domain/model/tenant",
+        "//core/platform/infrastructure/database",
+        "//core/platform/infrastructure/database/testkit",
+        "//core/project/domain/model",
+        "//core/project/infrastructure/postgres",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -124,7 +124,7 @@ Vernon vocabulary, **not** generic dumping grounds:
 
 - `shared/` — **Shared Kernel** (Vernon IDDD ch. 14): cross-BC contracts that
   every BC depends on. E.g. `application/shared/event/` (Event DTO). Domain has
-  its own `core/domain/shared/` with `event/` + `failure/`.
+  its own `core/shared/domain/` with `event/` + `failure/`.
 - `supporting/` — **Supporting Subdomain** (Vernon/Evans): cross-BC use cases or
   endpoints with no owning aggregate. E.g. `application/supporting/search/`,
   `infrastructure/supporting/search/`, `userinterface/api/v1/supporting/{search,source}/`.

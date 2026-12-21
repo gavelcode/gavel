@@ -14,8 +14,8 @@ import (
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	memgs "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	gavelspace "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
 
 func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder) *gavelspace.Handler {

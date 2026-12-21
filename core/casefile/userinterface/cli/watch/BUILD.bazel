@@ -12,7 +12,7 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/watch",
     deps = [
-        "//core/application/supporting/analyzetarget",
+        "//core/supporting/application/analyzetarget",
         "@com_github_fsnotify_fsnotify//:fsnotify",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -29,7 +29,7 @@ go_test(
     ],
     embed = [":watch"],
     deps = [
-        "//core/application/supporting/analyzetarget",
+        "//core/supporting/application/analyzetarget",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

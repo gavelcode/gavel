@@ -21,7 +21,7 @@ canonical repository name Bazel 8 mints (`rules_go+`), and Bazel 7 uses a
 different scheme (`rules_go~`) that cannot resolve it, so `gavel judge` fails at
 repository resolution before any build runs. Non-Go repos may still work on
 Bazel 7, but 7.x is unsupported. The flag itself lives in
-[`catalog.yaml`](../core/infrastructure/platform/bazel/catalog/catalog.yaml).
+[`catalog.yaml`](../core/platform/infrastructure/bazel/catalog/catalog.yaml).
 
 **Restricted / hermetic networks.** `gavel init` adds the gavel module registry
 (`raw.githubusercontent.com/gavelcode/registry`) to your `.bazelrc`, and `gavel_tools` fetches its

@@ -7,9 +7,9 @@ import (
 	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
 	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
 	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
 func meFromLogin(res login.Result) gen.Me {

@@ -17,7 +17,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks",
     visibility = ["//visibility:public"],
     deps = [
+        "//apps/cli/ui",
         "//core/casefile/userinterface/cli/judge/output/json",
-        "//core/userinterface/cli/ui",
     ],
 )

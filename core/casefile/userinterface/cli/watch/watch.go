@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/usegavel/gavel/core/application/supporting/analyzetarget"
+	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
 const (

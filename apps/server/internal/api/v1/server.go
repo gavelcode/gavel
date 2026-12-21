@@ -4,12 +4,12 @@ import (
 	casefile "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gavelspace "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	iam "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/gen"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/ops"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/supporting/search"
-	"github.com/usegavel/gavel/core/userinterface/api/v1/server/supporting/source"
+	"github.com/usegavel/gavel/core/supporting/userinterface/api/search"
+	"github.com/usegavel/gavel/core/supporting/userinterface/api/source"
 )
 
 var _ gen.StrictServerInterface = (*Server)(nil)

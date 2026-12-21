@@ -5,13 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (

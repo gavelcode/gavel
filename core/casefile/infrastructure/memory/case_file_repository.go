@@ -9,7 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -64,7 +64,7 @@ func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantI
 	return cf, nil
 }
 
-func (r *CaseFileRepository) FindByProject(_ context.Context, projectID projectmodel.ProjectID) ([]model.CaseFile, error) {
+func (r *CaseFileRepository) FindByProject(_ context.Context, projectID valueobjects.ProjectID) ([]model.CaseFile, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -77,7 +77,7 @@ func (r *CaseFileRepository) FindByProject(_ context.Context, projectID projectm
 	return result, nil
 }
 
-func (r *CaseFileRepository) FindLatestByBranch(_ context.Context, projectID projectmodel.ProjectID, branch string) (model.CaseFile, error) {
+func (r *CaseFileRepository) FindLatestByBranch(_ context.Context, projectID valueobjects.ProjectID, branch string) (model.CaseFile, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -90,7 +90,7 @@ func (r *CaseFileRepository) FindLatestByBranch(_ context.Context, projectID pro
 	return latestByStartedAt(caseFiles), nil
 }
 
-func (r *CaseFileRepository) PreloadFingerprints(projectID projectmodel.ProjectID, branch string, fingerprints []finding.FingerprintID) {
+func (r *CaseFileRepository) PreloadFingerprints(projectID valueobjects.ProjectID, branch string, fingerprints []finding.FingerprintID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -98,7 +98,7 @@ func (r *CaseFileRepository) PreloadFingerprints(projectID projectmodel.ProjectI
 	r.preloadedFPs[key] = fingerprints
 }
 
-func (r *CaseFileRepository) FindFingerprintIDsByBranch(_ context.Context, projectID projectmodel.ProjectID, branch string) ([]finding.FingerprintID, error) {
+func (r *CaseFileRepository) FindFingerprintIDsByBranch(_ context.Context, projectID valueobjects.ProjectID, branch string) ([]finding.FingerprintID, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 

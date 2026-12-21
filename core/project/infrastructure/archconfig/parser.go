@@ -6,7 +6,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 )
 
 func ParseFile(path string) (archpolicy.Policy, error) {

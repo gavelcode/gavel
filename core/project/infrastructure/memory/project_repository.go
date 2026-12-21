@@ -6,26 +6,27 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/model"
-	"github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-var _ service.ProjectRepository = (*ProjectRepository)(nil)
+var _ repositories.ProjectRepository = (*ProjectRepository)(nil)
 
 var ErrProjectNotFound = failure.New("project not found", failure.NotFound)
 
 type tenantProjects struct {
-	byID   map[string]model.Project
-	byName map[string]model.Project
-	byKey  map[string]model.Project
+	byID   map[string]aggregates.Project
+	byName map[string]aggregates.Project
+	byKey  map[string]aggregates.Project
 }
 
 func newTenantProjects() *tenantProjects {
 	return &tenantProjects{
-		byID:   make(map[string]model.Project),
-		byName: make(map[string]model.Project),
-		byKey:  make(map[string]model.Project),
+		byID:   make(map[string]aggregates.Project),
+		byName: make(map[string]aggregates.Project),
+		byKey:  make(map[string]aggregates.Project),
 	}
 }
 
@@ -54,7 +55,7 @@ func (r *ProjectRepository) SetBaselineStore(store *BaselineStore) {
 	r.baselineStore = store
 }
 
-func (r *ProjectRepository) Save(_ context.Context, project model.Project) error {
+func (r *ProjectRepository) Save(_ context.Context, project aggregates.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -85,7 +86,7 @@ func (r *ProjectRepository) Save(_ context.Context, project model.Project) error
 	return nil
 }
 
-func (r *ProjectRepository) FindByID(_ context.Context, tenantID tenant.TenantID, projectID model.ProjectID) (model.Project, error) {
+func (r *ProjectRepository) FindByID(_ context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -94,10 +95,10 @@ func (r *ProjectRepository) FindByID(_ context.Context, tenantID tenant.TenantID
 			return p, nil
 		}
 	}
-	return model.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, projectID)
+	return aggregates.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, projectID)
 }
 
-func (r *ProjectRepository) FindByName(_ context.Context, tenantID tenant.TenantID, name string) (model.Project, error) {
+func (r *ProjectRepository) FindByName(_ context.Context, tenantID tenant.TenantID, name string) (aggregates.Project, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -106,10 +107,10 @@ func (r *ProjectRepository) FindByName(_ context.Context, tenantID tenant.Tenant
 			return p, nil
 		}
 	}
-	return model.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, name)
+	return aggregates.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, name)
 }
 
-func (r *ProjectRepository) FindByKey(_ context.Context, tenantID tenant.TenantID, key string) (model.Project, error) {
+func (r *ProjectRepository) FindByKey(_ context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -118,5 +119,5 @@ func (r *ProjectRepository) FindByKey(_ context.Context, tenantID tenant.TenantI
 			return p, nil
 		}
 	}
-	return model.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, key)
+	return aggregates.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, key)
 }

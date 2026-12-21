@@ -9,7 +9,8 @@ import (
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var errNotFound = errors.New("not found")
@@ -53,15 +54,15 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFi
 	return caseFile, nil
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) (casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
 	return casefile.CaseFile{}, errNotFound
 }
 
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectmodel.ProjectID) ([]casefile.CaseFile, error) {
+func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
 	return nil, nil
 }
 
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) ([]finding.FingerprintID, error) {
+func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) ([]finding.FingerprintID, error) {
 	if r.fpErr != nil {
 		return nil, r.fpErr
 	}
@@ -83,22 +84,22 @@ func (w *fakeCounterWriter) WriteCounters(_ context.Context, caseFileID string, 
 
 type fakeProjectRepo struct {
 	mu      sync.Mutex
-	store   map[string]projectmodel.Project
+	store   map[string]aggregates.Project
 	saveErr error
-	saved   []projectmodel.Project
+	saved   []aggregates.Project
 }
 
 func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]projectmodel.Project)}
+	return &fakeProjectRepo{store: make(map[string]aggregates.Project)}
 }
 
-func (r *fakeProjectRepo) seed(project projectmodel.Project) {
+func (r *fakeProjectRepo) seed(project aggregates.Project) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[project.ID().String()] = project
 }
 
-func (r *fakeProjectRepo) Save(_ context.Context, project projectmodel.Project) error {
+func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.saveErr != nil {
@@ -109,29 +110,29 @@ func (r *fakeProjectRepo) Save(_ context.Context, project projectmodel.Project) 
 	return nil
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, projectID projectmodel.ProjectID) (projectmodel.Project, error) {
+func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	project, ok := r.store[projectID.String()]
 	if !ok {
-		return projectmodel.Project{}, errNotFound
+		return aggregates.Project{}, errNotFound
 	}
 	return project, nil
 }
 
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, errNotFound
+func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
+	return aggregates.Project{}, errNotFound
 }
 
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, errNotFound
+func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
+	return aggregates.Project{}, errNotFound
 }
 
-func (r *fakeProjectRepo) lastSaved() projectmodel.Project {
+func (r *fakeProjectRepo) lastSaved() aggregates.Project {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.saved) == 0 {
-		return projectmodel.Project{}
+		return aggregates.Project{}
 	}
 	return r.saved[len(r.saved)-1]
 }

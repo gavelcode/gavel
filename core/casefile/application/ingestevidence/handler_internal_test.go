@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -33,13 +33,13 @@ func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ case
 	}
 	return s.cf, nil
 }
-func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) (casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
 	return casefile.CaseFile{}, nil
 }
-func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ projectmodel.ProjectID) ([]casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
 	return nil, nil
 }
-func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectmodel.ProjectID, _ string) ([]finding.FingerprintID, error) {
+func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) ([]finding.FingerprintID, error) {
 	return nil, nil
 }
 
@@ -61,7 +61,7 @@ func TestExecuteParseCaseFileIDError(t *testing.T) {
 
 func TestExecuteEvidenceToDomainError(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := valueobjects.NewProjectID(uuid.New())
 	cf, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 
@@ -78,7 +78,7 @@ func TestExecuteEvidenceToDomainError(t *testing.T) {
 
 func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := valueobjects.NewProjectID(uuid.New())
 	caseFile, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 
@@ -104,7 +104,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 
 func TestExecuteSaveError(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := valueobjects.NewProjectID(uuid.New())
 	cf, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 

@@ -6,23 +6,22 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/shared/application/event"
-
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
 	caseFiles caseservice.CaseFileRepository
-	projects  projectservice.ProjectRepository
+	projects  repositories.ProjectRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository, projects projectservice.ProjectRepository) *Handler {
+func NewHandler(caseFiles caseservice.CaseFileRepository, projects repositories.ProjectRepository) *Handler {
 	if caseFiles == nil {
 		panic("judge: caseFiles repository must not be nil")
 	}

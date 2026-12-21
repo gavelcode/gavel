@@ -5,17 +5,17 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
-	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	pleadings pleadingservice.PleadingRepository
+	pleadings pleadingrepo.PleadingRepository
 }
 
-func NewHandler(pleadings pleadingservice.PleadingRepository) *Handler {
+func NewHandler(pleadings pleadingrepo.PleadingRepository) *Handler {
 	if pleadings == nil {
 		panic("file: pleadings repository must not be nil")
 	}
@@ -28,12 +28,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("file pleading: %w", err)
 	}
 
-	projectID, err := projectmodel.ParseProjectID(cmd.ProjectID())
+	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("file pleading: %w", err)
 	}
 
-	pleading, err := model.FilePleading(
+	pleading, err := pleadingagg.FilePleading(
 		tenantID, projectID, cmd.Number(), cmd.Title(), cmd.Petitioner(),
 		cmd.SourceBranch(), cmd.TargetBranch(), cmd.CommitSHA(),
 	)

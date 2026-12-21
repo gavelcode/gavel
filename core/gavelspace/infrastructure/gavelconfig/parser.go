@@ -12,10 +12,12 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
@@ -48,13 +50,13 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, fmt.Errorf("%w: must define at least one project", ErrParseConfig)
 	}
 
-	gavelspace, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, dto.Name)
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, dto.Name)
 	if err != nil {
 		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
 	}
 
 	now := time.Now().UTC()
-	projects := make([]projectmodel.Project, 0, len(dto.Projects))
+	projects := make([]projectagg.Project, 0, len(dto.Projects))
 	covOptions := make(map[string]CoverageOptions, len(dto.Projects))
 
 	for index, pdto := range dto.Projects {
@@ -63,7 +65,7 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
 
-		ref, err := gavelspacemodel.NewProjectRef(project.ID(), pdto.Pattern)
+		ref, err := gavelspacevo.NewProjectRef(project.ID(), pdto.Pattern)
 		if err != nil {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: project ref: %w", index, pdto.Name, err)
 		}
@@ -90,7 +92,7 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, err
 	}
 
-	gavelspace.SetServerConfig(gavelspacemodel.NewServerConfig(dto.Server.URL, dto.Server.Token))
+	gavelspace.SetServerConfig(gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token))
 	gavelspace.SetBazelConfigs(dto.BazelConfig)
 
 	return WorkspaceConfig{
@@ -102,16 +104,16 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	}, nil
 }
 
-func buildProject(dto projectDTO, now time.Time) (projectmodel.Project, error) {
+func buildProject(dto projectDTO, now time.Time) (projectagg.Project, error) {
 	key := slugify(dto.Name)
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, key, dto.Name, dto.Pattern)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, key, dto.Name, dto.Pattern)
 	if err != nil {
-		return projectmodel.Project{}, err
+		return projectagg.Project{}, err
 	}
 
 	languages, selection, err := buildTooling(dto.Tooling)
 	if err != nil {
-		return projectmodel.Project{}, fmt.Errorf("tooling: %w", err)
+		return projectagg.Project{}, fmt.Errorf("tooling: %w", err)
 	}
 	if len(languages) > 0 {
 		project.UpdateLanguages(languages, now)
@@ -122,17 +124,17 @@ func buildProject(dto projectDTO, now time.Time) (projectmodel.Project, error) {
 
 	bridges, err := buildBridges(dto.Bridges)
 	if err != nil {
-		return projectmodel.Project{}, err
+		return projectagg.Project{}, err
 	}
 	if len(bridges) > 0 {
 		if err := project.UpdateBridges(bridges, now); err != nil {
-			return projectmodel.Project{}, fmt.Errorf("bridges[]: %w", err)
+			return projectagg.Project{}, fmt.Errorf("bridges[]: %w", err)
 		}
 	}
 
 	policy, err := buildGatePolicy(dto.Gate)
 	if err != nil {
-		return projectmodel.Project{}, err
+		return projectagg.Project{}, err
 	}
 	if len(policy.Rules()) > 0 {
 		project.UpdateGatePolicy(policy, now)
@@ -140,17 +142,17 @@ func buildProject(dto projectDTO, now time.Time) (projectmodel.Project, error) {
 
 	if len(dto.Exclude) > 0 {
 		if err := project.UpdateExcludePatterns(dto.Exclude, now); err != nil {
-			return projectmodel.Project{}, fmt.Errorf("exclude: %w", err)
+			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
 		}
 	}
 
 	return project, nil
 }
 
-func buildBridges(dtos []bridgeDTO) ([]projectmodel.Bridge, error) {
-	bridges := make([]projectmodel.Bridge, 0, len(dtos))
+func buildBridges(dtos []bridgeDTO) ([]projectvo.Bridge, error) {
+	bridges := make([]projectvo.Bridge, 0, len(dtos))
 	for index, dto := range dtos {
-		bridge, err := projectmodel.NewBridge(dto.Name, dto.Aspect, dto.SARIFSuffix, dto.BuildFlags)
+		bridge, err := projectvo.NewBridge(dto.Name, dto.Aspect, dto.SARIFSuffix, dto.BuildFlags)
 		if err != nil {
 			return nil, fmt.Errorf("bridges[%d]: %w", index, err)
 		}

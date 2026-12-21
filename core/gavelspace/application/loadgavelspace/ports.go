@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 )
 
 type ArchPolicyLoader interface {
@@ -13,6 +13,6 @@ type ArchPolicyLoader interface {
 }
 
 type ProjectSaver interface {
-	Save(ctx context.Context, project projectmodel.Project) error
-	FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (projectmodel.Project, error)
+	Save(ctx context.Context, project aggregates.Project) error
+	FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error)
 }

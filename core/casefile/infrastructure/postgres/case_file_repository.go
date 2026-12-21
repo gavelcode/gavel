@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -274,7 +274,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 	}
 
 	scannedCaseFileID := model.NewCaseFileID(cfID)
-	projID := projectmodel.NewProjectID(projectID)
+	projID := valueobjects.NewProjectID(projectID)
 
 	return model.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval)
 }
@@ -551,7 +551,7 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
 }
 
-func (r *Repository) FindByProject(ctx context.Context, projectID projectmodel.ProjectID) ([]model.CaseFile, error) {
+func (r *Repository) FindByProject(ctx context.Context, projectID valueobjects.ProjectID) ([]model.CaseFile, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, is_fresh_evaluation
 		FROM casefiles WHERE project_id = ?
@@ -586,7 +586,7 @@ func (r *Repository) FindByProject(ctx context.Context, projectID projectmodel.P
 			return nil, err
 		}
 		caseFileID := model.NewCaseFileID(row.id)
-		projID := projectmodel.NewProjectID(row.projectID)
+		projID := valueobjects.NewProjectID(row.projectID)
 		cf, err := model.ReconstituteCaseFile(caseFileID, tenant.NewTenantID(row.tenantID), projID, row.commitSHA, row.branch, startedAt, nil, nil, row.isFreshEval)
 		if err != nil {
 			return nil, err
@@ -596,7 +596,7 @@ func (r *Repository) FindByProject(ctx context.Context, projectID projectmodel.P
 	return result, nil
 }
 
-func (r *Repository) FindLatestByBranch(ctx context.Context, projectID projectmodel.ProjectID, branch string) (model.CaseFile, error) {
+func (r *Repository) FindLatestByBranch(ctx context.Context, projectID valueobjects.ProjectID, branch string) (model.CaseFile, error) {
 	var cfID, tenantID uuid.UUID
 	err := r.db.QueryRowContext(ctx, `
 		SELECT id, tenant_id FROM casefiles
@@ -614,7 +614,7 @@ func (r *Repository) FindLatestByBranch(ctx context.Context, projectID projectmo
 	return r.FindByID(ctx, tenant.NewTenantID(tenantID), id)
 }
 
-func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID projectmodel.ProjectID, branch string) ([]finding.FingerprintID, error) {
+func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID valueobjects.ProjectID, branch string) ([]finding.FingerprintID, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT f.fingerprint
 		FROM findings f

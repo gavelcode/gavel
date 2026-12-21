@@ -12,7 +12,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -22,16 +23,16 @@ var (
 
 type fakeProjectRepo struct {
 	mu      sync.Mutex
-	store   map[string]projectmodel.Project
-	saved   []projectmodel.Project
+	store   map[string]aggregates.Project
+	saved   []aggregates.Project
 	saveErr error
 }
 
 func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]projectmodel.Project)}
+	return &fakeProjectRepo{store: make(map[string]aggregates.Project)}
 }
 
-func (r *fakeProjectRepo) Save(_ context.Context, project projectmodel.Project) error {
+func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.saveErr != nil {
@@ -43,35 +44,35 @@ func (r *fakeProjectRepo) Save(_ context.Context, project projectmodel.Project) 
 	return nil
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id projectmodel.ProjectID) (projectmodel.Project, error) {
+func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	project, ok := r.store[id.String()]
 	if !ok {
-		return projectmodel.Project{}, errNotFound
+		return aggregates.Project{}, errNotFound
 	}
 	return project, nil
 }
 
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, name string) (projectmodel.Project, error) {
+func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, name string) (aggregates.Project, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	project, ok := r.store["name:"+name]
 	if !ok {
-		return projectmodel.Project{}, errNotFound
+		return aggregates.Project{}, errNotFound
 	}
 	return project, nil
 }
 
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
-	return projectmodel.Project{}, errNotFound
+func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
+	return aggregates.Project{}, errNotFound
 }
 
-func (r *fakeProjectRepo) lastSaved() projectmodel.Project {
+func (r *fakeProjectRepo) lastSaved() aggregates.Project {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.saved) == 0 {
-		return projectmodel.Project{}
+		return aggregates.Project{}
 	}
 	return r.saved[len(r.saved)-1]
 }
@@ -85,13 +86,13 @@ func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{preloaded: make(map[string]int)}
 }
 
-func (r *fakeCaseFileRepo) PreloadFingerprints(projectID projectmodel.ProjectID, branch string, fps []finding.FingerprintID) {
+func (r *fakeCaseFileRepo) PreloadFingerprints(projectID valueobjects.ProjectID, branch string, fps []finding.FingerprintID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.preloaded[projectID.String()+"|"+branch] = len(fps)
 }
 
-func (r *fakeCaseFileRepo) preloadedCount(projectID projectmodel.ProjectID, branch string) int {
+func (r *fakeCaseFileRepo) preloadedCount(projectID valueobjects.ProjectID, branch string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.preloaded[projectID.String()+"|"+branch]
@@ -109,15 +110,15 @@ func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey, branch string
 	return bl, nil
 }
 
-func seedProject(t *testing.T, repo *fakeProjectRepo, name string) projectmodel.Project {
+func seedProject(t *testing.T, repo *fakeProjectRepo, name string) aggregates.Project {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenant, name, name, "//"+name+"/...")
+	project, err := aggregates.NewProject(testTenant, name, name, "//"+name+"/...")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
 
-func projectIDByName(repo *fakeProjectRepo, name string) projectmodel.ProjectID {
+func projectIDByName(repo *fakeProjectRepo, name string) valueobjects.ProjectID {
 	project, _ := repo.FindByName(context.Background(), testTenant, name)
 	return project.ID()
 }

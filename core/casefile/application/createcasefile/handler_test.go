@@ -12,7 +12,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -67,7 +68,7 @@ func TestExecuteProjectNotFound(t *testing.T) {
 
 	cmd, _ := createcasefile.NewCommand(
 		testTenantExternal.String(),
-		projectmodel.NewProjectID(uuid.New()).String(),
+		valueobjects.NewProjectID(uuid.New()).String(),
 		"abc123",
 		"main",
 		testTime,
@@ -110,9 +111,9 @@ func setup(t *testing.T) (*casefilememory.CaseFileRepository, *projectmemory.Pro
 	return casefilememory.NewCaseFileRepository(), projectmemory.NewProjectRepository()
 }
 
-func seededProjectID(t *testing.T, repo *projectmemory.ProjectRepository) projectmodel.ProjectID {
+func seededProjectID(t *testing.T, repo *projectmemory.ProjectRepository) valueobjects.ProjectID {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenantExternal, "test-project", "Test Project", "//...")
+	p, err := aggregates.NewProject(testTenantExternal, "test-project", "Test Project", "//...")
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), p))

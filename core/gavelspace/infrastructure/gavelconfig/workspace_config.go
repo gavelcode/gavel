@@ -1,22 +1,22 @@
 package gavelconfig
 
 import (
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 type WorkspaceConfig struct {
-	gavelspace      gavelspacemodel.Gavelspace
-	projects        []projectmodel.Project
+	gavelspace      gavelspaceagg.Gavelspace
+	projects        []projectagg.Project
 	coverageOptions map[string]CoverageOptions
 	server          ServerConfig
 	bazelConfigs    []string
 }
 
-func (w WorkspaceConfig) Gavelspace() gavelspacemodel.Gavelspace { return w.gavelspace }
+func (w WorkspaceConfig) Gavelspace() gavelspaceagg.Gavelspace { return w.gavelspace }
 
-func (w WorkspaceConfig) Projects() []projectmodel.Project {
-	copied := make([]projectmodel.Project, len(w.projects))
+func (w WorkspaceConfig) Projects() []projectagg.Project {
+	copied := make([]projectagg.Project, len(w.projects))
 	copy(copied, w.projects)
 	return copied
 }

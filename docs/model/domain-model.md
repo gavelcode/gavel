@@ -79,11 +79,11 @@ self-contained.
   across all registered projects.
 - **Events to keep emitting**: `ProjectAdded` on AddProject, `ProjectRemoved`
   on RemoveProject. Removing emission breaks the application drain contract.
-- **Tests to re-run / extend**: `core/gavelspace/domain/model/*_test.go`,
+- **Tests to re-run / extend**: `core/gavelspace/domain/{aggregates,valueobjects}/*_test.go`,
   in particular target-pattern collision and event emission. Application:
   `core/gavelspace/application/{registerproject,removeproject}/handler_test.go`.
-- **File map**: `core/gavelspace/domain/model/{gavelspace.go, gavelspace_name.go, events.go, errors.go}`
-  + `core/gavelspace/domain/service/repository.go`.
+- **File map**: `core/gavelspace/domain/aggregates/{gavelspace.go, events.go, errors.go}` + `core/gavelspace/domain/valueobjects/{gavelspace_id.go, project_ref.go, errors.go}`
+  + `core/gavelspace/domain/repositories/repository.go`.
 
 ---
 
@@ -130,14 +130,14 @@ Project by `ProjectID` (not contained in memory).
 - **Events to keep emitting**: `QualityGateUpdated`, `LanguagesUpdated`,
   `TargetPatternUpdated`, `ExcludePatternsUpdated`, `ArchitecturePolicyUpdated`
   on the matching `Update*`. Wholesale replacement, not partial mutation.
-- **Tests to re-run / extend**: `core/project/domain/model/*_test.go` for
+- **Tests to re-run / extend**: `core/project/domain/{aggregates,valueobjects}/*_test.go` for
   invariants and event emission. Sub-models: `core/project/domain/valueobjects/gatepolicy/*_test.go`
   for policy validation and `core/casefile/domain/model/qualitygate/from_policy_test.go`
   for turning a policy into a gate. Application:
   `core/project/application/{updatequalitygate,updatelanguages}/handler_test.go`.
-- **File map**: `core/project/domain/model/{project.go, project_id.go, events.go, errors.go}`
+- **File map**: `core/project/domain/aggregates/{project.go, events.go, errors.go}` + `core/project/domain/valueobjects/{project_id.go, baseline.go, bridge.go, errors.go}`
   + `core/project/domain/valueobjects/{gatepolicy,language}/*.go`
-  + `core/project/domain/service/repository.go`.
+  + `core/project/domain/repositories/repository.go`.
 
 ---
 

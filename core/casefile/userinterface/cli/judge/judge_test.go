@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
-
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,9 +31,12 @@ import (
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -254,7 +255,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 }
 
 func TestProjectBaseline_LoadsFromAggregate(t *testing.T) {
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
+	project, err := projectagg.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp1", "fp2"}, []string{"rule:a:b"}, nil, nil)
 
@@ -290,12 +291,12 @@ func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 }
 
 type fakeFinder struct {
-	gavelspace gavelspacemodel.Gavelspace
-	projects   []projectmodel.Project
+	gavelspace gavelspaceagg.Gavelspace
+	projects   []projectagg.Project
 	err        error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (gavelspacemodel.Gavelspace, []projectmodel.Project, error) {
+func (f fakeFinder) LoadFromConfig(_ string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
 	return f.gavelspace, f.projects, f.err
 }
 
@@ -318,16 +319,16 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 	return s.ownerTarget, s.ownerErr
 }
 
-func newGavelspace(t *testing.T, name string) gavelspacemodel.Gavelspace {
+func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, name)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, name)
 	require.NoError(t, err)
 	return gs
 }
 
-func newProject(t *testing.T, key, pattern string) projectmodel.Project {
+func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, key, key, pattern)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, key, key, pattern)
 	require.NoError(t, err)
 	return p
 }
@@ -405,7 +406,7 @@ func newJudgeCommand(t *testing.T, finder fakeFinder, args ...string) (*bytes.Bu
 func TestRun_JSONOutput_SingleProject(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 
 	buf, err := newJudgeCommand(t, finder, "--json")
 
@@ -423,7 +424,7 @@ func TestRun_JSONOutput_SingleProject(t *testing.T) {
 func TestRun_TextOutput_SingleProject(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 
 	buf, err := newJudgeCommand(t, finder)
 
@@ -435,7 +436,7 @@ func TestRun_MultipleProjects(t *testing.T) {
 	p1 := newProject(t, "core", "//core/...")
 	p2 := newProject(t, "server", "//server/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{p1, p2}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{p1, p2}}
 
 	buf, err := newJudgeCommand(t, finder)
 
@@ -448,7 +449,7 @@ func TestRun_MultipleProjects_JSON(t *testing.T) {
 	p1 := newProject(t, "core", "//core/...")
 	p2 := newProject(t, "server", "//server/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{p1, p2}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{p1, p2}}
 
 	buf, err := newJudgeCommand(t, finder, "--json")
 
@@ -487,7 +488,7 @@ func TestRun_LoadConfigError(t *testing.T) {
 func TestRun_GitInfoError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 	dependencies.source = &failingSource{commitErr: errors.New("no git")}
 
 	workspace := t.TempDir()
@@ -509,7 +510,7 @@ func TestRun_GitInfoError(t *testing.T) {
 func TestRun_OutputSARIF(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 
 	sarifDir := t.TempDir()
 	sarifPath := filepath.Join(sarifDir, "report.sarif")
@@ -524,7 +525,7 @@ func TestRun_OutputSARIF(t *testing.T) {
 func TestRun_AbsoluteSkipsBaseline(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 
 	_, err := newJudgeCommand(t, finder, "--absolute")
 
@@ -535,7 +536,7 @@ func TestRun_ProjectFilter(t *testing.T) {
 	p1 := newProject(t, "core", "//core/...")
 	p2 := newProject(t, "server", "//server/...")
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{p1, p2}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{p1, p2}}
 
 	buf, err := newJudgeCommand(t, finder, "--json", "--project=core")
 
@@ -549,7 +550,7 @@ func TestRun_ProjectFilter(t *testing.T) {
 func TestRun_TargetFileResolvesOwner(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 
 	workspace := t.TempDir()
@@ -569,7 +570,7 @@ func TestRun_TargetFileResolvesOwner(t *testing.T) {
 func TestRun_TargetFileResolverError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 	dependencies.targetResolver = &stubTargetResolver{ownerErr: errors.New("no target")}
 
 	workspace := t.TempDir()
@@ -591,7 +592,7 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	core := newProject(t, "core", "//core/...")
 	web := newProject(t, "web", "//apps/web/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{core, web}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{core, web}})
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/foo:bar"}
 
 	workspace := t.TempDir()
@@ -614,7 +615,7 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	assert.Equal(t, "core", projects[0].(map[string]any)["name"])
 }
 
-func newProjectWithGate(t *testing.T, key, pattern string) projectmodel.Project {
+func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
@@ -624,7 +625,7 @@ func newProjectWithGate(t *testing.T, key, pattern string) projectmodel.Project 
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
-	p, err := projectmodel.NewProject(tenant.LocalTenantID, key, key, pattern)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, key, key, pattern)
 	require.NoError(t, err)
 	p.UpdateGatePolicy(gate, time.Now())
 	return p
@@ -634,7 +635,7 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 	proj := newProjectWithGate(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -833,7 +834,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 func TestRun_ValidateStructureError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 	dependencies.validate = &issueVerifier{err: errors.New("structure broken")}
 
 	workspace := t.TempDir()
@@ -862,7 +863,7 @@ func (f *failingCollector) CollectFindings(_ context.Context, _ string, _ []stri
 func TestRun_CollectEvidenceError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&failingCollector{err: errors.New("collect failed")},
@@ -896,7 +897,7 @@ func (b *buildWarningCollector) CollectFindings(_ context.Context, _ string, _ [
 func TestRun_BuildWarning(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&buildWarningCollector{},
@@ -922,9 +923,9 @@ func TestRun_BuildWarning(t *testing.T) {
 func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	gs.SetServerConfig(gavelspacemodel.NewServerConfig("http://gavel.example.com", "tok123"))
+	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -946,7 +947,7 @@ func TestRun_SummaryTableWriteError(t *testing.T) {
 	p1 := newProject(t, "core", "//core/...")
 	p2 := newProject(t, "server", "//server/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{p1, p2}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{p1, p2}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -965,7 +966,7 @@ func TestRun_SummaryTableWriteError(t *testing.T) {
 func TestRun_BaselineStatusWriteError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gavelspace := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1014,14 +1015,14 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func newBaselinedProject(t *testing.T) projectmodel.Project {
+func newBaselinedProject(t *testing.T) projectagg.Project {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
 	proj.UpdateBaseline(testDefaultBranch, []string{"fp-old"}, []string{"arch-old"}, nil, nil)
 	return proj
 }
 
-func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectmodel.Project, args ...string) projectmodel.Baseline {
+func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectagg.Project, args ...string) projectvo.Baseline {
 	t.Helper()
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1040,7 +1041,7 @@ func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectmodel.
 
 func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
 	proj := newBaselinedProject(t)
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 
 	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--target-file=main.go")
@@ -1051,7 +1052,7 @@ func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
 
 func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
 	proj := newBaselinedProject(t)
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 
 	baseline := runQuickAndLoadBaseline(t, dependencies, proj)
 
@@ -1061,7 +1062,7 @@ func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
 func TestRun_EmitResultsError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1080,7 +1081,7 @@ func TestRun_EmitResultsError(t *testing.T) {
 func TestRun_EmitSARIFError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1102,7 +1103,7 @@ func TestRun_EmitSARIFError(t *testing.T) {
 func TestRun_WriteCacheError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
@@ -1122,7 +1123,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 func TestRun_JudgeHeaderWriteError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1172,7 +1173,7 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 	assert.NotContains(t, out, "0.0%")
 }
 
-func projectWithCoverageRule(t *testing.T) projectmodel.Project {
+func projectWithCoverageRule(t *testing.T) projectagg.Project {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
@@ -1184,9 +1185,9 @@ func projectWithCoverageRule(t *testing.T) projectmodel.Project {
 	return p
 }
 
-func runJudgeWithArgs(t *testing.T, proj projectmodel.Project, args ...string) (string, error) {
+func runJudgeWithArgs(t *testing.T, proj projectagg.Project, args ...string) (string, error) {
 	t.Helper()
-	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1236,9 +1237,9 @@ func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []st
 	return c.result, nil
 }
 
-func runJudgeWithCoverage(t *testing.T, proj projectmodel.Project, coverage collectevidence.CoverageCollector, args ...string) (string, error) {
+func runJudgeWithCoverage(t *testing.T, proj projectagg.Project, coverage collectevidence.CoverageCollector, args ...string) (string, error) {
 	t.Helper()
-	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}}
 	dependencies := newRunDeps(t, finder)
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, coverage, nil,
@@ -1318,7 +1319,7 @@ func runJudgeInWorkspace(t *testing.T, workspace string, args ...string) error {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
 	cmd, args := commandFor(dependencies, args)

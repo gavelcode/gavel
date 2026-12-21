@@ -7,10 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -24,7 +25,7 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, gavelspace gsmodel.Gavelspace) error {
+func (r *Repository) Save(ctx context.Context, gavelspace gavelspaceagg.Gavelspace) error {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -48,7 +49,7 @@ func (r *Repository) Save(ctx context.Context, gavelspace gsmodel.Gavelspace) er
 	return transaction.Commit()
 }
 
-func (r *Repository) replaceProjectRefs(ctx context.Context, transaction *database.Tx, gavelspace gsmodel.Gavelspace) error {
+func (r *Repository) replaceProjectRefs(ctx context.Context, transaction *database.Tx, gavelspace gavelspaceagg.Gavelspace) error {
 	_, err := transaction.ExecContext(ctx,
 		"DELETE FROM gavelspace_projects WHERE gavelspace_name = ? AND tenant_id = ?",
 		gavelspace.ID().String(), gavelspace.TenantID().UUID())
@@ -68,7 +69,7 @@ func (r *Repository) replaceProjectRefs(ctx context.Context, transaction *databa
 	return nil
 }
 
-func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name gsmodel.GavelspaceID) (gsmodel.Gavelspace, error) {
+func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) (gavelspaceagg.Gavelspace, error) {
 	var nameStr string
 	var tenantIDVal uuid.UUID
 	err := r.db.QueryRowContext(ctx,
@@ -76,20 +77,20 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 		name.String(), tenantID.UUID()).Scan(&nameStr, &tenantIDVal)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return gsmodel.Gavelspace{}, fmt.Errorf("%w: %s", errGavelspaceNotFound, name)
+			return gavelspaceagg.Gavelspace{}, fmt.Errorf("%w: %s", errGavelspaceNotFound, name)
 		}
-		return gsmodel.Gavelspace{}, fmt.Errorf("query gavelspace: %w", err)
+		return gavelspaceagg.Gavelspace{}, fmt.Errorf("query gavelspace: %w", err)
 	}
 
 	refs, err := r.loadProjectRefs(ctx, tenantID, nameStr)
 	if err != nil {
-		return gsmodel.Gavelspace{}, fmt.Errorf("load project refs: %w", err)
+		return gavelspaceagg.Gavelspace{}, fmt.Errorf("load project refs: %w", err)
 	}
 
-	return gsmodel.ReconstituteGavelspace(name, tenant.NewTenantID(tenantIDVal), refs)
+	return gavelspaceagg.ReconstituteGavelspace(name, tenant.NewTenantID(tenantIDVal), refs)
 }
 
-func (r *Repository) loadProjectRefs(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) ([]gsmodel.ProjectRef, error) {
+func (r *Repository) loadProjectRefs(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) ([]gavelspacevo.ProjectRef, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT project_id, target_pattern
 		FROM gavelspace_projects WHERE gavelspace_name = ? AND tenant_id = ?
@@ -99,15 +100,15 @@ func (r *Repository) loadProjectRefs(ctx context.Context, tenantID tenant.Tenant
 	}
 	defer func() { _ = rows.Close() }()
 
-	var refs []gsmodel.ProjectRef
+	var refs []gavelspacevo.ProjectRef
 	for rows.Next() {
 		var projectIDVal uuid.UUID
 		var targetPattern string
 		if err := rows.Scan(&projectIDVal, &targetPattern); err != nil {
 			return nil, err
 		}
-		projectID := projectmodel.NewProjectID(projectIDVal)
-		ref, err := gsmodel.NewProjectRef(projectID, targetPattern)
+		projectID := projectvo.NewProjectID(projectIDVal)
+		ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
 		if err != nil {
 			return nil, fmt.Errorf("reconstitute project ref: %w", err)
 		}

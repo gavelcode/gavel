@@ -7,8 +7,9 @@ import (
 
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	gsservice "github.com/usegavel/gavel/core/gavelspace/domain/service"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -39,14 +40,14 @@ func (f *fakeGetFinder) GetByName(_ context.Context, _ tenant.TenantID, _ string
 }
 
 type conflictRepo struct {
-	inner gsservice.GavelspaceRepository
+	inner repositories.GavelspaceRepository
 }
 
-func (r *conflictRepo) Save(_ context.Context, _ gsmodel.Gavelspace) error {
+func (r *conflictRepo) Save(_ context.Context, _ aggregates.Gavelspace) error {
 	return failure.New("gavelspace already exists", failure.Conflict)
 }
 
-func (r *conflictRepo) FindByName(ctx context.Context, tenantID tenant.TenantID, name gsmodel.GavelspaceID) (gsmodel.Gavelspace, error) {
+func (r *conflictRepo) FindByName(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	return r.inner.FindByName(ctx, tenantID, name)
 }
 

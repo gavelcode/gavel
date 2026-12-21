@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -47,19 +48,18 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
-
-	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 )
 
 const (
@@ -278,7 +278,7 @@ func startServer(t *testing.T) *serverFixture {
 	classifyH := classify.NewHandler(cfRepo)
 	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 
-	plRepo := &e2ePleadingRepo{byID: make(map[string]model.Pleading)}
+	plRepo := &e2ePleadingRepo{byID: make(map[string]pleadingagg.Pleading)}
 	plFileH := pleadingfile.NewHandler(plRepo)
 
 	cookie := auth.SessionCookie{Name: e2eCookieName, Secure: false, TTL: 24 * time.Hour}
@@ -443,7 +443,7 @@ func (f *e2eCaseFileFinder) GetByID(ctx context.Context, id string) (*casefilege
 }
 
 func (f *e2eCaseFileFinder) ListByProject(ctx context.Context, projectID, _ string, limit, _ int) ([]casefilelist.CaseFileSummary, int, error) {
-	pid, err := projectmodel.ParseProjectID(projectID)
+	pid, err := projectvo.ParseProjectID(projectID)
 	if err != nil {
 		return nil, 0, nil
 	}
@@ -486,18 +486,18 @@ func (f *e2eCaseFileFinder) List(_ context.Context, _ findinglist.Filters, _, _ 
 }
 
 type e2ePleadingRepo struct {
-	byID map[string]model.Pleading
+	byID map[string]pleadingagg.Pleading
 }
 
-func (r *e2ePleadingRepo) Save(_ context.Context, p model.Pleading) error {
+func (r *e2ePleadingRepo) Save(_ context.Context, p pleadingagg.Pleading) error {
 	r.byID[p.ID().String()] = p
 	return nil
 }
 
-func (r *e2ePleadingRepo) FindByID(_ context.Context, id model.PleadingID) (model.Pleading, error) {
+func (r *e2ePleadingRepo) FindByID(_ context.Context, id pleadingvo.PleadingID) (pleadingagg.Pleading, error) {
 	p, ok := r.byID[id.String()]
 	if !ok {
-		return model.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
+		return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
 	}
 	return p, nil
 }

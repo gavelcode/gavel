@@ -3,7 +3,7 @@ package archconfig
 import (
 	"path/filepath"
 
-	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 )
 
 type PolicyLoader struct{}

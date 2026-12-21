@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -35,14 +35,14 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 	require.NoError(t, err)
 }
 
-func mustGenerateProjectID(t *testing.T) projectmodel.ProjectID {
+func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
 	t.Helper()
-	id, err := projectmodel.ParseProjectID(uuid.NewString())
+	id, err := valueobjects.ParseProjectID(uuid.NewString())
 	require.NoError(t, err)
 	return id
 }
 
-func newTestCaseFile(t *testing.T, projectID projectmodel.ProjectID, commitSHA, branch string) casefile.CaseFile {
+func newTestCaseFile(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string) casefile.CaseFile {
 	t.Helper()
 	startedAt := time.Now().UTC()
 	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)

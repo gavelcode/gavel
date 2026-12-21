@@ -1,13 +1,14 @@
 package loadgavelspace
 
 import (
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Result struct {
-	Gavelspace gavelspacemodel.Gavelspace
-	Projects   []projectmodel.Project
+	Gavelspace gavelspaceagg.Gavelspace
+	Projects   []projectagg.Project
 	View       WorkspaceView
 }
 
@@ -70,7 +71,7 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(gavelspace gavelspacemodel.Gavelspace, projects []projectmodel.Project) WorkspaceView {
+func buildView(gavelspace gavelspaceagg.Gavelspace, projects []projectagg.Project) WorkspaceView {
 	view := WorkspaceView{
 		TenantID:       gavelspace.TenantID().String(),
 		GavelspaceName: gavelspace.ID().String(),
@@ -131,7 +132,7 @@ func buildView(gavelspace gavelspacemodel.Gavelspace, projects []projectmodel.Pr
 	return view
 }
 
-func bridgeViews(bridges []projectmodel.Bridge) []BridgeView {
+func bridgeViews(bridges []projectvo.Bridge) []BridgeView {
 	views := make([]BridgeView, 0, len(bridges))
 	for _, bridge := range bridges {
 		views = append(views, BridgeView{

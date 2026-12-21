@@ -9,7 +9,8 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/project/application/projectview"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -27,45 +28,45 @@ func (f *fakeProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ str
 }
 
 type fakeProjectRepo struct {
-	project projectmodel.Project
+	project aggregates.Project
 	err     error
 }
 
-func (f *fakeProjectRepo) Save(_ context.Context, _ projectmodel.Project) error {
+func (f *fakeProjectRepo) Save(_ context.Context, _ aggregates.Project) error {
 	return nil
 }
 
-func (f *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, _ projectmodel.ProjectID) (projectmodel.Project, error) {
+func (f *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, _ valueobjects.ProjectID) (aggregates.Project, error) {
 	if f.err != nil {
-		return projectmodel.Project{}, f.err
+		return aggregates.Project{}, f.err
 	}
 	return f.project, nil
 }
 
-func (f *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
+func (f *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
 	return f.project, f.err
 }
 
-func (f *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectmodel.Project, error) {
+func (f *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
 	return f.project, f.err
 }
 
-func seedProjectWithBaseline(t *testing.T, branch string, fingerprints, archIDs []string) projectmodel.Project {
+func seedProjectWithBaseline(t *testing.T, branch string, fingerprints, archIDs []string) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenant, "core", "Core", "//core/...")
+	p, err := aggregates.NewProject(testTenant, "core", "Core", "//core/...")
 	require.NoError(t, err)
 	p.UpdateBaseline(branch, fingerprints, archIDs, nil, nil)
 	return p
 }
 
-func seedProjectWithoutBaseline(t *testing.T) projectmodel.Project {
+func seedProjectWithoutBaseline(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenant, "core", "Core", "//core/...")
+	p, err := aggregates.NewProject(testTenant, "core", "Core", "//core/...")
 	require.NoError(t, err)
 	return p
 }
 
-func projectDetail(key string, p projectmodel.Project) *projectview.ProjectDetail {
+func projectDetail(key string, p aggregates.Project) *projectview.ProjectDetail {
 	return &projectview.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           key,
@@ -73,7 +74,7 @@ func projectDetail(key string, p projectmodel.Project) *projectview.ProjectDetai
 	}
 }
 
-func projectDetailWithBranch(key, branch string, p projectmodel.Project) *projectview.ProjectDetail {
+func projectDetailWithBranch(key, branch string, p aggregates.Project) *projectview.ProjectDetail {
 	return &projectview.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           key,

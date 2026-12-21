@@ -12,11 +12,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-func gateOf(t *testing.T, project projectmodel.Project) qualitygate.Gate {
+func gateOf(t *testing.T, project aggregates.Project) qualitygate.Gate {
 	t.Helper()
 	gate, err := qualitygate.FromPolicy(project.GatePolicy())
 	require.NoError(t, err)

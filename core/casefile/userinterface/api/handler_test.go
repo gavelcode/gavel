@@ -25,7 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/projectview"
-	"github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -334,11 +334,11 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	return handler, cfRepo, projRepo
 }
 
-func seedProject(t *testing.T, repo *memproject.ProjectRepository) model.Project {
+func seedProject(t *testing.T, repo *memproject.ProjectRepository) aggregates.Project {
 	t.Helper()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	p, err := model.NewProject(tid, "core", "Core", "//core/...")
+	p, err := aggregates.NewProject(tid, "core", "Core", "//core/...")
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), p))
 	return p

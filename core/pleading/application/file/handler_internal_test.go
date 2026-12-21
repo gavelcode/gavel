@@ -8,22 +8,23 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type stubRepo struct{}
 
-func (s *stubRepo) Save(_ context.Context, _ pleadingmodel.Pleading) error { return nil }
-func (s *stubRepo) FindByID(_ context.Context, _ tenant.TenantID, _ pleadingmodel.PleadingID) (pleadingmodel.Pleading, error) {
-	return pleadingmodel.Pleading{}, nil
+func (s *stubRepo) Save(_ context.Context, _ pleadingagg.Pleading) error { return nil }
+func (s *stubRepo) FindByID(_ context.Context, _ tenant.TenantID, _ pleadingvo.PleadingID) (pleadingagg.Pleading, error) {
+	return pleadingagg.Pleading{}, nil
 }
 
 func TestExecuteFilePleadingDomainValidationError(t *testing.T) {
 	handler := &Handler{pleadings: &stubRepo{}}
 
 	cmd := Command{
-		projectID:    projectmodel.NewProjectID(uuid.New()).String(),
+		projectID:    projectvo.NewProjectID(uuid.New()).String(),
 		number:       -1,
 		title:        "title",
 		sourceBranch: "src",

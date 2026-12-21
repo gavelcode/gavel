@@ -5,10 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/google/uuid"
 
 	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
 	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
@@ -17,7 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
@@ -224,9 +223,9 @@ func TestCaseFileRepositoryFindFingerprintsByBranchSkipsNonFindingEvidence(t *te
 	assert.Equal(t, "real-fp", fps[0].Value())
 }
 
-func mustGenerateProjectID(t *testing.T) projectmodel.ProjectID {
+func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
 	t.Helper()
-	id := projectmodel.NewProjectID(uuid.New())
+	id := valueobjects.NewProjectID(uuid.New())
 	return id
 }
 
@@ -235,7 +234,7 @@ func newTestCaseFile(t *testing.T, commitSHA, branch string) casefile.CaseFile {
 	return newCaseFileWithProject(t, mustGenerateProjectID(t), commitSHA, branch, time.Now().UTC())
 }
 
-func newCaseFileWithProject(t *testing.T, projectID projectmodel.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
+func newCaseFileWithProject(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
 	t.Helper()
 	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
 	require.NoError(t, err)

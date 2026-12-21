@@ -9,14 +9,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
-	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := projectvo.NewProjectID(uuid.New())
 	gavelspace := seededGavelspace(t, "monorepo", projectID, "//svc/...")
 	gavelspaces.seed(gavelspace)
 
@@ -43,7 +45,7 @@ func TestHandlerExecuteGavelspaceNotFound(t *testing.T) {
 
 func TestHandlerExecuteProjectNotInGavelspace(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "monorepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "monorepo")
 	require.NoError(t, err)
 	gavelspaces.seed(gavelspace)
 
@@ -52,12 +54,12 @@ func TestHandlerExecuteProjectNotInGavelspace(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, gsmodel.ErrProjectNotFound)
+	assert.ErrorIs(t, err, gavelspaceagg.ErrProjectNotFound)
 }
 
 func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := projectvo.NewProjectID(uuid.New())
 	gavelspace := seededGavelspace(t, "monorepo", projectID, "//svc/...")
 	gavelspaces.seed(gavelspace)
 	gavelspaces.saveErr = errors.New("disk full")
@@ -71,7 +73,7 @@ func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 
 func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, "monorepo")
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, "monorepo")
 	require.NoError(t, err)
 	gavelspaces.seed(gavelspace)
 
@@ -86,7 +88,7 @@ func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
 
 func TestHandlerExecuteDrainsRemovedEvent(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
-	projectID := projectmodel.NewProjectID(uuid.New())
+	projectID := projectvo.NewProjectID(uuid.New())
 	gavelspace := seededGavelspace(t, "monorepo", projectID, "//svc/...")
 	gavelspace.ClearEvents()
 	gavelspaces.seed(gavelspace)
@@ -96,7 +98,7 @@ func TestHandlerExecuteDrainsRemovedEvent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, result.Events, 1, "ProjectRemoved event drained to caller")
-	assert.Equal(t, gsmodel.EventNameProjectRemoved, result.Events[0].Name)
+	assert.Equal(t, gavelspaceagg.EventNameProjectRemoved, result.Events[0].Name)
 
 	persisted, err := gavelspaces.FindByName(context.Background(), testTenantID, gavelspace.ID())
 	require.NoError(t, err)
@@ -114,11 +116,11 @@ func mustCommand(t *testing.T, gavelspaceName, projectID string) removeproject.C
 	return cmd
 }
 
-func seededGavelspace(t *testing.T, name string, projectID projectmodel.ProjectID, targetPattern string) gsmodel.Gavelspace {
+func seededGavelspace(t *testing.T, name string, projectID projectvo.ProjectID, targetPattern string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gavelspace, err := gsmodel.NewGavelspace(testTenantID, name)
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, name)
 	require.NoError(t, err)
-	ref, err := gsmodel.NewProjectRef(projectID, targetPattern)
+	ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
 	return gavelspace

@@ -7,7 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
 	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -22,7 +22,7 @@ func NewHandler(caseFiles caseservice.CaseFileRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	projectID, err := projectmodel.ParseProjectID(cmd.ProjectID())
+	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}

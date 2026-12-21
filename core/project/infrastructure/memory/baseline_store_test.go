@@ -6,12 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -21,7 +22,7 @@ func TestBaselineStore_SaveAndLoad(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	bl := model.NewBaseline([]string{"fp2", "fp1"}, []string{"arch1"}, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp2", "fp1"}, []string{"arch1"}, nil, nil)
 	err := store.Save("backend", bl)
 	require.NoError(t, err)
 
@@ -36,7 +37,7 @@ func TestBaselineStore_SaveAndLoadWithCoverage(t *testing.T) {
 	store := memory.NewBaselineStore(workspace)
 
 	cov := 57.5
-	bl := model.NewBaseline([]string{"fp1"}, nil, &cov, nil)
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, &cov, nil)
 	err := store.Save("backend", bl)
 	require.NoError(t, err)
 
@@ -50,7 +51,7 @@ func TestBaselineStore_LoadMissingCoverage(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	bl := model.NewBaseline([]string{"fp1"}, nil, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, nil, nil)
 	err := store.Save("backend", bl)
 	require.NoError(t, err)
 
@@ -69,7 +70,7 @@ func TestBaselineStore_SaveOnlyDefaultBranchBaseline(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	defaultBL := model.NewBaseline([]string{"main-fp1", "main-fp2"}, []string{"arch-main"}, nil, nil)
+	defaultBL := valueobjects.NewBaseline([]string{"main-fp1", "main-fp2"}, []string{"arch-main"}, nil, nil)
 	err := store.Save("backend", defaultBL)
 	require.NoError(t, err)
 
@@ -83,7 +84,7 @@ func TestBaselineStore_LoadWithoutBranchParameter(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	bl := model.NewBaseline([]string{"fp-a", "fp-b"}, nil, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp-a", "fp-b"}, nil, nil, nil)
 	require.NoError(t, store.Save("myproject", bl))
 
 	loaded := store.Load("myproject")
@@ -98,7 +99,7 @@ func TestBaselineStore_SaveReturnsErrorWhenMkdirFails(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(workspace, 0o755) })
 
 	store := memory.NewBaselineStore(workspace)
-	bl := model.NewBaseline([]string{"fp1"}, nil, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, nil, nil)
 	err := store.Save("proj", bl)
 	require.Error(t, err)
 }
@@ -112,7 +113,7 @@ func TestBaselineStore_SaveReturnsErrorWhenFindingsWriteFails(t *testing.T) {
 	require.NoError(t, os.Chmod(dir, 0o444))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	bl := model.NewBaseline([]string{"fp1"}, nil, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, nil, nil)
 	err := store.Save("proj", bl)
 	require.Error(t, err)
 }
@@ -124,7 +125,7 @@ func TestBaselineStore_SaveReturnsErrorWhenArchitectureWriteFails(t *testing.T) 
 	dir := filepath.Join(workspace, ".gavel", "baseline", "proj")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 
-	bl := model.NewBaseline(nil, []string{"arch1"}, nil, nil)
+	bl := valueobjects.NewBaseline(nil, []string{"arch1"}, nil, nil)
 
 	require.NoError(t, os.Chmod(dir, 0o444))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
@@ -141,7 +142,7 @@ func TestBaselineStore_SaveReturnsErrorWhenCoverageWriteFails(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 
 	cov := 85.0
-	bl := model.NewBaseline(nil, nil, &cov, nil)
+	bl := valueobjects.NewBaseline(nil, nil, &cov, nil)
 
 	require.NoError(t, os.Chmod(dir, 0o444))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
@@ -187,13 +188,13 @@ func TestBaselineStore_SaveAndLoadFileCoverage(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	entry1, err := model.NewFileCoverageEntry("pkg/a.go", []int{1, 2, 3}, []int{4, 5})
+	entry1, err := valueobjects.NewFileCoverageEntry("pkg/a.go", []int{1, 2, 3}, []int{4, 5})
 	require.NoError(t, err)
-	entry2, err := model.NewFileCoverageEntry("pkg/b.go", []int{10}, nil)
+	entry2, err := valueobjects.NewFileCoverageEntry("pkg/b.go", []int{10}, nil)
 	require.NoError(t, err)
 
 	cov := 75.0
-	bl := model.NewBaseline([]string{"fp1"}, nil, &cov, []model.FileCoverageEntry{entry1, entry2})
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, &cov, []valueobjects.FileCoverageEntry{entry1, entry2})
 	require.NoError(t, store.Save("backend", bl))
 
 	loaded := store.Load("backend")
@@ -214,7 +215,7 @@ func TestBaselineStore_LoadFileCoverageMissing(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	bl := model.NewBaseline([]string{"fp1"}, nil, nil, nil)
+	bl := valueobjects.NewBaseline([]string{"fp1"}, nil, nil, nil)
 	require.NoError(t, store.Save("backend", bl))
 
 	loaded := store.Load("backend")
@@ -225,8 +226,8 @@ func TestBaselineStore_SaveClearsStaleArchWhenEmpty(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	require.NoError(t, store.Save("backend", model.NewBaseline([]string{"fp1"}, []string{"v1"}, nil, nil)))
-	require.NoError(t, store.Save("backend", model.NewBaseline([]string{"fp1"}, nil, nil, nil)))
+	require.NoError(t, store.Save("backend", valueobjects.NewBaseline([]string{"fp1"}, []string{"v1"}, nil, nil)))
+	require.NoError(t, store.Save("backend", valueobjects.NewBaseline([]string{"fp1"}, nil, nil, nil)))
 
 	loaded := store.Load("backend")
 	assert.Nil(t, loaded.ArchIDs())
@@ -237,8 +238,8 @@ func TestBaselineStore_SaveClearsStaleFindingsWhenEmpty(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	require.NoError(t, store.Save("backend", model.NewBaseline([]string{"fp1"}, []string{"v1"}, nil, nil)))
-	require.NoError(t, store.Save("backend", model.NewBaseline(nil, []string{"v1"}, nil, nil)))
+	require.NoError(t, store.Save("backend", valueobjects.NewBaseline([]string{"fp1"}, []string{"v1"}, nil, nil)))
+	require.NoError(t, store.Save("backend", valueobjects.NewBaseline(nil, []string{"v1"}, nil, nil)))
 
 	loaded := store.Load("backend")
 	assert.Nil(t, loaded.Fingerprints())
@@ -266,11 +267,11 @@ func TestBaselineStore_SaveReturnsErrorWhenFileCoverageWriteFails(t *testing.T) 
 	dir := filepath.Join(workspace, ".gavel", "baseline", "proj")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 
-	entry, err := model.NewFileCoverageEntry("f.go", []int{1}, nil)
+	entry, err := valueobjects.NewFileCoverageEntry("f.go", []int{1}, nil)
 	require.NoError(t, err)
 
 	cov := 50.0
-	bl := model.NewBaseline(nil, nil, &cov, []model.FileCoverageEntry{entry})
+	bl := valueobjects.NewBaseline(nil, nil, &cov, []valueobjects.FileCoverageEntry{entry})
 
 	require.NoError(t, os.Chmod(dir, 0o444))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
@@ -308,7 +309,7 @@ func TestProjectRepo_WithBaseline_PersistsAcrossInstances(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	project, err := model.NewProject(testTenantID, "backend", "backend", "//server/...")
+	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//server/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp1", "fp2"}, []string{"arch1"}, nil, nil)
 
@@ -320,7 +321,7 @@ func TestProjectRepo_WithBaseline_PersistsAcrossInstances(t *testing.T) {
 	assert.Contains(t, string(data), "fp1")
 
 	repo2 := memory.NewProjectRepositoryWithBaseline(store)
-	project2, err := model.NewProject(testTenantID, "backend", "backend", "//server/...")
+	project2, err := aggregates.NewProject(testTenantID, "backend", "backend", "//server/...")
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(context.Background(), project2))
 

@@ -8,44 +8,44 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
-
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
 type fakeFinder struct {
-	gavelspace gavelspacemodel.Gavelspace
-	projects   []projectmodel.Project
+	gavelspace gavelspaceagg.Gavelspace
+	projects   []projectagg.Project
 	err        error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (gavelspacemodel.Gavelspace, []projectmodel.Project, error) {
+func (f fakeFinder) LoadFromConfig(_ string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
 	return f.gavelspace, f.projects, f.err
 }
 
 func workspaceOK() (string, error)   { return "/tmp/ws", nil }
 func workspaceFail() (string, error) { return "", errors.New("no workspace") }
 
-func newGavelspace(t *testing.T, name string) gavelspacemodel.Gavelspace {
+func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspacemodel.NewGavelspace(tenant.LocalTenantID, name)
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, name)
 	require.NoError(t, err)
 	return gs
 }
 
-func newProjectWithGate(t *testing.T, name, pattern string) projectmodel.Project {
+func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
@@ -54,8 +54,8 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectmodel.Project
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	proj, err := projectmodel.ReconstituteProject(
-		projectmodel.NewProjectID(testUUID),
+	proj, err := projectagg.ReconstituteProject(
+		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
 		name+"-key", name, pattern, "main",
 		nil, gate, nil, nil,
@@ -64,7 +64,7 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectmodel.Project
 	return proj
 }
 
-func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectmodel.Project {
+func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectagg.Project {
 	t.Helper()
 	domainLayer, err := archpolicy.NewLayer("domain", []string{"**/domain/**"})
 	require.NoError(t, err)
@@ -74,8 +74,8 @@ func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectmodel.P
 	require.NoError(t, err)
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{domainLayer, infraLayer}, []archpolicy.DenyRule{denyRule}, false)
 	require.NoError(t, err)
-	proj, err := projectmodel.ReconstituteProject(
-		projectmodel.NewProjectID(testUUID),
+	proj, err := projectagg.ReconstituteProject(
+		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
 		name+"-key", name, pattern, "main",
 		nil, gatepolicy.Policy{}, &policy, nil,
@@ -87,7 +87,7 @@ func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectmodel.P
 func TestProjectsOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProjectWithGate(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	cmd := projects.NewCommand(workspaceOK, handler)
@@ -195,7 +195,7 @@ func TestProjectsFallsBackToGavelDirPath(t *testing.T) {
 func TestProjectsIncludesArchitecturePolicy(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProjectWithArchPolicy(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: gs, projects: []projectmodel.Project{proj}}
+	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	cmd := projects.NewCommand(workspaceOK, handler)

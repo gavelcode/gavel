@@ -6,7 +6,7 @@ import (
 	"time"
 
 	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type PrecomputedVerdict struct {
@@ -31,7 +31,7 @@ type Command struct {
 	absolute           bool
 	noBaselineUpdate   bool
 	precomputedVerdict *PrecomputedVerdict
-	fileCoverage       []projectmodel.FileCoverageEntry
+	fileCoverage       []valueobjects.FileCoverageEntry
 	unmeasured         *casefilemodel.CoverageGapReason
 	testResult         *casefilemodel.TestResult
 }
@@ -84,7 +84,7 @@ func WithoutBaselineUpdate(skip bool) Option {
 	return func(c *Command) { c.noBaselineUpdate = skip }
 }
 
-func WithFileCoverage(fc []projectmodel.FileCoverageEntry) Option {
+func WithFileCoverage(fc []valueobjects.FileCoverageEntry) Option {
 	return func(c *Command) { c.fileCoverage = fc }
 }
 
@@ -108,7 +108,7 @@ func (c Command) ArchDelta() ArchDeltaInput                            { return 
 func (c Command) Quick() bool                                          { return c.quick }
 func (c Command) Absolute() bool                                       { return c.absolute }
 func (c Command) NoBaselineUpdate() bool                               { return c.noBaselineUpdate }
-func (c Command) FileCoverage() []projectmodel.FileCoverageEntry       { return c.fileCoverage }
+func (c Command) FileCoverage() []valueobjects.FileCoverageEntry       { return c.fileCoverage }
 func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
 func (c Command) TestResult() *casefilemodel.TestResult                { return c.testResult }
 func (c Command) PrecomputedVerdict() *PrecomputedVerdict              { return c.precomputedVerdict }

@@ -11,8 +11,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/create",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/gavelspace/domain/model",
-        "//core/gavelspace/domain/service",
+        "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/domain/repositories",
         "//core/iam/domain/model/tenant",
         "//core/shared/application/event",
         "//core/shared/domain/failure",
@@ -28,7 +28,8 @@ go_test(
     ],
     deps = [
         ":create",
-        "//core/gavelspace/domain/model",
+        "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/model/tenant",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

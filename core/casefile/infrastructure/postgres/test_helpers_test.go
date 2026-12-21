@@ -18,7 +18,8 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
@@ -39,28 +40,28 @@ func seedTenant(t *testing.T, testDB *dbpkg.DB) {
 	require.NoError(t, err)
 }
 
-func mustGenerateProjectID(t *testing.T) projectmodel.ProjectID {
+func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
 	t.Helper()
-	id, err := projectmodel.ParseProjectID(uuid.NewString())
+	id, err := valueobjects.ParseProjectID(uuid.NewString())
 	require.NoError(t, err)
 	return id
 }
 
-func insertTestProject(t *testing.T, db *dbpkg.DB) projectmodel.Project {
+func insertTestProject(t *testing.T, db *dbpkg.DB) aggregates.Project {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
+	project, err := aggregates.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
 
-func newTestCaseFile(t *testing.T, projectID projectmodel.ProjectID, commitSHA, branch string) casefile.CaseFile {
+func newTestCaseFile(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string) casefile.CaseFile {
 	t.Helper()
 	return newCaseFileAt(t, projectID, commitSHA, branch, time.Now().UTC())
 }
 
-func newCaseFileAt(t *testing.T, projectID projectmodel.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
+func newCaseFileAt(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
 	t.Helper()
 	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
 	require.NoError(t, err)

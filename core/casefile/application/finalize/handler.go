@@ -18,8 +18,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
-	projectservice "github.com/usegavel/gavel/core/project/domain/service"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -29,7 +30,7 @@ type CounterWriter interface {
 
 type Handler struct {
 	caseFiles     caseservice.CaseFileRepository
-	projects      projectservice.ProjectRepository
+	projects      repositories.ProjectRepository
 	classify      *classify.Handler
 	judge         *judge.Handler
 	counterWriter CounterWriter
@@ -44,7 +45,7 @@ func WithLogger(log *slog.Logger) HandlerOption {
 
 func NewHandler(
 	caseFiles caseservice.CaseFileRepository,
-	projects projectservice.ProjectRepository,
+	projects repositories.ProjectRepository,
 	classifyH *classify.Handler,
 	judgeH *judge.Handler,
 	counterWriter CounterWriter,
@@ -234,7 +235,7 @@ func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters
 	}
 }
 
-func buildDeltaInput(delta Delta, project projectmodel.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilemodel.DeltaInput {
+func buildDeltaInput(delta Delta, project aggregates.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilemodel.DeltaInput {
 	deltaInput := casefilemodel.DeltaInput{
 		FindingsResolved: delta.FixedCount,
 		ArchResolved:     delta.FixedViolationsCount,
@@ -247,7 +248,7 @@ func buildDeltaInput(delta Delta, project projectmodel.Project, branch string, c
 	return deltaInput
 }
 
-func computeDelta(project projectmodel.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {
+func computeDelta(project aggregates.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {
 	baseline := project.Baseline(branch)
 
 	classified := tracking.ClassifyIdentifiers(fingerprints, baseline.Fingerprints())
@@ -270,7 +271,7 @@ func computeDelta(project projectmodel.Project, branch string, fingerprints []st
 	}
 }
 
-func toEvidenceFileCoverage(entries []projectmodel.FileCoverageEntry) []evidencedto.FileCoverage {
+func toEvidenceFileCoverage(entries []valueobjects.FileCoverageEntry) []evidencedto.FileCoverage {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -285,7 +286,7 @@ func toEvidenceFileCoverage(entries []projectmodel.FileCoverageEntry) []evidence
 	return out
 }
 
-func updateBaseline(ctx context.Context, projects projectservice.ProjectRepository, project projectmodel.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []projectmodel.FileCoverageEntry, log *slog.Logger) bool {
+func updateBaseline(ctx context.Context, projects repositories.ProjectRepository, project aggregates.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []valueobjects.FileCoverageEntry, log *slog.Logger) bool {
 	outcome, err := verdict.NewOutcome(outcomeStr)
 	if err != nil {
 		return false

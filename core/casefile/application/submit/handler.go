@@ -8,7 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -87,13 +87,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func toFileCoverageEntries(dtos []evidencedto.FileCoverage) []projectmodel.FileCoverageEntry {
+func toFileCoverageEntries(dtos []evidencedto.FileCoverage) []valueobjects.FileCoverageEntry {
 	if len(dtos) == 0 {
 		return nil
 	}
-	entries := make([]projectmodel.FileCoverageEntry, 0, len(dtos))
+	entries := make([]valueobjects.FileCoverageEntry, 0, len(dtos))
 	for _, fc := range dtos {
-		entry, err := projectmodel.NewFileCoverageEntry(fc.FilePath, fc.Covered, fc.Uncovered)
+		entry, err := valueobjects.NewFileCoverageEntry(fc.FilePath, fc.Covered, fc.Uncovered)
 		if err != nil {
 			continue
 		}

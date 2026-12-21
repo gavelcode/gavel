@@ -10,7 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
@@ -30,9 +30,9 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 	require.NoError(t, err)
 }
 
-func insertTestProject(t *testing.T, db *database.DB) projectmodel.Project {
+func insertTestProject(t *testing.T, db *database.DB) aggregates.Project {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
+	project, err := aggregates.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))

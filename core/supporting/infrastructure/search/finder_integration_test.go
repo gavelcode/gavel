@@ -17,7 +17,8 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	searchinfra "github.com/usegavel/gavel/core/supporting/infrastructure/search"
 )
@@ -254,16 +255,16 @@ func TestSearch_ReturnsErrorWhenScanFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "scan search result:")
 }
 
-func seedProject(t *testing.T, db *database.DB, key, name, pattern string) projectmodel.ProjectID {
+func seedProject(t *testing.T, db *database.DB, key, name, pattern string) valueobjects.ProjectID {
 	t.Helper()
-	project, err := projectmodel.NewProject(testTenantID, key, name, pattern)
+	project, err := aggregates.NewProject(testTenantID, key, name, pattern)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project.ID()
 }
 
-func seedCaseFile(t *testing.T, db *database.DB, projectID projectmodel.ProjectID, commitSHA, branch string) {
+func seedCaseFile(t *testing.T, db *database.DB, projectID valueobjects.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
 	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)
@@ -272,7 +273,7 @@ func seedCaseFile(t *testing.T, db *database.DB, projectID projectmodel.ProjectI
 	require.NoError(t, repo.Save(context.Background(), cf))
 }
 
-func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID projectmodel.ProjectID, commitSHA, branch string) {
+func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID valueobjects.ProjectID, commitSHA, branch string) {
 	t.Helper()
 	now := time.Now().UTC()
 	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, now, now)

@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -241,9 +241,9 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *subm
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 
-func mustProject(t *testing.T) projectmodel.Project {
+func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := projectmodel.NewProject(testTenant, "test", "test", "//test/...")
+	p, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
 	require.NoError(t, err)
 	return p
 }

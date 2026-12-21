@@ -6,16 +6,17 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/pleading/domain/model"
-	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
+	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	"github.com/usegavel/gavel/core/pleading/domain/repositories"
+	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	pleadings pleadingservice.PleadingRepository
+	pleadings repositories.PleadingRepository
 }
 
-func NewHandler(pleadings pleadingservice.PleadingRepository) *Handler {
+func NewHandler(pleadings repositories.PleadingRepository) *Handler {
 	if pleadings == nil {
 		panic("resolve: pleadings repository must not be nil")
 	}
@@ -28,7 +29,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("resolve pleading: %w", err)
 	}
 
-	id, err := model.ParsePleadingID(cmd.PleadingID())
+	id, err := valueobjects.ParsePleadingID(cmd.PleadingID())
 	if err != nil {
 		return Result{}, fmt.Errorf("resolve pleading: %w", err)
 	}
@@ -38,7 +39,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load pleading: %w", err)
 	}
 
-	target, err := model.NewStatus(cmd.Outcome())
+	target, err := valueobjects.NewStatus(cmd.Outcome())
 	if err != nil {
 		return Result{}, fmt.Errorf("resolve pleading: %w", err)
 	}
@@ -65,13 +66,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func applyTransition(p *model.Pleading, target model.Status, occurredAt time.Time) error {
+func applyTransition(p *aggregates.Pleading, target valueobjects.Status, occurredAt time.Time) error {
 	switch target {
-	case model.StatusMerged:
+	case valueobjects.StatusMerged:
 		return p.MarkMerged(occurredAt)
-	case model.StatusClosed:
+	case valueobjects.StatusClosed:
 		return p.MarkClosed(occurredAt)
 	default:
-		return fmt.Errorf("%w: unsupported target status %q", model.ErrInvalidTransition, target)
+		return fmt.Errorf("%w: unsupported target status %q", aggregates.ErrInvalidTransition, target)
 	}
 }

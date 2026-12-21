@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/classify"
@@ -27,7 +25,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -127,24 +126,24 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 	}
 }
 
-type projectOption func(t *testing.T, p *projectmodel.Project)
+type projectOption func(t *testing.T, p *aggregates.Project)
 
 func withGate(gate gatepolicy.Policy) projectOption {
-	return func(_ *testing.T, p *projectmodel.Project) {
+	return func(_ *testing.T, p *aggregates.Project) {
 		p.UpdateGatePolicy(gate, time.Now().UTC())
 	}
 }
 
 func withBaseline(branch string, fingerprints []string) projectOption {
-	return func(_ *testing.T, p *projectmodel.Project) {
+	return func(_ *testing.T, p *aggregates.Project) {
 		p.UpdateBaseline(branch, fingerprints, nil, nil, nil)
 	}
 }
 
-func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) projectmodel.Project {
+func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) aggregates.Project {
 	t.Helper()
 
-	project, err := projectmodel.NewProject(tenant.LocalTenantID, key, "Test "+key, "//...")
+	project, err := aggregates.NewProject(tenant.LocalTenantID, key, "Test "+key, "//...")
 	require.NoError(t, err)
 
 	for _, opt := range opts {

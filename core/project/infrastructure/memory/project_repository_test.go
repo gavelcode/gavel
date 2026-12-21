@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -18,7 +19,7 @@ func TestProjectRepositorySaveAndFindByID(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//backend/...")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -33,7 +34,7 @@ func TestProjectRepositorySaveAndFindByName(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//backend/...")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -46,7 +47,7 @@ func TestProjectRepositorySaveAndFindByName(t *testing.T) {
 func TestProjectRepositoryFindByIDNotFound(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	id := projectmodel.NewProjectID(uuid.New())
+	id := valueobjects.NewProjectID(uuid.New())
 	_, err := repo.FindByID(ctx, testTenantID, id)
 	assert.ErrorIs(t, err, memory.ErrProjectNotFound)
 }
@@ -55,7 +56,7 @@ func TestProjectRepositorySaveAndFindByKey(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//backend/...")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -87,14 +88,14 @@ func TestProjectRepositoryBaselinePersistsToDisk(t *testing.T) {
 	repo := memory.NewProjectRepositoryWithBaseline(store)
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp-1", "fp-2"}, []string{"arch-1"}, nil, nil)
 
 	require.NoError(t, repo.Save(ctx, project))
 
 	repo2 := memory.NewProjectRepositoryWithBaseline(store)
-	project2, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project2, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(ctx, project2))
 
@@ -112,16 +113,16 @@ func TestProjectRepositoryReconstitutesFileCoverageFromDisk(t *testing.T) {
 	repo := memory.NewProjectRepositoryWithBaseline(store)
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	pct := 75.0
-	entry, err := projectmodel.NewFileCoverageEntry("core/a.go", []int{1, 2, 3}, []int{4})
+	entry, err := valueobjects.NewFileCoverageEntry("core/a.go", []int{1, 2, 3}, []int{4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &pct, []projectmodel.FileCoverageEntry{entry})
+	project.UpdateBaseline("main", []string{"fp-1"}, nil, &pct, []valueobjects.FileCoverageEntry{entry})
 	require.NoError(t, repo.Save(ctx, project))
 
 	repo2 := memory.NewProjectRepositoryWithBaseline(store)
-	project2, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project2, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(ctx, project2))
 
@@ -138,14 +139,14 @@ func TestProjectRepositoryWithoutBaselineStoreDoesNotPersist(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp-1"}, nil, nil, nil)
 
 	require.NoError(t, repo.Save(ctx, project))
 
 	repo2 := memory.NewProjectRepository()
-	project2, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project2, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(ctx, project2))
 
@@ -159,7 +160,7 @@ func TestProjectRepositorySaveOverwrites(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := projectmodel.NewProject(testTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//backend/...")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -183,14 +184,14 @@ func TestProjectRepositorySetBaselineStore(t *testing.T) {
 
 	repo.SetBaselineStore(store)
 
-	project, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp-1"}, nil, nil, nil)
 
 	require.NoError(t, repo.Save(ctx, project))
 
 	repo2 := memory.NewProjectRepositoryWithBaseline(store)
-	project2, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project2, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(ctx, project2))
 
@@ -212,7 +213,7 @@ func TestProjectRepositorySaveReturnsErrorWhenBaselineStoreFails(t *testing.T) {
 	require.NoError(t, os.Chmod(dir, 0o444))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	project, err := projectmodel.NewProject(testTenantID, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenantID, "core", "core", "//core/...")
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp-1"}, nil, nil, nil)
 

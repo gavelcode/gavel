@@ -14,14 +14,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/event"
 )
 
 type CaseFile struct {
 	id                CaseFileID
 	tenantID          tenant.TenantID
-	projectID         projectmodel.ProjectID
+	projectID         valueobjects.ProjectID
 	commitSHA         string
 	branch            string
 	startedAt         time.Time
@@ -31,7 +31,7 @@ type CaseFile struct {
 	events            []event.DomainEvent
 }
 
-func NewCaseFile(tenantID tenant.TenantID, projectID projectmodel.ProjectID, commitSHA, branch string, startedAt, createdAt time.Time) (CaseFile, error) {
+func NewCaseFile(tenantID tenant.TenantID, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt, createdAt time.Time) (CaseFile, error) {
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", ErrInvalidCaseFile)
 	}
@@ -53,7 +53,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectmodel.ProjectID, com
 	}, nil
 }
 
-func ReconstituteCaseFile(id CaseFileID, tenantID tenant.TenantID, projectID projectmodel.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
+func ReconstituteCaseFile(id CaseFileID, tenantID tenant.TenantID, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
 	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
 		return CaseFile{}, err
 	}
@@ -332,7 +332,7 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []string {
 
 func (cf *CaseFile) ID() CaseFileID                    { return cf.id }
 func (cf *CaseFile) TenantID() tenant.TenantID         { return cf.tenantID }
-func (cf *CaseFile) ProjectID() projectmodel.ProjectID { return cf.projectID }
+func (cf *CaseFile) ProjectID() valueobjects.ProjectID { return cf.projectID }
 func (cf *CaseFile) CommitSHA() string                 { return cf.commitSHA }
 func (cf *CaseFile) Branch() string                    { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time              { return cf.startedAt }

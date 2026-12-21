@@ -51,7 +51,7 @@ go_test(
         "//core/project/application/getbaseline",
         "//core/project/application/getbykey",
         "//core/project/application/projectview",
-        "//core/project/domain/model",
+        "//core/project/domain/aggregates",
         "//core/project/infrastructure/memory",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",

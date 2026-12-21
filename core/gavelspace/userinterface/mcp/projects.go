@@ -1,4 +1,4 @@
-package resources
+package mcp
 
 import (
 	"context"

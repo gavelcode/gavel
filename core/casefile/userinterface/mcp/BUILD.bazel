@@ -1,20 +1,18 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
-package(default_visibility = ["//visibility:public"])
-
 go_library(
-    name = "tools",
+    name = "mcp",
     srcs = [
         "arch.go",
+        "architecture.go",
         "coverage.go",
         "findings.go",
-        "init.go",
         "judge.go",
         "lint.go",
         "trends.go",
-        "validate.go",
     ],
-    importpath = "github.com/usegavel/gavel/apps/cli/mcp/tools",
+    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/mcp",
+    visibility = ["//visibility:public"],
     deps = [
         "//apps/cli/mcp/executor",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
@@ -22,8 +20,9 @@ go_library(
 )
 
 go_test(
-    name = "tools_test",
+    name = "mcp_test",
     srcs = [
+        "architecture_test.go",
         "bridge_test.go",
         "coverage_test.go",
         "findings_test.go",
@@ -32,7 +31,7 @@ go_test(
         "run_test.go",
         "trends_test.go",
     ],
-    embed = [":tools"],
+    embed = [":mcp"],
     deps = [
         "//apps/cli/mcp/executor",
         "@com_github_stretchr_testify//assert",

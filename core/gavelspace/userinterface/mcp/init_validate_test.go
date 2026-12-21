@@ -1,0 +1,75 @@
+package mcp
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRunInit_Success(t *testing.T) {
+	cli := fakeCLI(t, "Gavel initialized successfully.")
+
+	result, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "initialized")
+}
+
+func TestRunInit_Failure(t *testing.T) {
+	cli := fakeCLIWithExitCode(t, "missing gavel.yaml", 1)
+
+	result, err := runInit(context.Background(), cli, InitInput{From: "missing.yaml"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "failed")
+	assert.Contains(t, result, "missing gavel.yaml")
+}
+
+func TestRunValidate_Valid(t *testing.T) {
+	cli := fakeCLI(t, "all checks passed")
+
+	result, err := runValidate(context.Background(), cli, ValidateInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "valid")
+}
+
+func TestRunValidate_Invalid(t *testing.T) {
+	cli := fakeCLIWithExitCode(t, "missing .bazelrc include", 1)
+
+	result, err := runValidate(context.Background(), cli, ValidateInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "issues")
+	assert.Contains(t, result, "missing .bazelrc include")
+}
+
+func TestRunInit_CLIError(t *testing.T) {
+	cli := failingCLI(t)
+	_, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "execute gavel init")
+}
+
+func TestRunInit_WithGavelspace(t *testing.T) {
+	cli := fakeCLI(t, "Initialized.")
+	result, err := runInit(context.Background(), cli, InitInput{From: "gavel.yaml", Gavelspace: t.TempDir()})
+	require.NoError(t, err)
+	assert.Contains(t, result, "Initialized")
+}
+
+func TestRunValidate_CLIError(t *testing.T) {
+	cli := failingCLI(t)
+	_, err := runValidate(context.Background(), cli, ValidateInput{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "execute gavel validate")
+}
+
+func TestRunValidate_WithGavelspace(t *testing.T) {
+	cli := fakeCLI(t, "all checks passed")
+	result, err := runValidate(context.Background(), cli, ValidateInput{Gavelspace: t.TempDir()})
+	require.NoError(t, err)
+	assert.Contains(t, result, "valid")
+}

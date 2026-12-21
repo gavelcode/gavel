@@ -22,6 +22,7 @@ go_test(
         ":projects",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/gavelspacetest",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",

@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenantID = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -32,7 +33,7 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 
 func insertTestProject(t *testing.T, db *database.DB) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))

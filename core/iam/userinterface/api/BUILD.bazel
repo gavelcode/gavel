@@ -43,6 +43,7 @@ go_test(
         "//core/iam/domain/aggregates/user",
         "//core/iam/domain/valueobjects/tenant",
         "//core/iam/domain/valueobjects/user",
+        "//core/iam/iamtest",
         "//core/iam/infrastructure/memory",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",

@@ -17,6 +17,7 @@ go_test(
     deps = [
         ":search",
         "//core/casefile/domain/aggregates",
+        "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/verdict",
@@ -27,6 +28,7 @@ go_test(
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/infrastructure/postgres",
+        "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

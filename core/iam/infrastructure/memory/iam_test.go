@@ -17,6 +17,7 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -35,7 +36,7 @@ func newTenantForTest(t *testing.T, slugRaw string) tenantagg.Tenant {
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	tenant, err := tenantagg.NewTenant(slug, "Display "+slugRaw, testTime)
+	tenant, err := tenantagg.NewTenant(slug, iamtest.TenantDisplayName(t, "Display "+slugRaw), testTime)
 	require.NoError(t, err)
 	return tenant
 }
@@ -46,7 +47,7 @@ func newUserForTest(t *testing.T, tenantID tenantvo.TenantID, emailRaw string) u
 	require.NoError(t, err)
 	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	u, err := useragg.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
+	u, err := useragg.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	return u
 }
@@ -170,7 +171,7 @@ func TestSessionRepository(t *testing.T) {
 
 	tok, _ := sessionvo.NewToken(validSession)
 	uid := uservo.NewUserID(uuid.New())
-	sess, err := session.NewSession(tok, uid, "ua", "ip", testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, sess))
@@ -191,12 +192,12 @@ func TestSessionRepositoryDeleteAllForUser(t *testing.T) {
 
 	uid := uservo.NewUserID(uuid.New())
 	tok1, _ := sessionvo.NewToken(validSession)
-	session1, _ := session.NewSession(tok1, uid, "ua", "ip", testTime, testTime.Add(24*time.Hour))
+	session1, _ := session.NewSession(tok1, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, repo.Save(ctx, session1))
 
 	tok2, _ := sessionvo.NewToken(validSession2)
 	otherUser := uservo.NewUserID(uuid.New())
-	session2, _ := session.NewSession(tok2, otherUser, "ua", "ip", testTime, testTime.Add(24*time.Hour))
+	session2, _ := session.NewSession(tok2, otherUser, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, repo.Save(ctx, session2))
 
 	require.NoError(t, repo.DeleteAllForUser(ctx, uid))
@@ -213,7 +214,7 @@ func TestSessionRepositoryDeleteExpired(t *testing.T) {
 
 	tok, _ := sessionvo.NewToken(validSession)
 	uid := uservo.NewUserID(uuid.New())
-	sess, _ := session.NewSession(tok, uid, "ua", "ip", testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, sess))
 
 	removed, err := repo.DeleteExpired(ctx, testTime.Add(2*time.Hour))
@@ -233,7 +234,7 @@ func TestAPITokenRepository(t *testing.T) {
 	uid := uservo.NewUserID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 
-	tok, err := apitoken.NewAPIToken(secret, tenantID, uid, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, uid, iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, tok))
@@ -266,13 +267,13 @@ func TestAPITokenRepositoryListByUser(t *testing.T) {
 	uid := uservo.NewUserID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 
-	tok1, _ := apitoken.NewAPIToken(secret, tenantID, uid, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
-	tok2, _ := apitoken.NewAPIToken(secret, tenantID, uid, "release-bot", scopes, testTime.Add(time.Minute), testTime.Add(time.Hour))
+	tok1, _ := apitoken.NewAPIToken(secret, tenantID, uid, iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	tok2, _ := apitoken.NewAPIToken(secret, tenantID, uid, iamtest.APITokenName(t, "release-bot"), scopes, testTime.Add(time.Minute), testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, tok1))
 	require.NoError(t, repo.Save(ctx, tok2))
 
 	otherUser := uservo.NewUserID(uuid.New())
-	tok3, _ := apitoken.NewAPIToken(secret, tenantID, otherUser, "personal", scopes, testTime, testTime.Add(time.Hour))
+	tok3, _ := apitoken.NewAPIToken(secret, tenantID, otherUser, iamtest.APITokenName(t, "personal"), scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, repo.Save(ctx, tok3))
 
 	tokens, err := repo.ListByUser(ctx, uid)

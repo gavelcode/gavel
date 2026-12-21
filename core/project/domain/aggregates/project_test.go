@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var (
@@ -21,7 +22,7 @@ var (
 )
 
 func TestUpdateExcludePatterns_StoresValidPatternsWithinScope(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, "core", "core", "//core/...")
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 
 	require.NoError(t, p.UpdateExcludePatterns([]string{"//core/gen/..."}, testTime))
@@ -30,7 +31,7 @@ func TestUpdateExcludePatterns_StoresValidPatternsWithinScope(t *testing.T) {
 }
 
 func TestUpdateExcludePatterns_RejectsPatternOutsideScope(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, "core", "core", "//core/...")
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 
 	err = p.UpdateExcludePatterns([]string{"//apps/cli/..."}, testTime)
@@ -39,7 +40,7 @@ func TestUpdateExcludePatterns_RejectsPatternOutsideScope(t *testing.T) {
 }
 
 func TestUpdateExcludePatterns_RejectsMalformedPattern(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, "core", "core", "//core/...")
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 
 	err = p.UpdateExcludePatterns([]string{"not a pattern"}, testTime)
@@ -48,7 +49,7 @@ func TestUpdateExcludePatterns_RejectsMalformedPattern(t *testing.T) {
 }
 
 func TestExcludePatterns_ReturnsDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "core", "core", "//core/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 	require.NoError(t, project.UpdateExcludePatterns([]string{"//core/gen/..."}, testTime))
 
@@ -59,151 +60,28 @@ func TestExcludePatterns_ReturnsDefensiveCopy(t *testing.T) {
 }
 
 func TestNewProject(t *testing.T) {
+	validKey := projecttest.Key(t, "my-service")
+	validName := projecttest.Name(t, "My Service")
+	validPattern := projecttest.TargetPattern(t, "//my-service/...")
+
 	tests := []struct {
-		name          string
-		key           string
-		projectName   string
-		targetPattern string
-		expectErr     bool
+		name      string
+		tenantID  tenant.TenantID
+		key       valueobjects.Key
+		projName  valueobjects.Name
+		pattern   valueobjects.TargetPattern
+		expectErr bool
 	}{
-		{
-			name:          "valid project",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     false,
-		},
-		{
-			name:          "empty target pattern rejected",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "",
-			expectErr:     true,
-		},
-		{
-			name:          "whitespace target pattern rejected",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "   ",
-			expectErr:     true,
-		},
-		{
-			name:          "target pattern without double slash rejected",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "foo/...",
-			expectErr:     true,
-		},
-		{
-			name:          "bare double slash rejected",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//",
-			expectErr:     true,
-		},
-		{
-			name:          "target pattern with spaces rejected",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "// foo/...",
-			expectErr:     true,
-		},
-		{
-			name:          "valid recursive pattern",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//foo/bar/...",
-			expectErr:     false,
-		},
-		{
-			name:          "valid workspace-wide pattern",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//...",
-			expectErr:     false,
-		},
-		{
-			name:          "valid explicit target",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//foo/bar:mylib",
-			expectErr:     false,
-		},
-		{
-			name:          "valid all target",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//foo/bar:all",
-			expectErr:     false,
-		},
-		{
-			name:          "valid shorthand package",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//foo/bar",
-			expectErr:     false,
-		},
-		{
-			name:          "valid pattern with underscore and dot",
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//third_party/com.example/...",
-			expectErr:     false,
-		},
-		{
-			name:          "empty name rejected",
-			key:           "my-service",
-			projectName:   "",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "whitespace name rejected",
-			key:           "my-service",
-			projectName:   "   ",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "empty key rejected",
-			key:           "",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "uppercase key rejected",
-			key:           "My-Service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "key with spaces rejected",
-			key:           "my service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "key starting with hyphen rejected",
-			key:           "-my-service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
-		{
-			name:          "key ending with hyphen rejected",
-			key:           "my-service-",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			expectErr:     true,
-		},
+		{name: "valid project", tenantID: testTenant, key: validKey, projName: validName, pattern: validPattern},
+		{name: "zero tenant rejected", tenantID: tenant.TenantID{}, key: validKey, projName: validName, pattern: validPattern, expectErr: true},
+		{name: "zero key rejected", tenantID: testTenant, key: valueobjects.Key{}, projName: validName, pattern: validPattern, expectErr: true},
+		{name: "zero name rejected", tenantID: testTenant, key: validKey, projName: valueobjects.Name{}, pattern: validPattern, expectErr: true},
+		{name: "zero target pattern rejected", tenantID: testTenant, key: validKey, projName: validName, pattern: valueobjects.TargetPattern{}, expectErr: true},
 	}
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.NewProject(testTenant, tcase.key, tcase.projectName, tcase.targetPattern)
+			project, err := aggregates.NewProject(tcase.tenantID, tcase.key, tcase.projName, tcase.pattern)
 
 			if tcase.expectErr {
 				require.Error(t, err)
@@ -213,26 +91,48 @@ func TestNewProject(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.True(t, testTenant.Equal(project.TenantID()))
-			assert.Equal(t, tcase.key, project.Key())
-			assert.Equal(t, tcase.projectName, project.Name())
-			assert.Equal(t, tcase.targetPattern, project.TargetPattern())
+			assert.Equal(t, "my-service", project.Key())
+			assert.Equal(t, "My Service", project.Name())
+			assert.Equal(t, "//my-service/...", project.TargetPattern())
 			assert.Equal(t, "main", project.DefaultBranch())
 		})
 	}
 }
 
+func TestReconstituteProjectRevalidatesThroughValueObjects(t *testing.T) {
+	tests := []struct {
+		name    string
+		key     string
+		pname   string
+		pattern string
+	}{
+		{name: "bad key", key: "Bad Key", pname: "n", pattern: "//a/..."},
+		{name: "empty name", key: "k", pname: " ", pattern: "//a/..."},
+		{name: "bad pattern", key: "k", pname: "n", pattern: "a/..."},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, tcase.key, tcase.pname, tcase.pattern, "main", nil, gatepolicy.Policy{}, nil, nil)
+
+			require.Error(t, err)
+			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+		})
+	}
+}
+
 func TestNewProjectGeneratesUniqueIDs(t *testing.T) {
-	proj1, err := aggregates.NewProject(testTenant, "service-a", "service-a", "//service-a/...")
+	proj1, err := aggregates.NewProject(testTenant, projecttest.Key(t, "service-a"), projecttest.Name(t, "service-a"), projecttest.TargetPattern(t, "//service-a/..."))
 	require.NoError(t, err)
 
-	p2, err := aggregates.NewProject(testTenant, "service-b", "service-b", "//service-b/...")
+	p2, err := aggregates.NewProject(testTenant, projecttest.Key(t, "service-b"), projecttest.Name(t, "service-b"), projecttest.TargetPattern(t, "//service-b/..."))
 	require.NoError(t, err)
 
 	assert.False(t, proj1.ID().Equal(p2.ID()))
 }
 
 func TestProjectUpdateGatePolicy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 
@@ -253,7 +153,7 @@ func TestProjectUpdateGatePolicy(t *testing.T) {
 }
 
 func TestProjectUpdateLanguages(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 
@@ -276,7 +176,7 @@ func TestProjectUpdateLanguages(t *testing.T) {
 }
 
 func TestProjectUpdateToolSelection(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 
@@ -293,7 +193,7 @@ func TestProjectUpdateToolSelection(t *testing.T) {
 }
 
 func TestProjectToolSelectionReturnsDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 	project.UpdateToolSelection(map[string][]string{"go": {"golangci-lint"}}, testTime)
 
@@ -305,7 +205,7 @@ func TestProjectToolSelectionReturnsDefensiveCopy(t *testing.T) {
 }
 
 func TestProjectUpdateTargetPattern(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 
@@ -334,7 +234,7 @@ func TestProjectUpdateTargetPatternRejectsInvalid(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+			project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 			require.NoError(t, err)
 			project.ClearEvents()
 
@@ -350,7 +250,7 @@ func TestProjectUpdateTargetPatternRejectsInvalid(t *testing.T) {
 }
 
 func TestProjectLanguagesDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
 	require.NoError(t, err)
 
 	java, err := language.NewLanguage("java")
@@ -557,14 +457,14 @@ func TestBaselineFallbackToDefaultBranch(t *testing.T) {
 	})
 
 	t.Run("shouldReturnEmptyWhenDefaultBranchHasNoBaseline", func(t *testing.T) {
-		empty, err := aggregates.NewProject(testTenant, "empty", "empty", "//empty/...")
+		empty, err := aggregates.NewProject(testTenant, projecttest.Key(t, "empty"), projecttest.Name(t, "empty"), projecttest.TargetPattern(t, "//empty/..."))
 		require.NoError(t, err)
 		bl := empty.Baseline("main")
 		assert.False(t, bl.HasPrevious())
 	})
 
 	t.Run("shouldPreferExactBranchOverFallback", func(t *testing.T) {
-		p, err := aggregates.NewProject(testTenant, "multi", "multi", "//multi/...")
+		p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "multi"), projecttest.Name(t, "multi"), projecttest.TargetPattern(t, "//multi/..."))
 		require.NoError(t, err)
 		p.UpdateBaseline("main", []string{"main-fp"}, nil, nil, nil)
 		p.UpdateBaseline("feature-x", []string{"feature-fp"}, nil, nil, nil)
@@ -575,7 +475,7 @@ func TestBaselineFallbackToDefaultBranch(t *testing.T) {
 }
 
 func TestNewProjectRejectsZeroTenant(t *testing.T) {
-	_, err := aggregates.NewProject(tenant.TenantID{}, "svc", "svc", "//svc/...")
+	_, err := aggregates.NewProject(tenant.TenantID{}, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }

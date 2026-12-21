@@ -14,6 +14,7 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -30,7 +31,7 @@ func seedToken(t *testing.T, tokens *memiam.APITokenRepository, userID user.User
 	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, tokens.Save(context.Background(), tok))

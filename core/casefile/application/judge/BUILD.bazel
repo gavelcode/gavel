@@ -47,6 +47,7 @@ go_test(
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -17,7 +17,7 @@ type APIToken struct {
 	id          apitokenvo.APITokenID
 	tenantID    tenant.TenantID
 	userID      user.UserID
-	name        string
+	name        apitokenvo.Name
 	tokenHash   apitokenvo.SecretHash
 	tokenPrefix string
 	scopes      apitokenvo.Scopes
@@ -32,16 +32,15 @@ func NewAPIToken(
 	secret apitokenvo.Secret,
 	tenantID tenant.TenantID,
 	userID user.UserID,
-	name string,
+	name apitokenvo.Name,
 	scopes apitokenvo.Scopes,
 	createdAt time.Time,
 	expiresAt time.Time,
 ) (APIToken, error) {
-	if err := validateAPITokenFields(tenantID, userID, name, scopes, createdAt, expiresAt); err != nil {
+	if err := validateAPITokenFields(name, scopes, createdAt, expiresAt); err != nil {
 		return APIToken{}, err
 	}
 	apiTokenID := apitokenvo.NewAPITokenID(uuid.New())
-	trimmedName := strings.TrimSpace(name)
 	hash := apitokenvo.HashSecret(secret)
 	scopeCopy := make(apitokenvo.Scopes, len(scopes))
 	copy(scopeCopy, scopes)
@@ -49,13 +48,13 @@ func NewAPIToken(
 		id:          apiTokenID,
 		tenantID:    tenantID,
 		userID:      userID,
-		name:        trimmedName,
+		name:        name,
 		tokenHash:   hash,
 		tokenPrefix: secret.Prefix(),
 		scopes:      scopeCopy,
 		createdAt:   createdAt,
 		expiresAt:   expiresAt,
-		events:      []event.DomainEvent{NewIssued(apiTokenID, tenantID, userID, trimmedName, createdAt)},
+		events:      []event.DomainEvent{NewIssued(apiTokenID, tenantID, userID, name, createdAt)},
 	}, nil
 }
 
@@ -75,7 +74,11 @@ func ReconstituteAPIToken(
 	if strings.TrimSpace(tokenPrefix) == "" {
 		return APIToken{}, fmt.Errorf("%w: tokenPrefix must not be empty", apitokenvo.ErrInvalid)
 	}
-	if err := validateAPITokenFields(tenantID, userID, name, scopes, createdAt, expiresAt); err != nil {
+	nameVO, err := apitokenvo.NewName(name)
+	if err != nil {
+		return APIToken{}, err
+	}
+	if err := validateAPITokenFields(nameVO, scopes, createdAt, expiresAt); err != nil {
 		return APIToken{}, err
 	}
 	scopeCopy := make(apitokenvo.Scopes, len(scopes))
@@ -84,7 +87,7 @@ func ReconstituteAPIToken(
 		id:          apiTokenID,
 		tenantID:    tenantID,
 		userID:      userID,
-		name:        strings.TrimSpace(name),
+		name:        nameVO,
 		tokenHash:   tokenHash,
 		tokenPrefix: tokenPrefix,
 		scopes:      scopeCopy,
@@ -95,8 +98,8 @@ func ReconstituteAPIToken(
 	}, nil
 }
 
-func validateAPITokenFields(tenantID tenant.TenantID, userID user.UserID, name string, scopes apitokenvo.Scopes, createdAt, expiresAt time.Time) error {
-	if strings.TrimSpace(name) == "" {
+func validateAPITokenFields(name apitokenvo.Name, scopes apitokenvo.Scopes, createdAt, expiresAt time.Time) error {
+	if name.IsZero() {
 		return fmt.Errorf("%w: name must not be empty", apitokenvo.ErrInvalid)
 	}
 	if len(scopes) == 0 {
@@ -114,7 +117,7 @@ func validateAPITokenFields(tenantID tenant.TenantID, userID user.UserID, name s
 func (token *APIToken) ID() apitokenvo.APITokenID        { return token.id }
 func (token *APIToken) TenantID() tenant.TenantID        { return token.tenantID }
 func (token *APIToken) UserID() user.UserID              { return token.userID }
-func (token *APIToken) Name() string                     { return token.name }
+func (token *APIToken) Name() string                     { return token.name.String() }
 func (token *APIToken) TokenHash() apitokenvo.SecretHash { return token.tokenHash }
 func (token *APIToken) TokenPrefix() string              { return token.tokenPrefix }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestHandlerExecuteUpdatesPattern(t *testing.T) {
@@ -110,7 +111,7 @@ func mustCommand(t *testing.T, projectID, pattern string) updatetargetpattern.Co
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, "svc", "svc", "//svc/...")
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.NoError(t, err)
 	return p
 }

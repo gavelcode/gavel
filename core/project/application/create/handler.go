@@ -7,6 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -27,7 +28,20 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	project, err := aggregates.NewProject(tenantID, cmd.Key(), cmd.Name(), cmd.TargetPattern())
+	key, err := valueobjects.NewKey(cmd.Key())
+	if err != nil {
+		return Result{}, fmt.Errorf("new project: %w", err)
+	}
+	name, err := valueobjects.NewName(cmd.Name())
+	if err != nil {
+		return Result{}, fmt.Errorf("new project: %w", err)
+	}
+	targetPattern, err := valueobjects.NewTargetPattern(cmd.TargetPattern())
+	if err != nil {
+		return Result{}, fmt.Errorf("new project: %w", err)
+	}
+
+	project, err := aggregates.NewProject(tenantID, key, name, targetPattern)
 	if err != nil {
 		return Result{}, fmt.Errorf("new project: %w", err)
 	}

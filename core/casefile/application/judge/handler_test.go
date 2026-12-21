@@ -3,6 +3,8 @@ package judge_test
 import (
 	"context"
 	"errors"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -81,7 +83,11 @@ func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
 	require.NoError(t, err)
 	project := buildProject(t, policy)
 	projects.seed(project)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	commitSHA1, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA1, branch1, time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 
@@ -108,7 +114,11 @@ func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
 	projects := newFakeProjectRepo()
 	projectID := projectvo.NewProjectID(uuid.New())
-	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, "abc", "main", time.Now().UTC(), time.Now().UTC())
+	commitSHA2, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch2, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 
@@ -212,7 +222,11 @@ func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 	project := buildProject(t, gatepolicy.Policy{})
 	projects.seed(project)
 
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	commitSHA3, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch3, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA3, branch3, time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	caseFiles.seed(caseFile)
 	return caseFile, project
@@ -228,7 +242,11 @@ func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 	project := buildProject(t, qg)
 	projects.seed(project)
 
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", time.Now().UTC(), time.Now().UTC())
+	commitSHA4, err := casefilevo.NewCommitSHA("abc")
+	require.NoError(t, err)
+	branch4, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA4, branch4, time.Now().UTC(), time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(buildFindingsEvidence(t), time.Now().UTC()))
 	caseFiles.seed(caseFile)
@@ -237,7 +255,7 @@ func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fa
 
 func buildProject(t *testing.T, qg gatepolicy.Policy) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(testTenant, "svc", "svc", "//svc/...")
+	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.NoError(t, err)
 	p.UpdateGatePolicy(qg, time.Now().UTC())
 	p.ClearEvents()

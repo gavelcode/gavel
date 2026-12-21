@@ -23,6 +23,7 @@ import (
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 const (
@@ -801,7 +802,7 @@ func TestParseEvidence_LCOVExecuteError(t *testing.T) {
 
 func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) (aggregates.Project, error) {
 	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, "backend", "backend", "//backend/...")
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
 	}

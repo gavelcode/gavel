@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
@@ -18,7 +19,7 @@ func TestGavelspaceRepositorySaveAndFindByName(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"))
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -43,7 +44,7 @@ func TestGavelspaceRepositorySaveOverwrites(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"))
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -60,7 +61,7 @@ func TestGavelspaceRepositoryIsolatesByTenant(t *testing.T) {
 	repo := memory.NewGavelspaceRepository()
 	ctx := context.Background()
 
-	gavelspace, err := aggregates.NewGavelspace(testTenantID, "my-monorepo")
+	gavelspace, err := aggregates.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"))
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, gavelspace))
 

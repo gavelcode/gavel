@@ -4,17 +4,16 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
 
 type Command struct {
-	tenantID   string
-	caseFileID string
-	tracking   *evidencedto.Tracking
-	deltaInput *aggregates.DeltaInput
-	unmeasured *valueobjects.CoverageGapReason
-	testResult *valueobjects.TestResult
+	tenantID      string
+	caseFileID    string
+	tracking      *evidencedto.Tracking
+	baselineDelta *valueobjects.BaselineDelta
+	unmeasured    *valueobjects.CoverageGapReason
+	testResult    *valueobjects.TestResult
 }
 
 func NewCommand(tenantID, caseFileID string, tracking *evidencedto.Tracking, opts ...CommandOption) (Command, error) {
@@ -37,8 +36,8 @@ func NewCommand(tenantID, caseFileID string, tracking *evidencedto.Tracking, opt
 
 type CommandOption func(*Command)
 
-func WithDeltaInput(d *aggregates.DeltaInput) CommandOption {
-	return func(c *Command) { c.deltaInput = d }
+func WithBaselineDelta(delta *valueobjects.BaselineDelta) CommandOption {
+	return func(c *Command) { c.baselineDelta = delta }
 }
 
 func WithUnmeasuredCoverage(reason valueobjects.CoverageGapReason) CommandOption {
@@ -53,7 +52,7 @@ func (c Command) TestResult() *valueobjects.TestResult { return c.testResult }
 
 func (c Command) UnmeasuredCoverage() *valueobjects.CoverageGapReason { return c.unmeasured }
 
-func (c Command) TenantID() string                   { return c.tenantID }
-func (c Command) CaseFileID() string                 { return c.caseFileID }
-func (c Command) Tracking() *evidencedto.Tracking    { return c.tracking }
-func (c Command) DeltaInput() *aggregates.DeltaInput { return c.deltaInput }
+func (c Command) TenantID() string                           { return c.tenantID }
+func (c Command) CaseFileID() string                         { return c.caseFileID }
+func (c Command) Tracking() *evidencedto.Tracking            { return c.tracking }
+func (c Command) BaselineDelta() *valueobjects.BaselineDelta { return c.baselineDelta }

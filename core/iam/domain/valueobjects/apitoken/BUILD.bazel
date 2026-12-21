@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "apitoken_id.go",
         "errors.go",
+        "name.go",
         "scope.go",
         "scopes.go",
         "secret.go",
@@ -22,6 +23,7 @@ go_test(
     name = "apitoken_test",
     srcs = [
         "apitoken_id_test.go",
+        "name_test.go",
         "scope_test.go",
         "secret_test.go",
     ],

@@ -2,6 +2,8 @@ package postgres_test
 
 import (
 	"context"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -49,7 +51,7 @@ func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 
 func insertTestProject(t *testing.T, db *dbpkg.DB) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
@@ -63,7 +65,11 @@ func newTestCaseFile(t *testing.T, projectID projectvo.ProjectID, commitSHA, bra
 
 func newCaseFileAt(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time) casefileagg.CaseFile {
 	t.Helper()
-	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
+	require.NoError(t, err)
+	branch1, err := casefilevo.NewBranch(branch)
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt)
 	require.NoError(t, err)
 	return caseFile
 }

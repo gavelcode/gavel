@@ -4,6 +4,8 @@ import (
 	"time"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -17,12 +19,12 @@ const (
 type CaseFileOpened struct {
 	caseFileID casefilevo.CaseFileID
 	projectID  projectvo.ProjectID
-	commitSHA  string
-	branch     string
+	commitSHA  casefilevo.CommitSHA
+	branch     casefilevo.Branch
 	occurredAt time.Time
 }
 
-func NewCaseFileOpened(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, commitSHA, branch string, occurredAt time.Time) CaseFileOpened {
+func NewCaseFileOpened(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, occurredAt time.Time) CaseFileOpened {
 	return CaseFileOpened{
 		caseFileID: caseFileID,
 		projectID:  projectID,
@@ -36,18 +38,18 @@ func (e CaseFileOpened) EventName() string                 { return EventNameCas
 func (e CaseFileOpened) OccurredAt() time.Time             { return e.occurredAt }
 func (e CaseFileOpened) CaseFileID() casefilevo.CaseFileID { return e.caseFileID }
 func (e CaseFileOpened) ProjectID() projectvo.ProjectID    { return e.projectID }
-func (e CaseFileOpened) CommitSHA() string                 { return e.commitSHA }
-func (e CaseFileOpened) Branch() string                    { return e.branch }
+func (e CaseFileOpened) CommitSHA() string                 { return e.commitSHA.String() }
+func (e CaseFileOpened) Branch() string                    { return e.branch.String() }
 
 type EvidenceCollected struct {
 	caseFileID casefilevo.CaseFileID
 	projectID  projectvo.ProjectID
-	subtype    string
-	source     string
+	subtype    evidence.Subtype
+	source     evidence.Source
 	occurredAt time.Time
 }
 
-func NewEvidenceCollected(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, subtype, source string, occurredAt time.Time) EvidenceCollected {
+func NewEvidenceCollected(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, subtype evidence.Subtype, source evidence.Source, occurredAt time.Time) EvidenceCollected {
 	return EvidenceCollected{
 		caseFileID: caseFileID,
 		projectID:  projectID,
@@ -61,17 +63,17 @@ func (e EvidenceCollected) EventName() string                 { return EventName
 func (e EvidenceCollected) OccurredAt() time.Time             { return e.occurredAt }
 func (e EvidenceCollected) CaseFileID() casefilevo.CaseFileID { return e.caseFileID }
 func (e EvidenceCollected) ProjectID() projectvo.ProjectID    { return e.projectID }
-func (e EvidenceCollected) Subtype() string                   { return e.subtype }
-func (e EvidenceCollected) Source() string                    { return e.source }
+func (e EvidenceCollected) Subtype() string                   { return e.subtype.String() }
+func (e EvidenceCollected) Source() string                    { return e.source.String() }
 
 type VerdictRendered struct {
 	caseFileID casefilevo.CaseFileID
 	projectID  projectvo.ProjectID
-	outcome    string
+	outcome    verdict.Outcome
 	occurredAt time.Time
 }
 
-func NewVerdictRendered(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, outcome string, occurredAt time.Time) VerdictRendered {
+func NewVerdictRendered(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, outcome verdict.Outcome, occurredAt time.Time) VerdictRendered {
 	return VerdictRendered{
 		caseFileID: caseFileID,
 		projectID:  projectID,
@@ -84,17 +86,17 @@ func (e VerdictRendered) EventName() string                 { return EventNameVe
 func (e VerdictRendered) OccurredAt() time.Time             { return e.occurredAt }
 func (e VerdictRendered) CaseFileID() casefilevo.CaseFileID { return e.caseFileID }
 func (e VerdictRendered) ProjectID() projectvo.ProjectID    { return e.projectID }
-func (e VerdictRendered) Outcome() string                   { return e.outcome }
+func (e VerdictRendered) Outcome() string                   { return e.outcome.String() }
 
 type QualityGateFailed struct {
 	caseFileID      casefilevo.CaseFileID
 	projectID       projectvo.ProjectID
-	failingSubtypes []string
+	failingSubtypes []evidence.Subtype
 	occurredAt      time.Time
 }
 
-func NewQualityGateFailed(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, failingSubtypes []string, occurredAt time.Time) QualityGateFailed {
-	copied := make([]string, len(failingSubtypes))
+func NewQualityGateFailed(caseFileID casefilevo.CaseFileID, projectID projectvo.ProjectID, failingSubtypes []evidence.Subtype, occurredAt time.Time) QualityGateFailed {
+	copied := make([]evidence.Subtype, len(failingSubtypes))
 	copy(copied, failingSubtypes)
 	return QualityGateFailed{
 		caseFileID:      caseFileID,
@@ -110,7 +112,9 @@ func (e QualityGateFailed) CaseFileID() casefilevo.CaseFileID { return e.caseFil
 func (e QualityGateFailed) ProjectID() projectvo.ProjectID    { return e.projectID }
 
 func (e QualityGateFailed) FailingSubtypes() []string {
-	copied := make([]string, len(e.failingSubtypes))
-	copy(copied, e.failingSubtypes)
-	return copied
+	names := make([]string, len(e.failingSubtypes))
+	for index, subtype := range e.failingSubtypes {
+		names[index] = subtype.String()
+	}
+	return names
 }

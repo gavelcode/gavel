@@ -7,10 +7,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestProject_Baseline_DefaultEmpty(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	baseline := project.Baseline("main")
@@ -19,7 +20,7 @@ func TestProject_Baseline_DefaultEmpty(t *testing.T) {
 }
 
 func TestProject_UpdateBaseline(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	cov := 85.0
@@ -34,7 +35,7 @@ func TestProject_UpdateBaseline(t *testing.T) {
 }
 
 func TestProject_UpdateBaselineNilCoverage(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	project.UpdateBaseline("main", []string{"fp1"}, nil, nil, nil)
@@ -44,7 +45,7 @@ func TestProject_UpdateBaselineNilCoverage(t *testing.T) {
 }
 
 func TestProject_UpdateBaseline_MultipleBranches(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	project.UpdateBaseline("main", []string{"fp1"}, nil, nil, nil)
@@ -55,7 +56,7 @@ func TestProject_UpdateBaseline_MultipleBranches(t *testing.T) {
 }
 
 func TestProject_UpdateBaseline_Replaces(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	project.UpdateBaseline("main", []string{"old"}, nil, nil, nil)
@@ -65,7 +66,7 @@ func TestProject_UpdateBaseline_Replaces(t *testing.T) {
 }
 
 func TestProject_RatchetBaseline(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 
 	cov := 80.0
@@ -81,7 +82,7 @@ func TestProject_RatchetBaseline(t *testing.T) {
 }
 
 func TestProject_RatchetBaselineNoExistingBaseline(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 
 	project.RatchetBaseline("main", []string{"fp1"}, []string{"a1"})
@@ -91,7 +92,7 @@ func TestProject_RatchetBaselineNoExistingBaseline(t *testing.T) {
 }
 
 func TestProject_SeedBaselineIfAbsent_SeedsWhenNone(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 
 	cov := 57.5
@@ -107,7 +108,7 @@ func TestProject_SeedBaselineIfAbsent_SeedsWhenNone(t *testing.T) {
 }
 
 func TestProject_SeedBaselineIfAbsent_NoOpWhenExists(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 
 	cov := 80.0
@@ -125,7 +126,7 @@ func TestProject_SeedBaselineIfAbsent_NoOpWhenExists(t *testing.T) {
 }
 
 func TestProject_Baselines(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, "test", "test", "//test/...")
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
 	assert.NoError(t, err)
 
 	project.UpdateBaseline("main", []string{"fp1"}, nil, nil, nil)

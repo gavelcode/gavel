@@ -13,13 +13,14 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func seedProjectInRepo(t *testing.T, fixture *testFixture) aggregates.Project {
 	t.Helper()
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := aggregates.NewProject(tenantID, "ingest-test", "Ingest Test", "//...")
+	p, err := aggregates.NewProject(tenantID, projecttest.Key(t, "ingest-test"), projecttest.Name(t, "Ingest Test"), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, fixture.projRepo.Save(context.Background(), p))

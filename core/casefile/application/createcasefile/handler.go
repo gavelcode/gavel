@@ -7,6 +7,7 @@ import (
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -43,7 +44,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load project: %w", err)
 	}
 
-	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), time.Now().UTC())
+	commitSHA, err := casefilevo.NewCommitSHA(cmd.CommitSHA())
+	if err != nil {
+		return Result{}, fmt.Errorf("new case file: %w", err)
+	}
+	branch, err := casefilevo.NewBranch(cmd.Branch())
+	if err != nil {
+		return Result{}, fmt.Errorf("new case file: %w", err)
+	}
+
+	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, commitSHA, branch, cmd.StartedAt(), time.Now().UTC())
 	if err != nil {
 		return Result{}, fmt.Errorf("new case file: %w", err)
 	}

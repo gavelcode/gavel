@@ -40,6 +40,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -107,7 +108,7 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	slug, err := tenantvo.NewSlug(defaultTenantSlug)
 	require.NoError(t, err)
-	defaultTenant, err := tenant.NewTenant(slug, "Default", testNow)
+	defaultTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), testNow)
 	require.NoError(t, err)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
@@ -248,7 +249,7 @@ func seedUser(t *testing.T, ctx context.Context, users *memiam.UserRepository, h
 	require.NoError(t, err)
 	hash, err := hasher.Hash(password)
 	require.NoError(t, err)
-	u, err := user.NewUser(ownerTenant.ID(), email, displayName, role, hash, false, testNow)
+	u, err := user.NewUser(ownerTenant.ID(), email, iamtest.UserDisplayName(t, displayName), role, hash, iamtest.PasswordChange(false), testNow)
 	require.NoError(t, err)
 	u.ClearEvents()
 	require.NoError(t, users.Save(ctx, u))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 )
 
 var iamTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -38,7 +39,8 @@ func TestNewTenant(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			tnt, err := tenant.NewTenant(slug, tcase.displayName, tcase.createdAt)
+			displayName, _ := tenantvo.NewDisplayName(tcase.displayName)
+			tnt, err := tenant.NewTenant(slug, displayName, tcase.createdAt)
 			if tcase.wantErr {
 				require.Error(t, err)
 				assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
@@ -55,7 +57,7 @@ func TestNewTenant(t *testing.T) {
 
 func TestNewTenantRecordsTenantCreatedEvent(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, err := tenant.NewTenant(slug, "Acme Corp", iamTestTime)
+	tnt, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
 	require.NoError(t, err)
 
 	events := tnt.Events()
@@ -88,7 +90,7 @@ func TestReconstituteTenant(t *testing.T) {
 
 func TestTenantSuspend(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, "Acme Corp", iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
 	tnt.ClearEvents()
 
 	suspendedAt := iamTestTime.Add(time.Hour)
@@ -111,7 +113,7 @@ func TestTenantSuspend(t *testing.T) {
 
 func TestTenantSuspendRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, "Acme Corp", iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
 
 	err := tnt.Suspend(time.Time{})
 	require.Error(t, err)
@@ -120,7 +122,7 @@ func TestTenantSuspendRejectsZeroTimestamp(t *testing.T) {
 
 func TestTenantActivate(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, "Acme Corp", iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
 	require.NoError(t, tnt.Suspend(iamTestTime.Add(time.Hour)))
 	tnt.ClearEvents()
 
@@ -144,7 +146,7 @@ func TestTenantActivate(t *testing.T) {
 
 func TestTenantActivateRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, "Acme Corp", iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
 	require.NoError(t, tnt.Suspend(iamTestTime.Add(time.Hour)))
 
 	err := tnt.Activate(time.Time{})

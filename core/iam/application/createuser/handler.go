@@ -57,7 +57,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("hash password: %w", err)
 	}
 
-	newUser, err := user.NewUser(tenantID, email, cmd.DisplayName(), role, hash, cmd.MustChangePassword(), cmd.OccurredAt())
+	displayName, err := uservo.NewDisplayName(cmd.DisplayName())
+	if err != nil {
+		return Result{}, fmt.Errorf("new user: %w", err)
+	}
+	newUser, err := user.NewUser(tenantID, email, displayName, role, hash, uservo.NewPasswordChange(cmd.MustChangePassword()), cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new user: %w", err)
 	}

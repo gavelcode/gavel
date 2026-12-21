@@ -39,6 +39,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
@@ -147,13 +148,13 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	secrets := memiam.NewFakeSecretGenerator()
 
 	slug, _ := tenantvo.NewSlug("default")
-	defaultTenant, _ := tenant.NewTenant(slug, "Default", testNow)
+	defaultTenant, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), testNow)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
 	email, _ := uservo.NewEmail(adminEmail)
 	hash, _ := hasher.Hash(adminPassword)
-	admin, _ := user.NewUser(defaultTenant.ID(), email, "Admin", uservo.RoleAdmin, hash, false, testNow)
+	admin, _ := user.NewUser(defaultTenant.ID(), email, iamtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testNow)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
 

@@ -26,6 +26,7 @@ go_test(
         "//core/platform/infrastructure/database/testkit",
         "//core/project/domain/aggregates",
         "//core/project/infrastructure/postgres",
+        "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

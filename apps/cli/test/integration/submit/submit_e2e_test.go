@@ -20,6 +20,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
@@ -137,7 +138,7 @@ func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {
 
 func seedProject(t *testing.T, ctx context.Context, repo *projectpostgres.Repository, key string) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(tenant.LocalTenantID, key, "Dogfood "+key, "//...")
+	p, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Dogfood "+key), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, repo.Save(ctx, p))

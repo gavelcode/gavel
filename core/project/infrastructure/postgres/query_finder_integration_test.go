@@ -14,6 +14,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestProjectQueryList(t *testing.T) {
@@ -23,9 +24,9 @@ func TestProjectQueryList(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	projectAlpha, err := projectagg.NewProject(testTenantID, "alpha", "Alpha", "//alpha/...")
+	projectAlpha, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
 	require.NoError(t, err)
-	p2, err := projectagg.NewProject(testTenantID, "beta", "Beta", "//beta/...")
+	p2, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "beta"), projecttest.Name(t, "Beta"), projecttest.TargetPattern(t, "//beta/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, projectAlpha))
 	require.NoError(t, projRepo.Save(ctx, p2))
@@ -66,7 +67,7 @@ func TestProjectQueryGetByID(t *testing.T) {
 	require.NoError(t, err)
 	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
-	project, err := projectagg.NewProject(testTenantID, "detailed", "Detailed Project", "//detailed/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "detailed"), projecttest.Name(t, "Detailed Project"), projecttest.TargetPattern(t, "//detailed/..."))
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
@@ -107,7 +108,7 @@ func TestProjectQueryGetByKey(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "by-key", "By Key", "//key/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "by-key"), projecttest.Name(t, "By Key"), projecttest.TargetPattern(t, "//key/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -123,7 +124,7 @@ func TestProjectQueryReturnsEmptySlicesNotNil(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "no-extras", "No Extras", "//bare/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "no-extras"), projecttest.Name(t, "No Extras"), projecttest.TargetPattern(t, "//bare/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -183,7 +184,7 @@ func TestProjectQueryGetByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "ctx-get-id", "Ctx Get ID", "//ctx/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "ctx-get-id"), projecttest.Name(t, "Ctx Get ID"), projecttest.TargetPattern(t, "//ctx/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -200,7 +201,7 @@ func TestProjectQueryGetByKeyReturnsErrorOnCancelledContext(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "ctx-get-key", "Ctx Get Key", "//ctx/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "ctx-get-key"), projecttest.Name(t, "Ctx Get Key"), projecttest.TargetPattern(t, "//ctx/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -219,7 +220,7 @@ func TestProjectQueryListPagination(t *testing.T) {
 
 	for i := range 3 {
 		key := fmt.Sprintf("page-%d", i)
-		p, err := projectagg.NewProject(testTenantID, key, key, "//page/...")
+		p, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//page/..."))
 		require.NoError(t, err)
 		require.NoError(t, projRepo.Save(ctx, p))
 	}
@@ -247,7 +248,7 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	project, err := projectagg.NewProject(testTenantID, "qg-key", "QG Key Project", "//qg/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "qg-key"), projecttest.Name(t, "QG Key Project"), projecttest.TargetPattern(t, "//qg/..."))
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
@@ -285,7 +286,7 @@ func TestProjectQueryGetByIDWithoutCasefiles(t *testing.T) {
 	require.NoError(t, err)
 	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
-	project, err := projectagg.NewProject(testTenantID, "no-cases", "No CaseFiles", "//nocase/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "no-cases"), projecttest.Name(t, "No CaseFiles"), projecttest.TargetPattern(t, "//nocase/..."))
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
@@ -313,7 +314,7 @@ func TestProjectQueryGetByKeyWithoutCasefiles(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "no-cases-key", "No CaseFiles Key", "//nocase/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "no-cases-key"), projecttest.Name(t, "No CaseFiles Key"), projecttest.TargetPattern(t, "//nocase/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -331,7 +332,7 @@ func TestProjectQueryGetByIDSeverityCountsAllTypes(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "sev-counts", "Severity Counts", "//sev/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "sev-counts"), projecttest.Name(t, "Severity Counts"), projecttest.TargetPattern(t, "//sev/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -360,9 +361,9 @@ func TestProjectQueryListWithCasefilesAndWithout(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
-	withCF, err := projectagg.NewProject(testTenantID, "with-cf", "With CaseFile", "//with/...")
+	withCF, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "with-cf"), projecttest.Name(t, "With CaseFile"), projecttest.TargetPattern(t, "//with/..."))
 	require.NoError(t, err)
-	withoutCF, err := projectagg.NewProject(testTenantID, "without-cf", "Without CaseFile", "//without/...")
+	withoutCF, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "without-cf"), projecttest.Name(t, "Without CaseFile"), projecttest.TargetPattern(t, "//without/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, withCF))
 	require.NoError(t, projRepo.Save(ctx, withoutCF))
@@ -402,7 +403,7 @@ func TestProjectQueryGetByIDReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(testDB)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "bad-date-id", "Bad Date", "//bad/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "bad-date-id"), projecttest.Name(t, "Bad Date"), projecttest.TargetPattern(t, "//bad/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -422,7 +423,7 @@ func TestProjectQueryGetByKeyReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(testDB)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "bad-date-key", "Bad Date Key", "//bad/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "bad-date-key"), projecttest.Name(t, "Bad Date Key"), projecttest.TargetPattern(t, "//bad/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 
@@ -442,7 +443,7 @@ func TestProjectQueryListReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(testDB)
 	ctx := context.Background()
 
-	project, err := projectagg.NewProject(testTenantID, "bad-date-list", "Bad Date List", "//bad/...")
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "bad-date-list"), projecttest.Name(t, "Bad Date List"), projecttest.TargetPattern(t, "//bad/..."))
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
 

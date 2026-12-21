@@ -115,7 +115,7 @@ func TestEvidenceSubtypeEqual(t *testing.T) {
 	assert.False(t, evidence.SubtypeSAST.Equal(evidence.Subtype{}))
 }
 
-func TestIsSubtypeFindingBased(t *testing.T) {
+func TestSubtypeIsFindingBased(t *testing.T) {
 	tests := []struct {
 		name     string
 		subtype  evidence.Subtype
@@ -136,7 +136,7 @@ func TestIsSubtypeFindingBased(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			assert.Equal(t, tcase.expected, evidence.IsSubtypeFindingBased(tcase.subtype))
+			assert.Equal(t, tcase.expected, tcase.subtype.IsFindingBased())
 		})
 	}
 }

@@ -53,7 +53,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("generate api token secret: %w", err)
 	}
 
-	token, err := apitoken.NewAPIToken(secret, foundUser.TenantID(), foundUser.ID(), cmd.Name(), scopes, cmd.OccurredAt(), cmd.ExpiresAt())
+	tokenName, err := apitokenvo.NewName(cmd.Name())
+	if err != nil {
+		return Result{}, fmt.Errorf("new api token: %w", err)
+	}
+	token, err := apitoken.NewAPIToken(secret, foundUser.TenantID(), foundUser.ID(), tokenName, scopes, cmd.OccurredAt(), cmd.ExpiresAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new api token: %w", err)
 	}

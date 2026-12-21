@@ -15,8 +15,8 @@ type Session struct {
 	id         sessionvo.SessionID
 	tokenHash  sessionvo.TokenHash
 	userID     user.UserID
-	userAgent  string
-	ipAddress  string
+	userAgent  sessionvo.UserAgent
+	ipAddress  sessionvo.IPAddress
 	createdAt  time.Time
 	expiresAt  time.Time
 	lastSeenAt time.Time
@@ -24,7 +24,7 @@ type Session struct {
 	events     []event.DomainEvent
 }
 
-func NewSession(token sessionvo.Token, userID user.UserID, userAgent, ipAddress string, createdAt, expiresAt time.Time) (Session, error) {
+func NewSession(token sessionvo.Token, userID user.UserID, userAgent sessionvo.UserAgent, ipAddress sessionvo.IPAddress, createdAt, expiresAt time.Time) (Session, error) {
 	if createdAt.IsZero() {
 		return Session{}, fmt.Errorf("%w: createdAt must not be zero", sessionvo.ErrInvalid)
 	}
@@ -63,8 +63,8 @@ func ReconstituteSession(sessionID sessionvo.SessionID, tokenHash sessionvo.Toke
 		id:         sessionID,
 		tokenHash:  tokenHash,
 		userID:     userID,
-		userAgent:  userAgent,
-		ipAddress:  ipAddress,
+		userAgent:  sessionvo.NewUserAgent(userAgent),
+		ipAddress:  sessionvo.NewIPAddress(ipAddress),
 		createdAt:  createdAt,
 		expiresAt:  expiresAt,
 		lastSeenAt: lastSeenAt,
@@ -75,8 +75,8 @@ func ReconstituteSession(sessionID sessionvo.SessionID, tokenHash sessionvo.Toke
 func (s *Session) ID() sessionvo.SessionID        { return s.id }
 func (s *Session) TokenHash() sessionvo.TokenHash { return s.tokenHash }
 func (s *Session) UserID() user.UserID            { return s.userID }
-func (s *Session) UserAgent() string              { return s.userAgent }
-func (s *Session) IPAddress() string              { return s.ipAddress }
+func (s *Session) UserAgent() string              { return s.userAgent.String() }
+func (s *Session) IPAddress() string              { return s.ipAddress.String() }
 func (s *Session) CreatedAt() time.Time           { return s.createdAt }
 func (s *Session) ExpiresAt() time.Time           { return s.expiresAt }
 func (s *Session) LastSeenAt() time.Time          { return s.lastSeenAt }

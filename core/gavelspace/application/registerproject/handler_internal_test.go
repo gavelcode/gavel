@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
@@ -43,7 +44,7 @@ func TestExecuteInvalidGavelspaceNameFromDomain(t *testing.T) {
 }
 
 func TestExecuteInvalidTargetPatternFromDomain(t *testing.T) {
-	gs, err := aggregates.NewGavelspace(tenant.NewTenantID(uuid.MustParse(testTenant)), "alpha")
+	gs, err := aggregates.NewGavelspace(tenant.NewTenantID(uuid.MustParse(testTenant)), gavelspacetest.ID(t, "alpha"))
 	require.NoError(t, err)
 
 	handler := &Handler{gavelspaces: &stubRepo{gs: gs}}

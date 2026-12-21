@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
 	"github.com/usegavel/gavel/core/iam/domain/services"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
@@ -88,7 +89,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	expiresAt := cmd.OccurredAt().Add(cmd.SessionTTL())
-	sess, err := session.NewSession(sessionToken, foundUser.ID(), cmd.UserAgent(), cmd.IPAddress(), cmd.OccurredAt(), expiresAt)
+	sess, err := session.NewSession(sessionToken, foundUser.ID(), sessionvo.NewUserAgent(cmd.UserAgent()), sessionvo.NewIPAddress(cmd.IPAddress()), cmd.OccurredAt(), expiresAt)
 	if err != nil {
 		return Result{}, fmt.Errorf("new session: %w", err)
 	}

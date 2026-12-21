@@ -27,6 +27,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func newQueryHandler(
@@ -338,7 +339,7 @@ func seedProject(t *testing.T, repo *memproject.ProjectRepository) aggregates.Pr
 	t.Helper()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	p, err := aggregates.NewProject(tid, "core", "Core", "//core/...")
+	p, err := aggregates.NewProject(tid, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), p))
 	return p

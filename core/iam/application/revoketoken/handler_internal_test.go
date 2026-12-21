@@ -14,6 +14,7 @@ import (
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -57,7 +58,7 @@ func seedInternalToken(t *testing.T, userID user.UserID) apitoken.APIToken {
 	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", scopes, internalTestTime, internalTestTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
 	return tok

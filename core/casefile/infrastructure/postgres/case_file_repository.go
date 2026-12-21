@@ -346,7 +346,7 @@ func (r *Repository) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, 
 }
 
 func (r *Repository) loadEvidenceContent(ctx context.Context, evidenceID uuid.UUID, subtype evidence.Subtype) (evidence.Content, error) {
-	if evidence.IsSubtypeFindingBased(subtype) {
+	if subtype.IsFindingBased() {
 		return r.loadFindingsContent(ctx, evidenceID, subtype)
 	}
 	switch subtype {

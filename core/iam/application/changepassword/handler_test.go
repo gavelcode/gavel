@@ -15,6 +15,7 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -41,7 +42,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, mustChange, testTime)
+	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(mustChange), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))
@@ -59,7 +60,7 @@ func TestExecuteChangesPassword(t *testing.T) {
 	setup := newSetup(t, true)
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.user.ID(), iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 

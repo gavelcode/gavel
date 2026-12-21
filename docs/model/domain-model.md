@@ -283,6 +283,27 @@ Convention:
 - `Generate*` produces a fresh UUID. Used by aggregate constructors.
 - Domain rejects zero-value IDs (`IsZero()`) at aggregate boundaries.
 
+### Factory inputs
+
+Aggregate factories (`New*`, and the events they emit) never take raw
+primitives: each input is a value object that validates itself, so the factory
+only checks cross-field rules. `Reconstitute*` keeps primitive parameters and
+re-validates through the same value objects. Where each rule lives:
+
+| Concept | Value object | Package |
+|---------|--------------|---------|
+| Commit, branch of a case file | `CommitSHA`, `Branch` | `casefile/domain/valueobjects` |
+| Evidence tool / origin | `Source` | `casefile/domain/valueobjects/evidence` |
+| What a judgment improved vs. the baseline | `BaselineDelta` | `casefile/domain/valueobjects` |
+| Project identity and scope | `Key`, `Name`, `TargetPattern` | `project/domain/valueobjects` |
+| Gavelspace name | `GavelspaceID` (natural key) | `gavelspace/domain/valueobjects` |
+| Tenant / user display name, token name | `DisplayName`, `Name` | `iam/domain/valueobjects/{tenant,user,apitoken}` |
+| Session client | `IPAddress`, `UserAgent` | `iam/domain/valueobjects/session` |
+| Forced password change | `PasswordChange` | `iam/domain/valueobjects/user` |
+
+`TargetPattern` is defined once in `project` and reused by `gavelspace`'s
+`ProjectRef` and `ProjectAdded`. Event read accessors still return strings.
+
 ### Finding
 
 An individual issue located in source code, produced by a tool.
@@ -498,7 +519,7 @@ no independent identity or lifecycle.
 
 **Invariants:**
 - `id` valid ProjectID (non-zero)
-- `targetPattern` non-empty
+- `targetPattern` a valid, non-zero `project` `TargetPattern`
 
 **Attributes:**
 - `id` — `ProjectID` of the referenced project

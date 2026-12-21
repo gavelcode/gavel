@@ -74,7 +74,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if result := cmd.TestResult(); result != nil {
 		judgeOpts = append(judgeOpts, casefileagg.WithTestResult(*result))
 	}
-	verdictResult, err := caseFile.Judge(gate, domainTracking, time.Now().UTC(), cmd.DeltaInput(), judgeOpts...)
+	verdictResult, err := caseFile.Judge(gate, domainTracking, time.Now().UTC(), cmd.BaselineDelta(), judgeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("execute judge: %w", err)
 	}

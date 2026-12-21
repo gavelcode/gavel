@@ -3,7 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "valueobjects",
     srcs = [
+        "baseline_delta.go",
+        "branch.go",
         "casefile_id.go",
+        "commit_sha.go",
         "coverage_gap.go",
         "errors.go",
     ],
@@ -17,7 +20,12 @@ go_library(
 
 go_test(
     name = "valueobjects_test",
-    srcs = ["casefile_id_test.go"],
+    srcs = [
+        "baseline_delta_test.go",
+        "branch_test.go",
+        "casefile_id_test.go",
+        "commit_sha_test.go",
+    ],
     deps = [
         ":valueobjects",
         "@com_github_google_uuid//:uuid",

@@ -2,7 +2,6 @@ package aggregates
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,18 +17,12 @@ import (
 
 const defaultBranch = "main"
 
-var keyRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
-var targetPatternRegex = regexp.MustCompile(`^//([a-zA-Z0-9][a-zA-Z0-9._/-]*(\.\.\.|(:[a-zA-Z0-9._-]+))?|\.\.\.)$`)
-
-const keyMaxLength = 64
-
 type Project struct {
 	id                 valueobjects.ProjectID
 	tenantID           tenant.TenantID
-	key                string
-	name               string
-	targetPattern      string
+	key                valueobjects.Key
+	name               valueobjects.Name
+	targetPattern      valueobjects.TargetPattern
 	excludePatterns    []string
 	languages          []language.Language
 	toolSelection      map[string][]string
@@ -41,15 +34,18 @@ type Project struct {
 	events             []event.DomainEvent
 }
 
-func NewProject(tenantID tenant.TenantID, key, name, targetPattern string) (Project, error) {
+func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern) (Project, error) {
 	if tenantID.IsZero() {
 		return Project{}, fmt.Errorf("%w: tenantID must not be zero", valueobjects.ErrInvalidProject)
 	}
-	if err := validateKey(key); err != nil {
-		return Project{}, err
+	if key.IsZero() {
+		return Project{}, fmt.Errorf("%w: key must not be empty", valueobjects.ErrInvalidProject)
 	}
-	if err := validateProjectFields(name, targetPattern); err != nil {
-		return Project{}, err
+	if name.IsZero() {
+		return Project{}, fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
+	}
+	if targetPattern.IsZero() {
+		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
 	}
 	id := valueobjects.NewProjectID(uuid.New())
 	return Project{
@@ -69,10 +65,16 @@ func ReconstituteProject(
 	architecturePolicy *archpolicy.Policy,
 	baselines map[string]valueobjects.Baseline,
 ) (Project, error) {
-	if err := validateKey(key); err != nil {
+	keyVO, err := valueobjects.NewKey(key)
+	if err != nil {
 		return Project{}, err
 	}
-	if err := validateProjectFields(name, targetPattern); err != nil {
+	nameVO, err := valueobjects.NewName(name)
+	if err != nil {
+		return Project{}, err
+	}
+	targetPatternVO, err := valueobjects.NewTargetPattern(targetPattern)
+	if err != nil {
 		return Project{}, err
 	}
 	if strings.TrimSpace(branch) == "" {
@@ -90,9 +92,9 @@ func ReconstituteProject(
 	return Project{
 		id:                 projectID,
 		tenantID:           tenantID,
-		key:                key,
-		name:               name,
-		targetPattern:      targetPattern,
+		key:                keyVO,
+		name:               nameVO,
+		targetPattern:      targetPatternVO,
 		defaultBranch:      branch,
 		languages:          copied,
 		gatePolicy:         gatePolicy,
@@ -101,40 +103,17 @@ func ReconstituteProject(
 	}, nil
 }
 
-func validateKey(key string) error {
-	if len(key) < 1 || len(key) > keyMaxLength {
-		return fmt.Errorf("%w: key must be 1-%d characters", valueobjects.ErrInvalidProject, keyMaxLength)
-	}
-	if !keyRegex.MatchString(key) {
-		return fmt.Errorf("%w: key must be lowercase alphanumeric with hyphens", valueobjects.ErrInvalidProject)
-	}
-	return nil
-}
-
-func validateProjectFields(name, targetPattern string) error {
-	if strings.TrimSpace(name) == "" {
-		return fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
-	}
-	return validateTargetPattern(targetPattern)
-}
-
-func validateTargetPattern(targetPattern string) error {
-	if !targetPatternRegex.MatchString(targetPattern) {
-		return fmt.Errorf("%w: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)", valueobjects.ErrInvalidProject)
-	}
-	return nil
-}
-
 func (p *Project) UpdateGatePolicy(policy gatepolicy.Policy, occurredAt time.Time) {
 	p.gatePolicy = policy
 	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
 }
 
 func (p *Project) UpdateTargetPattern(targetPattern string, occurredAt time.Time) error {
-	if err := validateTargetPattern(targetPattern); err != nil {
+	pattern, err := valueobjects.NewTargetPattern(targetPattern)
+	if err != nil {
 		return err
 	}
-	p.targetPattern = targetPattern
+	p.targetPattern = pattern
 	p.events = append(p.events, NewTargetPatternUpdated(p.id, occurredAt))
 	return nil
 }
@@ -198,7 +177,7 @@ func copyToolSelection(selection map[string][]string) map[string][]string {
 }
 
 func (p *Project) UpdateExcludePatterns(excludePatterns []string, occurredAt time.Time) error {
-	if err := validateExcludePatterns(p.targetPattern, excludePatterns); err != nil {
+	if err := validateExcludePatterns(p.targetPattern.String(), excludePatterns); err != nil {
 		return err
 	}
 	copied := make([]string, len(excludePatterns))
@@ -211,7 +190,7 @@ func (p *Project) UpdateExcludePatterns(excludePatterns []string, occurredAt tim
 func validateExcludePatterns(targetPattern string, excludePatterns []string) error {
 	scope := strings.TrimSuffix(targetPattern, "...")
 	for _, pattern := range excludePatterns {
-		if err := validateTargetPattern(pattern); err != nil {
+		if _, err := valueobjects.NewTargetPattern(pattern); err != nil {
 			return fmt.Errorf("%w: exclude %q is not a valid Bazel pattern", valueobjects.ErrInvalidProject, pattern)
 		}
 		if !strings.HasPrefix(pattern, scope) {
@@ -230,15 +209,15 @@ func (p Project) TenantID() tenant.TenantID {
 }
 
 func (p Project) Key() string {
-	return p.key
+	return p.key.String()
 }
 
 func (p Project) Name() string {
-	return p.name
+	return p.name.String()
 }
 
 func (p Project) TargetPattern() string {
-	return p.targetPattern
+	return p.targetPattern.String()
 }
 
 func (p Project) ExcludePatterns() []string {

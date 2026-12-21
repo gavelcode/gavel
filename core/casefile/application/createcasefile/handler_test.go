@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenantExternal = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -113,7 +114,7 @@ func setup(t *testing.T) (*casefilememory.CaseFileRepository, *projectmemory.Pro
 
 func seededProjectID(t *testing.T, repo *projectmemory.ProjectRepository) valueobjects.ProjectID {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenantExternal, "test-project", "Test Project", "//...")
+	p, err := aggregates.NewProject(testTenantExternal, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), p))

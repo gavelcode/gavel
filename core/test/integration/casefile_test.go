@@ -24,6 +24,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
@@ -226,7 +227,7 @@ func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *fi
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, key, name, target)
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, target))
 	require.NoError(t, err)
 	return p
 }

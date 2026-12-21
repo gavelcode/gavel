@@ -2,7 +2,6 @@ package user
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,44 +12,43 @@ import (
 )
 
 type User struct {
-	id                 uservo.UserID
-	tenantID           tenant.TenantID
-	email              uservo.Email
-	displayName        string
-	role               uservo.Role
-	passwordHash       uservo.PasswordHash
-	mustChangePassword bool
-	isActive           bool
-	createdAt          time.Time
-	lastLoginAt        time.Time
-	events             []event.DomainEvent
+	id             uservo.UserID
+	tenantID       tenant.TenantID
+	email          uservo.Email
+	displayName    uservo.DisplayName
+	role           uservo.Role
+	passwordHash   uservo.PasswordHash
+	passwordChange uservo.PasswordChange
+	isActive       bool
+	createdAt      time.Time
+	lastLoginAt    time.Time
+	events         []event.DomainEvent
 }
 
 func NewUser(
 	tenantID tenant.TenantID,
 	email uservo.Email,
-	displayName string,
+	displayName uservo.DisplayName,
 	role uservo.Role,
 	passwordHash uservo.PasswordHash,
-	mustChangePassword bool,
+	passwordChange uservo.PasswordChange,
 	createdAt time.Time,
 ) (User, error) {
-	if err := validateUserFields(tenantID, email, displayName, role, passwordHash, createdAt); err != nil {
+	if err := validateUserFields(displayName, createdAt); err != nil {
 		return User{}, err
 	}
 	userID := uservo.NewUserID(uuid.New())
-	trimmedName := strings.TrimSpace(displayName)
 	return User{
-		id:                 userID,
-		tenantID:           tenantID,
-		email:              email,
-		displayName:        trimmedName,
-		role:               role,
-		passwordHash:       passwordHash,
-		mustChangePassword: mustChangePassword,
-		isActive:           true,
-		createdAt:          createdAt,
-		events:             []event.DomainEvent{NewUserCreated(userID, tenantID, email, role, mustChangePassword, createdAt)},
+		id:             userID,
+		tenantID:       tenantID,
+		email:          email,
+		displayName:    displayName,
+		role:           role,
+		passwordHash:   passwordHash,
+		passwordChange: passwordChange,
+		isActive:       true,
+		createdAt:      createdAt,
+		events:         []event.DomainEvent{NewUserCreated(userID, tenantID, email, role, passwordChange, createdAt)},
 	}, nil
 }
 
@@ -66,25 +64,29 @@ func ReconstituteUser(
 	createdAt time.Time,
 	lastLoginAt time.Time,
 ) (User, error) {
-	if err := validateUserFields(tenantID, email, displayName, role, passwordHash, createdAt); err != nil {
+	displayNameVO, err := uservo.NewDisplayName(displayName)
+	if err != nil {
+		return User{}, err
+	}
+	if err := validateUserFields(displayNameVO, createdAt); err != nil {
 		return User{}, err
 	}
 	return User{
-		id:                 userID,
-		tenantID:           tenantID,
-		email:              email,
-		displayName:        strings.TrimSpace(displayName),
-		role:               role,
-		passwordHash:       passwordHash,
-		mustChangePassword: mustChangePassword,
-		isActive:           isActive,
-		createdAt:          createdAt,
-		lastLoginAt:        lastLoginAt,
+		id:             userID,
+		tenantID:       tenantID,
+		email:          email,
+		displayName:    displayNameVO,
+		role:           role,
+		passwordHash:   passwordHash,
+		passwordChange: uservo.NewPasswordChange(mustChangePassword),
+		isActive:       isActive,
+		createdAt:      createdAt,
+		lastLoginAt:    lastLoginAt,
 	}, nil
 }
 
-func validateUserFields(tenantID tenant.TenantID, email uservo.Email, displayName string, role uservo.Role, passwordHash uservo.PasswordHash, createdAt time.Time) error {
-	if strings.TrimSpace(displayName) == "" {
+func validateUserFields(displayName uservo.DisplayName, createdAt time.Time) error {
+	if displayName.IsZero() {
 		return fmt.Errorf("%w: display name must not be empty", uservo.ErrInvalidUser)
 	}
 	if createdAt.IsZero() {
@@ -96,10 +98,10 @@ func validateUserFields(tenantID tenant.TenantID, email uservo.Email, displayNam
 func (u *User) ID() uservo.UserID                 { return u.id }
 func (u *User) TenantID() tenant.TenantID         { return u.tenantID }
 func (u *User) Email() uservo.Email               { return u.email }
-func (u *User) DisplayName() string               { return u.displayName }
+func (u *User) DisplayName() string               { return u.displayName.String() }
 func (u *User) Role() uservo.Role                 { return u.role }
 func (u *User) PasswordHash() uservo.PasswordHash { return u.passwordHash }
-func (u *User) MustChangePassword() bool          { return u.mustChangePassword }
+func (u *User) MustChangePassword() bool          { return u.passwordChange.IsRequired() }
 func (u *User) IsActive() bool                    { return u.isActive }
 func (u *User) CreatedAt() time.Time              { return u.createdAt }
 func (u *User) LastLoginAt() time.Time            { return u.lastLoginAt }
@@ -109,7 +111,7 @@ func (u *User) ChangePassword(newHash uservo.PasswordHash, occurredAt time.Time)
 		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
 	}
 	u.passwordHash = newHash
-	u.mustChangePassword = false
+	u.passwordChange = uservo.PasswordChangeNotRequired
 	u.events = append(u.events, NewPasswordChanged(u.id, occurredAt))
 	return nil
 }

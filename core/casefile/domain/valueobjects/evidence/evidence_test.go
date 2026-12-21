@@ -145,6 +145,7 @@ func TestReconstituteEvidence(t *testing.T) {
 		assert.True(t, existingID.Equal(evid.ID()))
 		assert.Equal(t, evidence.SubtypeCodeQuality, evid.Subtype())
 		assert.Equal(t, "pmd", evid.Source())
+		assert.Equal(t, "pmd", evid.Origin().String())
 		assert.Equal(t, findingsContent, evid.Content())
 		assert.Equal(t, now, evid.CollectedAt())
 		assert.Equal(t, evidence.SubtypeCodeQuality.Type(), evid.Type())

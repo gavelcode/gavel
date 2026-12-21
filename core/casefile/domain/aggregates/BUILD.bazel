@@ -4,7 +4,6 @@ go_library(
     name = "aggregates",
     srcs = [
         "casefile.go",
-        "delta_input.go",
         "errors.go",
         "events.go",
         "judge_option.go",

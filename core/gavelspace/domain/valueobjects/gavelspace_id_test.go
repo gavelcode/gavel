@@ -41,4 +41,6 @@ func TestGavelspaceNameEqualAndZero(t *testing.T) {
 	c, _ := valueobjects.NewGavelspaceID("other")
 	assert.True(t, a.Equal(b))
 	assert.False(t, a.Equal(c))
+	assert.False(t, a.IsZero())
+	assert.True(t, valueobjects.GavelspaceID{}.IsZero())
 }

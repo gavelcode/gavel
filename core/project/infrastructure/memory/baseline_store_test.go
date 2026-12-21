@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenantID = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -309,7 +310,7 @@ func TestProjectRepo_WithBaseline_PersistsAcrossInstances(t *testing.T) {
 	workspace := t.TempDir()
 	store := memory.NewBaselineStore(workspace)
 
-	project, err := aggregates.NewProject(testTenantID, "backend", "backend", "//server/...")
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."))
 	require.NoError(t, err)
 	project.UpdateBaseline("main", []string{"fp1", "fp2"}, []string{"arch1"}, nil, nil)
 
@@ -321,7 +322,7 @@ func TestProjectRepo_WithBaseline_PersistsAcrossInstances(t *testing.T) {
 	assert.Contains(t, string(data), "fp1")
 
 	repo2 := memory.NewProjectRepositoryWithBaseline(store)
-	project2, err := aggregates.NewProject(testTenantID, "backend", "backend", "//server/...")
+	project2, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."))
 	require.NoError(t, err)
 	require.NoError(t, repo2.Save(context.Background(), project2))
 

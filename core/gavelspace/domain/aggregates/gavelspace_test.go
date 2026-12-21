@@ -1,6 +1,8 @@
 package aggregates_test
 
 import (
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -22,13 +24,12 @@ var (
 func TestNewGavelspace(t *testing.T) {
 	tests := []struct {
 		name      string
-		input     string
+		input     gavelspacevo.GavelspaceID
 		wantName  string
 		wantError bool
 	}{
-		{name: "valid name", input: "my-workspace", wantName: "my-workspace"},
-		{name: "empty name rejected", input: "", wantError: true},
-		{name: "whitespace-only rejected", input: "   ", wantError: true},
+		{name: "valid name", input: mustGavelspaceID(t, "my-workspace"), wantName: "my-workspace"},
+		{name: "zero name rejected", input: gavelspacevo.GavelspaceID{}, wantError: true},
 	}
 
 	for _, tcase := range tests {
@@ -51,11 +52,11 @@ func TestNewGavelspace(t *testing.T) {
 }
 
 func TestGavelspaceAddProject(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
 	projID := projectvo.NewProjectID(uuid.New())
-	ref, err := gavelspacevo.NewProjectRef(projID, "//src/...")
+	ref, err := gavelspacevo.NewProjectRef(projID, projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
 
 	err = gspace.AddProject(ref, testTime)
@@ -76,12 +77,12 @@ func TestGavelspaceAddProject(t *testing.T) {
 }
 
 func TestGavelspaceAddProjectDuplicateTargetPattern(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
-	ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+	ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
-	ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+	ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
 
 	require.NoError(t, gspace.AddProject(ref1, testTime))
@@ -92,12 +93,12 @@ func TestGavelspaceAddProjectDuplicateTargetPattern(t *testing.T) {
 }
 
 func TestGavelspaceAddProjectDifferentPatterns(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
-	ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+	ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
-	ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//lib/...")
+	ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//lib/..."))
 	require.NoError(t, err)
 
 	require.NoError(t, gspace.AddProject(ref1, testTime))
@@ -108,11 +109,11 @@ func TestGavelspaceAddProjectDifferentPatterns(t *testing.T) {
 }
 
 func TestGavelspaceRemoveProject(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
 	projID := projectvo.NewProjectID(uuid.New())
-	ref, err := gavelspacevo.NewProjectRef(projID, "//src/...")
+	ref, err := gavelspacevo.NewProjectRef(projID, projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
 	require.NoError(t, gspace.AddProject(ref, testTime))
 	gspace.ClearEvents()
@@ -131,7 +132,7 @@ func TestGavelspaceRemoveProject(t *testing.T) {
 }
 
 func TestGavelspaceRemoveProjectNotFound(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
 	err = gspace.RemoveProject(projectvo.NewProjectID(uuid.New()), testTime)
@@ -140,11 +141,11 @@ func TestGavelspaceRemoveProjectNotFound(t *testing.T) {
 }
 
 func TestGavelspaceProjectsDefensiveCopy(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
 	projID := projectvo.NewProjectID(uuid.New())
-	ref, err := gavelspacevo.NewProjectRef(projID, "//src/...")
+	ref, err := gavelspacevo.NewProjectRef(projID, projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
 	require.NoError(t, gspace.AddProject(ref, testTime))
 
@@ -159,9 +160,9 @@ func TestReconstituteGavelspace(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("valid with pre-existing projects", func(t *testing.T) {
-		ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+		ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 		require.NoError(t, err)
-		ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//lib/...")
+		ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//lib/..."))
 		require.NoError(t, err)
 
 		gspace, err := gavelspaceagg.ReconstituteGavelspace(name, testTenant, []gavelspacevo.ProjectRef{ref1, ref2})
@@ -175,7 +176,7 @@ func TestReconstituteGavelspace(t *testing.T) {
 
 	t.Run("defensive copy of projects", func(t *testing.T) {
 		projID := projectvo.NewProjectID(uuid.New())
-		ref, err := gavelspacevo.NewProjectRef(projID, "//src/...")
+		ref, err := gavelspacevo.NewProjectRef(projID, projecttest.TargetPattern(t, "//src/..."))
 		require.NoError(t, err)
 
 		input := []gavelspacevo.ProjectRef{ref}
@@ -188,9 +189,9 @@ func TestReconstituteGavelspace(t *testing.T) {
 	})
 
 	t.Run("duplicate target pattern rejected", func(t *testing.T) {
-		ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+		ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 		require.NoError(t, err)
-		ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+		ref2, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 		require.NoError(t, err)
 
 		_, err = gavelspaceagg.ReconstituteGavelspace(name, testTenant, []gavelspacevo.ProjectRef{ref1, ref2})
@@ -200,10 +201,10 @@ func TestReconstituteGavelspace(t *testing.T) {
 }
 
 func TestGavelspaceClearEvents(t *testing.T) {
-	gspace, err := gavelspaceagg.NewGavelspace(testTenant, "workspace")
+	gspace, err := gavelspaceagg.NewGavelspace(testTenant, gavelspacetest.ID(t, "workspace"))
 	require.NoError(t, err)
 
-	ref, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), "//src/...")
+	ref, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 	require.NoError(t, err)
 	require.NoError(t, gspace.AddProject(ref, testTime))
 	require.NotEmpty(t, gspace.Events())
@@ -214,7 +215,14 @@ func TestGavelspaceClearEvents(t *testing.T) {
 }
 
 func TestNewGavelspaceRejectsZeroTenant(t *testing.T) {
-	_, err := gavelspaceagg.NewGavelspace(tenant.TenantID{}, "workspace")
+	_, err := gavelspaceagg.NewGavelspace(tenant.TenantID{}, gavelspacetest.ID(t, "workspace"))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, gavelspacevo.ErrInvalidGavelspace)
+}
+
+func mustGavelspaceID(t *testing.T, value string) gavelspacevo.GavelspaceID {
+	t.Helper()
+	id, err := gavelspacevo.NewGavelspaceID(value)
+	require.NoError(t, err)
+	return id
 }

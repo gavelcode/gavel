@@ -12,7 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-const adminMustChangePassword = true
+var adminPasswordChange = uservo.PasswordChangeRequired
 
 type Handler struct {
 	provisioner services.TenantProvisioner
@@ -38,7 +38,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	newTenant, err := tenant.NewTenant(slug, cmd.DisplayName(), cmd.OccurredAt())
+	displayName, err := tenantvo.NewDisplayName(cmd.DisplayName())
+	if err != nil {
+		return Result{}, fmt.Errorf("new tenant: %w", err)
+	}
+	newTenant, err := tenant.NewTenant(slug, displayName, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new tenant: %w", err)
 	}
@@ -46,8 +50,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("hash admin password: %w", err)
 	}
+	adminName, err := uservo.NewDisplayName(cmd.AdminDisplayName())
+	if err != nil {
+		return Result{}, fmt.Errorf("new admin user: %w", err)
+	}
 	adminUser, err := user.NewUser(
-		newTenant.ID(), email, cmd.AdminDisplayName(), uservo.RoleAdmin, hash, adminMustChangePassword, cmd.OccurredAt())
+		newTenant.ID(), email, adminName, uservo.RoleAdmin, hash, adminPasswordChange, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new admin user: %w", err)
 	}

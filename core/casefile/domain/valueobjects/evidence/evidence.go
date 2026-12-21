@@ -2,7 +2,6 @@ package evidence
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,7 +10,7 @@ import (
 type Evidence struct {
 	id          EvidenceID
 	subtype     Subtype
-	source      string
+	source      Source
 	content     Content
 	collectedAt time.Time
 }
@@ -26,8 +25,9 @@ func ReconstituteEvidence(evidenceID EvidenceID, subtype Subtype, source string,
 }
 
 func buildEvidence(evidenceID EvidenceID, subtype Subtype, source string, content Content, collectedAt time.Time) (Evidence, error) {
-	if strings.TrimSpace(source) == "" {
-		return Evidence{}, fmt.Errorf("%w: source must not be empty", ErrInvalidEvidence)
+	sourceVO, err := NewSource(source)
+	if err != nil {
+		return Evidence{}, err
 	}
 	if content == nil {
 		return Evidence{}, fmt.Errorf("%w: content must not be nil", ErrInvalidEvidence)
@@ -42,7 +42,7 @@ func buildEvidence(evidenceID EvidenceID, subtype Subtype, source string, conten
 	return Evidence{
 		id:          evidenceID,
 		subtype:     subtype,
-		source:      source,
+		source:      sourceVO,
 		content:     content,
 		collectedAt: collectedAt,
 	}, nil
@@ -50,7 +50,8 @@ func buildEvidence(evidenceID EvidenceID, subtype Subtype, source string, conten
 
 func (e Evidence) ID() EvidenceID         { return e.id }
 func (e Evidence) Subtype() Subtype       { return e.subtype }
-func (e Evidence) Source() string         { return e.source }
+func (e Evidence) Source() string         { return e.source.String() }
+func (e Evidence) Origin() Source         { return e.source }
 func (e Evidence) Content() Content       { return e.content }
 func (e Evidence) CollectedAt() time.Time { return e.collectedAt }
 func (e Evidence) Type() Type             { return e.subtype.Type() }

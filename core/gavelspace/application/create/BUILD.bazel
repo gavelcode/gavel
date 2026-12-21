@@ -13,6 +13,7 @@ go_library(
     deps = [
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/repositories",
+        "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/valueobjects/tenant",
         "//core/shared/application/event",
         "//core/shared/domain/failure",

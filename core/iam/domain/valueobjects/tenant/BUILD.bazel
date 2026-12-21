@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "tenant",
     srcs = [
+        "display_name.go",
         "errors.go",
         "slug.go",
         "status.go",
@@ -19,6 +20,7 @@ go_library(
 go_test(
     name = "tenant_test",
     srcs = [
+        "display_name_test.go",
         "slug_test.go",
         "status_test.go",
         "tenant_id_test.go",

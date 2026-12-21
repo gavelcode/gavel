@@ -45,6 +45,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -239,7 +240,7 @@ func startServer(t *testing.T) *serverFixture {
 
 	slug, err := tenantvo.NewSlug("default")
 	require.NoError(t, err)
-	tn, err := tenant.NewTenant(slug, "Default", e2eTestNow)
+	tn, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), e2eTestNow)
 	require.NoError(t, err)
 	tn.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, tn))
@@ -248,7 +249,7 @@ func startServer(t *testing.T) *serverFixture {
 	require.NoError(t, err)
 	hash, err := hasher.Hash(e2eAdminPassword)
 	require.NoError(t, err)
-	admin, err := user.NewUser(tn.ID(), email, "Admin", uservo.RoleAdmin, hash, false, e2eTestNow)
+	admin, err := user.NewUser(tn.ID(), email, iamtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), e2eTestNow)
 	require.NoError(t, err)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))

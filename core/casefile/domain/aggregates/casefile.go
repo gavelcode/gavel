@@ -23,8 +23,8 @@ type CaseFile struct {
 	id                casefilevo.CaseFileID
 	tenantID          tenant.TenantID
 	projectID         projectvo.ProjectID
-	commitSHA         string
-	branch            string
+	commitSHA         casefilevo.CommitSHA
+	branch            casefilevo.Branch
 	startedAt         time.Time
 	evidences         []evidence.Evidence
 	verdict           *verdict.Result
@@ -32,7 +32,7 @@ type CaseFile struct {
 	events            []event.DomainEvent
 }
 
-func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt, createdAt time.Time) (CaseFile, error) {
+func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time) (CaseFile, error) {
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -54,16 +54,24 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	}, nil
 }
 
-func ReconstituteCaseFile(id casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
-	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
+	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
+	if err != nil {
+		return CaseFile{}, err
+	}
+	branchVO, err := casefilevo.NewBranch(branch)
+	if err != nil {
+		return CaseFile{}, err
+	}
+	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
 		return CaseFile{}, err
 	}
 	return CaseFile{
-		id:                id,
+		id:                caseFileID,
 		tenantID:          tenantID,
 		projectID:         projectID,
-		commitSHA:         commitSHA,
-		branch:            branch,
+		commitSHA:         commitSHAVO,
+		branch:            branchVO,
 		startedAt:         startedAt,
 		evidences:         copyEvidences(evidences),
 		verdict:           verdict,
@@ -71,11 +79,11 @@ func ReconstituteCaseFile(id casefilevo.CaseFileID, tenantID tenant.TenantID, pr
 	}, nil
 }
 
-func validateCaseFileFields(commitSHA, branch string, startedAt time.Time) error {
-	if strings.TrimSpace(commitSHA) == "" {
+func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time) error {
+	if commitSHA.IsZero() {
 		return fmt.Errorf("%w: commitSHA must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
-	if strings.TrimSpace(branch) == "" {
+	if branch.IsZero() {
 		return fmt.Errorf("%w: branch must not be empty", casefilevo.ErrInvalidCaseFile)
 	}
 	if startedAt.IsZero() {
@@ -89,11 +97,11 @@ func (cf *CaseFile) AddEvidence(ev evidence.Evidence, occurredAt time.Time) erro
 		return fmt.Errorf("%w: cannot add evidence after judgment", ErrAlreadyJudged)
 	}
 	cf.evidences = append(cf.evidences, ev)
-	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, ev.Subtype().String(), ev.Source(), occurredAt))
+	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, ev.Subtype(), ev.Origin(), occurredAt))
 	return nil
 }
 
-func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Result, evaluatedAt time.Time, delta *DeltaInput, opts ...JudgeOption) (verdict.Result, error) {
+func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Result, evaluatedAt time.Time, delta *casefilevo.BaselineDelta, opts ...JudgeOption) (verdict.Result, error) {
 	var judged judgement
 	for _, opt := range opts {
 		opt(&judged)
@@ -180,7 +188,7 @@ func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
 		return fmt.Errorf("%w: cannot record verdict after judgment", ErrAlreadyJudged)
 	}
 	cf.verdict = &v
-	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, v.Outcome().String(), v.EvaluatedAt()))
+	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, v.Outcome(), v.EvaluatedAt()))
 	return nil
 }
 
@@ -235,7 +243,7 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[st
 	return content
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *DeltaInput, unmeasured *casefilevo.CoverageGapReason) []verdict.Ruling {
+func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, unmeasured *casefilevo.CoverageGapReason) []verdict.Ruling {
 	rules := qg.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
@@ -268,7 +276,7 @@ func isCoverageSubtype(subtype evidence.Subtype) bool {
 	return subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage
 }
 
-func evaluateDeltaCondition(rule qualitygate.Rule, delta *DeltaInput) (bool, string) {
+func evaluateDeltaCondition(rule qualitygate.Rule, delta *casefilevo.BaselineDelta) (bool, string) {
 	if delta == nil {
 		return true, ""
 	}
@@ -281,10 +289,11 @@ func evaluateDeltaCondition(rule qualitygate.Rule, delta *DeltaInput) (bool, str
 	}
 
 	if minDelta := rule.MinDelta(); minDelta != nil {
-		if delta.PreviousCoverage == nil {
+		previous, measured := delta.PreviousCoverage()
+		if !measured {
 			return true, ""
 		}
-		actual := delta.CurrentCoverage - *delta.PreviousCoverage
+		actual := delta.CurrentCoverage() - previous
 		if actual < *minDelta {
 			return false, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta)
 		}
@@ -293,11 +302,11 @@ func evaluateDeltaCondition(rule qualitygate.Rule, delta *DeltaInput) (bool, str
 	return true, ""
 }
 
-func resolvedCountForSubtype(subtype evidence.Subtype, delta *DeltaInput) int {
+func resolvedCountForSubtype(subtype evidence.Subtype, delta *casefilevo.BaselineDelta) int {
 	if subtype == evidence.SubtypeArchitecture {
-		return delta.ArchResolved
+		return delta.ArchResolved()
 	}
-	return delta.FindingsResolved
+	return delta.FindingsResolved()
 }
 
 func combineDetails(absolute, delta string) string {
@@ -314,18 +323,18 @@ func combineDetails(absolute, delta string) string {
 }
 
 func (cf *CaseFile) emitVerdictEvents(result verdict.Result, rulings []verdict.Ruling, occurredAt time.Time) {
-	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, result.Outcome().String(), occurredAt))
+	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, result.Outcome(), occurredAt))
 
 	if result.Outcome() == verdict.OutcomeFail {
 		cf.events = append(cf.events, NewQualityGateFailed(cf.id, cf.projectID, collectFailingSubtypes(rulings), occurredAt))
 	}
 }
 
-func collectFailingSubtypes(rulings []verdict.Ruling) []string {
-	var subtypes []string
+func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
+	var subtypes []evidence.Subtype
 	for _, r := range rulings {
 		if !r.Passed() {
-			subtypes = append(subtypes, r.Subtype().String())
+			subtypes = append(subtypes, r.Subtype())
 		}
 	}
 	return subtypes
@@ -334,8 +343,8 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []string {
 func (cf *CaseFile) ID() casefilevo.CaseFileID      { return cf.id }
 func (cf *CaseFile) TenantID() tenant.TenantID      { return cf.tenantID }
 func (cf *CaseFile) ProjectID() projectvo.ProjectID { return cf.projectID }
-func (cf *CaseFile) CommitSHA() string              { return cf.commitSHA }
-func (cf *CaseFile) Branch() string                 { return cf.branch }
+func (cf *CaseFile) CommitSHA() string              { return cf.commitSHA.String() }
+func (cf *CaseFile) Branch() string                 { return cf.branch.String() }
 func (cf *CaseFile) StartedAt() time.Time           { return cf.startedAt }
 
 func (cf *CaseFile) Evidences() []evidence.Evidence {

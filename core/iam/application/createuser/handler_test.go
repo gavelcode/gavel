@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -37,7 +38,7 @@ func newSetup(t *testing.T) *setup {
 
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	foundTenant, err := tenant.NewTenant(slug, "Acme", testTime)
+	foundTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
 	require.NoError(t, err)
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))

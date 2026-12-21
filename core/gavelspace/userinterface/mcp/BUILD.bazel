@@ -1,15 +1,15 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
-package(default_visibility = ["//visibility:public"])
-
 go_library(
-    name = "resources",
+    name = "mcp",
     srcs = [
-        "architecture.go",
         "config.go",
+        "init.go",
         "projects.go",
+        "validate.go",
     ],
-    importpath = "github.com/usegavel/gavel/apps/cli/mcp/resources",
+    importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp",
+    visibility = ["//visibility:public"],
     deps = [
         "//apps/cli/mcp/executor",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
@@ -17,9 +17,13 @@ go_library(
 )
 
 go_test(
-    name = "resources_test",
-    srcs = ["resources_test.go"],
-    embed = [":resources"],
+    name = "mcp_test",
+    srcs = [
+        "fakecli_test.go",
+        "init_validate_test.go",
+        "resources_test.go",
+    ],
+    embed = [":mcp"],
     deps = [
         "//apps/cli/mcp/executor",
         "@com_github_stretchr_testify//assert",

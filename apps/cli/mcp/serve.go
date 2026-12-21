@@ -8,8 +8,8 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/usegavel/gavel/apps/cli/mcp/executor"
-	"github.com/usegavel/gavel/apps/cli/mcp/resources"
-	"github.com/usegavel/gavel/apps/cli/mcp/tools"
+	casefilemcp "github.com/usegavel/gavel/core/casefile/userinterface/mcp"
+	gavelspacemcp "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp"
 )
 
 func NewCommand(version string) *cobra.Command {
@@ -47,18 +47,18 @@ func implementation(version string) *mcpsdk.Implementation {
 func NewServer(cli *executor.CLI, version string) *mcpsdk.Server {
 	server := mcpsdk.NewServer(implementation(version), nil)
 
-	resources.RegisterConfig(server, cli)
-	resources.RegisterProjects(server, cli)
-	resources.RegisterArchitecture(server, cli)
+	gavelspacemcp.RegisterConfig(server, cli)
+	gavelspacemcp.RegisterProjects(server, cli)
+	casefilemcp.RegisterArchitecture(server, cli)
 
-	tools.RegisterInit(server, cli)
-	tools.RegisterJudge(server, cli)
-	tools.RegisterFindings(server, cli)
-	tools.RegisterLintFile(server, cli)
-	tools.RegisterCoverage(server, cli)
-	tools.RegisterValidate(server, cli)
-	tools.RegisterTrends(server, cli)
-	tools.RegisterArch(server, cli)
+	gavelspacemcp.RegisterInit(server, cli)
+	casefilemcp.RegisterJudge(server, cli)
+	casefilemcp.RegisterFindings(server, cli)
+	casefilemcp.RegisterLintFile(server, cli)
+	casefilemcp.RegisterCoverage(server, cli)
+	gavelspacemcp.RegisterValidate(server, cli)
+	casefilemcp.RegisterTrends(server, cli)
+	casefilemcp.RegisterArch(server, cli)
 
 	return server
 }

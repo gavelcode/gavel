@@ -1,4 +1,4 @@
-package resources
+package mcp
 
 import (
 	"context"
@@ -171,42 +171,6 @@ func TestReadBaseline_ProjectNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "not found")
 }
 
-func TestReadArchitecture_WithPolicy(t *testing.T) {
-	archJSON := `{
-		"projects": [],
-		"architecture": {
-			"layers": [
-				{"name": "domain", "patterns": ["core/domain/..."]},
-				{"name": "application", "patterns": ["core/application/..."]}
-			],
-			"deny_rules": [
-				{"name": "domain-isolation", "source": "domain", "deny": ["application", "infrastructure"]}
-			]
-		}
-	}`
-	cli := fakeCLI(t, archJSON)
-
-	result, err := readArchitecture(context.Background(), cli)
-
-	require.NoError(t, err)
-	text := result.Contents[0].Text
-	assert.Contains(t, text, "Architecture Policy")
-	assert.Contains(t, text, "domain")
-	assert.Contains(t, text, "core/domain/...")
-	assert.Contains(t, text, "application")
-	assert.Contains(t, text, "domain-isolation")
-	assert.Contains(t, text, "cannot import")
-}
-
-func TestReadArchitecture_NoPolicy(t *testing.T) {
-	cli := fakeCLI(t, `{"projects": []}`)
-
-	result, err := readArchitecture(context.Background(), cli)
-
-	require.NoError(t, err)
-	assert.Contains(t, result.Contents[0].Text, "No architecture policy")
-}
-
 func TestExtractProjectName_Standard(t *testing.T) {
 	name := extractProjectName("gavel://projects/core/quality-gate", "/quality-gate")
 	assert.Equal(t, "core", name)
@@ -224,20 +188,6 @@ func failingCLI(t *testing.T) *executor.CLI {
 	content := "#!/bin/sh\necho 'command failed' >&2\nexit 1\n"
 	require.NoError(t, os.WriteFile(script, []byte(content), 0o755))
 	return executor.NewWithBinary(script, tmpDir)
-}
-
-func TestReadArchitecture_CLIError(t *testing.T) {
-	cli := failingCLI(t)
-	_, err := readArchitecture(context.Background(), cli)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "run gavel projects")
-}
-
-func TestReadArchitecture_InvalidJSON(t *testing.T) {
-	cli := fakeCLI(t, "not valid json")
-	_, err := readArchitecture(context.Background(), cli)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse projects output")
 }
 
 func TestReadConfig_CLIError(t *testing.T) {

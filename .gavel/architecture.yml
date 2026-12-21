@@ -26,3 +26,10 @@ rules:
     deny: [infrastructure]
 
 detect_cycles: true
+
+ddd:
+  domain: ["core/domain/..."]
+  kernel: ["core/domain/shared/..."]
+  roles:
+    aggregates: [model]
+    services: [service]

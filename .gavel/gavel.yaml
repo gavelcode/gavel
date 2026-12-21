@@ -3,7 +3,8 @@ projects:
   - name: core
     pattern: //core/...
     tooling:
-      go: [golangci-lint, archtest]
+      common: [nocomments]
+      go: [golangci-lint, archtest, dddcheck]
     quality_gate:
       findings:
         max_error: 0
@@ -15,6 +16,7 @@ projects:
   - name: cli
     pattern: //apps/cli/...
     tooling:
+      common: [nocomments]
       go: [golangci-lint, archtest]
     quality_gate:
       findings:
@@ -27,6 +29,7 @@ projects:
   - name: server
     pattern: //apps/server/...
     tooling:
+      common: [nocomments]
       go: [golangci-lint, archtest]
     quality_gate:
       findings:
@@ -39,6 +42,7 @@ projects:
   - name: web
     pattern: //apps/web/...
     tooling:
+      common: [nocomments]
       typescript: [eslint, archtest]
     quality_gate:
       findings:
@@ -51,6 +55,7 @@ projects:
   - name: tools
     pattern: //tools/...
     tooling:
+      common: [nocomments]
       go: [golangci-lint, archtest]
     quality_gate:
       findings:

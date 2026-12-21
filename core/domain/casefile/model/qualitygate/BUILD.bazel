@@ -24,8 +24,8 @@ go_library(
         "//core/domain/casefile/model/evidence/coverage",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/evidence/license",
-        "//core/domain/project/valueobjects/gatepolicy",
         "//core/domain/shared/failure",
+        "//core/project/domain/valueobjects/gatepolicy",
     ],
 )
 
@@ -51,7 +51,7 @@ go_test(
         "//core/domain/casefile/model/evidence/coverage",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/evidence/license",
-        "//core/domain/project/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/gatepolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

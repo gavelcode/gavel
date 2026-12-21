@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/gavelspace/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func TestNewProjectRef(t *testing.T) {

@@ -7,12 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	projectcreate "github.com/usegavel/gavel/core/application/project/create"
-	"github.com/usegavel/gavel/core/application/project/updatelanguages"
-	"github.com/usegavel/gavel/core/application/project/updatequalitygate"
-	"github.com/usegavel/gavel/core/application/project/updatetargetpattern"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/updatelanguages"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, key string) projectmodel.Project {

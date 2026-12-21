@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	projectview "github.com/usegavel/gavel/core/application/project/projectview"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
+	projectview "github.com/usegavel/gavel/core/project/application/projectview"
 )
 
 func seedProject(f *testFixture, key, name string) string {

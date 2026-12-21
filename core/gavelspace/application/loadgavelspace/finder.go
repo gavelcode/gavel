@@ -1,8 +1,8 @@
 package loadgavelspace
 
 import (
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type Finder interface {

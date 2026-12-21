@@ -6,7 +6,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type CaseFileRepository interface {

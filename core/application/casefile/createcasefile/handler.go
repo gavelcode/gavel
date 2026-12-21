@@ -9,8 +9,8 @@ import (
 	casefilemodel "github.com/usegavel/gavel/core/domain/casefile/model"
 	caseservice "github.com/usegavel/gavel/core/domain/casefile/service"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	projectservice "github.com/usegavel/gavel/core/domain/project/service"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectservice "github.com/usegavel/gavel/core/project/domain/service"
 )
 
 type Handler struct {

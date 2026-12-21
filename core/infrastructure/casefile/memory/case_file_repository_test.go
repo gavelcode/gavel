@@ -16,9 +16,9 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 var testTenantID = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))

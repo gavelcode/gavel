@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type stubRepo struct{}

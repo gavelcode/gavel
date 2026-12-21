@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 const (

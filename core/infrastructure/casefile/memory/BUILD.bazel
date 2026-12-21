@@ -13,8 +13,8 @@ go_library(
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/service",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
         "//core/domain/shared/failure",
+        "//core/project/domain/model",
     ],
 )
 
@@ -29,8 +29,8 @@ go_test(
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/verdict",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
-        "//core/domain/project/valueobjects/language",
+        "//core/project/domain/model",
+        "//core/project/domain/valueobjects/language",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

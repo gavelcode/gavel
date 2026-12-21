@@ -7,7 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	"github.com/usegavel/gavel/core/domain/casefile/model/tracking"
 	caseservice "github.com/usegavel/gavel/core/domain/casefile/service"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type Handler struct {

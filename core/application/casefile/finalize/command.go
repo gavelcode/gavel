@@ -6,7 +6,7 @@ import (
 	"time"
 
 	casefilemodel "github.com/usegavel/gavel/core/domain/casefile/model"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type PrecomputedVerdict struct {

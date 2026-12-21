@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type ProjectRef struct {

@@ -10,14 +10,14 @@ import (
 	casefileget "github.com/usegavel/gavel/core/application/casefile/get"
 	casefilelist "github.com/usegavel/gavel/core/application/casefile/list"
 	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	projectgetbykey "github.com/usegavel/gavel/core/application/project/getbykey"
-	projectlist "github.com/usegavel/gavel/core/application/project/list"
 	searchquery "github.com/usegavel/gavel/core/application/supporting/search"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingmodel "github.com/usegavel/gavel/core/pleading/domain/model"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectlist "github.com/usegavel/gavel/core/project/application/list"
 )
 
 type projectStore struct {

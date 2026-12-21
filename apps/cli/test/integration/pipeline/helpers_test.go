@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 
 	"github.com/stretchr/testify/require"
 
@@ -23,11 +23,11 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/lcov"
 	memcasefile "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
-	memproject "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge/pipeline"
 )
 

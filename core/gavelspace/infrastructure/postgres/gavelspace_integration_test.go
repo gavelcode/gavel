@@ -15,14 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
-	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 func setupDB(t *testing.T) *database.DB {

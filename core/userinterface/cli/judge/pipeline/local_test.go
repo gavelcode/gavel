@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,9 +24,9 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
-	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"

@@ -16,8 +16,8 @@ go_library(
         "//core/application/casefile/evidencedto",
         "//core/application/casefile/ingestcoverage",
         "//core/domain/casefile/model/evidence/coverage",
-        "//core/domain/project/valueobjects/language",
         "//core/domain/shared/failure",
+        "//core/project/domain/valueobjects/language",
     ],
 )
 

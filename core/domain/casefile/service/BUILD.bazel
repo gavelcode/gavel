@@ -9,6 +9,6 @@ go_library(
         "//core/domain/casefile/model",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
+        "//core/project/domain/model",
     ],
 )

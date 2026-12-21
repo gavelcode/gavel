@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gsmodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {

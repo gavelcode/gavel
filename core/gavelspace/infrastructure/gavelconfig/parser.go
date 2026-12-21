@@ -13,11 +13,11 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/infrastructure/platform/bazel/catalog"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 func ParseFile(path string) (WorkspaceConfig, error) {

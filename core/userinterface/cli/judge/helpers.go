@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/application/casefile/collectevidence"
-	"github.com/usegavel/gavel/core/application/project/preparebaseline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 	apiclient "github.com/usegavel/gavel/core/userinterface/api/v1/client"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/userinterface/cli/ui"

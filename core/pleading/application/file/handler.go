@@ -6,9 +6,9 @@ import (
 
 	"github.com/usegavel/gavel/core/application/shared/event"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type Handler struct {

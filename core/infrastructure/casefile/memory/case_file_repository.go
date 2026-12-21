@@ -9,8 +9,8 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/casefile/service"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 var _ service.CaseFileRepository = (*CaseFileRepository)(nil)

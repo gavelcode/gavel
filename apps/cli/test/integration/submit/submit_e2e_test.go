@@ -15,11 +15,11 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/ingestevidence"
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	casefilepostgres "github.com/usegavel/gavel/core/infrastructure/casefile/postgres"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database/testkit"
-	projectpostgres "github.com/usegavel/gavel/core/infrastructure/project/postgres"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {

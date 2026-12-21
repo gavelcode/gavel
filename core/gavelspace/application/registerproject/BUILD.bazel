@@ -13,10 +13,10 @@ go_library(
     deps = [
         "//core/application/shared/event",
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
         "//core/domain/shared/failure",
         "//core/gavelspace/domain/model",
         "//core/gavelspace/domain/service",
+        "//core/project/domain/model",
     ],
 )
 
@@ -31,8 +31,8 @@ go_test(
     embed = [":registerproject"],
     deps = [
         "//core/domain/iam/model/tenant",
-        "//core/domain/project/model",
         "//core/gavelspace/domain/model",
+        "//core/project/domain/model",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -5,10 +5,10 @@ import (
 
 	"github.com/usegavel/gavel/core/application/casefile/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/application/casefile/listfindings"
-	projectgetbykey "github.com/usegavel/gavel/core/application/project/getbykey"
-	"github.com/usegavel/gavel/core/application/project/projectview"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/projectview"
 	auth "github.com/usegavel/gavel/core/userinterface/api/v1/server/httpx/auth"
 )
 

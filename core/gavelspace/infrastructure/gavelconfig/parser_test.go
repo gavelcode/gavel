@@ -11,9 +11,9 @@ import (
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func gateOf(t *testing.T, project projectmodel.Project) qualitygate.Gate {

@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "memory",
+    srcs = [
+        "baseline_store.go",
+        "project_repository.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/infrastructure/memory",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/domain/iam/model/tenant",
+        "//core/domain/shared/failure",
+        "//core/project/domain/model",
+        "//core/project/domain/service",
+    ],
+)
+
+go_test(
+    name = "memory_test",
+    srcs = [
+        "baseline_store_test.go",
+        "project_repository_test.go",
+    ],
+    deps = [
+        ":memory",
+        "//core/domain/iam/model/tenant",
+        "//core/project/domain/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

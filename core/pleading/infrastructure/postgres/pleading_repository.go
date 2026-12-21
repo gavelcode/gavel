@@ -8,11 +8,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	pleadingservice "github.com/usegavel/gavel/core/pleading/domain/service"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 var _ pleadingservice.PleadingRepository = (*Repository)(nil)

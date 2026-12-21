@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")

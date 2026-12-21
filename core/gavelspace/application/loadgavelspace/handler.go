@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 type Handler struct {

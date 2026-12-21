@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/pleading/domain/model"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/memory"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
 )
 
 func TestPleadingRepository_SaveAndFindByID(t *testing.T) {

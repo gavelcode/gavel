@@ -30,8 +30,8 @@ go_library(
         "//core/infrastructure/platform/bazel/installer",
         "//core/infrastructure/platform/bazel/runner",
         "//core/infrastructure/platform/git",
-        "//core/infrastructure/project/archconfig",
-        "//core/infrastructure/project/memory",
+        "//core/project/infrastructure/archconfig",
+        "//core/project/infrastructure/memory",
         "//core/userinterface/cli/judge",
     ],
 )

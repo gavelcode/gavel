@@ -132,7 +132,7 @@ async function seedTestData(cookie: string): Promise<void> {
           tool: "golangci-lint",
           rule_id: "govet",
           severity: "error",
-          file_path: "core/domain/project/model/project.go",
+          file_path: "core/project/domain/model/project.go",
           line: 18,
           message: "Possible misuse of unsafe.Pointer",
           fingerprint: "e2e-fp-002",

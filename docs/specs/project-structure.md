@@ -143,7 +143,7 @@ Organize by domain concept, not by technical type:
 ```go
 // Right
 core/domain/casefile/
-core/domain/project/
+core/project/domain/
 core/application/casefile/
 core/infrastructure/casefile/{memory,postgres,sarif,lcov}/
 core/userinterface/api/v1/casefile/

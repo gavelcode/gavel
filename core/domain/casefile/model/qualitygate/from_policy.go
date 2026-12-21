@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 func FromPolicy(policy gatepolicy.Policy) (Gate, error) {

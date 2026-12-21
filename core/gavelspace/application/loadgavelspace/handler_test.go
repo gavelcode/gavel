@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
-	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspacemodel "github.com/usegavel/gavel/core/gavelspace/domain/model"
+	projectmodel "github.com/usegavel/gavel/core/project/domain/model"
+	"github.com/usegavel/gavel/core/project/domain/model/archpolicy"
 )
 
 type fakeFinder struct {

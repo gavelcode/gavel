@@ -6,8 +6,8 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {

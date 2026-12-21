@@ -44,7 +44,7 @@ go_test(
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
         "//core/casefile/infrastructure/memory",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",

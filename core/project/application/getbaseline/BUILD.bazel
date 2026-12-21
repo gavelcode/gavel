@@ -11,7 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/application/getbaseline",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/getbykey",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
@@ -27,7 +27,7 @@ go_test(
     ],
     deps = [
         ":getbaseline",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/projectview",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",

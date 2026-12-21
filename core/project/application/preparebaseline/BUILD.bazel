@@ -12,8 +12,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/application/preparebaseline",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/domain/model/evidence/finding",
-        "//core/iam/domain/model/tenant",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
@@ -28,8 +28,8 @@ go_test(
     ],
     deps = [
         ":preparebaseline",
-        "//core/casefile/domain/model/evidence/finding",
-        "//core/iam/domain/model/tenant",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",

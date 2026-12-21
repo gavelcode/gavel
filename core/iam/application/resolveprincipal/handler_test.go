@@ -10,10 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -41,9 +44,9 @@ func newSetup(t *testing.T) *setup {
 	tokens := memiam.NewAPITokenRepository()
 
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := user.NewEmail("alice@example.com")
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	seededUser, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, false, testTime)
+	email, _ := uservo.NewEmail("alice@example.com")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	seededUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	seededUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), seededUser))
@@ -59,7 +62,7 @@ func newSetup(t *testing.T) *setup {
 
 func TestExecuteResolvesViaCookie(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, setup.user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
@@ -75,9 +78,9 @@ func TestExecuteResolvesViaCookie(t *testing.T) {
 
 func TestExecuteResolvesViaBearer(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeIngest, apitoken.ScopeRead}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
@@ -102,7 +105,7 @@ func TestExecuteRejectsNoCredentials(t *testing.T) {
 
 func TestExecuteRejectsExpiredSession(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, setup.user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
@@ -115,9 +118,9 @@ func TestExecuteRejectsExpiredSession(t *testing.T) {
 
 func TestExecuteRejectsRevokedToken(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, _ := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, tok.Revoke(testTime.Add(time.Minute)))
 	tok.ClearEvents()
@@ -135,7 +138,7 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup.user.ClearEvents()
 	require.NoError(t, setup.users.Save(context.Background(), setup.user))
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, setup.user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
@@ -161,9 +164,9 @@ func TestExecuteRejectsMalformedCredentials(t *testing.T) {
 
 func TestExecuteBearerTakesPrecedenceOverCookie(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, _ := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
@@ -185,10 +188,10 @@ func TestExecuteRejectsBearerTokenNotFound(t *testing.T) {
 
 func TestExecuteRejectsBearerTokenUserNotFound(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
-	orphanUserID := user.NewUserID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	orphanUserID := uservo.NewUserID(uuid.New())
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, orphanUserID, "ci-bot", scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
@@ -211,8 +214,8 @@ func TestExecuteRejectsCookieSessionNotFound(t *testing.T) {
 
 func TestExecuteRejectsCookieSessionUserNotFound(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := session.NewToken(validSession)
-	orphanUserID := user.NewUserID(uuid.New())
+	tok, _ := sessionvo.NewToken(validSession)
+	orphanUserID := uservo.NewUserID(uuid.New())
 	sess, _ := session.NewSession(tok, orphanUserID, "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))

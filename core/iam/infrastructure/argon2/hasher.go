@@ -10,8 +10,8 @@ import (
 
 	xargon2 "golang.org/x/crypto/argon2"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var (
@@ -24,7 +24,7 @@ type Hasher struct {
 	rng io.Reader
 }
 
-var _ service.PasswordHasher = (*Hasher)(nil)
+var _ services.PasswordHasher = (*Hasher)(nil)
 
 func New(rng io.Reader) *Hasher                     { return &Hasher{cfg: DefaultConfig(), rng: rng} }
 func NewWithConfig(rng io.Reader, c Config) *Hasher { return &Hasher{cfg: c, rng: rng} }

@@ -11,7 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/pleading/application/resolve",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/pleading/domain/aggregates",
         "//core/pleading/domain/repositories",
         "//core/pleading/domain/valueobjects",
@@ -30,7 +30,7 @@ go_test(
     ],
     embed = [":resolve"],
     deps = [
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/pleading/domain/aggregates",
         "//core/pleading/domain/valueobjects",
         "//core/project/domain/valueobjects",

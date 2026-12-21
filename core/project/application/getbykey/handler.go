@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {

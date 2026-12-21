@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/casefile/application/list"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type fakeCaseFileLister struct {

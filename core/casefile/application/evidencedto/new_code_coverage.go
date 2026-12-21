@@ -1,6 +1,6 @@
 package evidencedto
 
-import "github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
+import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 
 type NewCodeCoverage struct {
 	CoveredLines   int

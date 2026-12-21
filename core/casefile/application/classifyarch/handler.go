@@ -3,7 +3,7 @@ package classifyarch
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 )
 
 type Handler struct{}

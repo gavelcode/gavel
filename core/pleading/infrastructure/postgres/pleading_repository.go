@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"

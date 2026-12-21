@@ -5,8 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/casefile/application/classify"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
 func TestNewCommand(t *testing.T) {

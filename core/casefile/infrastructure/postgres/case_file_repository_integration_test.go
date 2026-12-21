@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -64,7 +65,7 @@ func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
 	db := setupDB(t)
 	repo := casefilepostgres.NewRepository(db)
 
-	id := casefile.NewCaseFileID(uuid.New())
+	id := valueobjects.NewCaseFileID(uuid.New())
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
 	assert.Error(t, err)
@@ -222,7 +223,7 @@ func TestCaseFileRepoSaveWithVerdict(t *testing.T) {
 	ev := newFindingsEvidence(t)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 
-	reconstituted, err := casefile.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false)
+	reconstituted, err := aggregates.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false)
 	require.NoError(t, err)
 	_ = evaluatedAt
 

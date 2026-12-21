@@ -11,35 +11,36 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/qualitygate"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 type stubCaseFileRepo struct {
-	cf      casefile.CaseFile
+	cf      casefileagg.CaseFile
 	findErr error
 	saveErr error
 }
 
-func (s *stubCaseFileRepo) Save(_ context.Context, _ casefile.CaseFile) error { return s.saveErr }
-func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefile.CaseFileID) (casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) Save(_ context.Context, _ casefileagg.CaseFile) error { return s.saveErr }
+func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	if s.findErr != nil {
-		return casefile.CaseFile{}, s.findErr
+		return casefileagg.CaseFile{}, s.findErr
 	}
 	return s.cf, nil
 }
-func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) (casefile.CaseFile, error) {
-	return casefile.CaseFile{}, nil
+func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
+	return casefileagg.CaseFile{}, nil
 }
-func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ valueobjects.ProjectID) ([]casefile.CaseFile, error) {
+func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
 	return nil, nil
 }
-func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ valueobjects.ProjectID, _ string) ([]finding.FingerprintID, error) {
+func (s *stubCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectvo.ProjectID, _ string) ([]finding.FingerprintID, error) {
 	return nil, nil
 }
 
@@ -61,8 +62,8 @@ func TestExecuteParseCaseFileIDError(t *testing.T) {
 
 func TestExecuteEvidenceToDomainError(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := valueobjects.NewProjectID(uuid.New())
-	cf, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	projectID := projectvo.NewProjectID(uuid.New())
+	cf, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf}}
@@ -78,8 +79,8 @@ func TestExecuteEvidenceToDomainError(t *testing.T) {
 
 func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := valueobjects.NewProjectID(uuid.New())
-	caseFile, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	projectID := projectvo.NewProjectID(uuid.New())
+	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 
 	_, err = caseFile.Judge(qualitygate.Gate{}, nil, now, nil)
@@ -104,8 +105,8 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 
 func TestExecuteSaveError(t *testing.T) {
 	now := time.Now().UTC()
-	projectID := valueobjects.NewProjectID(uuid.New())
-	cf, err := casefile.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
+	projectID := projectvo.NewProjectID(uuid.New())
+	cf, err := casefileagg.NewCaseFile(testTenant, projectID, "sha", "main", now, now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf, saveErr: errors.New("disk full")}}

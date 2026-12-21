@@ -9,10 +9,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -20,7 +21,7 @@ type APITokenRepo struct {
 	db *database.DB
 }
 
-var _ service.APITokenRepository = (*APITokenRepo)(nil)
+var _ repositories.APITokenRepository = (*APITokenRepo)(nil)
 
 func NewAPITokenRepo(db *database.DB) *APITokenRepo {
 	return &APITokenRepo{db: db}
@@ -67,11 +68,11 @@ func (r *APITokenRepo) Save(ctx context.Context, token apitoken.APIToken) error 
 	return nil
 }
 
-func (r *APITokenRepo) ByID(ctx context.Context, id apitoken.APITokenID) (apitoken.APIToken, error) {
+func (r *APITokenRepo) ByID(ctx context.Context, id apitokenvo.APITokenID) (apitoken.APIToken, error) {
 	return r.scanOne(ctx, `WHERE id = ?`, id.UUID())
 }
 
-func (r *APITokenRepo) ByTokenHash(ctx context.Context, hash apitoken.SecretHash) (apitoken.APIToken, error) {
+func (r *APITokenRepo) ByTokenHash(ctx context.Context, hash apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return r.scanOne(ctx, `WHERE token_hash = ?`, hash.String())
 }
 
@@ -125,10 +126,10 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 		return apitoken.APIToken{}, err
 	}
 
-	tokenID := apitoken.NewAPITokenID(idVal)
+	tokenID := apitokenvo.NewAPITokenID(idVal)
 	tenantID := tenant.NewTenantID(tenantIDVal)
 	userID := user.NewUserID(userIDVal)
-	hash, err := apitoken.NewSecretHash(hashRaw)
+	hash, err := apitokenvo.NewSecretHash(hashRaw)
 	if err != nil {
 		return apitoken.APIToken{}, fmt.Errorf("hydrate token hash: %w", err)
 	}
@@ -137,9 +138,9 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 	if err := json.Unmarshal([]byte(scopesRaw), &scopeStrings); err != nil {
 		return apitoken.APIToken{}, fmt.Errorf("unmarshal scopes: %w", err)
 	}
-	scopes := make(apitoken.Scopes, 0, len(scopeStrings))
+	scopes := make(apitokenvo.Scopes, 0, len(scopeStrings))
 	for _, s := range scopeStrings {
-		sc, err := apitoken.NewScope(s)
+		sc, err := apitokenvo.NewScope(s)
 		if err != nil {
 			return apitoken.APIToken{}, fmt.Errorf("hydrate scope: %w", err)
 		}

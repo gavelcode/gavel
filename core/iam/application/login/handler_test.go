@@ -9,9 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -38,14 +41,14 @@ func newSetup(t *testing.T) *setup {
 	hasher := memiam.NewFakeHasher()
 	secrets := memiam.NewFakeSecretGenerator()
 
-	slug, _ := tenant.NewSlug("acme")
+	slug, _ := tenantvo.NewSlug("acme")
 	foundTenant, _ := tenant.NewTenant(slug, "Acme", testTime)
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))
 
-	email, _ := user.NewEmail("alice@example.com")
+	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(foundTenant.ID(), email, "Alice", user.RoleAdmin, hash, false, testTime)
+	foundUser, err := user.NewUser(foundTenant.ID(), email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))
@@ -76,8 +79,8 @@ func TestExecuteLoginSuccess(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, session.EventNameCreated, result.Events[0].Name)
 
-	tok, _ := session.NewToken(result.SessionToken)
-	hash := session.HashToken(tok)
+	tok, _ := sessionvo.NewToken(result.SessionToken)
+	hash := sessionvo.HashToken(tok)
 	session, err := setup.sessions.ByTokenHash(context.Background(), hash)
 	require.NoError(t, err)
 	assert.True(t, setup.user.ID().Equal(session.UserID()))

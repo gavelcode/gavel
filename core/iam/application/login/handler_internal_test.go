@@ -9,10 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -143,7 +146,7 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	tn := seedInternalTenant(t)
 	u := seedInternalUser(t, tn.ID())
-	tok, _ := session.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
@@ -160,7 +163,7 @@ func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 	tn := seedInternalTenant(t)
 	u := seedInternalUser(t, tn.ID())
-	tok, _ := session.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
@@ -177,7 +180,7 @@ func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
 	tn := seedInternalTenant(t)
 	u := seedInternalUser(t, tn.ID())
-	tok, _ := session.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u, saveErr: errors.New("save broken")},
@@ -193,7 +196,7 @@ func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
 
 func seedInternalTenant(t *testing.T) tenant.Tenant {
 	t.Helper()
-	slug, err := tenant.NewSlug("acme")
+	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
 	tn, err := tenant.NewTenant(slug, "Acme", internalTestTime)
 	require.NoError(t, err)
@@ -201,11 +204,11 @@ func seedInternalTenant(t *testing.T) tenant.Tenant {
 	return tn
 }
 
-func seedInternalUser(t *testing.T, tenantID tenant.TenantID) user.User {
+func seedInternalUser(t *testing.T, tenantID tenantvo.TenantID) user.User {
 	t.Helper()
-	email, _ := user.NewEmail("alice@example.com")
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	u, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, false, internalTestTime)
+	email, _ := uservo.NewEmail("alice@example.com")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	u, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, internalTestTime)
 	require.NoError(t, err)
 	u.ClearEvents()
 	return u
@@ -217,10 +220,10 @@ type stubTenantRepo struct {
 }
 
 func (r *stubTenantRepo) Save(_ context.Context, _ tenant.Tenant) error { return nil }
-func (r *stubTenantRepo) ByID(_ context.Context, _ tenant.TenantID) (tenant.Tenant, error) {
+func (r *stubTenantRepo) ByID(_ context.Context, _ tenantvo.TenantID) (tenant.Tenant, error) {
 	return r.tenant, r.err
 }
-func (r *stubTenantRepo) BySlug(_ context.Context, _ tenant.Slug) (tenant.Tenant, error) {
+func (r *stubTenantRepo) BySlug(_ context.Context, _ tenantvo.Slug) (tenant.Tenant, error) {
 	if r.err != nil {
 		return tenant.Tenant{}, r.err
 	}
@@ -234,16 +237,16 @@ type stubUserRepo struct {
 }
 
 func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return r.saveErr }
-func (r *stubUserRepo) ByID(_ context.Context, _ user.UserID) (user.User, error) {
+func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
 	return r.user, r.err
 }
-func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ user.Email) (user.User, error) {
+func (r *stubUserRepo) ByEmail(_ context.Context, _ tenantvo.TenantID, _ uservo.Email) (user.User, error) {
 	if r.err != nil {
 		return user.User{}, r.err
 	}
 	return r.user, nil
 }
-func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenant.TenantID) (int, error) {
+func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenantvo.TenantID) (int, error) {
 	return 0, nil
 }
 
@@ -252,10 +255,10 @@ type stubSessionRepo struct {
 }
 
 func (r *stubSessionRepo) Save(_ context.Context, _ session.Session) error { return r.saveErr }
-func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ session.TokenHash) (session.Session, error) {
+func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) (session.Session, error) {
 	return session.Session{}, nil
 }
-func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ user.UserID) error { return nil }
+func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ uservo.UserID) error { return nil }
 func (r *stubSessionRepo) DeleteExpired(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }
@@ -265,17 +268,17 @@ type stubHasher struct {
 	verifyErr error
 }
 
-func (h *stubHasher) Hash(_ string) (user.PasswordHash, error) { return user.PasswordHash{}, nil }
-func (h *stubHasher) Verify(_ string, _ user.PasswordHash) (bool, error) {
+func (h *stubHasher) Hash(_ string) (uservo.PasswordHash, error) { return uservo.PasswordHash{}, nil }
+func (h *stubHasher) Verify(_ string, _ uservo.PasswordHash) (bool, error) {
 	return h.verifyOK, h.verifyErr
 }
 
 type stubSecrets struct {
-	token    session.Token
+	token    sessionvo.Token
 	tokenErr error
 }
 
-func (s *stubSecrets) NewSessionToken() (session.Token, error) { return s.token, s.tokenErr }
+func (s *stubSecrets) NewSessionToken() (sessionvo.Token, error) { return s.token, s.tokenErr }
 func (s *stubSecrets) NewAPITokenSecret() (apitoken.Secret, error) {
 	return apitoken.Secret{}, nil
 }

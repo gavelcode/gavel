@@ -5,7 +5,8 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/get"
 )
 

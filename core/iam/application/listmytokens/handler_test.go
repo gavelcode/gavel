@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -26,9 +27,9 @@ func TestExecuteReturnsUserTokens(t *testing.T) {
 	tokens := memiam.NewAPITokenRepository()
 	tenantID := tenant.NewTenantID(uuid.New())
 	userID := user.NewUserID(uuid.New())
-	secret, _ := apitoken.NewSecret(validSecret)
+	secret, _ := apitokenvo.NewSecret(validSecret)
 
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", apitoken.Scopes{apitoken.ScopeRead}, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, tokens.Save(context.Background(), tok))

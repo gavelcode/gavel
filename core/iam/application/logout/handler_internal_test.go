@@ -10,8 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 18, 12, 0, 0, 0, time.UTC)
@@ -32,7 +33,7 @@ func TestExecuteReturnsErrorOnInvalidSessionToken(t *testing.T) {
 
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	userID := user.NewUserID(uuid.New())
-	tok, _ := session.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	sess, err := session.NewSession(tok, userID, "ua", "ip", internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
@@ -50,7 +51,7 @@ type stubSessionRepo struct {
 }
 
 func (r *stubSessionRepo) Save(_ context.Context, _ session.Session) error { return r.saveErr }
-func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ session.TokenHash) (session.Session, error) {
+func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) (session.Session, error) {
 	return r.session, nil
 }
 func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ user.UserID) error { return nil }

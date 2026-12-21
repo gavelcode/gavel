@@ -4,19 +4,21 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/services"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants service.TenantRepository
-	users   service.UserRepository
-	hasher  service.PasswordHasher
+	tenants repositories.TenantRepository
+	users   repositories.UserRepository
+	hasher  services.PasswordHasher
 }
 
-func NewHandler(tenants service.TenantRepository, users service.UserRepository, hasher service.PasswordHasher) *Handler {
+func NewHandler(tenants repositories.TenantRepository, users repositories.UserRepository, hasher services.PasswordHasher) *Handler {
 	if tenants == nil {
 		panic("iam/createuser: tenants repository must not be nil")
 	}
@@ -34,11 +36,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	email, err := user.NewEmail(cmd.Email())
+	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
 		return Result{}, err
 	}
-	role, err := user.NewRole(cmd.Role())
+	role, err := uservo.NewRole(cmd.Role())
 	if err != nil {
 		return Result{}, err
 	}
@@ -47,7 +49,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("find tenant: %w", err)
 	}
 	if !foundTenant.Status().IsActive() {
-		return Result{}, fmt.Errorf("%w: cannot create user under a suspended tenant", user.ErrInvalidUser)
+		return Result{}, fmt.Errorf("%w: cannot create user under a suspended tenant", uservo.ErrInvalidUser)
 	}
 
 	hash, err := h.hasher.Hash(cmd.PlainPassword())

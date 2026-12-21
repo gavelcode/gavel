@@ -7,7 +7,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
 
 type Command struct {
@@ -23,8 +23,8 @@ type Command struct {
 	quick            bool
 	absolute         bool
 	noBaselineUpdate bool
-	unmeasured       *casefilemodel.CoverageGapReason
-	testResult       *casefilemodel.TestResult
+	unmeasured       *valueobjects.CoverageGapReason
+	testResult       *valueobjects.TestResult
 	startedAt        time.Time
 }
 
@@ -82,18 +82,18 @@ func (c Command) WithoutBaselineUpdate(skip bool) Command {
 	c.noBaselineUpdate = skip
 	return c
 }
-func (c Command) WithUnmeasuredCoverage(reason casefilemodel.CoverageGapReason) Command {
+func (c Command) WithUnmeasuredCoverage(reason valueobjects.CoverageGapReason) Command {
 	c.unmeasured = &reason
 	return c
 }
 
-func (c Command) WithTestResult(result casefilemodel.TestResult) Command {
+func (c Command) WithTestResult(result valueobjects.TestResult) Command {
 	c.testResult = &result
 	return c
 }
 
-func (c Command) TestResult() *casefilemodel.TestResult { return c.testResult }
+func (c Command) TestResult() *valueobjects.TestResult { return c.testResult }
 
-func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
+func (c Command) UnmeasuredCoverage() *valueobjects.CoverageGapReason { return c.unmeasured }
 
 func (c Command) StartedAt() time.Time { return c.startedAt }

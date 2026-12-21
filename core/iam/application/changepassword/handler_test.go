@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/changepassword"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -37,9 +39,9 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 	hasher := memiam.NewFakeHasher()
 
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := user.NewEmail("alice@example.com")
+	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, mustChange, testTime)
+	foundUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, mustChange, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))
@@ -56,7 +58,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 func TestExecuteChangesPassword(t *testing.T) {
 	setup := newSetup(t, true)
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, setup.user.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))

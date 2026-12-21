@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -28,7 +29,7 @@ func TestExecuteReturnsErrorOnInvalidTokenID(t *testing.T) {
 	cmd := Command{tokenID: "not-a-uuid", callerUserID: uuid.NewString(), occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrInvalid)
+	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestExecuteReturnsErrorOnInvalidCallerUserID(t *testing.T) {
@@ -53,9 +54,9 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 
 func seedInternalToken(t *testing.T, userID user.UserID) apitoken.APIToken {
 	t.Helper()
-	secret, _ := apitoken.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	tenantID := tenant.NewTenantID(uuid.New())
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, "ci-bot", scopes, internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
@@ -68,10 +69,10 @@ type stubTokenRepo struct {
 }
 
 func (r *stubTokenRepo) Save(_ context.Context, _ apitoken.APIToken) error { return r.saveErr }
-func (r *stubTokenRepo) ByID(_ context.Context, _ apitoken.APITokenID) (apitoken.APIToken, error) {
+func (r *stubTokenRepo) ByID(_ context.Context, _ apitokenvo.APITokenID) (apitoken.APIToken, error) {
 	return r.token, nil
 }
-func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitoken.SecretHash) (apitoken.APIToken, error) {
+func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return r.token, nil
 }
 func (r *stubTokenRepo) ListByUser(_ context.Context, _ user.UserID) ([]apitoken.APIToken, error) {

@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/issuetoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -23,9 +25,9 @@ var (
 func seedUser(t *testing.T, users *memiam.UserRepository, active bool) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := user.NewEmail("alice@example.com")
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, false, testTime)
+	email, _ := uservo.NewEmail("alice@example.com")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	foundUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {
@@ -56,7 +58,7 @@ func TestExecuteIssuesToken(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, apitoken.EventNameIssued, result.Events[0].Name)
 
-	id, _ := apitoken.ParseAPITokenID(result.TokenID)
+	id, _ := apitokenvo.ParseAPITokenID(result.TokenID)
 	saved, err := tokens.ByID(context.Background(), id)
 	require.NoError(t, err)
 	assert.False(t, saved.IsRevoked())
@@ -71,7 +73,7 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
 	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrInvalid)
+	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestExecuteRejectsMissingUser(t *testing.T) {
@@ -94,7 +96,7 @@ func TestExecuteRejectsUnknownScope(t *testing.T) {
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, testTime.Add(time.Hour))
 	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrInvalid)
+	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

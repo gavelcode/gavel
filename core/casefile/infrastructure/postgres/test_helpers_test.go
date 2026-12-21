@@ -8,18 +8,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/toolexecution"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
@@ -40,30 +40,30 @@ func seedTenant(t *testing.T, testDB *dbpkg.DB) {
 	require.NoError(t, err)
 }
 
-func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
+func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 	t.Helper()
-	id, err := valueobjects.ParseProjectID(uuid.NewString())
+	id, err := projectvo.ParseProjectID(uuid.NewString())
 	require.NoError(t, err)
 	return id
 }
 
-func insertTestProject(t *testing.T, db *dbpkg.DB) aggregates.Project {
+func insertTestProject(t *testing.T, db *dbpkg.DB) projectagg.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
+	project, err := projectagg.NewProject(testTenantID, "test-project", "Test Project", "//test/...")
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
 
-func newTestCaseFile(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string) casefile.CaseFile {
+func newTestCaseFile(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string) casefileagg.CaseFile {
 	t.Helper()
 	return newCaseFileAt(t, projectID, commitSHA, branch, time.Now().UTC())
 }
 
-func newCaseFileAt(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
+func newCaseFileAt(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time) casefileagg.CaseFile {
 	t.Helper()
-	caseFile, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
 	require.NoError(t, err)
 	return caseFile
 }

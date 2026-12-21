@@ -8,8 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
-	tenantmodel "github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -17,13 +18,13 @@ type TenantRepo struct {
 	db database.Querier
 }
 
-var _ service.TenantRepository = (*TenantRepo)(nil)
+var _ repositories.TenantRepository = (*TenantRepo)(nil)
 
 func NewTenantRepo(db database.Querier) *TenantRepo {
 	return &TenantRepo{db: db}
 }
 
-func (r *TenantRepo) Save(ctx context.Context, tenant tenantmodel.Tenant) error {
+func (r *TenantRepo) Save(ctx context.Context, tenant tenantagg.Tenant) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO iam_tenants (id, slug, display_name, status, created_at)
 		VALUES (?, ?, ?, ?, ?)
@@ -40,22 +41,22 @@ func (r *TenantRepo) Save(ctx context.Context, tenant tenantmodel.Tenant) error 
 	)
 	if err != nil {
 		if isUniqueViolation(err, "iam_tenants_slug_key") {
-			return fmt.Errorf("%w: %s", tenantmodel.ErrSlugTaken, tenant.Slug())
+			return fmt.Errorf("%w: %s", tenantagg.ErrSlugTaken, tenant.Slug())
 		}
 		return fmt.Errorf("save tenant: %w", err)
 	}
 	return nil
 }
 
-func (r *TenantRepo) ByID(ctx context.Context, id tenantmodel.TenantID) (tenantmodel.Tenant, error) {
+func (r *TenantRepo) ByID(ctx context.Context, id tenantvo.TenantID) (tenantagg.Tenant, error) {
 	return r.scanOne(ctx, `WHERE id = ?`, id.UUID())
 }
 
-func (r *TenantRepo) BySlug(ctx context.Context, slug tenantmodel.Slug) (tenantmodel.Tenant, error) {
+func (r *TenantRepo) BySlug(ctx context.Context, slug tenantvo.Slug) (tenantagg.Tenant, error) {
 	return r.scanOne(ctx, `WHERE slug = ?`, slug.String())
 }
 
-func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (tenantmodel.Tenant, error) {
+func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (tenantagg.Tenant, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, slug, display_name, status, created_at
 		FROM iam_tenants
@@ -66,19 +67,19 @@ func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (te
 	var createdAt sql.NullTime
 	if err := row.Scan(&idVal, &slugRaw, &displayName, &statusRaw, &createdAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return tenantmodel.Tenant{}, fmt.Errorf("%w", tenantmodel.ErrTenantNotFound)
+			return tenantagg.Tenant{}, fmt.Errorf("%w", tenantagg.ErrTenantNotFound)
 		}
-		return tenantmodel.Tenant{}, fmt.Errorf("scan tenant: %w", err)
+		return tenantagg.Tenant{}, fmt.Errorf("scan tenant: %w", err)
 	}
 
-	tenantID := tenantmodel.NewTenantID(idVal)
-	slug, err := tenantmodel.NewSlug(slugRaw)
+	tenantID := tenantvo.NewTenantID(idVal)
+	slug, err := tenantvo.NewSlug(slugRaw)
 	if err != nil {
-		return tenantmodel.Tenant{}, fmt.Errorf("hydrate tenant slug: %w", err)
+		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant slug: %w", err)
 	}
-	status, err := tenantmodel.NewStatus(statusRaw)
+	status, err := tenantvo.NewStatus(statusRaw)
 	if err != nil {
-		return tenantmodel.Tenant{}, fmt.Errorf("hydrate tenant status: %w", err)
+		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant status: %w", err)
 	}
-	return tenantmodel.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time)
+	return tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time)
 }

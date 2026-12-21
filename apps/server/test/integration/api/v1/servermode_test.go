@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -22,9 +23,9 @@ import (
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
@@ -34,8 +35,10 @@ import (
 	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
 	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
@@ -50,16 +53,14 @@ import (
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-
-	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 )
 
 type repoBackedCaseFileFinder struct {
 	repo *memcasefile.CaseFileRepository
 }
 
-func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (*casefileget.CaseFileDetail, error) {
-	cfID, err := casefile.ParseCaseFileID(id)
+func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenantvo.TenantID, id string) (*casefileget.CaseFileDetail, error) {
+	cfID, err := valueobjects.ParseCaseFileID(id)
 	if err != nil {
 		return nil, err
 	}
@@ -103,11 +104,11 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenant.TenantID, _, _ string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _, _ string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 
-func (finder *repoBackedCaseFileFinder) List(_ context.Context, _ tenant.TenantID, _ findinglist.Filters, _, _ int) ([]findinglist.FindingView, int, error) {
+func (finder *repoBackedCaseFileFinder) List(_ context.Context, _ tenantvo.TenantID, _ findinglist.Filters, _, _ int) ([]findinglist.FindingView, int, error) {
 	return nil, 0, nil
 }
 
@@ -115,7 +116,7 @@ type repoBackedProjectFinder struct {
 	repo *memproject.ProjectRepository
 }
 
-func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, key string) (*projectview.ProjectDetail, error) {
+func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectview.ProjectDetail, error) {
 	project, err := finder.repo.FindByKey(ctx, tenantID, key)
 	if err != nil {
 		return nil, err
@@ -130,7 +131,7 @@ func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID te
 	}, nil
 }
 
-func (finder *repoBackedProjectFinder) List(_ context.Context, _ tenant.TenantID, _, _ int) ([]projectlist.ProjectSummary, int, error) {
+func (finder *repoBackedProjectFinder) List(_ context.Context, _ tenantvo.TenantID, _, _ int) ([]projectlist.ProjectSummary, int, error) {
 	return nil, 0, nil
 }
 
@@ -145,14 +146,14 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	hasher := memiam.NewFakeHasher()
 	secrets := memiam.NewFakeSecretGenerator()
 
-	slug, _ := tenant.NewSlug("default")
+	slug, _ := tenantvo.NewSlug("default")
 	defaultTenant, _ := tenant.NewTenant(slug, "Default", testNow)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	email, _ := user.NewEmail(adminEmail)
+	email, _ := uservo.NewEmail(adminEmail)
 	hash, _ := hasher.Hash(adminPassword)
-	admin, _ := user.NewUser(defaultTenant.ID(), email, "Admin", user.RoleAdmin, hash, false, testNow)
+	admin, _ := user.NewUser(defaultTenant.ID(), email, "Admin", uservo.RoleAdmin, hash, false, testNow)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
 

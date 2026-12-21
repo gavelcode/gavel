@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 type Command struct {

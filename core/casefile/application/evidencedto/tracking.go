@@ -3,7 +3,7 @@ package evidencedto
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 )
 
 type Tracking struct {

@@ -6,17 +6,17 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
-	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	caseFiles caseservice.CaseFileRepository
+	caseFiles repositories.CaseFileRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository) *Handler {
+func NewHandler(caseFiles repositories.CaseFileRepository) *Handler {
 	if caseFiles == nil {
 		panic("ingestevidence: caseFiles repository must not be nil")
 	}
@@ -28,7 +28,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	id, err := casefilemodel.ParseCaseFileID(cmd.CaseFileID())
+	id, err := valueobjects.ParseCaseFileID(cmd.CaseFileID())
 	if err != nil {
 		return Result{}, fmt.Errorf("case file id: %w", err)
 	}

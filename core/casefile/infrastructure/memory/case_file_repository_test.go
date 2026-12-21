@@ -9,14 +9,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/model/verdict"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
@@ -38,7 +39,7 @@ func TestCaseFileRepositoryFindByIDNotFound(t *testing.T) {
 	repo := memory.NewCaseFileRepository()
 	ctx := context.Background()
 
-	id := casefile.NewCaseFileID(uuid.New())
+	id := casefilevo.NewCaseFileID(uuid.New())
 
 	_, err := repo.FindByID(ctx, testTenantID, id)
 	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
@@ -223,20 +224,20 @@ func TestCaseFileRepositoryFindFingerprintsByBranchSkipsNonFindingEvidence(t *te
 	assert.Equal(t, "real-fp", fps[0].Value())
 }
 
-func mustGenerateProjectID(t *testing.T) valueobjects.ProjectID {
+func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 	t.Helper()
-	id := valueobjects.NewProjectID(uuid.New())
+	id := projectvo.NewProjectID(uuid.New())
 	return id
 }
 
-func newTestCaseFile(t *testing.T, commitSHA, branch string) casefile.CaseFile {
+func newTestCaseFile(t *testing.T, commitSHA, branch string) casefileagg.CaseFile {
 	t.Helper()
 	return newCaseFileWithProject(t, mustGenerateProjectID(t), commitSHA, branch, time.Now().UTC())
 }
 
-func newCaseFileWithProject(t *testing.T, projectID valueobjects.ProjectID, commitSHA, branch string, startedAt time.Time) casefile.CaseFile {
+func newCaseFileWithProject(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time) casefileagg.CaseFile {
 	t.Helper()
-	cf, err := casefile.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
+	cf, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA, branch, startedAt, startedAt)
 	require.NoError(t, err)
 	return cf
 }

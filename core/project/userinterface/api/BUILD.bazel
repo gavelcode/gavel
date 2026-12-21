@@ -30,7 +30,7 @@ go_test(
     ],
     deps = [
         ":api",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/project/application/create",

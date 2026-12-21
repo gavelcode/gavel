@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"time"
 
-	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
-	caseservice "github.com/usegavel/gavel/core/casefile/domain/service"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/repositories"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	caseFiles caseservice.CaseFileRepository
-	projects  repositories.ProjectRepository
+	caseFiles casefilerepo.CaseFileRepository
+	projects  projectrepo.ProjectRepository
 }
 
-func NewHandler(caseFiles caseservice.CaseFileRepository, projects repositories.ProjectRepository) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, projects projectrepo.ProjectRepository) *Handler {
 	if caseFiles == nil {
 		panic("createcasefile: caseFiles repository must not be nil")
 	}
@@ -34,7 +34,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 
-	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
+	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}
@@ -43,7 +43,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load project: %w", err)
 	}
 
-	caseFile, err := casefilemodel.NewCaseFile(tenantID, projectID, cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), time.Now().UTC())
+	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), time.Now().UTC())
 	if err != nil {
 		return Result{}, fmt.Errorf("new case file: %w", err)
 	}

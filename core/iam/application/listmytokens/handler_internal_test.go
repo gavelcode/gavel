@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -43,10 +44,10 @@ func TestExecuteReturnsErrorOnListByUserFailure(t *testing.T) {
 func TestExecutePopulatesLastUsedAtAndExpiresAt(t *testing.T) {
 	tenantID := tenant.NewTenantID(uuid.New())
 	userID := user.NewUserID(uuid.New())
-	tokenID := apitoken.NewAPITokenID(uuid.New())
-	secret, _ := apitoken.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	hash := apitoken.HashSecret(secret)
-	scopes := apitoken.Scopes{apitoken.ScopeRead}
+	tokenID := apitokenvo.NewAPITokenID(uuid.New())
+	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	hash := apitokenvo.HashSecret(secret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	expiresAt := internalTestTime.Add(24 * time.Hour)
 	lastUsed := internalTestTime.Add(time.Hour)
 
@@ -75,10 +76,10 @@ type stubTokenRepo struct {
 }
 
 func (r *stubTokenRepo) Save(_ context.Context, _ apitoken.APIToken) error { return nil }
-func (r *stubTokenRepo) ByID(_ context.Context, _ apitoken.APITokenID) (apitoken.APIToken, error) {
+func (r *stubTokenRepo) ByID(_ context.Context, _ apitokenvo.APITokenID) (apitoken.APIToken, error) {
 	return apitoken.APIToken{}, nil
 }
-func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitoken.SecretHash) (apitoken.APIToken, error) {
+func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return apitoken.APIToken{}, nil
 }
 func (r *stubTokenRepo) ListByUser(_ context.Context, _ user.UserID) ([]apitoken.APIToken, error) {

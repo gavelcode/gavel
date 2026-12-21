@@ -4,16 +4,17 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
 
 type Command struct {
 	tenantID   string
 	caseFileID string
 	tracking   *evidencedto.Tracking
-	deltaInput *casefile.DeltaInput
-	unmeasured *casefile.CoverageGapReason
-	testResult *casefile.TestResult
+	deltaInput *aggregates.DeltaInput
+	unmeasured *valueobjects.CoverageGapReason
+	testResult *valueobjects.TestResult
 }
 
 func NewCommand(tenantID, caseFileID string, tracking *evidencedto.Tracking, opts ...CommandOption) (Command, error) {
@@ -36,23 +37,23 @@ func NewCommand(tenantID, caseFileID string, tracking *evidencedto.Tracking, opt
 
 type CommandOption func(*Command)
 
-func WithDeltaInput(d *casefile.DeltaInput) CommandOption {
+func WithDeltaInput(d *aggregates.DeltaInput) CommandOption {
 	return func(c *Command) { c.deltaInput = d }
 }
 
-func WithUnmeasuredCoverage(reason casefile.CoverageGapReason) CommandOption {
+func WithUnmeasuredCoverage(reason valueobjects.CoverageGapReason) CommandOption {
 	return func(c *Command) { c.unmeasured = &reason }
 }
 
-func WithTestResult(result casefile.TestResult) CommandOption {
+func WithTestResult(result valueobjects.TestResult) CommandOption {
 	return func(c *Command) { c.testResult = &result }
 }
 
-func (c Command) TestResult() *casefile.TestResult { return c.testResult }
+func (c Command) TestResult() *valueobjects.TestResult { return c.testResult }
 
-func (c Command) UnmeasuredCoverage() *casefile.CoverageGapReason { return c.unmeasured }
+func (c Command) UnmeasuredCoverage() *valueobjects.CoverageGapReason { return c.unmeasured }
 
-func (c Command) TenantID() string                 { return c.tenantID }
-func (c Command) CaseFileID() string               { return c.caseFileID }
-func (c Command) Tracking() *evidencedto.Tracking  { return c.tracking }
-func (c Command) DeltaInput() *casefile.DeltaInput { return c.deltaInput }
+func (c Command) TenantID() string                   { return c.tenantID }
+func (c Command) CaseFileID() string                 { return c.caseFileID }
+func (c Command) Tracking() *evidencedto.Tracking    { return c.tracking }
+func (c Command) DeltaInput() *aggregates.DeltaInput { return c.deltaInput }

@@ -1,0 +1,39 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repositories",
+    srcs = [
+        "apitoken_repository.go",
+        "session_repository.go",
+        "tenant_repository.go",
+        "user_repository.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/iam/domain/repositories",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/aggregates/apitoken",
+        "//core/iam/domain/aggregates/session",
+        "//core/iam/domain/aggregates/tenant",
+        "//core/iam/domain/aggregates/user",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/domain/valueobjects/user",
+    ],
+)
+
+go_test(
+    name = "repositories_test",
+    srcs = ["ports_test.go"],
+    deps = [
+        ":repositories",
+        "//core/iam/domain/aggregates/apitoken",
+        "//core/iam/domain/aggregates/session",
+        "//core/iam/domain/aggregates/tenant",
+        "//core/iam/domain/aggregates/user",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/iam/domain/valueobjects/user",
+    ],
+)

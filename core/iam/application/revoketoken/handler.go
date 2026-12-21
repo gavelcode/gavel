@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tokens service.APITokenRepository
+	tokens repositories.APITokenRepository
 }
 
-func NewHandler(tokens service.APITokenRepository) *Handler {
+func NewHandler(tokens repositories.APITokenRepository) *Handler {
 	if tokens == nil {
 		panic("iam/revoketoken: tokens repository must not be nil")
 	}

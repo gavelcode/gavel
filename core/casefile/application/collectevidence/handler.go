@@ -10,7 +10,7 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 const percentageMultiplier = 100

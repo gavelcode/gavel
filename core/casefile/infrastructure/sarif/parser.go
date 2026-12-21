@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
 const (

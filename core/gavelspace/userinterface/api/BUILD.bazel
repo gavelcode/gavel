@@ -38,7 +38,7 @@ go_test(
         "//core/gavelspace/domain/repositories",
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/infrastructure/memory",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",

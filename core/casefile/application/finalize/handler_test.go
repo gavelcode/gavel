@@ -15,14 +15,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
-	casefile "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -70,9 +71,9 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	entry, err := valueobjects.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
+	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []valueobjects.FileCoverageEntry{entry})
+	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
@@ -376,7 +377,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	projRepo.seed(project)
 
 	now := time.Now().UTC()
-	caseF, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
 	require.NoError(t, err)
 	archContent, err := architecture.NewContent([]architecture.Violation{
 		mustViolation(t, "layer", "api", "domain", "forbidden import"),
@@ -411,9 +412,9 @@ func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 94.6
-	entry, err := valueobjects.NewFileCoverageEntry("a.go", []int{1, 2, 3}, []int{4})
+	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2, 3}, []int{4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-existing"}, nil, &prevPct, []valueobjects.FileCoverageEntry{entry})
+	project.UpdateBaseline("main", []string{"fp-existing"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
@@ -493,17 +494,17 @@ func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 	assert.False(t, baseline.HasPrevious(), "absolute mode must not update baseline")
 }
 
-func mustProject(t *testing.T, key, name, target string) aggregates.Project {
+func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, key, name, target)
+	p, err := projectagg.NewProject(testTenant, key, name, target)
 	require.NoError(t, err)
 	return p
 }
 
-func mustCaseFileWithFindings(t *testing.T, projectID valueobjects.ProjectID, branch string, fingerprints []string) casefile.CaseFile {
+func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefile.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -525,10 +526,10 @@ func mustCaseFileWithFindings(t *testing.T, projectID valueobjects.ProjectID, br
 	return caseF
 }
 
-func mustCaseFileWithCoverage(t *testing.T, projectID valueobjects.ProjectID, branch string, fingerprints []string, coveragePct float64) casefile.CaseFile {
+func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, coveragePct float64) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefile.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -989,10 +990,10 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	assert.Equal(t, 2, counterWr.lastWritten.FindingsCount, "deduplicated finding count")
 }
 
-func mustCaseFileWithDuplicateFindings(t *testing.T, projectID valueobjects.ProjectID, branch string, fps1, fps2 []string) casefile.CaseFile {
+func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fps1, fps2 []string) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
-	caseF, err := casefile.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, "abc123", branch, now, now)
 	require.NoError(t, err)
 
 	for i, fps := range [][]string{fps1, fps2} {
@@ -1085,7 +1086,7 @@ func TestExecuteProjectNotFound(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	projRepo.store = make(map[string]aggregates.Project)
+	projRepo.store = make(map[string]projectagg.Project)
 
 	handler := newHandler(cfRepo, projRepo)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
@@ -1244,7 +1245,7 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	projRepo.seed(project)
 
 	now := time.Now().UTC()
-	caseF, err := casefile.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, project.ID(), "abc", "main", now, now)
 	require.NoError(t, err)
 
 	archContent, err := architecture.NewContent([]architecture.Violation{
@@ -1272,7 +1273,7 @@ func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) arc
 	return v
 }
 
-func executeFinalize(t *testing.T, projRepo *fakeProjectRepo, project aggregates.Project, opts ...finalize.Option) finalize.Result {
+func executeFinalize(t *testing.T, projRepo *fakeProjectRepo, project projectagg.Project, opts ...finalize.Option) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
@@ -1327,14 +1328,14 @@ func coverageGate(t *testing.T) gatepolicy.Policy {
 	return gate
 }
 
-func executeUnmeasured(t *testing.T, project aggregates.Project, projRepo *fakeProjectRepo, opts ...finalize.Option) finalize.Result {
+func executeUnmeasured(t *testing.T, project projectagg.Project, projRepo *fakeProjectRepo, opts ...finalize.Option) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	all := append([]finalize.Option{
 		finalize.WithFingerprints([]string{"fp-1"}),
-		finalize.WithUnmeasuredCoverage(casefile.CoverageTestsFailed),
+		finalize.WithUnmeasuredCoverage(casefilevo.CoverageTestsFailed),
 	}, opts...)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), all...)
 	require.NoError(t, err)
@@ -1373,9 +1374,9 @@ func TestExecuteUnmeasuredCoverageKeepsTheBaselineCoverageUntouched(t *testing.T
 	projRepo := newFakeProjectRepo()
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	entry, err := valueobjects.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
+	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []valueobjects.FileCoverageEntry{entry})
+	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
 	projRepo.seed(project)
 
 	executeUnmeasured(t, project, projRepo)
@@ -1455,7 +1456,7 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 			require.NoError(t, cfRepo.Save(context.Background(), caseF))
 			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-				append([]finalize.Option{finalize.WithTestResult(casefile.TestsFailed)}, opts...)...)
+				append([]finalize.Option{finalize.WithTestResult(casefilevo.TestsFailed)}, opts...)...)
 			require.NoError(t, err)
 
 			result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)

@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -34,7 +36,7 @@ func TestExecuteReturnsErrorOnInvalidUserID(t *testing.T) {
 	cmd := Command{userID: "not-a-uuid", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidUser)
+	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
@@ -63,9 +65,9 @@ func TestExecuteReturnsErrorOnSessionDeleteFailure(t *testing.T) {
 func seedInternalUser(t *testing.T) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := user.NewEmail("alice@example.com")
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	u, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, false, internalTestTime)
+	email, _ := uservo.NewEmail("alice@example.com")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	u, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, internalTestTime)
 	require.NoError(t, err)
 	u.ClearEvents()
 	return u
@@ -77,10 +79,10 @@ type stubUserRepo struct {
 }
 
 func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return r.saveErr }
-func (r *stubUserRepo) ByID(_ context.Context, _ user.UserID) (user.User, error) {
+func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
 	return r.user, nil
 }
-func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ user.Email) (user.User, error) {
+func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ uservo.Email) (user.User, error) {
 	return r.user, nil
 }
 func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenant.TenantID) (int, error) {
@@ -92,10 +94,10 @@ type stubSessionRepo struct {
 }
 
 func (r *stubSessionRepo) Save(_ context.Context, _ session.Session) error { return nil }
-func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ session.TokenHash) (session.Session, error) {
+func (r *stubSessionRepo) ByTokenHash(_ context.Context, _ sessionvo.TokenHash) (session.Session, error) {
 	return session.Session{}, nil
 }
-func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ user.UserID) error {
+func (r *stubSessionRepo) DeleteAllForUser(_ context.Context, _ uservo.UserID) error {
 	return r.deleteErr
 }
 func (r *stubSessionRepo) DeleteExpired(_ context.Context, _ time.Time) (int64, error) {

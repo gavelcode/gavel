@@ -23,7 +23,7 @@ go_test(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",

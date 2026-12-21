@@ -15,7 +15,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/ingestcoverage",
-        "//core/casefile/domain/model/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/project/domain/valueobjects/language",
         "//core/shared/domain/failure",
     ],
@@ -30,7 +30,7 @@ go_test(
     data = glob(["testdata/**"]),
     deps = [
         ":lcov",
-        "//core/casefile/domain/model/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

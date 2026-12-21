@@ -10,7 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/tenant/activate"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -18,7 +19,7 @@ var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func seedSuspendedTenant(t *testing.T, tenants *memiam.TenantRepository, slugRaw string) tenant.Tenant {
 	t.Helper()
-	slug, err := tenant.NewSlug(slugRaw)
+	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
 	foundTenant, err := tenant.NewTenant(slug, "Display "+slugRaw, testTime)
 	require.NoError(t, err)
@@ -55,7 +56,7 @@ func TestExecuteRejectsMissingTenant(t *testing.T) {
 
 func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
 	tenants := memiam.NewTenantRepository()
-	slug, err := tenant.NewSlug("acme")
+	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
 	active, err := tenant.NewTenant(slug, "Acme", testTime)
 	require.NoError(t, err)
@@ -65,7 +66,7 @@ func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
 	cmd, _ := activate.NewCommand(active.ID().String(), testTime.Add(time.Hour))
 	_, err = activate.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

@@ -11,8 +11,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/iam/application/tenant/create",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/model/tenant",
-        "//core/iam/domain/service",
+        "//core/iam/domain/aggregates/tenant",
+        "//core/iam/domain/repositories",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/shared/application/event",
         "//core/shared/domain/failure",
     ],
@@ -26,7 +27,8 @@ go_test(
     ],
     embed = [":create"],
     deps = [
-        "//core/iam/domain/model/tenant",
+        "//core/iam/domain/aggregates/tenant",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/iam/infrastructure/memory",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

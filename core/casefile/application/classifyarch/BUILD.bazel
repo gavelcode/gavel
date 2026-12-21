@@ -11,7 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/classifyarch",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/domain/model/tracking",
+        "//core/casefile/domain/valueobjects/tracking",
         "//core/shared/domain/failure",
     ],
 )

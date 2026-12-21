@@ -23,7 +23,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
@@ -47,8 +46,10 @@ import (
 	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
 	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
 	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
@@ -170,11 +171,11 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	tenants := pgiam.NewTenantRepo(dbConn)
 	users := pgiam.NewUserRepo(dbConn)
 
-	slug, err := tenant.NewSlug(bootstrap.DefaultTenantSlug)
+	slug, err := tenantvo.NewSlug(bootstrap.DefaultTenantSlug)
 	if err != nil {
 		return err
 	}
-	email, err := user.NewEmail(bootstrap.DefaultAdminEmail)
+	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
 	if err != nil {
 		return err
 	}
@@ -233,7 +234,7 @@ func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *confi
 
 func seedDefaultAdmin(
 	ctx context.Context, tenants *pgiam.TenantRepo, users *pgiam.UserRepo,
-	tenantID tenant.TenantID, cfg *config.Config, logger *slog.Logger,
+	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
 ) error {
 	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
@@ -242,7 +243,7 @@ func seedDefaultAdmin(
 	handler := iamcreateuser.NewHandler(tenants, users, argon2.New(rand.Reader))
 	cmd, err := iamcreateuser.NewCommand(
 		tenantID.String(), bootstrap.DefaultAdminEmail, bootstrap.DefaultAdminDisplayName,
-		user.RoleAdmin.String(), password, true, time.Now().UTC())
+		uservo.RoleAdmin.String(), password, true, time.Now().UTC())
 	if err != nil {
 		return err
 	}

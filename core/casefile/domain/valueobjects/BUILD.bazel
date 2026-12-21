@@ -1,0 +1,27 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "valueobjects",
+    srcs = [
+        "casefile_id.go",
+        "coverage_gap.go",
+        "errors.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "valueobjects_test",
+    srcs = ["casefile_id_test.go"],
+    deps = [
+        ":valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/deactivateuser"
-	"github.com/usegavel/gavel/core/iam/domain/model/session"
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
+	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
@@ -25,9 +27,9 @@ const validSession = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 func seedUser(t *testing.T, users *memiam.UserRepository) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := user.NewEmail("alice@example.com")
-	hash, _ := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, "Alice", user.RoleAdmin, hash, false, testTime)
+	email, _ := uservo.NewEmail("alice@example.com")
+	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	foundUser, err := user.NewUser(tenantID, email, "Alice", uservo.RoleAdmin, hash, false, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))
@@ -39,7 +41,7 @@ func TestExecuteDeactivatesUserAndDropsSessions(t *testing.T) {
 	sessions := memiam.NewSessionRepository()
 	foundUser := seedUser(t, users)
 
-	tok, _ := session.NewToken(validSession)
+	tok, _ := sessionvo.NewToken(validSession)
 	sess, _ := session.NewSession(tok, foundUser.ID(), "ua", "ip", testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, sessions.Save(context.Background(), sess))
@@ -78,7 +80,7 @@ func TestExecuteRejectsAlreadyInactive(t *testing.T) {
 
 	_, err = deactivateuser.NewHandler(users, sessions).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidUser)
+	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

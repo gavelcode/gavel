@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 

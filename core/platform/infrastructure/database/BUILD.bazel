@@ -37,7 +37,7 @@ go_test(
     ],
     deps = [
         ":database",
-        "//core/iam/domain/model/user",
+        "//core/iam/domain/valueobjects/user",
         "//core/iam/infrastructure/argon2",
         "//core/platform/infrastructure/database/testkit",
         "@com_github_pressly_goose_v3//:goose",

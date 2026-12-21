@@ -28,7 +28,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/ingestfindings",
-        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/shared/domain/failure",
     ],
 )
@@ -45,7 +45,7 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":sarif"],
     deps = [
-        "//core/casefile/domain/model/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/finding",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

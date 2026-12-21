@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	casefilemodel "github.com/usegavel/gavel/core/casefile/domain/model"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type PrecomputedVerdict struct {
@@ -31,9 +31,9 @@ type Command struct {
 	absolute           bool
 	noBaselineUpdate   bool
 	precomputedVerdict *PrecomputedVerdict
-	fileCoverage       []valueobjects.FileCoverageEntry
-	unmeasured         *casefilemodel.CoverageGapReason
-	testResult         *casefilemodel.TestResult
+	fileCoverage       []projectvo.FileCoverageEntry
+	unmeasured         *casefilevo.CoverageGapReason
+	testResult         *casefilevo.TestResult
 }
 
 func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
@@ -84,15 +84,15 @@ func WithoutBaselineUpdate(skip bool) Option {
 	return func(c *Command) { c.noBaselineUpdate = skip }
 }
 
-func WithFileCoverage(fc []valueobjects.FileCoverageEntry) Option {
+func WithFileCoverage(fc []projectvo.FileCoverageEntry) Option {
 	return func(c *Command) { c.fileCoverage = fc }
 }
 
-func WithUnmeasuredCoverage(reason casefilemodel.CoverageGapReason) Option {
+func WithUnmeasuredCoverage(reason casefilevo.CoverageGapReason) Option {
 	return func(c *Command) { c.unmeasured = &reason }
 }
 
-func WithTestResult(result casefilemodel.TestResult) Option {
+func WithTestResult(result casefilevo.TestResult) Option {
 	return func(c *Command) { c.testResult = &result }
 }
 
@@ -100,15 +100,15 @@ func WithPrecomputedVerdict(v PrecomputedVerdict) Option {
 	return func(c *Command) { c.precomputedVerdict = &v }
 }
 
-func (c Command) TenantID() string                                     { return c.tenantID }
-func (c Command) CaseFileID() string                                   { return c.caseFileID }
-func (c Command) Fingerprints() []string                               { return c.fingerprints }
-func (c Command) ArchIDs() []string                                    { return c.archIDs }
-func (c Command) ArchDelta() ArchDeltaInput                            { return c.archDelta }
-func (c Command) Quick() bool                                          { return c.quick }
-func (c Command) Absolute() bool                                       { return c.absolute }
-func (c Command) NoBaselineUpdate() bool                               { return c.noBaselineUpdate }
-func (c Command) FileCoverage() []valueobjects.FileCoverageEntry       { return c.fileCoverage }
-func (c Command) UnmeasuredCoverage() *casefilemodel.CoverageGapReason { return c.unmeasured }
-func (c Command) TestResult() *casefilemodel.TestResult                { return c.testResult }
-func (c Command) PrecomputedVerdict() *PrecomputedVerdict              { return c.precomputedVerdict }
+func (c Command) TenantID() string                                  { return c.tenantID }
+func (c Command) CaseFileID() string                                { return c.caseFileID }
+func (c Command) Fingerprints() []string                            { return c.fingerprints }
+func (c Command) ArchIDs() []string                                 { return c.archIDs }
+func (c Command) ArchDelta() ArchDeltaInput                         { return c.archDelta }
+func (c Command) Quick() bool                                       { return c.quick }
+func (c Command) Absolute() bool                                    { return c.absolute }
+func (c Command) NoBaselineUpdate() bool                            { return c.noBaselineUpdate }
+func (c Command) FileCoverage() []projectvo.FileCoverageEntry       { return c.fileCoverage }
+func (c Command) UnmeasuredCoverage() *casefilevo.CoverageGapReason { return c.unmeasured }
+func (c Command) TestResult() *casefilevo.TestResult                { return c.testResult }
+func (c Command) PrecomputedVerdict() *PrecomputedVerdict           { return c.precomputedVerdict }

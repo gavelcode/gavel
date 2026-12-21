@@ -3,7 +3,7 @@ package preparebaseline
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/casefile/domain/model/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )

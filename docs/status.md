@@ -102,8 +102,9 @@ bounded context in `core/`.
   re-validates via `Reconstitute*`.
 - **Repository ports**: `TenantRepository`, `UserRepository`,
   `SessionRepository`, `APITokenRepository` in
-  `core/iam/domain/service/`. Domain services (`PasswordHasher`,
-  `SecretGenerator`) are ports there too.
+  `core/iam/domain/repositories/`. Domain services (`PasswordHasher`,
+  `SecretGenerator`, `TenantProvisioner`) are ports in
+  `core/iam/domain/services/`.
 - **Application** (`core/iam/application/`): nine use cases — `login`,
   `changepassword`, `createuser`, `deactivateuser`, `issuetoken`,
   `revoketoken`, `resolveprincipal`, `tenant/create`, `tenant/suspend`,

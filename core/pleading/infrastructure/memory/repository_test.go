@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	"github.com/usegavel/gavel/core/pleading/infrastructure/memory"

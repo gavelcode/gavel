@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/model/user"
-	"github.com/usegavel/gavel/core/iam/domain/service"
+	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users    service.UserRepository
-	sessions service.SessionRepository
+	users    repositories.UserRepository
+	sessions repositories.SessionRepository
 }
 
-func NewHandler(users service.UserRepository, sessions service.SessionRepository) *Handler {
+func NewHandler(users repositories.UserRepository, sessions repositories.SessionRepository) *Handler {
 	if users == nil {
 		panic("iam/deactivateuser: users repository must not be nil")
 	}

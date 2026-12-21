@@ -1,0 +1,49 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = [
+        "pleading_finder.go",
+        "pleading_repository.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/pleading/infrastructure/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/domain/iam/model/tenant",
+        "//core/domain/project/model",
+        "//core/domain/shared/failure",
+        "//core/infrastructure/platform/database",
+        "//core/pleading/application/get",
+        "//core/pleading/application/list",
+        "//core/pleading/domain/model",
+        "//core/pleading/domain/service",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = [
+        "pleading_finder_integration_test.go",
+        "pleading_repository_integration_test.go",
+        "test_helpers_test.go",
+    ],
+    deps = [
+        ":postgres",
+        "//core/domain/casefile/model",
+        "//core/domain/casefile/model/evidence",
+        "//core/domain/casefile/model/evidence/finding",
+        "//core/domain/casefile/model/verdict",
+        "//core/domain/iam/model/tenant",
+        "//core/domain/project/model",
+        "//core/domain/shared/failure",
+        "//core/infrastructure/casefile/postgres",
+        "//core/infrastructure/platform/database",
+        "//core/infrastructure/platform/database/testkit",
+        "//core/infrastructure/project/postgres",
+        "//core/pleading/domain/model",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

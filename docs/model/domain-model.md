@@ -46,7 +46,7 @@ interpretation. Key Vernon rules applied throughout:
 > **Scope of this document.** This canonical model details the three judicial
 > aggregates that form the analysis core: **Gavelspace**, **Project**, and
 > **CaseFile**. Two further bounded contexts exist as full Vernon-strict BCs and
-> are not re-documented here: **Pleading** (`core/domain/pleading/` — the petition
+> are not re-documented here: **Pleading** (`core/pleading/domain/` — the petition
 > to judge a change, surfaced as "pull request"; `open → merged | closed`) and
 > **IAM** (`core/domain/iam/` — `Tenant`, `User`, `Session`, `APIToken`). See
 > [status.md](../status.md) for their current shape.

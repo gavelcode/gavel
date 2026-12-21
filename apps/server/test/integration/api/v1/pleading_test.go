@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	pleadingget "github.com/usegavel/gavel/core/application/pleading/get"
+	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 )
 
 func seedPleading(f *testFixture, projectID string) string {

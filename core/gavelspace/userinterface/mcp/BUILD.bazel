@@ -11,7 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/mcp",
     visibility = ["//visibility:public"],
     deps = [
-        "//apps/cli/mcp/executor",
+        "//core/platform/userinterface/mcp/executor",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
     ],
 )
@@ -25,7 +25,7 @@ go_test(
     ],
     embed = [":mcp"],
     deps = [
-        "//apps/cli/mcp/executor",
+        "//core/platform/userinterface/mcp/executor",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

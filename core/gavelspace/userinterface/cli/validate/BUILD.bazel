@@ -7,7 +7,7 @@ go_library(
     srcs = ["validate.go"],
     importpath = "github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate",
     deps = [
-        "//apps/cli/ui",
+        "//core/platform/userinterface/cli/ui",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

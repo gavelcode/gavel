@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/apps/cli/ui"
+	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
 func TestHeaderContainsCommand(t *testing.T) {

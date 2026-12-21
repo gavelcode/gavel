@@ -10,7 +10,7 @@ go_library(
         "spinner.go",
         "theme.go",
     ],
-    importpath = "github.com/usegavel/gavel/apps/cli/ui",
+    importpath = "github.com/usegavel/gavel/core/platform/userinterface/cli/ui",
     visibility = ["//visibility:public"],
     deps = [
         "@com_github_charmbracelet_huh//:huh",

@@ -13,7 +13,6 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
-        "//apps/cli/ui",
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/ingestcoverage",
         "//core/casefile/application/ingestfindings",
@@ -24,6 +23,7 @@ go_library(
         "//core/casefile/userinterface/cli/judge/pipeline",
         "//core/gavelspace/application/loadgavelspace",
         "//core/platform/userinterface/api/client",
+        "//core/platform/userinterface/cli/ui",
         "//core/project/application/preparebaseline",
         "@com_github_spf13_cobra//:cobra",
     ],

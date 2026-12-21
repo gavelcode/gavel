@@ -12,7 +12,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/usegavel/gavel/apps/cli/mcp/executor"
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 )

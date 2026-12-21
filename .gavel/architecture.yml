@@ -3,6 +3,7 @@ layers:
   application:    ["core/**/application/..."]
   infrastructure: ["core/**/infrastructure/..."]
   userinterface:  ["core/**/userinterface/..."]
+  apps:           ["apps/..."]
 
 rules:
   - name: domain-imports-nothing
@@ -24,6 +25,22 @@ rules:
   - name: userinterface-no-infra
     source: userinterface
     deny: [infrastructure]
+
+  - name: core-never-imports-apps
+    source: domain
+    deny: [apps]
+
+  - name: application-never-imports-apps
+    source: application
+    deny: [apps]
+
+  - name: infrastructure-never-imports-apps
+    source: infrastructure
+    deny: [apps]
+
+  - name: userinterface-never-imports-apps
+    source: userinterface
+    deny: [apps]
 
 detect_cycles: true
 

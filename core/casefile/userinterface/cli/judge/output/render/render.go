@@ -1,9 +1,9 @@
 package render
 
 import (
-	"github.com/usegavel/gavel/apps/cli/ui"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
+	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
 func Findings(projResult pipeline.Result) string {

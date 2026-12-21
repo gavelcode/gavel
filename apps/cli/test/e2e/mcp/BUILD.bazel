@@ -6,7 +6,7 @@ go_test(
     data = glob(["testdata/**"]),
     deps = [
         "//apps/cli/mcp",
-        "//apps/cli/mcp/executor",
+        "//core/platform/userinterface/mcp/executor",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -29,8 +29,9 @@ Composition roots contain only wiring.
   `supporting/`, `platform/` sit beside the contexts. Consumed by both CLI and
   server.
 - `apps/cli/` — developer CLI. Must not import `apps/server/internal`. Holds
-  only the binary's own plumbing (terminal UI helpers, MCP server engine); the
-  commands and MCP tools live in each context's `userinterface/`.
+  only the composition root and the MCP server engine; the commands and MCP
+  tools live in each context's `userinterface/`. `core/` never imports `apps/`
+  (enforced in `.gavel/architecture.yml`).
 - `apps/server/` — backend composition root. Wires the DI graph and hosts
   the chi router. No domain, application, or HTTP code lives here.
 - `apps/web/` — browser UI (Feature-Sliced Design, not DDD layers).
@@ -128,10 +129,10 @@ dumping grounds:
   every BC depends on (`shared/domain/{event,failure}`, `shared/application/{event,apperr}`).
 - `supporting/` — **Supporting Subdomain** (Vernon/Evans): cross-BC use cases or
   endpoints with no owning aggregate (search, source).
-- `platform/` — plumbing with no domain semantics, shared by several apps
+- `platform/` — plumbing with no domain semantics, shared by several contexts
   (`platform/infrastructure/{bazel,database,git,sourceblob}`,
-  `platform/userinterface/api/{gen,client,httpx,ops}`). Plumbing of a single
-  app belongs in that app's folder under `apps/`.
+  `platform/userinterface/{api,cli,mcp}`). Plumbing that only an app's
+  composition root uses belongs in that app's folder under `apps/`.
 
 These three names are reserved for those meanings. Do not use them as a
 miscellany. If a piece does not fit a BC, shared, supporting, or platform,
@@ -219,7 +220,7 @@ gavel/
 │   └── test/integration/                      #   cross-context integration tests
 ├── clispec/v1/clispec.yaml                    # CLI spec — commands · flags · exit codes
 ├── apps/                                      # composition roots (wiring only)
-│   ├── cli/{cmd/gavel,ui,mcp}/                #   CLI entry — wires core deps + commands; binary-only plumbing
+│   ├── cli/{cmd/gavel,mcp}/                   #   CLI entry — wires core deps + commands; MCP server engine
 │   ├── server/                               #   internal/api/v1 (Server + mux) + internal/platform
 │   └── web/                                   #   React + Vite + TypeScript (Feature-Sliced Design)
 ├── tools/                                     # gavel-specific Bazel tooling kept in-repo

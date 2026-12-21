@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/apps/cli/mcp/executor"
+	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
 func TestRun_EchoCommand(t *testing.T) {

@@ -101,7 +101,7 @@ A directory or Bazel target scope within a Gavelspace that Gavel analyzes.
   (generated/vendored code). Each must resolve within `targetPattern`.
 - `languages` — list of Language in the project
 - `defaultBranch` — branch used as baseline for tracking (default: `main`)
-- `qualityGate` — quality gate configuration (VO)
+- `gatePolicy` — the quality gate as plain configuration (`project/valueobjects/gatepolicy`, VO). It knows nothing of evidence; casefile owns the evaluating `qualitygate` and builds it with `qualitygate.FromPolicy`
 - `architecturePolicy` — optional ArchitecturePolicy (layers + deny rules)
 - `baselines` — per-branch Baseline snapshots (fingerprints, arch IDs, coverage
   percent, per-file coverage). Updated when the verdict passes; ratcheted on fail.
@@ -110,7 +110,7 @@ A directory or Bazel target scope within a Gavelspace that Gavel analyzes.
 Project by `ProjectID` (not contained in memory).
 
 **Behavior:**
-- `UpdateQualityGate(qualityGate)` — replaces quality gate config, emits `QualityGateUpdated`
+- `UpdateGatePolicy(policy)` — replaces the gate policy, emits `QualityGateUpdated`
 - `UpdateLanguages(languages)` — replaces language list, emits `LanguagesUpdated`
 - `UpdateTargetPattern(pattern)` — replaces the target pattern, emits `TargetPatternUpdated`
 - `UpdateExcludePatterns(patterns)` — replaces the exclude list (validated within
@@ -125,17 +125,18 @@ Project by `ProjectID` (not contained in memory).
   `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`; `name` non-empty;
   `targetPattern` valid Bazel pattern (`//pkg/...`, `//pkg:target`, `//pkg`);
   each `excludePattern` valid and resolving within `targetPattern`;
-  `defaultBranch` non-empty; `qualityGate` is a valid VO; each `Language`
+  `defaultBranch` non-empty; `gatePolicy` is a valid VO; each `Language`
   validated by its constructor.
 - **Events to keep emitting**: `QualityGateUpdated`, `LanguagesUpdated`,
   `TargetPatternUpdated`, `ExcludePatternsUpdated`, `ArchitecturePolicyUpdated`
   on the matching `Update*`. Wholesale replacement, not partial mutation.
 - **Tests to re-run / extend**: `core/domain/project/model/*_test.go` for
-  invariants and event emission. Sub-model: `core/domain/project/model/qualitygate/*_test.go`
-  for strategy / rule validation. Application:
+  invariants and event emission. Sub-models: `core/domain/project/valueobjects/gatepolicy/*_test.go`
+  for policy validation and `core/domain/casefile/model/qualitygate/from_policy_test.go`
+  for turning a policy into a gate. Application:
   `core/application/project/{updatequalitygate,updatelanguages}/handler_test.go`.
 - **File map**: `core/domain/project/model/{project.go, project_id.go, events.go, errors.go}`
-  + `core/domain/project/model/qualitygate/*.go`
+  + `core/domain/project/valueobjects/{gatepolicy,language}/*.go`
   + `core/domain/project/service/repository.go`.
 
 ---
@@ -438,7 +439,7 @@ tools can report languages that Gavel does not have in its catalog.
 - `name` — language identifier, normalized to lowercase (e.g. "java", "go",
   "typescript"). "Java" and "java" are the same Language.
 
-Equality by `name`. Used in `Project.languages` and `LanguageCoverage.language`.
+Equality by `name`. Owned by the project context (`project/valueobjects/language`); casefile depends on it for `LanguageCoverage.language`.
 
 ### LanguageCoverage
 
@@ -519,7 +520,7 @@ Determines how a QualityGateRule affects the final verdict:
 
 ### QualityGate
 
-Configurable per project. Defines how each evidence subtype is evaluated.
+Owned by casefile (`casefile/model/qualitygate`), next to the evidence it evaluates and `CaseFile.Judge`. Project stores only its configuration (`gatepolicy.Policy`); the judge use case turns it into a gate with `FromPolicy`. Defines how each evidence subtype is evaluated.
 
 **Structure:**
 - Collection of `QualityGateRule` (one per subtype enabled in the project)
@@ -625,7 +626,7 @@ exposed via the `OccurredAt()` method.
 
 ```
 Gavelspace (1) ──── manages ────► (N) Project
-Project (1) ──── configures ────► (1) QualityGate
+Project (1) ──── configures ────► (1) GatePolicy ──── FromPolicy ────► (1) QualityGate
 Project (1) ──── has history ──► (N) CaseFile (by reference)
 CaseFile (1) ──── contains ────► (N) Evidence
 Evidence (1) ──── has ────► (1) EvidenceContent
@@ -812,12 +813,12 @@ core/domain/
 event/                              → (stdlib only)
 failure/                            → (stdlib only)
 casefile/model/evidence/            → (none from core)
-project/model/qualitygate/          → casefile/model/evidence/
-project/model/                      → casefile/model/evidence/ + project/model/qualitygate/ + event/
+casefile/model/qualitygate/          → casefile/model/evidence/
+project/model/                      → casefile/model/evidence/ + casefile/model/qualitygate/ + event/
 project/service/                    → project/model/
 gavelspace/model/                   → project/model/ (for ProjectID) + event/
 gavelspace/service/                 → gavelspace/model/
-casefile/model/                     → casefile/model/evidence/ + project/model/qualitygate/ + project/model/ (for ProjectID) + event/
+casefile/model/                     → casefile/model/evidence/ + casefile/model/qualitygate/ + project/model/ (for ProjectID) + event/
 casefile/service/                   → casefile/model/ + casefile/model/evidence/ + project/model/
 ```
 
@@ -853,7 +854,7 @@ not construction site.
 
 QualityGate is a value object of Project, replaced wholesale via
 `UpdateQualityGate`. It is owned by Project and has no independent
-identity or persistence. `project/model/qualitygate/` mirrors the same
+identity or persistence. `casefile/model/qualitygate/` mirrors the same
 pattern as `casefile/model/evidence/`: ownership reflected in the package
 tree, sub-model under `model/`.
 

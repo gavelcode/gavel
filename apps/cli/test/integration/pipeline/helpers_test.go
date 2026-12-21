@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/application/casefile/classify"
@@ -22,7 +24,6 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/lcov"
 	memcasefile "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	"github.com/usegavel/gavel/core/infrastructure/casefile/sarif"
@@ -128,9 +129,9 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 
 type projectOption func(t *testing.T, p *projectmodel.Project)
 
-func withGate(gate qualitygate.Gate) projectOption {
+func withGate(gate gatepolicy.Policy) projectOption {
 	return func(_ *testing.T, p *projectmodel.Project) {
-		p.UpdateQualityGate(gate, time.Now().UTC())
+		p.UpdateGatePolicy(gate, time.Now().UTC())
 	}
 }
 
@@ -155,11 +156,11 @@ func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key strin
 	return project
 }
 
-func mustBuildZeroToleranceGate(t *testing.T) qualitygate.Gate {
+func mustBuildZeroToleranceGate(t *testing.T) gatepolicy.Policy {
 	t.Helper()
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	return gate
 }

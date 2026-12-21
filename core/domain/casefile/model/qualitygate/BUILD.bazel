@@ -4,6 +4,7 @@ go_library(
     name = "qualitygate",
     srcs = [
         "errors.go",
+        "from_policy.go",
         "gate.go",
         "outcome.go",
         "rule.go",
@@ -15,7 +16,7 @@ go_library(
         "strategy_percent.go",
         "strategy_zero.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/domain/project/model/qualitygate",
+    importpath = "github.com/usegavel/gavel/core/domain/casefile/model/qualitygate",
     visibility = ["//visibility:public"],
     deps = [
         "//core/domain/casefile/model/evidence",
@@ -23,6 +24,7 @@ go_library(
         "//core/domain/casefile/model/evidence/coverage",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/evidence/license",
+        "//core/domain/project/valueobjects/gatepolicy",
         "//core/domain/shared/failure",
     ],
 )
@@ -31,6 +33,7 @@ go_test(
     name = "qualitygate_test",
     srcs = [
         "equal_test.go",
+        "from_policy_test.go",
         "gate_test.go",
         "outcome_test.go",
         "rule_test.go",
@@ -48,6 +51,7 @@ go_test(
         "//core/domain/casefile/model/evidence/coverage",
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/evidence/license",
+        "//core/domain/project/valueobjects/gatepolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

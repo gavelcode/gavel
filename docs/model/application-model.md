@@ -79,7 +79,7 @@ implementation lives in `core/infrastructure/<bc>/postgres/` (or
 |------|---------|---------------------|
 | `project/create` + `gavelspace/registerproject` | Two-step ingest: create Project (tx 1) then register ProjectRef (tx 2) | Project, Gavelspace |
 | `gavelspace/removeproject` | Remove ProjectRef from Gavelspace (Project entity preserved) | Gavelspace |
-| `project/updatequalitygate` | Replace a Project's quality gate | Project |
+| `project/updatequalitygate` | Replace a Project's gate policy (validated by building the gate) | Project |
 | `project/updatelanguages` | Replace a Project's language list | Project |
 
 ### Analysis use cases (CaseFile)
@@ -89,7 +89,7 @@ implementation lives in `core/infrastructure/<bc>/postgres/` (or
 | `casefile/ingestfindings` | Parse bytes via format parser → Evidence (findings-based subtype) | CLI-facing; uses `ingestfindings.Parser` interface |
 | `casefile/ingestcoverage` | Parse bytes via format parser → Evidence (coverage subtype) | CLI-facing; uses `ingestcoverage.Parser` interface |
 | `casefile/classify` | Compare current findings against a branch baseline → TrackingResult | Internal orchestration primitive |
-| `casefile/judge` | Load CaseFile + load Project's QualityGate + Judge + Save | Canonical "evaluate this case file" |
+| `casefile/judge` | Load CaseFile + load Project + build QualityGate from its gate policy + Judge + Save | Canonical "evaluate this case file" |
 | `casefile/submit` | End-to-end server flow: create CaseFile, add evidences, classify, judge, save | Composes `judge` + `classify` |
 
 ## Use case structure

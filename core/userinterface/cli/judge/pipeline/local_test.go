@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,11 +22,9 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/application/casefile/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
 )
@@ -442,13 +442,12 @@ func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRep
 	t.Helper()
 	project, err := projectmodel.NewProject(tenant.LocalTenantID, "web", "web", "//apps/web/...")
 	require.NoError(t, err)
-	pct, err := qualitygate.NewMinPercentage(90)
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }

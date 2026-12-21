@@ -20,7 +20,7 @@ go_test(
         "//core/domain/casefile/model/evidence",
         "//core/domain/iam/model/tenant",
         "//core/domain/project/model",
-        "//core/domain/project/model/qualitygate",
+        "//core/domain/project/valueobjects/gatepolicy",
         "//core/infrastructure/casefile/lcov",
         "//core/infrastructure/casefile/memory",
         "//core/infrastructure/casefile/sarif",

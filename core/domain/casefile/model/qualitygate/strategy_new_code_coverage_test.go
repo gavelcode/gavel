@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 )
 
 func TestMinNewCodeCoverageShouldPassAboveThreshold(t *testing.T) {

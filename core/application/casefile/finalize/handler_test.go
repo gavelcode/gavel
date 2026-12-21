@@ -22,7 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -124,7 +124,7 @@ func TestExecuteUpdatesBaselineWhenVerdictPasses(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 85.0)
@@ -185,7 +185,7 @@ func TestExecuteSeedsBaselineOnFirstFailure(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1", "fp-2"}, 85.0)
@@ -220,7 +220,7 @@ func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 	cov := 75.0
 	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, &cov, nil)
 	gate := mustFailingGate()
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
@@ -310,7 +310,7 @@ func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *tes
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, nil, nil)
-	project.UpdateQualityGate(mustFailingGate(), time.Now())
+	project.UpdateGatePolicy(mustFailingGate(), time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
@@ -361,15 +361,17 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
-	archRule, err := qualitygate.NewRule(evidence.SubtypeArchitecture, mustMaxViolations(t, 0))
+	archRule, err := gatepolicy.NewRule("architecture", gatepolicy.StrategyMaxViolations,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0))
 	require.NoError(t, err)
-	covRule, err := qualitygate.NewRule(evidence.SubtypeCoverage, mustMinPercentage(t, 90))
+	covRule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{archRule, covRule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{archRule, covRule})
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	now := time.Now().UTC()
@@ -400,20 +402,6 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	}
 	assert.False(t, passedBySubtype[evidence.SubtypeArchitecture.String()], "the architecture rule must fail on the new violation")
 	assert.True(t, passedBySubtype[evidence.SubtypeCoverage.String()], "the coverage rule must not fail a run that measured no coverage")
-}
-
-func mustMaxViolations(t *testing.T, limit int) qualitygate.MaxViolations {
-	t.Helper()
-	strategy, err := qualitygate.NewMaxViolations(limit)
-	require.NoError(t, err)
-	return strategy
-}
-
-func mustMinPercentage(t *testing.T, floor float64) qualitygate.MinPercentage {
-	t.Helper()
-	strategy, err := qualitygate.NewMinPercentage(floor)
-	require.NoError(t, err)
-	return strategy
 }
 
 func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {
@@ -456,7 +444,7 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"fp-existing"}, nil, nil, nil)
 	gate := mustFailingGate()
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -571,18 +559,15 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCodeQuality,
-		qualitygate.NewZeroTolerance(),
-		qualitygate.WithMinResolved(2),
-	)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance,
+		gatepolicy.WithMinResolved(2))
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
@@ -606,18 +591,15 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCodeQuality,
-		qualitygate.NewZeroTolerance(),
-		qualitygate.WithMinResolved(1),
-	)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance,
+		gatepolicy.WithMinResolved(1))
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
@@ -638,21 +620,17 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
-	pct, err := qualitygate.NewMinPercentage(50)
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50),
+		gatepolicy.WithMinDelta(0))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCoverage,
-		pct,
-		qualitygate.WithMinDelta(0),
-	)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", nil, nil, &prevCov, nil)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 75.0)
@@ -673,21 +651,17 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 
-	pct, err := qualitygate.NewMinPercentage(50)
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50),
+		gatepolicy.WithMinDelta(0))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCoverage,
-		pct,
-		qualitygate.WithMinDelta(0),
-	)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", nil, nil, &prevCov, nil)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 80.0)
@@ -766,7 +740,7 @@ func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "feature-x", []string{"fp-1", "fp-2"}, 85.0)
@@ -803,7 +777,7 @@ func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"original-fp"}, []string{"original-arch"}, nil, nil)
 	gate := mustFailingGate()
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "feature-y", []string{"fp-new"})
@@ -831,7 +805,7 @@ func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
@@ -1039,12 +1013,9 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectmodel.Proj
 	return caseF
 }
 
-func mustFailingGate() qualitygate.Gate {
-	rule, _ := qualitygate.NewRule(
-		evidence.SubtypeCodeQuality,
-		qualitygate.NewZeroTolerance(),
-	)
-	gate, _ := qualitygate.NewGate([]qualitygate.Rule{rule})
+func mustFailingGate() gatepolicy.Policy {
+	rule, _ := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	gate, _ := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	return gate
 }
 
@@ -1345,13 +1316,12 @@ func TestExecuteReportsNoBaselineCreatedWhenBaselineUpdateIsDisabled(t *testing.
 	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithoutBaselineUpdate(true)).BaselineCreated)
 }
 
-func coverageGate(t *testing.T) qualitygate.Gate {
+func coverageGate(t *testing.T) gatepolicy.Policy {
 	t.Helper()
-	pct, err := qualitygate.NewMinPercentage(80)
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	return gate
 }
@@ -1380,7 +1350,7 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			projRepo := newFakeProjectRepo()
 			project := mustProject(t, "test", "test", "//test/...")
-			project.UpdateQualityGate(coverageGate(t), time.Now())
+			project.UpdateGatePolicy(coverageGate(t), time.Now())
 			projRepo.seed(project)
 
 			result := executeUnmeasured(t, project, projRepo, opts...)

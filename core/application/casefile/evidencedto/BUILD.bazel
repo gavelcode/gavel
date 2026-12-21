@@ -27,6 +27,7 @@ go_library(
         "//core/domain/casefile/model/evidence/license",
         "//core/domain/casefile/model/evidence/toolexecution",
         "//core/domain/casefile/model/tracking",
+        "//core/domain/project/valueobjects/language",
         "//core/domain/shared/failure",
     ],
 )
@@ -46,6 +47,7 @@ go_test(
         "//core/domain/casefile/model/evidence/finding",
         "//core/domain/casefile/model/evidence/license",
         "//core/domain/casefile/model/evidence/toolexecution",
+        "//core/domain/project/valueobjects/language",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

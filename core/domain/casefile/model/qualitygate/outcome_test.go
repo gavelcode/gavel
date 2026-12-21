@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 )
 
 func TestNewRuleOutcome(t *testing.T) {

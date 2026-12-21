@@ -87,9 +87,9 @@ func buildView(gavelspace gavelspacemodel.Gavelspace, projects []projectmodel.Pr
 		}
 
 		var rules []GateRuleView
-		for _, r := range project.Gate().Rules() {
+		for _, r := range project.GatePolicy().Rules() {
 			rules = append(rules, GateRuleView{
-				Subtype: r.Subtype().String(),
+				Subtype: r.Subtype(),
 			})
 		}
 

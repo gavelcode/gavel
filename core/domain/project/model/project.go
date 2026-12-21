@@ -8,10 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/project/model/archpolicy"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	"github.com/usegavel/gavel/core/domain/shared/event"
 )
 
@@ -30,11 +30,11 @@ type Project struct {
 	name               string
 	targetPattern      string
 	excludePatterns    []string
-	languages          []coverage.Language
+	languages          []language.Language
 	toolSelection      map[string][]string
 	bridges            []Bridge
 	defaultBranch      string
-	qualityGate        qualitygate.Gate
+	gatePolicy         gatepolicy.Policy
 	architecturePolicy *archpolicy.Policy
 	baselines          map[string]Baseline
 	events             []event.DomainEvent
@@ -63,8 +63,8 @@ func NewProject(tenantID tenant.TenantID, key, name, targetPattern string) (Proj
 
 func ReconstituteProject(
 	projectID ProjectID, tenantID tenant.TenantID, key, name, targetPattern, branch string,
-	languages []coverage.Language,
-	qualityGate qualitygate.Gate,
+	languages []language.Language,
+	gatePolicy gatepolicy.Policy,
 	architecturePolicy *archpolicy.Policy,
 	baselines map[string]Baseline,
 ) (Project, error) {
@@ -77,7 +77,7 @@ func ReconstituteProject(
 	if strings.TrimSpace(branch) == "" {
 		return Project{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidProject)
 	}
-	copied := make([]coverage.Language, len(languages))
+	copied := make([]language.Language, len(languages))
 	copy(copied, languages)
 	var blCopy map[string]Baseline
 	if len(baselines) > 0 {
@@ -94,7 +94,7 @@ func ReconstituteProject(
 		targetPattern:      targetPattern,
 		defaultBranch:      branch,
 		languages:          copied,
-		qualityGate:        qualityGate,
+		gatePolicy:         gatePolicy,
 		architecturePolicy: architecturePolicy,
 		baselines:          blCopy,
 	}, nil
@@ -124,8 +124,8 @@ func validateTargetPattern(targetPattern string) error {
 	return nil
 }
 
-func (p *Project) UpdateQualityGate(qg qualitygate.Gate, occurredAt time.Time) {
-	p.qualityGate = qg
+func (p *Project) UpdateGatePolicy(policy gatepolicy.Policy, occurredAt time.Time) {
+	p.gatePolicy = policy
 	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
 }
 
@@ -138,8 +138,8 @@ func (p *Project) UpdateTargetPattern(targetPattern string, occurredAt time.Time
 	return nil
 }
 
-func (p *Project) UpdateLanguages(languages []coverage.Language, occurredAt time.Time) {
-	copied := make([]coverage.Language, len(languages))
+func (p *Project) UpdateLanguages(languages []language.Language, occurredAt time.Time) {
+	copied := make([]language.Language, len(languages))
 	copy(copied, languages)
 	p.languages = copied
 	p.events = append(p.events, NewLanguagesUpdated(p.id, occurredAt))
@@ -250,14 +250,14 @@ func (p Project) DefaultBranch() string {
 	return p.defaultBranch
 }
 
-func (p Project) Languages() []coverage.Language {
-	copied := make([]coverage.Language, len(p.languages))
+func (p Project) Languages() []language.Language {
+	copied := make([]language.Language, len(p.languages))
 	copy(copied, p.languages)
 	return copied
 }
 
-func (p Project) Gate() qualitygate.Gate {
-	return p.qualityGate
+func (p Project) GatePolicy() gatepolicy.Policy {
+	return p.gatePolicy
 }
 
 func (p *Project) UpdateArchitecturePolicy(policy archpolicy.Policy, occurredAt time.Time) {

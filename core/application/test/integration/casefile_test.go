@@ -18,11 +18,10 @@ import (
 	"github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
 )
 
 func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
@@ -30,7 +29,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	handler := newSubmitHandler(cfRepo, projRepo)
@@ -56,7 +55,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustZeroToleranceGate(t)
-	project.UpdateQualityGate(gate, time.Now())
+	project.UpdateGatePolicy(gate, time.Now())
 	projRepo.seed(project)
 
 	handler := newSubmitHandler(cfRepo, projRepo)
@@ -81,7 +80,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	handler := newSubmitHandler(cfRepo, projRepo)
@@ -116,7 +115,7 @@ func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	createH := createcasefile.NewHandler(cfRepo, projRepo)
@@ -163,7 +162,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateBaseline("main", []string{"fp-existing"}, nil, nil, nil)
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	handler := newSubmitHandler(cfRepo, projRepo)
@@ -186,7 +185,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	projRepo := newFakeProjectRepo()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateQualityGate(qualitygate.Gate{}, time.Now())
+	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
 	handler := newSubmitHandler(cfRepo, projRepo)
@@ -249,14 +248,11 @@ func mustSubmitCommand(
 	return cmd
 }
 
-func mustZeroToleranceGate(t *testing.T) qualitygate.Gate {
+func mustZeroToleranceGate(t *testing.T) gatepolicy.Policy {
 	t.Helper()
-	rule, err := qualitygate.NewRule(
-		evidence.SubtypeCodeQuality,
-		qualitygate.NewZeroTolerance(),
-	)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
 	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	return gate
 }

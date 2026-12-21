@@ -1,14 +1,18 @@
 package coverage
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
+)
 
 type LanguageStats struct {
-	language     Language
+	language     language.Language
 	totalLines   int
 	coveredLines int
 }
 
-func NewLanguageStats(language Language, totalLines, coveredLines int) (LanguageStats, error) {
+func NewLanguageStats(lang language.Language, totalLines, coveredLines int) (LanguageStats, error) {
 	if totalLines < 0 {
 		return LanguageStats{}, fmt.Errorf("%w: totalLines must be >= 0", ErrInvalidLanguageStats)
 	}
@@ -20,15 +24,15 @@ func NewLanguageStats(language Language, totalLines, coveredLines int) (Language
 	}
 
 	return LanguageStats{
-		language:     language,
+		language:     lang,
 		totalLines:   totalLines,
 		coveredLines: coveredLines,
 	}, nil
 }
 
-func (lc LanguageStats) Language() Language { return lc.language }
-func (lc LanguageStats) TotalLines() int    { return lc.totalLines }
-func (lc LanguageStats) CoveredLines() int  { return lc.coveredLines }
+func (lc LanguageStats) Language() language.Language { return lc.language }
+func (lc LanguageStats) TotalLines() int             { return lc.totalLines }
+func (lc LanguageStats) CoveredLines() int           { return lc.coveredLines }
 
 func (lc LanguageStats) Percent() float64 {
 	if lc.totalLines == 0 {

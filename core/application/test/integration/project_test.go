@@ -85,9 +85,9 @@ func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
 	updated, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 
-	rules := updated.Gate().Rules()
+	rules := updated.GatePolicy().Rules()
 	require.Len(t, rules, 1)
-	assert.Equal(t, "code_quality", rules[0].Subtype().String())
+	assert.Equal(t, "code_quality", rules[0].Subtype())
 }
 
 func TestProjectLifecycle_UpdateLanguages(t *testing.T) {
@@ -185,6 +185,6 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	assert.Equal(t, "go", languages[0].String())
 	assert.Equal(t, "typescript", languages[1].String())
 
-	rules := final.Gate().Rules()
+	rules := final.GatePolicy().Rules()
 	require.Len(t, rules, 2)
 }

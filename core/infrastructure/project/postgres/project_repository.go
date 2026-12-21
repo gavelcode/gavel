@@ -8,11 +8,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/infrastructure/platform/database"
 )
@@ -86,13 +86,16 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 		return err
 	}
 
-	for sortOrder, rule := range project.Gate().Rules() {
-		strategyType, strategyParams := serializeStrategy(rule.Strategy())
+	for sortOrder, rule := range project.GatePolicy().Rules() {
+		strategyType, strategyParams, err := serializeRule(rule)
+		if err != nil {
+			return err
+		}
 		_, err = transaction.ExecContext(ctx, `
 			INSERT INTO project_quality_gate_rules
 			    (project_id, subtype, strategy_type, strategy_params, sort_order)
 			VALUES (?, ?, ?, ?, ?)
-		`, project.ID().UUID(), rule.Subtype().String(),
+		`, project.ID().UUID(), rule.Subtype(),
 			strategyType, strategyParams, sortOrder)
 		if err != nil {
 			return err
@@ -131,7 +134,7 @@ func (r *Repository) findProject(ctx context.Context, query string, tenantID ten
 		return model.Project{}, fmt.Errorf("load languages: %w", err)
 	}
 
-	qualityGate, err := r.loadQualityGate(ctx, idVal)
+	gatePolicy, err := r.loadGatePolicy(ctx, idVal)
 	if err != nil {
 		return model.Project{}, fmt.Errorf("load quality gate: %w", err)
 	}
@@ -141,10 +144,10 @@ func (r *Repository) findProject(ctx context.Context, query string, tenantID ten
 		return model.Project{}, fmt.Errorf("load baselines: %w", err)
 	}
 
-	return model.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, qualityGate, nil, baselines)
+	return model.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil, baselines)
 }
 
-func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]coverage.Language, error) {
+func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT language FROM project_languages WHERE project_id = ?
 	`, projectID)
@@ -153,13 +156,13 @@ func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]
 	}
 	defer func() { _ = rows.Close() }()
 
-	var languages []coverage.Language
+	var languages []language.Language
 	for rows.Next() {
 		var langStr string
 		if err := rows.Scan(&langStr); err != nil {
 			return nil, err
 		}
-		lang, err := coverage.NewLanguage(langStr)
+		lang, err := language.NewLanguage(langStr)
 		if err != nil {
 			return nil, err
 		}
@@ -168,43 +171,41 @@ func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]
 	return languages, rows.Err()
 }
 
-func (r *Repository) loadQualityGate(ctx context.Context, projectID uuid.UUID) (qualitygate.Gate, error) {
+func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatepolicy.Policy, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT subtype, strategy_type, strategy_params
 		FROM project_quality_gate_rules
 		WHERE project_id = ? ORDER BY sort_order
 	`, projectID)
 	if err != nil {
-		return qualitygate.Gate{}, err
+		return gatepolicy.Policy{}, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	var rules []qualitygate.Rule
+	var rules []gatepolicy.Rule
 	for rows.Next() {
-		var subtypeStr, strategyType, strategyParams string
-		if err := rows.Scan(&subtypeStr, &strategyType, &strategyParams); err != nil {
-			return qualitygate.Gate{}, err
+		var subtype, strategyType, strategyParams string
+		if err := rows.Scan(&subtype, &strategyType, &strategyParams); err != nil {
+			return gatepolicy.Policy{}, err
 		}
-
-		subtype, err := evidence.NewSubtype(subtypeStr)
+		rule, err := deserializeRule(subtype, strategyType, strategyParams)
 		if err != nil {
-			return qualitygate.Gate{}, err
-		}
-		strategy, err := deserializeStrategy(strategyType, strategyParams)
-		if err != nil {
-			return qualitygate.Gate{}, fmt.Errorf("deserialize strategy %q: %w", strategyType, err)
-		}
-		rule, err := qualitygate.NewRule(subtype, strategy)
-		if err != nil {
-			return qualitygate.Gate{}, err
+			return gatepolicy.Policy{}, fmt.Errorf("deserialize strategy %q: %w", strategyType, err)
 		}
 		rules = append(rules, rule)
 	}
 	if err := rows.Err(); err != nil {
-		return qualitygate.Gate{}, err
+		return gatepolicy.Policy{}, err
 	}
 
-	return qualitygate.NewGate(rules)
+	policy, err := gatepolicy.NewPolicy(rules)
+	if err != nil {
+		return gatepolicy.Policy{}, err
+	}
+	if _, err := qualitygate.FromPolicy(policy); err != nil {
+		return gatepolicy.Policy{}, err
+	}
+	return policy, nil
 }
 
 func (r *Repository) replaceBaselines(ctx context.Context, transaction *database.Tx, project model.Project) error {
@@ -322,85 +323,4 @@ func unmarshalFileCoverage(data []byte) ([]model.FileCoverageEntry, error) {
 		entries = append(entries, entry)
 	}
 	return entries, nil
-}
-
-func serializeStrategy(s qualitygate.Strategy) (string, string) {
-	switch strategy := s.(type) {
-	case qualitygate.ZeroTolerance:
-		return "zero_tolerance", "{}"
-	case qualitygate.CountBySeverity:
-		params, _ := json.Marshal(map[string]int{
-			"maxError": strategy.MaxError(), "maxWarning": strategy.MaxWarning(), "maxNote": strategy.MaxNote(),
-		})
-		return "count_by_severity", string(params)
-	case qualitygate.MinPercentage:
-		params, _ := json.Marshal(map[string]float64{"min": strategy.Min()})
-		return "min_percentage", string(params)
-	case qualitygate.ForbiddenList:
-		params, _ := json.Marshal(map[string][]string{"forbidden": strategy.Forbidden()})
-		return "forbidden_list", string(params)
-	case qualitygate.MaxViolations:
-		params, _ := json.Marshal(map[string]int{"max": strategy.Max()})
-		return "max_violations", string(params)
-	case qualitygate.MinNewCodeCoverage:
-		params, _ := json.Marshal(map[string]float64{"min": strategy.Min()})
-		return "min_new_code_coverage", string(params)
-	}
-	return "unknown", "{}"
-}
-
-func deserializeStrategy(strategyType, paramsJSON string) (qualitygate.Strategy, error) {
-	switch strategyType {
-	case "zero_tolerance":
-		return qualitygate.NewZeroTolerance(), nil
-
-	case "count_by_severity":
-		var params struct {
-			MaxError   int `json:"maxError"`
-			MaxWarning int `json:"maxWarning"`
-			MaxNote    int `json:"maxNote"`
-		}
-		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return nil, fmt.Errorf("unmarshal count_by_severity params: %w", err)
-		}
-		return qualitygate.NewCountBySeverity(params.MaxError, params.MaxWarning, params.MaxNote)
-
-	case "min_percentage":
-		var params struct {
-			Min float64 `json:"min"`
-		}
-		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return nil, fmt.Errorf("unmarshal min_percentage params: %w", err)
-		}
-		return qualitygate.NewMinPercentage(params.Min)
-
-	case "forbidden_list":
-		var params struct {
-			Forbidden []string `json:"forbidden"`
-		}
-		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return nil, fmt.Errorf("unmarshal forbidden_list params: %w", err)
-		}
-		return qualitygate.NewForbiddenList(params.Forbidden)
-
-	case "max_violations":
-		var params struct {
-			Max int `json:"max"`
-		}
-		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return nil, fmt.Errorf("unmarshal max_violations params: %w", err)
-		}
-		return qualitygate.NewMaxViolations(params.Max)
-
-	case "min_new_code_coverage":
-		var params struct {
-			Min float64 `json:"min"`
-		}
-		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return nil, fmt.Errorf("unmarshal min_new_code_coverage params: %w", err)
-		}
-		return qualitygate.NewMinNewCodeCoverage(params.Min)
-	}
-
-	return nil, fmt.Errorf("unknown strategy type %q", strategyType)
 }

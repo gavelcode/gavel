@@ -10,10 +10,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
+	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/shared/failure"
 	"github.com/usegavel/gavel/core/infrastructure/gavelspace/gavelconfig"
 )
+
+func gateOf(t *testing.T, project projectmodel.Project) qualitygate.Gate {
+	t.Helper()
+	gate, err := qualitygate.FromPolicy(project.GatePolicy())
+	require.NoError(t, err)
+	return gate
+}
 
 func locateGavelYaml(t *testing.T) string {
 	t.Helper()
@@ -192,7 +200,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -217,7 +225,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -240,7 +248,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -269,7 +277,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	assert.Len(t, qg.Rules(), 4)
 }
 
@@ -287,7 +295,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -312,7 +320,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -353,7 +361,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -377,7 +385,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -401,7 +409,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -442,7 +450,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 2)
 
@@ -511,7 +519,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	assert.Empty(t, qg.Rules())
 }
 
@@ -590,7 +598,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := config.Projects()[0].Gate()
+	qg := gateOf(t, config.Projects()[0])
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 

@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 type Command struct {
 	tenantID  string
 	projectID string
-	languages []coverage.Language
+	languages []language.Language
 }
 
 func NewCommand(tenantID, projectID string, languages []string) (Command, error) {
@@ -33,10 +33,10 @@ func NewCommand(tenantID, projectID string, languages []string) (Command, error)
 
 func (c Command) TenantID() string { return c.tenantID }
 
-func parseLanguages(names []string) ([]coverage.Language, error) {
-	parsed := make([]coverage.Language, 0, len(names))
+func parseLanguages(names []string) ([]language.Language, error) {
+	parsed := make([]language.Language, 0, len(names))
 	for i, name := range names {
-		lang, err := coverage.NewLanguage(name)
+		lang, err := language.NewLanguage(name)
 		if err != nil {
 			return nil, fmt.Errorf("%w: languages[%d]: %s", ErrInvalidCommand, i, err.Error())
 		}
@@ -47,8 +47,8 @@ func parseLanguages(names []string) ([]coverage.Language, error) {
 
 func (c Command) ProjectID() string { return c.projectID }
 
-func (c Command) Languages() []coverage.Language {
-	copied := make([]coverage.Language, len(c.languages))
+func (c Command) Languages() []language.Language {
+	copied := make([]language.Language, len(c.languages))
 	copy(copied, c.languages)
 	return copied
 }

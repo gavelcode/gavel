@@ -8,18 +8,18 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/application/gavelspace/loadgavelspace"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	gavelspacemodel "github.com/usegavel/gavel/core/domain/gavelspace/model"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
 	"github.com/usegavel/gavel/core/domain/project/model/archpolicy"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
 	"github.com/usegavel/gavel/core/userinterface/cli/projects"
 )
 
@@ -47,11 +47,12 @@ func newGavelspace(t *testing.T, name string) gavelspacemodel.Gavelspace {
 
 func newProjectWithGate(t *testing.T, name, pattern string) projectmodel.Project {
 	t.Helper()
-	strategy, err := qualitygate.NewCountBySeverity(0, 0, 0)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 0),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 0))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, strategy)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	proj, err := projectmodel.ReconstituteProject(
 		projectmodel.NewProjectID(testUUID),
@@ -77,7 +78,7 @@ func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectmodel.P
 		projectmodel.NewProjectID(testUUID),
 		tenant.LocalTenantID,
 		name+"-key", name, pattern, "main",
-		nil, qualitygate.Gate{}, &policy, nil,
+		nil, gatepolicy.Policy{}, &policy, nil,
 	)
 	require.NoError(t, err)
 	return proj

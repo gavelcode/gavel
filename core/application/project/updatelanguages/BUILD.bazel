@@ -12,10 +12,10 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/application/shared/event",
-        "//core/domain/casefile/model/evidence/coverage",
         "//core/domain/iam/model/tenant",
         "//core/domain/project/model",
         "//core/domain/project/service",
+        "//core/domain/project/valueobjects/language",
         "//core/domain/shared/failure",
     ],
 )

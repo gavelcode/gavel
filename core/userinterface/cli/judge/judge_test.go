@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,12 +30,10 @@ import (
 	corejudge "github.com/usegavel/gavel/core/application/casefile/judge"
 	"github.com/usegavel/gavel/core/application/casefile/submit"
 	"github.com/usegavel/gavel/core/application/gavelspace/loadgavelspace"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/finding"
 	gavelspacemodel "github.com/usegavel/gavel/core/domain/gavelspace/model"
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	projectmodel "github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
 	casefilememory "github.com/usegavel/gavel/core/infrastructure/casefile/memory"
 	projectmemory "github.com/usegavel/gavel/core/infrastructure/project/memory"
 	"github.com/usegavel/gavel/core/userinterface/cli/judge/pipeline"
@@ -616,16 +616,17 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 
 func newProjectWithGate(t *testing.T, key, pattern string) projectmodel.Project {
 	t.Helper()
-	strategy, err := qualitygate.NewCountBySeverity(0, 0, 0)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 0),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 0))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, strategy)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
 	p, err := projectmodel.NewProject(tenant.LocalTenantID, key, key, pattern)
 	require.NoError(t, err)
-	p.UpdateQualityGate(gate, time.Now())
+	p.UpdateGatePolicy(gate, time.Now())
 	return p
 }
 
@@ -1173,14 +1174,13 @@ func TestEmitResults_ShowsTheCoverageWarningWithoutTheBuildWarning(t *testing.T)
 
 func projectWithCoverageRule(t *testing.T) projectmodel.Project {
 	t.Helper()
-	strategy, err := qualitygate.NewMinPercentage(90)
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
 	require.NoError(t, err)
-	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, strategy)
-	require.NoError(t, err)
-	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	p := newProject(t, "web", "//apps/web/...")
-	p.UpdateQualityGate(gate, time.Now())
+	p.UpdateGatePolicy(gate, time.Now())
 	return p
 }
 

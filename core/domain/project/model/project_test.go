@@ -7,10 +7,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
+
 	"github.com/usegavel/gavel/core/domain/iam/model/tenant"
 	"github.com/usegavel/gavel/core/domain/project/model"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/domain/project/valueobjects/language"
 )
 
 var (
@@ -229,17 +230,19 @@ func TestNewProjectGeneratesUniqueIDs(t *testing.T) {
 	assert.False(t, proj1.ID().Equal(p2.ID()))
 }
 
-func TestProjectUpdateQualityGate(t *testing.T) {
+func TestProjectUpdateGatePolicy(t *testing.T) {
 	project, err := model.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
 	require.NoError(t, err)
 	project.ClearEvents()
 
-	qGate, err := qualitygate.NewGate(nil)
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
-	project.UpdateQualityGate(qGate, testTime)
+	project.UpdateGatePolicy(policy, testTime)
 
-	assert.Equal(t, qGate, project.Gate())
+	assert.True(t, policy.Equal(project.GatePolicy()))
 
 	events := project.Events()
 	require.Len(t, events, 1)
@@ -253,12 +256,12 @@ func TestProjectUpdateLanguages(t *testing.T) {
 	require.NoError(t, err)
 	project.ClearEvents()
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	golang, err := coverage.NewLanguage("go")
+	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
-	languages := []coverage.Language{java, golang}
+	languages := []language.Language{java, golang}
 	project.UpdateLanguages(languages, testTime)
 
 	got := project.Languages()
@@ -349,12 +352,12 @@ func TestProjectLanguagesDefensiveCopy(t *testing.T) {
 	project, err := model.NewProject(testTenant, "my-service", "my-service", "//my-service/...")
 	require.NoError(t, err)
 
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
-	golang, err := coverage.NewLanguage("go")
+	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
-	input := []coverage.Language{java, golang}
+	input := []language.Language{java, golang}
 	project.UpdateLanguages(input, testTime)
 
 	returned := project.Languages()
@@ -364,10 +367,10 @@ func TestProjectLanguagesDefensiveCopy(t *testing.T) {
 }
 
 func TestReconstituteProject(t *testing.T) {
-	java, err := coverage.NewLanguage("java")
+	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	qGate, err := qualitygate.NewGate(nil)
+	policy0, err := gatepolicy.NewPolicy(nil)
 	require.NoError(t, err)
 	validID := model.NewProjectID(uuid.New())
 
@@ -378,8 +381,8 @@ func TestReconstituteProject(t *testing.T) {
 		projectName   string
 		targetPattern string
 		defaultBranch string
-		languages     []coverage.Language
-		qualityGate   qualitygate.Gate
+		languages     []language.Language
+		gatePolicy    gatepolicy.Policy
 		expectErr     bool
 	}{
 		{
@@ -389,8 +392,8 @@ func TestReconstituteProject(t *testing.T) {
 			projectName:   "my-service",
 			targetPattern: "//my-service/...",
 			defaultBranch: "develop",
-			languages:     []coverage.Language{java},
-			qualityGate:   qGate,
+			languages:     []language.Language{java},
+			gatePolicy:    policy0,
 			expectErr:     false,
 		},
 		{
@@ -400,8 +403,8 @@ func TestReconstituteProject(t *testing.T) {
 			projectName:   "my-service",
 			targetPattern: "",
 			defaultBranch: "main",
-			languages:     []coverage.Language{},
-			qualityGate:   qualitygate.Gate{},
+			languages:     []language.Language{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 		{
@@ -411,8 +414,8 @@ func TestReconstituteProject(t *testing.T) {
 			projectName:   "my-service",
 			targetPattern: "foo/bar",
 			defaultBranch: "main",
-			languages:     []coverage.Language{},
-			qualityGate:   qualitygate.Gate{},
+			languages:     []language.Language{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 		{
@@ -423,7 +426,7 @@ func TestReconstituteProject(t *testing.T) {
 			targetPattern: "//my-service/...",
 			defaultBranch: "main",
 			languages:     nil,
-			qualityGate:   qualitygate.Gate{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 		{
@@ -434,7 +437,7 @@ func TestReconstituteProject(t *testing.T) {
 			targetPattern: "//my-service/...",
 			defaultBranch: "main",
 			languages:     nil,
-			qualityGate:   qualitygate.Gate{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 		{
@@ -445,7 +448,7 @@ func TestReconstituteProject(t *testing.T) {
 			targetPattern: "//my-service/...",
 			defaultBranch: "",
 			languages:     nil,
-			qualityGate:   qualitygate.Gate{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 		{
@@ -456,7 +459,7 @@ func TestReconstituteProject(t *testing.T) {
 			targetPattern: "//my-service/...",
 			defaultBranch: "   ",
 			languages:     nil,
-			qualityGate:   qualitygate.Gate{},
+			gatePolicy:    gatepolicy.Policy{},
 			expectErr:     true,
 		},
 	}
@@ -465,7 +468,7 @@ func TestReconstituteProject(t *testing.T) {
 		t.Run(tcase.name, func(t *testing.T) {
 			project, err := model.ReconstituteProject(
 				tcase.id, testTenant, tcase.key, tcase.projectName, tcase.targetPattern,
-				tcase.defaultBranch, tcase.languages, tcase.qualityGate, nil, nil,
+				tcase.defaultBranch, tcase.languages, tcase.gatePolicy, nil, nil,
 			)
 
 			if tcase.expectErr {
@@ -482,14 +485,14 @@ func TestReconstituteProject(t *testing.T) {
 			assert.Equal(t, tcase.targetPattern, project.TargetPattern())
 			assert.Equal(t, tcase.defaultBranch, project.DefaultBranch())
 			assert.Equal(t, tcase.languages, project.Languages())
-			assert.Equal(t, tcase.qualityGate, project.Gate())
+			assert.Equal(t, tcase.gatePolicy, project.GatePolicy())
 		})
 	}
 }
 
 func TestReconstituteProjectWithBaselines(t *testing.T) {
 	projectID := model.NewProjectID(uuid.New())
-	qGate, err := qualitygate.NewGate(nil)
+	policy0, err := gatepolicy.NewPolicy(nil)
 	require.NoError(t, err)
 
 	cov := 85.5
@@ -500,7 +503,7 @@ func TestReconstituteProjectWithBaselines(t *testing.T) {
 
 	project, err := model.ReconstituteProject(
 		projectID, testTenant, "svc", "svc", "//svc/...", "main",
-		nil, qGate, nil, baselines,
+		nil, policy0, nil, baselines,
 	)
 	require.NoError(t, err)
 
@@ -523,7 +526,7 @@ func TestReconstituteProjectWithBaselines(t *testing.T) {
 
 func TestBaselineFallbackToDefaultBranch(t *testing.T) {
 	projectID := model.NewProjectID(uuid.New())
-	qGate, err := qualitygate.NewGate(nil)
+	policy0, err := gatepolicy.NewPolicy(nil)
 	require.NoError(t, err)
 
 	cov := 72.3
@@ -533,7 +536,7 @@ func TestBaselineFallbackToDefaultBranch(t *testing.T) {
 
 	project, err := model.ReconstituteProject(
 		projectID, testTenant, "svc", "svc", "//svc/...", "main",
-		nil, qGate, nil, baselines,
+		nil, policy0, nil, baselines,
 	)
 	require.NoError(t, err)
 

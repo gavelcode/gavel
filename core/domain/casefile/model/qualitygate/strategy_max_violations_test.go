@@ -8,7 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/architecture"
 	"github.com/usegavel/gavel/core/domain/casefile/model/evidence/coverage"
-	"github.com/usegavel/gavel/core/domain/project/model/qualitygate"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 )
 
 func TestMaxViolationsEvaluate(t *testing.T) {

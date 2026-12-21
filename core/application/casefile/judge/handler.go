@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/application/shared/event"
 
 	casefile "github.com/usegavel/gavel/core/domain/casefile/model"
+	"github.com/usegavel/gavel/core/domain/casefile/model/qualitygate"
 	"github.com/usegavel/gavel/core/domain/casefile/model/tracking"
 	"github.com/usegavel/gavel/core/domain/casefile/model/verdict"
 	caseservice "github.com/usegavel/gavel/core/domain/casefile/service"
@@ -52,6 +53,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load project: %w", err)
 	}
 
+	gate, err := qualitygate.FromPolicy(project.GatePolicy())
+	if err != nil {
+		return Result{}, fmt.Errorf("build quality gate: %w", err)
+	}
+
 	var domainTracking *tracking.Result
 	if cmd.Tracking() != nil {
 		t, err := evidencedto.TrackingToDomain(*cmd.Tracking())
@@ -68,7 +74,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if result := cmd.TestResult(); result != nil {
 		judgeOpts = append(judgeOpts, casefile.WithTestResult(*result))
 	}
-	verdictResult, err := caseFile.Judge(project.Gate(), domainTracking, time.Now().UTC(), cmd.DeltaInput(), judgeOpts...)
+	verdictResult, err := caseFile.Judge(gate, domainTracking, time.Now().UTC(), cmd.DeltaInput(), judgeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("execute judge: %w", err)
 	}

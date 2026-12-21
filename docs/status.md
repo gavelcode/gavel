@@ -17,7 +17,7 @@ moves.
 
 - **Domain**: 5 bounded contexts — `casefile`, `project`, `gavelspace`,
   `pleading`, `iam` — with sub-model packages where needed
-  (`casefile/model/evidence/`, `project/model/qualitygate/`); shared
+  (`casefile/model/evidence/`, `casefile/model/qualitygate/`); shared
   `event/` (DomainEvent interface) and `failure/` (Sentinel + Kind
   classifier).
 - **Entity identity VOs**: `ProjectID`, `CaseFileID`, `EvidenceID`,

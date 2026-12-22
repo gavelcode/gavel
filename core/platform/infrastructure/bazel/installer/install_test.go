@@ -400,7 +400,6 @@ func TestInstall_Common_WritesNocommentsConfigAndNoExtraModule(t *testing.T) {
 	require.NoError(t, err)
 
 	bazelrc := readFile(t, filepath.Join(root, installer.GavelBazelrc))
-	assert.Contains(t, bazelrc, "# --- Common (any language) ---")
 	assert.Contains(t, bazelrc, "build:gavel-nocomments --aspects=@gavel_tools//lint/aspects:defs.bzl%nocomments_submission_aspect")
 	assert.Contains(t, bazelrc, "build:gavel-nocomments --output_groups=gavel_submissions")
 	assert.Empty(t, moduleDepNames(t, root), "nocomments lives in the core module, already a root dep")
@@ -491,8 +490,8 @@ func TestInstall_NoVariantDeps_OutputMatchesGolden(t *testing.T) {
 	require.NoError(t, err)
 
 	for file, golden := range map[string]string{
-		installer.GavelBazelrc: "testdata/gavel.bazelrc.golden",
-		installer.GavelModule:  "testdata/gavel.MODULE.bazel.golden",
+		installer.GavelBazelrc: "testdata/gavel.bazelrc",
+		installer.GavelModule:  "testdata/gavel.MODULE.bazel",
 	} {
 		want, err := os.ReadFile(golden)
 		require.NoError(t, err)
@@ -568,7 +567,6 @@ func TestInstall_Bridges_WritesOneBazelrcConfigPerBridge(t *testing.T) {
 
 	bazelrc := readFile(t, filepath.Join(root, installer.GavelBazelrc))
 	for _, want := range []string{
-		"# --- Bridges (provided by the project, not guaranteed by gavel) ---",
 		"build:gavel-bridge-shellcheck --aspects=//tools/lint:shellcheck.bzl%shellcheck_gavel",
 		"build:gavel-bridge-shellcheck --output_groups=gavel_submissions",
 		"build:gavel-bridge-shellcheck --some=flag",
@@ -634,12 +632,32 @@ func TestInstall_NoBridges_OmitsBridgeSection(t *testing.T) {
 	assert.NotContains(t, readRaw(t, filepath.Join(root, installer.GavelBazelrc)), "Bridges")
 }
 
-func TestInstall_MarksTemporaryGavelRegistryForRemoval(t *testing.T) {
-	root := t.TempDir()
-	_, err := installer.NewInstaller().Install(root, []string{"go"})
+func TestInstall_WritesNoCommentLines(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root,
+		[]string{"go", "java", "python", "typescript", "rust", "common"}, shellcheckBridge())
 	require.NoError(t, err)
 
-	bazelrc := readFile(t, filepath.Join(root, ".bazelrc"))
-	assert.Contains(t, bazelrc, "bazel-central-registry#12091",
-		"the gavel registry line is temporary and must name the BCR PR whose merge removes it")
+	for _, file := range []string{installer.GavelBazelrc, installer.GavelModule, ".bazelrc", "MODULE.bazel"} {
+		t.Run(file, func(t *testing.T) {
+			raw := readRaw(t, filepath.Join(root, file))
+			for _, line := range strings.Split(raw, "\n") {
+				assert.False(t, strings.HasPrefix(strings.TrimSpace(line), "#"), "comment line: %q", line)
+			}
+		})
+	}
+}
+
+func TestInstall_Bazelrc_SeparatesGroupsWithOneBlankLine(t *testing.T) {
+	root := setupWorkspace(t, `module(name = "consumer-app", version = "1.0.0")`+"\n")
+
+	_, err := installer.NewInstaller().Install(root,
+		[]string{"go", "java", "python", "typescript", "rust", "common"}, shellcheckBridge())
+	require.NoError(t, err)
+
+	raw := readRaw(t, filepath.Join(root, installer.GavelBazelrc))
+	assert.False(t, strings.HasPrefix(raw, "\n"))
+	assert.NotContains(t, raw, "\n\n\n")
+	assert.Equal(t, 6, strings.Count(raw, "\n\n"))
 }

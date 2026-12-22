@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Options holds the parsed flag values for the report command.
 type Options struct {
 	CheckName string
 	Commit string
@@ -19,7 +18,6 @@ type Options struct {
 	To string
 }
 
-// RegisterFlags binds all report flags to the given Options struct.
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.CheckName, "check-name", "gavel", "Name of the GitHub check run.")
 	cmd.Flags().StringVar(&opts.Commit, "commit", "", "Head commit SHA the check run attaches to. Defaults to the commit recorded in the cached verdict; pass explicitly to override — e.g. the pull-request head SHA, since GITHUB_SHA on a pull_request event is the merge commit and GitHub renders annotations only on the head.")

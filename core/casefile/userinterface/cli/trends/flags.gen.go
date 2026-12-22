@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Options holds the parsed flag values for the trends command.
 type Options struct {
 	Branch string
 	JSONOutput bool
@@ -17,7 +16,6 @@ type Options struct {
 	ServerToken string
 }
 
-// RegisterFlags binds all trends flags to the given Options struct.
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Filter trends to a specific branch.")
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")

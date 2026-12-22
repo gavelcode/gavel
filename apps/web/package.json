@@ -11,7 +11,7 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
     "tokens": "node scripts/generate-tokens.mjs",
-    "openapi-gen": "openapi-typescript /tmp/gavel-openapi-bundled.yaml -o src/shared/api/v1.gen.ts"
+    "openapi-gen": "node scripts/openapi-gen.mjs /tmp/gavel-openapi-bundled.yaml src/shared/api/v1.gen.ts"
   },
   "dependencies": {
     "@tailwindcss/forms": "^0.5.11",

@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "stripcomments_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/usegavel/gavel/tools/stripcomments",
+    visibility = ["//visibility:private"],
+)
+
+go_binary(
+    name = "stripcomments",
+    embed = [":stripcomments_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "stripcomments_test",
+    srcs = ["main_test.go"],
+    embed = [":stripcomments_lib"],
+    deps = [
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

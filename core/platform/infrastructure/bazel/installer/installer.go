@@ -55,7 +55,6 @@ type bazelrcData struct {
 	deps       catalog.Deps
 }
 
-// Label is the aspect label for one catalog tool, resolved as judge resolves it.
 func (d bazelrcData) Label(language, tool string) (string, error) {
 	aspect, ok := catalog.AspectFor(language, tool, d.deps)
 	if !ok {
@@ -64,7 +63,6 @@ func (d bazelrcData) Label(language, tool string) (string, error) {
 	return aspect.Path, nil
 }
 
-// Flags are the extra build flags the resolved tool needs.
 func (d bazelrcData) Flags(language, tool string) []string {
 	aspect, _ := catalog.AspectFor(language, tool, d.deps)
 	return aspect.BuildFlags
@@ -72,7 +70,6 @@ func (d bazelrcData) Flags(language, tool string) []string {
 
 type moduleData struct {
 	Version string
-	// Modules are the non-core modules the selected tools resolved to.
 	Modules []string
 }
 
@@ -90,7 +87,6 @@ func toBazelrcData(tooling []string, bridges []loadgavelspace.BridgeView, deps c
 	}
 }
 
-// The core module's dep is written once into the root MODULE.bazel (gavelDepLine), so it is not repeated here.
 func toModuleData(tooling []string, deps catalog.Deps) moduleData {
 	seen := make(map[string]bool)
 	var modules []string
@@ -121,9 +117,6 @@ func renderTemplate(tmpl *template.Template, data any) (string, error) {
 	return buf.String(), nil
 }
 
-// distinctBridges collapses a bridge declared identically by several projects
-// and rejects one name bound to different aspects: the bazelrc config name is
-// the bridge name, so it can mean only one thing.
 func distinctBridges(bridges []loadgavelspace.BridgeView) ([]loadgavelspace.BridgeView, error) {
 	byName := make(map[string]loadgavelspace.BridgeView, len(bridges))
 	var distinct []loadgavelspace.BridgeView

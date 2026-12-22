@@ -12,7 +12,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 )
 
-// Matches single- and multi-line module() so gavel/gavel_tools never self-inject a bazel_dep.
 const (
 	dirPermission  = 0o755
 	filePermission = 0o644
@@ -20,9 +19,6 @@ const (
 
 var selfModuleRe = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
 
-// Install wires gavel into the workspace. Bridges are optional: they only add
-// `gavel-bridge-<name>` configs to gavel.bazelrc (never a bazel_dep, since a
-// bridge's aspect lives in the consumer's own workspace).
 func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	declared, err := distinctBridges(bridges)
 	if err != nil {
@@ -184,20 +180,11 @@ func installLintConfigFilegroup(root string) (bool, error) {
 }
 
 const (
-	// TEMPORARY (bazel-central-registry#12091): gavel_tools 0.4.x is served from
-	// the gavel registry until BCR merges it. When it does, delete
-	// gavelRegistryLine, gavelRegistryComment and their use in ensureRegistryLines.
-	gavelRegistryComment = "# TEMPORARY (bazel-central-registry#12091): serve gavel_tools until BCR merges; then drop this line."
-	gavelRegistryLine    = "common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/"
-	bcrRegistryLine      = "common --registry=https://bcr.bazel.build"
-	registryLineCount    = 2
+	gavelRegistryLine = "common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/"
+	bcrRegistryLine   = "common --registry=https://bcr.bazel.build"
+	registryLineCount = 2
 )
 
-// Bazel drops its implicit BCR default once any --registry is set, so both must
-// be listed. Registries are consulted in order, so BCR goes first: the consumer's
-// own modules keep resolving from BCR with the checksums already in their lockfile,
-// and the gavel registry serves only as the fallback for gavel_tools. Listing gavel
-// first re-resolves every module through it and breaks repos with lockfile_mode=error.
 func ensureRegistryLines(root string) (bool, error) {
 	path := filepath.Join(root, ".bazelrc")
 	existing, err := os.ReadFile(path)
@@ -223,10 +210,6 @@ func ensureRegistryLines(root string) (bool, error) {
 		builder.WriteString("\n")
 	}
 	for _, line := range missing {
-		if line == gavelRegistryLine {
-			builder.WriteString(gavelRegistryComment)
-			builder.WriteString("\n")
-		}
 		builder.WriteString(line)
 		builder.WriteString("\n")
 	}

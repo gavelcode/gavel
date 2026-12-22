@@ -464,3 +464,31 @@ func TestKebabToPascal_EmptyPart(t *testing.T) {
 
 	assert.True(t, strings.HasSuffix(got, "Leading"))
 }
+
+func TestGenerateCommand_EmitsOnlyTheGeneratedHeaderComment(t *testing.T) {
+	cmd := commandSpec{
+		Package: "cli/judge",
+		Flags: map[string]flagSpec{
+			"verbose": {Type: "bool", Description: "verbose output"},
+			"output":  {Type: "string", Short: "o", Default: "text", Description: "output format"},
+			"url":     {Type: "string", Env: "GAVEL_SERVER_URL", Description: "server url"},
+			"timeout": {Type: "duration", Default: "5s", Description: "timeout"},
+		},
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cli", "judge"), 0o755))
+
+	require.NoError(t, generateCommand(dir, "judge", cmd))
+
+	data, err := os.ReadFile(filepath.Join(dir, "cli", "judge", "flags.gen.go"))
+	require.NoError(t, err)
+	var comments []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.Contains(line, "//") {
+			comments = append(comments, line)
+		}
+	}
+	require.Len(t, comments, 1)
+	assert.True(t, strings.HasPrefix(comments[0], "// Code generated"))
+	assert.True(t, strings.HasSuffix(comments[0], "DO NOT EDIT."))
+}

@@ -10,14 +10,12 @@ CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
 .PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check e2e release
 
-# openapi-bundle uses @redocly/cli to inline the split spec under openapi/v1/
-# into a single self-contained YAML. Both code generators (Go via oapi-codegen,
-# TypeScript via openapi-typescript) consume this bundled artifact.
 openapi-bundle:
 	cd apps/web && npx redocly bundle ../../$(V1_SPEC) -o $(V1_BUNDLE)
 
 openapi-gen: openapi-bundle openapi-gen-ts
 	cd $(V1_GEN_DIR) && $(OAPI_CODEGEN) -config oapi-codegen.yaml $(V1_BUNDLE)
+	cd tools && go run ./stripcomments ../$(V1_GEN_DIR)/api.gen.go
 
 openapi-gen-ts: openapi-bundle
 	cd apps/web && pnpm run openapi-gen
@@ -34,9 +32,6 @@ clispec-check: clispec-gen
 		|| (echo "clispec drift detected: run 'make clispec-gen' and commit"; exit 1)
 	bazel test //apps/cli/test/integration/clispec/...
 
-# catalog-sync vendors gavel_tools' tool catalog into the CLI so the distributed
-# standalone binary carries it (go:embed) instead of reading it from Bazel
-# runfiles it does not ship. The pinned gavel_tools version is the source of truth.
 catalog-sync:
 	@bazel build @gavel_tools//lint:catalog.yaml >/dev/null 2>&1
 	@cp "$$(bazel info execution_root)/$$(bazel cquery --output=files @gavel_tools//lint:catalog.yaml 2>/dev/null)" $(CATALOG_DST)
@@ -49,8 +44,6 @@ e2e:
 	bazel build //apps/server/cmd/gavel-server
 	cd apps/web && npx playwright test
 
-# release tags and publishes a CLI release. It only validates and tags; the
-# release workflow does the build/publish. Usage: make release VERSION=X.Y.Z
 release:
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=X.Y.Z"; exit 1; }
 	@bash hack/release.sh $(VERSION)

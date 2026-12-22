@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  useReactTable,
-  getCoreRowModel,
+  useTable,
+  tableFeatures,
   flexRender,
   createColumnHelper,
 } from "@tanstack/react-table";
@@ -16,7 +16,9 @@ import { Spinner } from "@/shared/ui/spinner";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Trash2, Plus } from "lucide-react";
 
-const columnHelper = createColumnHelper<Token>();
+const features = tableFeatures({});
+
+const columnHelper = createColumnHelper<typeof features, Token>();
 
 const SCOPE_COLORS: Record<string, string> = {
   ingest: "bg-primary/15 text-primary",
@@ -52,7 +54,7 @@ export function TokensPage() {
     },
   });
 
-  const columns = [
+  const columns = columnHelper.columns([
     columnHelper.accessor("name", { header: "Name" }),
     columnHelper.accessor("prefix", { header: "Prefix" }),
     columnHelper.accessor("scopes", {
@@ -118,12 +120,12 @@ export function TokensPage() {
         );
       },
     }),
-  ];
+  ]);
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: tokens,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   return (
@@ -179,7 +181,7 @@ export function TokensPage() {
               <tbody>
                 {table.getRowModel().rows.map((row) => (
                   <tr key={row.id} className="border-b last:border-0">
-                    {row.getVisibleCells().map((cell) => (
+                    {row.getAllCells().map((cell) => (
                       <td key={cell.id} className="px-4 py-3">
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>

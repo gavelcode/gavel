@@ -130,9 +130,6 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         example: [go-repo, java-repo, python-repo, rust-fullstack-repo]
-        include:
-          - os: macos-latest
-            example: go-repo
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

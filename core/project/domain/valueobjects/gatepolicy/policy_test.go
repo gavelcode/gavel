@@ -36,8 +36,8 @@ func TestPolicyRulesReturnsCopy(t *testing.T) {
 	policy, err := gatepolicy.NewPolicy(input)
 	require.NoError(t, err)
 
-	input[0] = mustRule(t, "coverage", gatepolicy.StrategyMinPercentage)
-	policy.Rules()[0] = mustRule(t, "coverage", gatepolicy.StrategyMinPercentage)
+	input[0] = mustRule(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50))
+	policy.Rules()[0] = mustRule(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50))
 
 	assert.Equal(t, "code_quality", policy.Rules()[0].Subtype())
 }

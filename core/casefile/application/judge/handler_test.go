@@ -17,7 +17,6 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -77,9 +76,7 @@ func TestHandlerExecuteFailingGate(t *testing.T) {
 func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
 	projects := newFakeProjectRepo()
-	rule, err := gatepolicy.NewRule("code_quality", "mystery")
-	require.NoError(t, err)
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
 	require.NoError(t, err)
 	project := buildProject(t, policy)
 	projects.seed(project)
@@ -95,7 +92,7 @@ func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
 	_, err = handler.Execute(context.Background(), mustCommand(t, caseFile.ID().String(), nil))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
 	assert.Equal(t, 0, caseFiles.saveCalls)
 }
 

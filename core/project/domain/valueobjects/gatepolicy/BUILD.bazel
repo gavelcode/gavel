@@ -6,6 +6,7 @@ go_library(
         "errors.go",
         "policy.go",
         "rule.go",
+        "validation.go",
         "vocabulary.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy",
@@ -18,6 +19,7 @@ go_test(
     srcs = [
         "policy_test.go",
         "rule_test.go",
+        "validation_test.go",
     ],
     deps = [
         ":gatepolicy",

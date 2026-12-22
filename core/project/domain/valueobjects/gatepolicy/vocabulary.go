@@ -1,5 +1,7 @@
 package gatepolicy
 
+import "slices"
+
 const (
 	StrategyZeroTolerance      = "zero_tolerance"
 	StrategyCountBySeverity    = "count_by_severity"
@@ -16,3 +18,31 @@ const (
 	ThresholdMin        = "min"
 	ThresholdMax        = "max"
 )
+
+var subjects = []string{
+	"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca",
+	"license", "coverage", "new_code_coverage", "architecture", "tool_execution", "tests",
+}
+
+var strategies = []string{
+	StrategyZeroTolerance, StrategyCountBySeverity, StrategyMinPercentage,
+	StrategyForbiddenList, StrategyMaxViolations, StrategyMinNewCodeCoverage,
+}
+
+var findingSubjects = []string{"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca"}
+
+var strategySubjects = map[string]string{
+	StrategyMinPercentage:      "coverage",
+	StrategyForbiddenList:      "license",
+	StrategyMaxViolations:      "architecture",
+	StrategyMinNewCodeCoverage: "new_code_coverage",
+}
+
+func compatible(subject, strategy string) bool {
+	switch strategy {
+	case StrategyZeroTolerance, StrategyCountBySeverity:
+		return slices.Contains(findingSubjects, subject)
+	default:
+		return strategySubjects[strategy] == subject
+	}
+}

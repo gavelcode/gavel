@@ -28,7 +28,7 @@ func NewCommand(handler *analyzetarget.Handler, resolver analyzetarget.TargetRes
 		Short: "Watch workspace and emit JSONL analysis events",
 		Long: `Watch reacts to file changes by running bazel lint aspects on affected
 targets and emits one JSON event per line to stdout. Designed to be consumed
-by tooling — LLM monitor modes, CI pipelines, IDE bridges.`,
+by tooling — LLM monitor modes, CI pipelines.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return Run(cmd.Context(), os.Stdout, opts, handler, resolver)
 		},

@@ -99,8 +99,7 @@ exposes `judge`, `lint_file`, `findings`, `coverage`, and `arch` as tools. Point
 Claude Code, Cursor, or Zed at it and the agent checks its own work against the
 same Bazel-aware gate **as it writes** — a quality conscience, inline.
 
-For editors and dashboards, `gavel watch` re-analyzes on every save and emits a
-JSONL event stream. Both run fully local — no server, no network.
+`gavel watch` re-analyzes on every save and emits a JSONL event stream. Both run fully local — no server, no network.
 
 ## Gavel vs SonarQube: the case
 
@@ -110,7 +109,7 @@ JSONL event stream. Both run fully local — no server, no network.
 | Monorepo model | One project, or a branch per project | Hierarchical: per-package, per-project, whole repo |
 | Analysis scope | Full scan or file diff | Bazel-aware: changed files + affected targets |
 | Local workflow | Server round-trip | Fully local, zero network |
-| Coding-agent / editor loop | — | MCP server + `watch` event stream |
+| Coding-agent loop | — | MCP server + `watch` event stream |
 | Quality gate | Web-UI config | Code (`gavel.yaml`), versioned with the repo |
 | Progress tracking | Server-backed | Local fingerprint snapshots, no infrastructure |
 | Footprint | Java server + database + scanner | One static Go binary, runs inside Bazel |
@@ -141,7 +140,7 @@ Working today:
 - [Server deployment](docs/deployment.md) — running `gavel-server`
 - [Language support](docs/languages/index.md) — analyzers and coverage per language
 - [CI integration](docs/ci.md) — pipelines, GitHub PR checks, SARIF export
-- [MCP server](docs/ide/mcp.md) — connecting coding agents
+- [MCP server](docs/mcp.md) — connecting coding agents
 
 ## Contributing
 

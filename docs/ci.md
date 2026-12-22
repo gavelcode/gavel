@@ -144,8 +144,7 @@ gavel judge --json --absolute
 
 ## SARIF export
 
-Export findings as SARIF 2.1.0 for integration with GitHub Code Scanning
-or IDE tooling:
+Export findings as SARIF 2.1.0 for GitHub Code Scanning:
 
 ```bash
 gavel judge --output-sarif report.sarif
@@ -163,13 +162,6 @@ Upload to GitHub Code Scanning:
   with:
     sarif_file: report.sarif
 ```
-
-To see findings inline in an editor, open the same file with the
-[SARIF Viewer](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
-extension in VS Code or JetBrains'
-[SARIF Viewer](https://plugins.jetbrains.com/plugin/31817-sarif-viewer) plugin
-(IDE 2026.3 or later). `gavel lint --output-sarif` produces the file faster,
-without tests or coverage.
 
 ## Single project
 

@@ -2,7 +2,7 @@
 title: MCP server integration
 type: how-to
 description: Exposing Gavel config, projects, and findings to LLM agents over the Model Context Protocol.
-tags: [ide, mcp, agents]
+tags: [mcp, agents]
 ---
 
 # MCP Server Integration
@@ -14,7 +14,7 @@ delegates every operation to the `gavel` CLI binary.
 
 ## Prerequisites
 
-- The `gavel` CLI installed and on your `PATH` (see [Install](../../README.md#install)).
+- The `gavel` CLI installed and on your `PATH` (see [Install](../README.md#install)).
 - A workspace where you have run `gavel init`.
 
 ## Claude Code

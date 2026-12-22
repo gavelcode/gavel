@@ -23,7 +23,7 @@
   which implied it, moved to `gavel lint`; `gavel judge` is always the full run.
   `--affected` and `--base-ref` are removed: a plain `gavel lint` already
   re-runs only what changed, through Bazel's cache. **Action required:** change
-  `gavel judge --quick …` to `gavel lint …` in scripts, hooks and IDE tasks, and
+  `gavel judge --quick …` to `gavel lint …` in scripts and hooks, and
   drop `--affected` and `--base-ref`. The `gavel_judge` MCP tool lost its
   `quick` and `affected` inputs; `gavel_findings` lost `affected`.
 - **`gavel lint` now also checks architecture.** The architecture analysis

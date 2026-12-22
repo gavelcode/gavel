@@ -20,14 +20,15 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -53,6 +54,13 @@ func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (ingestcov.Parsed
 
 func newTestDeps(t *testing.T) (Deps, *projectmemory.ProjectRepository) {
 	t.Helper()
+	deps, projectRepo, _ := newTestDepsWithBaselines(t)
+	return deps, projectRepo
+}
+
+func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines) {
+	t.Helper()
+	baselines := casefiletest.NewBaselines()
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
@@ -62,11 +70,11 @@ func newTestDeps(t *testing.T) (Deps, *projectmemory.ProjectRepository) {
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(caseFileRepo)
+	classifyHandler := classify.NewHandler(baselines)
 	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	deps := Deps{
@@ -75,7 +83,7 @@ func newTestDeps(t *testing.T) (Deps, *projectmemory.ProjectRepository) {
 		Findings: findingsHandler,
 		Coverage: coverageHandler,
 	}
-	return deps, projectRepo
+	return deps, projectRepo, baselines
 }
 
 func minimalEvidence() evidencedto.Evidence {
@@ -170,15 +178,13 @@ func TestRunLocal_WithCoverage(t *testing.T) {
 }
 
 func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
-	deps, projectRepo := newTestDeps(t)
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
 	require.NoError(t, err)
-	prevPct := 80.0
-	entry, err := valueobjects.NewFileCoverageEntry("pkg/a.go", []int{1, 2}, []int{3, 4})
-	require.NoError(t, err)
-	project.UpdateBaseline("main", nil, nil, &prevPct, []valueobjects.FileCoverageEntry{entry})
 	require.NoError(t, projectRepo.Save(context.Background(), project))
+	previous := standing.New(nil, nil, casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", previous)
 
 	collected := collectevidence.Result{
 		Evidences:  []evidencedto.Evidence{minimalEvidence()},
@@ -516,22 +522,18 @@ func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
 }
 
 func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite(t *testing.T) {
-	deps, projectRepo := newTestDeps(t)
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 	project := projectWithCoverageGate(t, projectRepo)
-	previous := 85.0
-	project.UpdateBaseline("main", nil, nil, &previous, nil)
-	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(nil, nil, casefiletest.Measured(t, 85.0)))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true}
 
 	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
 
 	require.NoError(t, err)
 	assert.Zero(t, result.Delta.CoverageDelta)
-	saved, err := projectRepo.FindByID(context.Background(), tenant.LocalTenantID, project.ID())
-	require.NoError(t, err)
-	baseline := saved.Baseline("main")
-	require.NotNil(t, baseline.CoveragePercent())
-	assert.InDelta(t, 85.0, *baseline.CoveragePercent(), 0.001)
+	percent, measured := casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main").Standing().Coverage().Percent()
+	require.True(t, measured)
+	assert.InDelta(t, 85.0, percent, 0.001)
 }
 
 func TestRunLocal_FailedTestsFailAProjectWithoutAnyCoverageRule(t *testing.T) {

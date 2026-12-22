@@ -14,12 +14,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -44,11 +47,13 @@ var version = "dev"
 func main() {
 	workspace, wsErr := bazel.WorkspaceDir()
 
-	var projectRepo *projectmemory.ProjectRepository
+	projectRepo := projectmemory.NewProjectRepository()
+	projectPolicies := getpolicy.NewHandler(projectRepo)
+	var baselineRepo preparebaseline.BaselineRepository
 	if wsErr == nil {
-		projectRepo = projectmemory.NewProjectRepositoryWithBaseline(projectmemory.NewBaselineStore(workspace))
+		baselineRepo = baselinefile.NewRepository(workspace, projectPolicies)
 	} else {
-		projectRepo = projectmemory.NewProjectRepository()
+		baselineRepo = casefilememory.NewBaselineRepository()
 	}
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
@@ -66,12 +71,12 @@ func main() {
 	logLevel.Set(slog.LevelWarn)
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
 
-	classifyHandler := classify.NewHandler(caseFileRepo)
-	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectRepo))
+	classifyHandler := classify.NewHandler(baselineRepo)
+	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
 	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
 	nccHandler := ingestncc.NewHandler(lcovParser)
 	classifyArchHandler := classifyarch.NewHandler()
 
@@ -116,8 +121,8 @@ func main() {
 		SubmitHandler:       submitHandler,
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
-		ProjectRepo:         projectRepo,
-		FPSeeder:            caseFileRepo,
+		Baselines:           baselineRepo,
+		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselineRepo),
 		SourceContext:       sourceContext,
 		TargetQuery:         runner.NewBazelTargetQuery(execRunner),
 		Verifier:            inst,

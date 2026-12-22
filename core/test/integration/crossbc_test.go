@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
@@ -48,9 +49,10 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	createProject := projectcreate.NewHandler(projectRepo)
 	updateGate := updatequalitygate.NewHandler(projectRepo)
 
-	classifyH := classify.NewHandler(caseFileRepo)
+	baselines := casefiletest.NewBaselines()
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
 	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEv := ingestevidence.NewHandler(caseFileRepo)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)

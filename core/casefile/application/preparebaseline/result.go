@@ -3,7 +3,7 @@ package preparebaseline
 type ProjectBaseline struct {
 	ProjectName      string
 	FingerprintCount int
-	ArchIDCount      int
+	ArchIDs          []string
 	HasPrevious      bool
 	Source           string
 }

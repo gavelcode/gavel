@@ -483,18 +483,6 @@ func TestRepoFindByProjectReturnsErrorOnCorruptedStartedAt(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestRepoFindFingerprintsByBranchReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := repo.FindFingerprintIDsByBranch(ctx, project.ID(), "main")
-	assert.Error(t, err)
-}
-
 func TestRepoFindLatestByBranchReturnsErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)

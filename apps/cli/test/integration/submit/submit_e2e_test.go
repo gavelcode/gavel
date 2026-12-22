@@ -28,17 +28,18 @@ import (
 
 func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	ctx := context.Background()
-	db := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, db)
+	testDB := testkit.TestDB(t)
+	seedLocalTenant(t, ctx, testDB)
 
-	projectRepo := projectpostgres.NewRepository(db)
-	caseFileRepo := casefilepostgres.NewRepository(db)
+	projectRepo := projectpostgres.NewRepository(testDB)
+	caseFileRepo := casefilepostgres.NewRepository(testDB)
 
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	classifyH := classify.NewHandler(caseFileRepo)
-	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
+	baselines := casefilepostgres.NewBaselineRepository(testDB)
+	classifyH := classify.NewHandler(baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
 
 	project := seedProject(t, ctx, projectRepo, "dogfood")
 
@@ -67,15 +68,16 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 
 func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	ctx := context.Background()
-	db := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, db)
-	projectRepo := projectpostgres.NewRepository(db)
-	caseFileRepo := casefilepostgres.NewRepository(db)
+	testDB := testkit.TestDB(t)
+	seedLocalTenant(t, ctx, testDB)
+	projectRepo := projectpostgres.NewRepository(testDB)
+	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	classifyH := classify.NewHandler(caseFileRepo)
-	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
+	baselines := casefilepostgres.NewBaselineRepository(testDB)
+	classifyH := classify.NewHandler(baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
 
 	project := seedProject(t, ctx, projectRepo, "fresh-dogfood")
 
@@ -104,15 +106,16 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 
 func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	ctx := context.Background()
-	db := testkit.TestDB(t)
-	seedLocalTenant(t, ctx, db)
-	projectRepo := projectpostgres.NewRepository(db)
-	caseFileRepo := casefilepostgres.NewRepository(db)
+	testDB := testkit.TestDB(t)
+	seedLocalTenant(t, ctx, testDB)
+	projectRepo := projectpostgres.NewRepository(testDB)
+	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	classifyH := classify.NewHandler(caseFileRepo)
-	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
+	baselines := casefilepostgres.NewBaselineRepository(testDB)
+	classifyH := classify.NewHandler(baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
 
 	project := seedProject(t, ctx, projectRepo, "double-finalize")
 	createCmd, _ := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))

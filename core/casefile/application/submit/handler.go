@@ -8,7 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 type Handler struct {
@@ -56,7 +56,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		finalize.WithFingerprints(cmd.Fingerprints()),
 		finalize.WithArchIDs(cmd.ArchIDs()),
 		finalize.WithArchDelta(cmd.ArchDelta()),
-		finalize.WithFileCoverage(toFileCoverageEntries(cmd.FileCoverage())),
+		finalize.WithFileCoverage(toFileCoverage(cmd.FileCoverage())),
 		finalize.WithQuick(cmd.Quick()),
 		finalize.WithAbsolute(cmd.Absolute()),
 		finalize.WithoutBaselineUpdate(cmd.NoBaselineUpdate()),
@@ -87,17 +87,17 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func toFileCoverageEntries(dtos []evidencedto.FileCoverage) []valueobjects.FileCoverageEntry {
+func toFileCoverage(dtos []evidencedto.FileCoverage) []standing.FileCoverage {
 	if len(dtos) == 0 {
 		return nil
 	}
-	entries := make([]valueobjects.FileCoverageEntry, 0, len(dtos))
+	files := make([]standing.FileCoverage, 0, len(dtos))
 	for _, fc := range dtos {
-		entry, err := valueobjects.NewFileCoverageEntry(fc.FilePath, fc.Covered, fc.Uncovered)
+		file, err := standing.NewFileCoverage(fc.FilePath, fc.Covered, fc.Uncovered)
 		if err != nil {
 			continue
 		}
-		entries = append(entries, entry)
+		files = append(files, file)
 	}
-	return entries
+	return files
 }

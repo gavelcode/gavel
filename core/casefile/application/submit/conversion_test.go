@@ -8,29 +8,29 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
 
-func TestToFileCoverageEntriesEmptyReturnsNil(t *testing.T) {
-	assert.Nil(t, toFileCoverageEntries(nil))
+func TestToFileCoverageEmptyReturnsNil(t *testing.T) {
+	assert.Nil(t, toFileCoverage(nil))
 }
 
-func TestToFileCoverageEntriesConvertsValidDTOs(t *testing.T) {
+func TestToFileCoverageConvertsValidDTOs(t *testing.T) {
 	dtos := []evidencedto.FileCoverage{
 		{FilePath: "pkg/a.go", Covered: []int{1, 2}, Uncovered: []int{3}},
 		{FilePath: "pkg/b.go", Covered: []int{1}, Uncovered: []int{2, 3}},
 	}
 
-	got := toFileCoverageEntries(dtos)
+	got := toFileCoverage(dtos)
 
 	assert.Len(t, got, 2)
 }
 
-func TestToFileCoverageEntriesSkipsInvalidEntries(t *testing.T) {
+func TestToFileCoverageSkipsInvalidEntries(t *testing.T) {
 	dtos := []evidencedto.FileCoverage{
 		{FilePath: "", Covered: []int{1}, Uncovered: []int{2}},
 		{FilePath: "valid.go", Covered: []int{1}, Uncovered: []int{2}},
 	}
 
-	got := toFileCoverageEntries(dtos)
+	got := toFileCoverage(dtos)
 
 	assert.Len(t, got, 1)
-	assert.Equal(t, "valid.go", got[0].FilePath())
+	assert.Equal(t, "valid.go", got[0].Path())
 }

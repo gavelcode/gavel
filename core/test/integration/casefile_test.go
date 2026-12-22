@@ -17,9 +17,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -27,18 +27,20 @@ import (
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-1", "fp-2"),
@@ -57,14 +59,15 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 
 func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustZeroToleranceGate(t)
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-1", "fp-2"),
@@ -83,13 +86,14 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 
 func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	firstEvidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-1", "fp-2"),
@@ -118,15 +122,16 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 
 func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	finalizeH := newFinalizeHandler(cfRepo, projRepo)
+	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 
 	now := time.Now().UTC()
 
@@ -156,22 +161,22 @@ func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 
 	assert.Equal(t, "fail", result.Verdict.Outcome, "must use precomputed outcome")
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious(), "baseline must be seeded from evidence")
-	assert.Equal(t, []string{"fp-1"}, baseline.Fingerprints())
+	stored := casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main")
+	assert.False(t, stored.Standing().IsEmpty(), "baseline must be seeded from evidence")
+	assert.Equal(t, []string{"fp-1"}, stored.Standing().Fingerprints())
 }
 
 func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing"}, nil, nil, nil)
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-existing"}, nil))
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-existing", "fp-new"),
@@ -183,18 +188,19 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, finalize.Delta{}, result.Delta, "absolute mode produces zero delta")
-	assert.Empty(t, projRepo.saved, "absolute mode must not save project baseline")
+	assert.Equal(t, []string{"fp-existing"}, casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main").Standing().Fingerprints(), "absolute mode must not update the baseline")
 }
 
 func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	require.NoError(t, projRepo.Save(context.Background(), project))
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-1"),
@@ -206,7 +212,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	finalizeH := newFinalizeHandler(cfRepo, projRepo)
+	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), result.CaseFileID)
 	require.NoError(t, err)
 
@@ -215,17 +221,17 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	assert.True(t, errors.Is(err, casefileagg.ErrAlreadyJudged), "double finalize must fail with ErrAlreadyJudged")
 }
 
-func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *submit.Handler {
+func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	finalizeH := newFinalizeHandler(cfRepo, projRepo)
+	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 
-func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *finalize.Handler {
-	classifyH := classify.NewHandler(cfRepo)
+func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *finalize.Handler {
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	return finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
 }
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
@@ -299,15 +305,13 @@ func buildCoverageEvidence(totalLines, coveredLines int) evidencedto.Evidence {
 var errNotFound = errors.New("not found")
 
 type fakeCaseFileRepo struct {
-	mu      sync.Mutex
-	store   map[string]casefileagg.CaseFile
-	fpStore map[string][]finding.FingerprintID
+	mu    sync.Mutex
+	store map[string]casefileagg.CaseFile
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{
-		store:   make(map[string]casefileagg.CaseFile),
-		fpStore: make(map[string][]finding.FingerprintID),
+		store: make(map[string]casefileagg.CaseFile),
 	}
 }
 
@@ -334,61 +338,6 @@ func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.Pro
 
 func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
 	return nil, nil
-}
-
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectvo.ProjectID, _ string) ([]finding.FingerprintID, error) {
-	return nil, nil
-}
-
-type fakeProjectRepo struct {
-	mu    sync.Mutex
-	store map[string]projectagg.Project
-	saved []projectagg.Project
-}
-
-func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]projectagg.Project)}
-}
-
-func (r *fakeProjectRepo) seed(p projectagg.Project) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.store[p.ID().String()] = p
-}
-
-func (r *fakeProjectRepo) Save(_ context.Context, p projectagg.Project) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.store[p.ID().String()] = p
-	r.saved = append(r.saved, p)
-	return nil
-}
-
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id projectvo.ProjectID) (projectagg.Project, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	p, ok := r.store[id.String()]
-	if !ok {
-		return projectagg.Project{}, errNotFound
-	}
-	return p, nil
-}
-
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) lastSaved() projectagg.Project {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.saved) == 0 {
-		return projectagg.Project{}
-	}
-	return r.saved[len(r.saved)-1]
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {

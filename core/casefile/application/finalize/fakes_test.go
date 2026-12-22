@@ -4,14 +4,20 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 var errNotFound = errors.New("not found")
@@ -19,16 +25,13 @@ var errNotFound = errors.New("not found")
 type fakeCaseFileRepo struct {
 	mu      sync.Mutex
 	store   map[string]casefileagg.CaseFile
-	fpStore map[string][]finding.FingerprintID
 	findErr error
 	saveErr error
-	fpErr   error
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
 	return &fakeCaseFileRepo{
-		store:   make(map[string]casefileagg.CaseFile),
-		fpStore: make(map[string][]finding.FingerprintID),
+		store: make(map[string]casefileagg.CaseFile),
 	}
 }
 
@@ -63,13 +66,6 @@ func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectI
 	return nil, nil
 }
 
-func (r *fakeCaseFileRepo) FindFingerprintIDsByBranch(_ context.Context, _ projectvo.ProjectID, _ string) ([]finding.FingerprintID, error) {
-	if r.fpErr != nil {
-		return nil, r.fpErr
-	}
-	return nil, nil
-}
-
 type fakeCounterWriter struct {
 	lastCaseFileID string
 	lastWritten    *finalize.Counters
@@ -83,57 +79,42 @@ func (w *fakeCounterWriter) WriteCounters(_ context.Context, caseFileID string, 
 	return w.err
 }
 
-type fakeProjectRepo struct {
-	mu      sync.Mutex
-	store   map[string]projectagg.Project
-	saveErr error
-	saved   []projectagg.Project
+type environment struct {
+	projects  *projectmemory.ProjectRepository
+	baselines *casefiletest.Baselines
 }
 
-func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]projectagg.Project)}
-}
-
-func (r *fakeProjectRepo) seed(project projectagg.Project) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.store[project.ID().String()] = project
-}
-
-func (r *fakeProjectRepo) Save(_ context.Context, project projectagg.Project) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.saveErr != nil {
-		return r.saveErr
+func newEnvironment() *environment {
+	return &environment{
+		projects:  projectmemory.NewProjectRepository(),
+		baselines: casefiletest.NewBaselines(),
 	}
-	r.store[project.ID().String()] = project
-	r.saved = append(r.saved, project)
-	return nil
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (projectagg.Project, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	project, ok := r.store[projectID.String()]
-	if !ok {
-		return projectagg.Project{}, errNotFound
+func (e *environment) seed(t *testing.T, project projectagg.Project) {
+	t.Helper()
+	require.NoError(t, e.projects.Save(context.Background(), project))
+}
+
+func (e *environment) baseline(t *testing.T, project projectagg.Project, branch string, fingerprints, violationIDs []string, coveragePercent *float64, files []standing.FileCoverage) {
+	t.Helper()
+	coverage := standing.Unmeasured()
+	if coveragePercent != nil {
+		coverage = casefiletest.Measured(t, *coveragePercent, files...)
 	}
-	return project, nil
+	casefiletest.SeedBaseline(t, e.baselines, testTenant, project.ID(), branch, standing.New(fingerprints, violationIDs, coverage))
+	e.baselines.SaveAttempts = make(map[string]int)
 }
 
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
+func (e *environment) loaded(t *testing.T, project projectagg.Project, branch string) baseline.Baseline {
+	t.Helper()
+	return casefiletest.LoadBaseline(t, e.baselines, testTenant, project.ID(), branch)
 }
 
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) lastSaved() projectagg.Project {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.saved) == 0 {
-		return projectagg.Project{}
+func (e *environment) saves() int {
+	total := 0
+	for _, attempts := range e.baselines.SaveAttempts {
+		total += attempts
 	}
-	return r.saved[len(r.saved)-1]
+	return total
 }

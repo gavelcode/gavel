@@ -615,39 +615,6 @@ func (r *Repository) FindLatestByBranch(ctx context.Context, projectID projectvo
 	return r.FindByID(ctx, tenant.NewTenantID(tenantID), id)
 }
 
-func (r *Repository) FindFingerprintIDsByBranch(ctx context.Context, projectID projectvo.ProjectID, branch string) ([]finding.FingerprintID, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT f.fingerprint
-		FROM findings f
-		JOIN casefiles cf ON f.casefile_id = cf.id
-		WHERE cf.project_id = ? AND cf.branch = ?
-		  AND cf.id = (
-		      SELECT id FROM casefiles
-		      WHERE project_id = ? AND branch = ?
-		      ORDER BY started_at DESC LIMIT 1
-		  )
-		  AND f.status != 'resolved'
-	`, projectID.UUID(), branch, projectID.UUID(), branch)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var fingerprints []finding.FingerprintID
-	for rows.Next() {
-		var fpStr string
-		if err := rows.Scan(&fpStr); err != nil {
-			return nil, err
-		}
-		fp, err := finding.NewFingerprintID(fpStr)
-		if err != nil {
-			return nil, err
-		}
-		fingerprints = append(fingerprints, fp)
-	}
-	return fingerprints, rows.Err()
-}
-
 func countTotalFindings(cf casefileagg.CaseFile) int {
 	seen := make(map[string]struct{})
 	for _, ev := range cf.Evidences() {

@@ -7,8 +7,10 @@ import (
 
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
@@ -20,7 +22,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
-	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
@@ -31,15 +32,15 @@ type Deps struct {
 	Logger            *slog.Logger
 	LogLevel          *slog.LevelVar
 
-	FindingsHandler  *ingestfind.Handler
-	CoverageHandler  *ingestcov.Handler
-	SubmitHandler    *submit.Handler
-	CollectEvHandler *collectevidence.Handler
-	LoadWsHandler    *loadgavelspace.Handler
-	ProjectRepo      preparebaseline.ProjectRepository
-	FPSeeder         preparebaseline.FingerprintSeeder
-	SourceContext    judge.SourceContext
-	TargetQuery      judge.TargetQuery
+	FindingsHandler    *ingestfind.Handler
+	CoverageHandler    *ingestcov.Handler
+	SubmitHandler      *submit.Handler
+	CollectEvHandler   *collectevidence.Handler
+	LoadWsHandler      *loadgavelspace.Handler
+	Baselines          preparebaseline.BaselineRepository
+	GetBaselineHandler *getbaseline.Handler
+	SourceContext      judge.SourceContext
+	TargetQuery        judge.TargetQuery
 
 	Verifier        judge.StructureVerifier
 	ConfigInstaller initgavel.ConfigInstaller
@@ -78,7 +79,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	runner := judge.NewRunner(
 		deps.FindingsHandler, deps.CoverageHandler,
 		deps.SubmitHandler, deps.CollectEvHandler,
-		deps.LoadWsHandler, deps.ProjectRepo, deps.FPSeeder,
+		deps.LoadWsHandler, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.TargetQuery, deps.JudgeTargetResolver,
 	)
@@ -88,7 +89,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier))
 	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
-	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
+	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, NewBaselineSummary(deps.GetBaselineHandler)))
 	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, report.NewGitHubPublisher))
 	root.AddCommand(trends.NewCommand())
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))

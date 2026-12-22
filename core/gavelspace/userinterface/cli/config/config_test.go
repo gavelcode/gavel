@@ -67,7 +67,7 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
 		name+"-key", name, pattern, "main",
-		nil, gate, nil, nil,
+		nil, gate, nil,
 	)
 	require.NoError(t, err)
 	return project

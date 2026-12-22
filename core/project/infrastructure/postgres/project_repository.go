@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -54,10 +53,6 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) error
 
 	if err := r.replaceQualityGateRules(ctx, transaction, project); err != nil {
 		return fmt.Errorf("replace quality gate rules: %w", err)
-	}
-
-	if err := r.replaceBaselines(ctx, transaction, project); err != nil {
-		return fmt.Errorf("replace baselines: %w", err)
 	}
 
 	return transaction.Commit()
@@ -139,12 +134,11 @@ func (r *Repository) findProject(ctx context.Context, query string, tenantID ten
 		return aggregates.Project{}, fmt.Errorf("load quality gate: %w", err)
 	}
 
-	baselines, err := r.loadBaselines(ctx, idVal)
+	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("load baselines: %w", err)
+		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}
-
-	return aggregates.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil, baselines)
+	return project, nil
 }
 
 func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
@@ -203,121 +197,4 @@ func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (g
 		return gatepolicy.Policy{}, fmt.Errorf("build gate policy: %w", err)
 	}
 	return policy, nil
-}
-
-func (r *Repository) replaceBaselines(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
-	_, err := transaction.ExecContext(ctx, "DELETE FROM project_baselines WHERE project_id = ?", project.ID().UUID())
-	if err != nil {
-		return err
-	}
-
-	for branch, baseline := range project.Baselines() {
-		fps, err := json.Marshal(baseline.Fingerprints())
-		if err != nil {
-			return fmt.Errorf("marshal fingerprints: %w", err)
-		}
-		archIDs, err := json.Marshal(baseline.ArchIDs())
-		if err != nil {
-			return fmt.Errorf("marshal arch ids: %w", err)
-		}
-		var covPercent *float64
-		if cp := baseline.CoveragePercent(); cp != nil {
-			covPercent = cp
-		}
-		var covByFile *string
-		if fc := baseline.FileCoverage(); len(fc) > 0 {
-			fcJSON, err := marshalFileCoverage(fc)
-			if err != nil {
-				return fmt.Errorf("marshal file coverage: %w", err)
-			}
-			s := string(fcJSON)
-			covByFile = &s
-		}
-		_, err = transaction.ExecContext(ctx, `
-			INSERT INTO project_baselines (project_id, branch, fingerprints, arch_ids, coverage_percent, coverage_by_file)
-			VALUES (?, ?, ?, ?, ?, ?)
-		`, project.ID().UUID(), branch, string(fps), string(archIDs), covPercent, covByFile)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *Repository) loadBaselines(ctx context.Context, projectID uuid.UUID) (map[string]valueobjects.Baseline, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT branch, fingerprints, arch_ids, coverage_percent, coverage_by_file
-		FROM project_baselines WHERE project_id = ?
-	`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	baselines := make(map[string]valueobjects.Baseline)
-	for rows.Next() {
-		var branch, fpsJSON, archJSON string
-		var covPercent *float64
-		var covByFileJSON *string
-		if err := rows.Scan(&branch, &fpsJSON, &archJSON, &covPercent, &covByFileJSON); err != nil {
-			return nil, err
-		}
-		var fps []string
-		if err := json.Unmarshal([]byte(fpsJSON), &fps); err != nil {
-			return nil, fmt.Errorf("unmarshal fingerprints: %w", err)
-		}
-		var archIDs []string
-		if err := json.Unmarshal([]byte(archJSON), &archIDs); err != nil {
-			return nil, fmt.Errorf("unmarshal arch ids: %w", err)
-		}
-		var fileCov []valueobjects.FileCoverageEntry
-		if covByFileJSON != nil {
-			fileCov, err = unmarshalFileCoverage([]byte(*covByFileJSON))
-			if err != nil {
-				return nil, fmt.Errorf("unmarshal file coverage: %w", err)
-			}
-		}
-		baselines[branch] = valueobjects.NewBaseline(fps, archIDs, covPercent, fileCov)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(baselines) == 0 {
-		return nil, nil
-	}
-	return baselines, nil
-}
-
-type fileCoverageDTO struct {
-	FilePath  string `json:"file_path"`
-	Covered   []int  `json:"covered"`
-	Uncovered []int  `json:"uncovered,omitempty"`
-}
-
-func marshalFileCoverage(entries []valueobjects.FileCoverageEntry) ([]byte, error) {
-	dtos := make([]fileCoverageDTO, 0, len(entries))
-	for _, e := range entries {
-		dtos = append(dtos, fileCoverageDTO{
-			FilePath:  e.FilePath(),
-			Covered:   e.Covered(),
-			Uncovered: e.Uncovered(),
-		})
-	}
-	return json.Marshal(dtos)
-}
-
-func unmarshalFileCoverage(data []byte) ([]valueobjects.FileCoverageEntry, error) {
-	var dtos []fileCoverageDTO
-	if err := json.Unmarshal(data, &dtos); err != nil {
-		return nil, err
-	}
-	entries := make([]valueobjects.FileCoverageEntry, 0, len(dtos))
-	for _, d := range dtos {
-		entry, err := valueobjects.NewFileCoverageEntry(d.FilePath, d.Covered, d.Uncovered)
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, entry)
-	}
-	return entries, nil
 }

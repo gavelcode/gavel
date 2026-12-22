@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
@@ -23,7 +24,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/projectview"
@@ -325,9 +325,10 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	classifyH := classify.NewHandler(cfRepo)
+	baselines := memcf.NewBaselineRepository()
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
 
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createH,
@@ -971,7 +972,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(byKeyFinder, projRepo),
+		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
 		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
@@ -996,7 +997,7 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(byKeyFinder, projRepo),
+		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
 		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
@@ -1013,11 +1014,36 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	assert.False(t, jsonResp.HasPrevious)
 }
 
+func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) {
+	projRepo := memproject.NewProjectRepository()
+	p := seedProject(t, projRepo)
+	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+		ID:            p.ID().String(),
+		Key:           "core",
+		DefaultBranch: "main",
+	}}
+	handler := casefile.New(casefile.Deps{
+		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+
+	branch := " "
+	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{
+		Key:    "core",
+		Params: gen.GetProjectBaselineParams{Branch: &branch},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	assert.True(t, ok, "expected 200, got %T", resp)
+}
+
 func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	byKeyFinder := &fakeBaselineFinder{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(byKeyFinder, projRepo),
+		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
 		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})

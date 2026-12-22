@@ -8,13 +8,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
@@ -167,11 +167,18 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if !ok {
 		return gen.GetProjectBaseline401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
+	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	if err != nil {
+		if apperr.Of(err) == apperr.NotFound {
+			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
+		return nil, err
+	}
 	branch := ""
 	if req.Params.Branch != nil {
 		branch = *req.Params.Branch
 	}
-	q, err := getbaseline.NewQuery(principal.TenantID, string(req.Key), branch)
+	q, err := getbaseline.NewQuery(principal.TenantID, detail.ID, branch)
 	if err != nil {
 		return nil, err
 	}

@@ -25,7 +25,6 @@ go_test(
     name = "aggregates_test",
     srcs = [
         "events_test.go",
-        "project_baseline_test.go",
         "project_bridge_test.go",
         "project_test.go",
     ],

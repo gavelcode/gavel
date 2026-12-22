@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
@@ -67,7 +68,6 @@ import (
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
@@ -297,12 +297,13 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlPleadingQuery := pleadingpostgres.NewPleadingFinder(dbConn)
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
-	classifyH := classify.NewHandler(caseFileRepo)
+	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
+	classifyH := classify.NewHandler(baselineRepo)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
 	judgeH := corejudge.NewHandler(caseFileRepo, judgingPolicies)
 	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo)
-	finalizeH := finalize.NewHandler(caseFileRepo, coreProjectRepo, classifyH, judgeH, caseFileRepo, finalize.WithLogger(logger))
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyH, judgeH, caseFileRepo, finalize.WithLogger(logger))
 	createProjectH := projectcreate.NewHandler(coreProjectRepo)
 	updateQGH := updatequalitygate.NewHandler(coreProjectRepo)
 	updateLangsH := updatelanguages.NewHandler(coreProjectRepo)
@@ -328,7 +329,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListCaseFiles:       caseFileListH,
 			GetCaseFile:         caseFileGetH,
 			ListFindings:        findingListH,
-			GetBaseline:         getbaseline.NewHandler(sqlProjectQuery, coreProjectRepo),
+			GetBaseline:         getbaseline.NewHandler(judgingPolicies, baselineRepo),
 			CreateCaseFile:      createCFH,
 			IngestEvidence:      ingestEvH,
 			FinalizeCaseFile:    finalizeH,

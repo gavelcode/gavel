@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/classify"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestHandlerExecuteFirstAnalysisAllNew(t *testing.T) {
-	repo := newFakeCaseFileRepo()
+	repo := casefiletest.NewBaselines()
 	current := []finding.Finding{mustFinding(t, "fp-1"), mustFinding(t, "fp-2")}
 
 	handler := classify.NewHandler(repo)
@@ -30,12 +31,9 @@ func TestHandlerExecuteFirstAnalysisAllNew(t *testing.T) {
 }
 
 func TestHandlerExecuteClassifiesNewExistingResolved(t *testing.T) {
-	repo := newFakeCaseFileRepo()
+	repo := casefiletest.NewBaselines()
 	projectID := valueobjects.NewProjectID(uuid.New())
-	repo.seedFingerprints(projectID, "main", []finding.FingerprintID{
-		mustFingerprintID(t, "fp-existing"),
-		mustFingerprintID(t, "fp-resolved"),
-	})
+	seedBaseline(t, repo, projectID, "main", "fp-existing", "fp-resolved")
 
 	current := []finding.Finding{
 		mustFinding(t, "fp-new"),
@@ -58,9 +56,9 @@ func TestHandlerExecuteClassifiesNewExistingResolved(t *testing.T) {
 }
 
 func TestHandlerExecuteEmptyCurrentFindings(t *testing.T) {
-	repo := newFakeCaseFileRepo()
+	repo := casefiletest.NewBaselines()
 	projectID := valueobjects.NewProjectID(uuid.New())
-	repo.seedFingerprints(projectID, "main", []finding.FingerprintID{mustFingerprintID(t, "fp-1")})
+	seedBaseline(t, repo, projectID, "main", "fp-1")
 
 	handler := classify.NewHandler(repo)
 	cmd := mustCommand(t, projectID.String(), "main", nil)
@@ -74,8 +72,8 @@ func TestHandlerExecuteEmptyCurrentFindings(t *testing.T) {
 }
 
 func TestHandlerExecuteRepositoryErrorPropagated(t *testing.T) {
-	repo := newFakeCaseFileRepo()
-	repo.fingerprintsErr = errors.New("db down")
+	repo := casefiletest.NewBaselines()
+	repo.FindErr = errors.New("db down")
 
 	handler := classify.NewHandler(repo)
 	cmd := mustCommand(t, uuid.NewString(), "main", nil)
@@ -84,11 +82,49 @@ func TestHandlerExecuteRepositoryErrorPropagated(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestHandlerExecuteComparesWithTheGivenBranchOnly(t *testing.T) {
+	repo := casefiletest.NewBaselines()
+	projectID := valueobjects.NewProjectID(uuid.New())
+	seedBaseline(t, repo, projectID, "feature", "fp-on-feature")
+	handler := classify.NewHandler(repo)
+	cmd := mustCommand(t, projectID.String(), "main", []finding.Finding{mustFinding(t, "fp-on-feature")})
+
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Len(t, result.Tracking.NewFindings, 1, "only the default branch baseline counts as previous")
+	assert.Equal(t, 0, result.Tracking.ResolvedCount)
+}
+
+func TestHandlerExecuteIgnoresBaselinesOfOtherTenants(t *testing.T) {
+	repo := casefiletest.NewBaselines()
+	projectID := valueobjects.NewProjectID(uuid.New())
+	seedBaseline(t, repo, projectID, "main", "fp-1")
+	handler := classify.NewHandler(repo)
+	cmd, err := classify.NewCommand(uuid.NewString(), projectID.String(), "main", []finding.Finding{mustFinding(t, "fp-1")})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Len(t, result.Tracking.NewFindings, 1)
+}
+
+func TestHandlerExecuteInvalidTenantIDRejected(t *testing.T) {
+	handler := classify.NewHandler(casefiletest.NewBaselines())
+	cmd, err := classify.NewCommand("not-a-uuid", uuid.NewString(), "main", nil)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+}
+
 func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
-	repo := newFakeCaseFileRepo()
+	repo := casefiletest.NewBaselines()
 	handler := classify.NewHandler(repo)
 
-	cmd, err := classify.NewCommand("not-a-uuid", "main", nil)
+	cmd, err := classify.NewCommand(testTenant.String(), "not-a-uuid", "main", nil)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -102,14 +138,7 @@ func TestNewHandlerRejectsNilRepo(t *testing.T) {
 
 func mustCommand(t *testing.T, projectID, branch string, findings []finding.Finding) classify.Command {
 	t.Helper()
-	cmd, err := classify.NewCommand(projectID, branch, findings)
+	cmd, err := classify.NewCommand(testTenant.String(), projectID, branch, findings)
 	require.NoError(t, err)
 	return cmd
-}
-
-func mustFingerprintID(t *testing.T, value string) finding.FingerprintID {
-	t.Helper()
-	fp, err := finding.NewFingerprintID(value)
-	require.NoError(t, err)
-	return fp
 }

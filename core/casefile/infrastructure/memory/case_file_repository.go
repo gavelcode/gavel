@@ -8,7 +8,6 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -19,17 +18,15 @@ var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
 var ErrCaseFileNotFound = failure.New("case file not found", failure.NotFound)
 
 type CaseFileRepository struct {
-	mu           sync.RWMutex
-	byID         map[string]casefileagg.CaseFile
-	byBranch     map[branchKey][]casefileagg.CaseFile
-	preloadedFPs map[branchKey][]finding.FingerprintID
+	mu       sync.RWMutex
+	byID     map[string]casefileagg.CaseFile
+	byBranch map[branchKey][]casefileagg.CaseFile
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
-		byID:         make(map[string]casefileagg.CaseFile),
-		byBranch:     make(map[branchKey][]casefileagg.CaseFile),
-		preloadedFPs: make(map[branchKey][]finding.FingerprintID),
+		byID:     make(map[string]casefileagg.CaseFile),
+		byBranch: make(map[branchKey][]casefileagg.CaseFile),
 	}
 }
 
@@ -89,59 +86,6 @@ func (r *CaseFileRepository) FindLatestByBranch(_ context.Context, projectID pro
 	}
 
 	return latestByStartedAt(caseFiles), nil
-}
-
-func (r *CaseFileRepository) PreloadFingerprints(projectID projectvo.ProjectID, branch string, fingerprints []finding.FingerprintID) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	key := branchKey{projectID: projectID.String(), branch: branch}
-	r.preloadedFPs[key] = fingerprints
-}
-
-func (r *CaseFileRepository) FindFingerprintIDsByBranch(_ context.Context, projectID projectvo.ProjectID, branch string) ([]finding.FingerprintID, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	key := branchKey{projectID: projectID.String(), branch: branch}
-
-	caseFiles := r.byBranch[key]
-	judged := filterJudged(caseFiles)
-	if len(judged) == 0 {
-		if preloaded, ok := r.preloadedFPs[key]; ok {
-			return preloaded, nil
-		}
-		return nil, nil
-	}
-
-	latest := latestByStartedAt(judged)
-
-	seen := make(map[string]bool)
-	var fingerprints []finding.FingerprintID
-	for _, ev := range latest.Evidences() {
-		fc, ok := ev.Content().(finding.Content)
-		if !ok {
-			continue
-		}
-		for _, f := range fc.Findings() {
-			fp := f.ID()
-			if !seen[fp.Value()] {
-				seen[fp.Value()] = true
-				fingerprints = append(fingerprints, fp)
-			}
-		}
-	}
-	return fingerprints, nil
-}
-
-func filterJudged(caseFiles []casefileagg.CaseFile) []casefileagg.CaseFile {
-	var result []casefileagg.CaseFile
-	for _, cf := range caseFiles {
-		if cf.IsJudged() {
-			result = append(result, cf)
-		}
-	}
-	return result
 }
 
 func latestByStartedAt(caseFiles []casefileagg.CaseFile) casefileagg.CaseFile {

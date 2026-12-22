@@ -2,13 +2,16 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "repositories",
-    srcs = ["repository.go"],
+    srcs = [
+        "baseline_repository.go",
+        "repository.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/repositories",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
-        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
     ],

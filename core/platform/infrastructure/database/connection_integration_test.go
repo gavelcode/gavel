@@ -36,7 +36,7 @@ func TestMigrateScopesJudicialTablesByTenant(t *testing.T) {
 	db := testkit.TestDB(t)
 	ctx := context.Background()
 
-	for _, table := range []string{"gavelspaces", "projects", "casefiles", "pleadings"} {
+	for _, table := range []string{"gavelspaces", "projects", "casefiles", "pleadings", "project_baselines"} {
 		var hasColumn bool
 		err := db.QueryRowContext(ctx,
 			`SELECT EXISTS (
@@ -187,6 +187,7 @@ func TestDBQueryContext(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rows.Close() })
 	require.True(t, rows.Next())
+	require.NoError(t, rows.Err())
 }
 
 func TestTxQueryContext(t *testing.T) {
@@ -201,6 +202,7 @@ func TestTxQueryContext(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rows.Close() })
 	require.True(t, rows.Next())
+	require.NoError(t, rows.Err())
 }
 
 func TestTxRebindPostgres(t *testing.T) {

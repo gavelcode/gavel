@@ -15,22 +15,25 @@ func TestNewCommand(t *testing.T) {
 
 	tests := []struct {
 		name      string
+		tenantID  string
 		projectID string
 		branch    string
 		findings  []finding.Finding
 		wantErr   bool
 	}{
-		{name: "valid", projectID: "proj-1", branch: "main", findings: findings},
-		{name: "valid empty findings", projectID: "proj-1", branch: "main", findings: nil},
-		{name: "empty project id rejected", projectID: "", branch: "main", findings: findings, wantErr: true},
-		{name: "blank project id rejected", projectID: "   ", branch: "main", findings: findings, wantErr: true},
-		{name: "empty branch rejected", projectID: "proj-1", branch: "", findings: findings, wantErr: true},
-		{name: "blank branch rejected", projectID: "proj-1", branch: "   ", findings: findings, wantErr: true},
+		{name: "valid", tenantID: "tenant-1", projectID: "proj-1", branch: "main", findings: findings},
+		{name: "valid empty findings", tenantID: "tenant-1", projectID: "proj-1", branch: "main", findings: nil},
+		{name: "empty tenant id rejected", tenantID: "", projectID: "proj-1", branch: "main", findings: findings, wantErr: true},
+		{name: "blank tenant id rejected", tenantID: "  ", projectID: "proj-1", branch: "main", findings: findings, wantErr: true},
+		{name: "empty project id rejected", tenantID: "tenant-1", projectID: "", branch: "main", findings: findings, wantErr: true},
+		{name: "blank project id rejected", tenantID: "tenant-1", projectID: "   ", branch: "main", findings: findings, wantErr: true},
+		{name: "empty branch rejected", tenantID: "tenant-1", projectID: "proj-1", branch: "", findings: findings, wantErr: true},
+		{name: "blank branch rejected", tenantID: "tenant-1", projectID: "proj-1", branch: "   ", findings: findings, wantErr: true},
 	}
 
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
-			cmd, err := classify.NewCommand(testCase.projectID, testCase.branch, testCase.findings)
+			cmd, err := classify.NewCommand(testCase.tenantID, testCase.projectID, testCase.branch, testCase.findings)
 
 			if testCase.wantErr {
 				require.Error(t, err)
@@ -38,6 +41,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			assert.Equal(t, testCase.tenantID, cmd.TenantID())
 			assert.Equal(t, testCase.projectID, cmd.ProjectID())
 			assert.Equal(t, testCase.branch, cmd.Branch())
 			assert.Equal(t, len(testCase.findings), len(cmd.Findings()))
@@ -47,7 +51,7 @@ func TestNewCommand(t *testing.T) {
 
 func TestNewCommandDefensiveCopy(t *testing.T) {
 	findings := []finding.Finding{mustFinding(t, "fp-1")}
-	cmd, err := classify.NewCommand("proj-1", "main", findings)
+	cmd, err := classify.NewCommand("tenant-1", "proj-1", "main", findings)
 	require.NoError(t, err)
 
 	findings[0] = mustFinding(t, "fp-mutated")

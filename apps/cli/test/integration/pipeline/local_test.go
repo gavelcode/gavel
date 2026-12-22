@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
@@ -134,10 +135,8 @@ func TestLocalMode_FirstRunHasNoPrevious(t *testing.T) {
 func TestLocalMode_AbsoluteMode(t *testing.T) {
 	fix := newLocalFixture(t)
 	gate := mustBuildZeroToleranceGate(t)
-	proj := mustSeedProject(t, fix.projRepo, "absolute-mode",
-		withGate(gate),
-		withBaseline(testBranch, []string{"fp-existing"}),
-	)
+	proj := mustSeedProject(t, fix.projRepo, "absolute-mode", withGate(gate))
+	casefiletest.SeedBaseline(t, fix.baselines, tenant.LocalTenantID, proj.ID(), testBranch, casefiletest.Standing([]string{"fp-existing"}, nil))
 
 	collected := buildCollectedEvidence(t, []string{"fp-existing"}, 80.0)
 

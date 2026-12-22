@@ -1,0 +1,154 @@
+package database_test
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"io/fs"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/pressly/goose/v3"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+const baselineMigrationDatabase = "test_baseline_migration"
+
+func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
+	ctx := context.Background()
+	dsn := testkit.TestDSN(t)
+
+	admin, err := database.Open(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, admin.Close()) })
+	_, err = admin.DB.ExecContext(ctx, "DROP DATABASE IF EXISTS "+baselineMigrationDatabase)
+	require.NoError(t, err)
+	_, err = admin.DB.ExecContext(ctx, "CREATE DATABASE "+baselineMigrationDatabase)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, dropErr := admin.DB.ExecContext(context.Background(), "DROP DATABASE "+baselineMigrationDatabase)
+		require.NoError(t, dropErr)
+	})
+
+	migrated, err := database.Open(ctx, strings.Replace(dsn, "/gaveltest?", "/"+baselineMigrationDatabase+"?", 1))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, migrated.Close()) })
+
+	files, err := fs.Sub(migrationFiles, "migrations")
+	require.NoError(t, err)
+	provider, err := goose.NewProvider(goose.DialectPostgres, migrated.DB, files)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 6)
+	require.NoError(t, err)
+
+	tenantA := uuid.MustParse("aaaaaaaa-0000-0000-0000-000000000001")
+	tenantB := uuid.MustParse("bbbbbbbb-0000-0000-0000-000000000002")
+	projectA := uuid.MustParse("aaaaaaaa-0000-0000-0000-0000000000a1")
+	projectB := uuid.MustParse("bbbbbbbb-0000-0000-0000-0000000000b1")
+	insertTenantWithProject(t, migrated.DB, tenantA, projectA, "a")
+	insertTenantWithProject(t, migrated.DB, tenantB, projectB, "b")
+	byFile := `[{"file_path":"a.go","covered":[1,2],"uncovered":[3]}]`
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO project_baselines (project_id, branch, fingerprints, arch_ids, coverage_percent, coverage_by_file)
+		 VALUES ($1, 'main', '["fp-a1","fp-a2"]', '["arch-a"]', 66.5, $2)`, projectA, byFile)
+	require.NoError(t, err)
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO project_baselines (project_id, branch, fingerprints, arch_ids)
+		 VALUES ($1, 'main', '["fp-b1"]', '[]')`, projectB)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 7)
+	require.NoError(t, err)
+
+	type row struct {
+		tenant       uuid.UUID
+		version      int
+		fingerprints string
+		archIDs      string
+		percent      sql.NullFloat64
+		byFile       sql.NullString
+	}
+	read := func(projectID uuid.UUID) row {
+		var got row
+		require.NoError(t, migrated.DB.QueryRowContext(ctx,
+			`SELECT tenant_id, version, fingerprints::text, arch_ids::text, coverage_percent, coverage_by_file::text
+			 FROM project_baselines WHERE project_id = $1 AND branch = 'main'`, projectID).
+			Scan(&got.tenant, &got.version, &got.fingerprints, &got.archIDs, &got.percent, &got.byFile))
+		return got
+	}
+
+	first := read(projectA)
+	assert.Equal(t, tenantA, first.tenant)
+	assert.Equal(t, 1, first.version)
+	assert.JSONEq(t, `["fp-a1","fp-a2"]`, first.fingerprints)
+	assert.JSONEq(t, `["arch-a"]`, first.archIDs)
+	assert.True(t, first.percent.Valid)
+	assert.InDelta(t, 66.5, first.percent.Float64, 0.001)
+	assert.JSONEq(t, byFile, first.byFile.String)
+
+	second := read(projectB)
+	assert.Equal(t, tenantB, second.tenant)
+	assert.Equal(t, 1, second.version)
+	assert.JSONEq(t, `["fp-b1"]`, second.fingerprints)
+	assert.JSONEq(t, `[]`, second.archIDs)
+	assert.False(t, second.percent.Valid)
+	assert.False(t, second.byFile.Valid)
+
+	repo := casefilepostgres.NewBaselineRepository(migrated)
+	main, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+
+	loaded, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)
+	require.NoError(t, err)
+	assert.Equal(t, 1, loaded.Version())
+	assert.Equal(t, []string{"fp-a1", "fp-a2"}, loaded.Standing().Fingerprints())
+	percent, measured := loaded.Standing().Coverage().Percent()
+	require.True(t, measured)
+	assert.InDelta(t, 66.5, percent, 0.001)
+	require.Len(t, loaded.Standing().Coverage().Files(), 1)
+	assert.Equal(t, "a.go", loaded.Standing().Coverage().Files()[0].Path())
+
+	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+
+	loaded.Adopt(standing.New([]string{"fp-new"}, nil, standing.Unmeasured()))
+	require.NoError(t, repo.Save(ctx, loaded))
+
+	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)
+	require.NoError(t, err)
+	assert.Equal(t, 2, saved.Version())
+	assert.Equal(t, []string{"fp-new"}, saved.Standing().Fingerprints())
+	assert.Equal(t, []string{"fp-b1"}, loadFingerprints(t, repo, tenantB, projectB, main))
+}
+
+func loadFingerprints(t *testing.T, repo *casefilepostgres.BaselineRepository, tenantID, projectID uuid.UUID, branch casefilevo.Branch) []string {
+	t.Helper()
+	found, err := repo.FindByBranch(t.Context(), tenant.NewTenantID(tenantID), projectvo.NewProjectID(projectID), branch)
+	require.NoError(t, err)
+	return found.Standing().Fingerprints()
+}
+
+func insertTenantWithProject(t *testing.T, db *sql.DB, tenantID, projectID uuid.UUID, slug string) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(),
+		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES ($1, $2, $2, 'active', now())`, tenantID, slug)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(),
+		`INSERT INTO projects (id, key, name, tenant_id) VALUES ($1, $2, $2, $3)`, projectID, slug, tenantID)
+	require.NoError(t, err)
+}

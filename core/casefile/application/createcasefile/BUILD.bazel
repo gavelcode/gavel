@@ -34,7 +34,6 @@ go_test(
     deps = [
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
-        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/infrastructure/memory",

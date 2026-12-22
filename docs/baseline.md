@@ -56,19 +56,19 @@ coverage data) never writes coverage into the baseline: the previous coverage
 percent and per-file coverage are kept, a first baseline is seeded without
 coverage, and no coverage delta is reported.
 
-## Per-branch baselines
+## Baselines and branches
 
-Baselines are keyed by branch. `main` and `feature-x` have independent
-baselines. In practice:
+The quality gate always compares against the project's **default branch**
+baseline, typically `main`, so a PR branch sees a finding as "new" if it is not
+in `main`'s baseline. This mirrors the "new code period" pattern used by
+SonarQube.
 
-- The **quality gate** (tracking filter) compares findings against the
-  project's default branch baseline — typically `main`. This means a PR
-  branch sees findings as "new" if they are not in `main`'s baseline.
-- The **baseline update** saves to the current branch's baseline. A PR
-  branch updates its own baseline, not `main`'s.
+Which baseline a run updates depends on where baselines live:
 
-This mirrors the "new code period" pattern used by SonarQube: the main
-branch is the reference, feature branches are evaluated against it.
+- **Local files** hold one baseline per project: the default branch's. A run on
+  any other branch leaves them untouched, except the very first one, which seeds
+  them.
+- **The server** keeps one baseline per branch, so a PR branch updates its own.
 
 ## Sharing the baseline
 

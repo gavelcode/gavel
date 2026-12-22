@@ -20,11 +20,11 @@ all of it is **SARIF files on disk**; it never imports gavel-tools' Go.
 
 | Language | Lint tools | Architecture | Coverage |
 |----------|-----------|--------------|----------|
-| [Go](go.md) | golangci-lint, dddcheck | archtest | LCOV |
-| [Java](java.md) | PMD, CPD, SpotBugs, Error Prone | archtest | LCOV |
-| [Python](python.md) | Ruff, Bandit, pycompile | archtest | LCOV |
-| [TypeScript](typescript.md) | ESLint | archtest | vitest JSON + LCOV fallback |
-| [Rust](rust.md) | Clippy | archtest | LCOV |
+| Go | golangci-lint, dddcheck | archtest | LCOV |
+| Java | PMD, CPD, SpotBugs, Error Prone | archtest | LCOV |
+| Python | Ruff, Bandit, pycompile | archtest | LCOV |
+| TypeScript | ESLint | archtest | vitest JSON + LCOV fallback |
+| Rust | Clippy | archtest | LCOV |
 
 A project selects which of these it runs per language in its `gavel.yaml`
 `tooling` map (see [configuration](../configuration.md)); the pinned tool
@@ -70,7 +70,22 @@ imports.
 
 Coverage is Bazel's native `bazel coverage --combined_report=lcov`, parsed into
 per-project percentages — except TypeScript, which prefers vitest's own coverage
-(see [TypeScript](typescript.md)).
+and falls back to Bazel's.
+
+> [!NOTE]
+> The vitest path runs `npx vitest`, so wherever `gavel judge` runs, CI included,
+> it needs Node on `PATH` and the project's dev dependencies installed. Without
+> them TypeScript coverage silently falls to 0%.
+
+## Language notes
+
+- **TypeScript, type-aware ESLint.** `projectService` builds its program from the
+  app tsconfig, so any file that tsconfig excludes (typically `*.test.*`) fails
+  as "not found by the project service". Match those files to a block that does
+  not set `projectService`.
+- **Rust with `rules_rs`.** When your root `MODULE.bazel` declares `rules_rs`,
+  gavel uses the `gavel_tools_rust_rs` module instead of the default one. Nothing
+  to configure.
 
 ## Adding a language
 

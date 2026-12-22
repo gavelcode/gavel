@@ -139,7 +139,9 @@ Working today:
 - [Configuration](docs/configuration.md) — `gavel.yaml` and `architecture.yml`, field by field
 - [Baseline & delta](docs/baseline.md) — how new / fixed / existing is decided
 - [Server deployment](docs/deployment.md) — running `gavel-server`
-- [Full documentation index](docs/index.md)
+- [Language support](docs/languages/index.md) — analyzers and coverage per language
+- [CI integration](docs/ci.md) — pipelines, GitHub PR checks, SARIF export
+- [MCP server](docs/ide/mcp.md) — connecting coding agents
 
 ## Contributing
 

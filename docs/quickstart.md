@@ -67,8 +67,13 @@ This generates:
 
 It also appends `try-import` and `include` lines to your `.bazelrc` and
 `MODULE.bazel`, and adds `common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/`
-to your `.bazelrc` so Bazel can resolve `gavel_tools`. To move that pin later,
-see [Upgrading gavel_tools](upgrading.md).
+to your `.bazelrc` so Bazel can resolve `gavel_tools`.
+
+**Upgrading later.** Each gavel release is tested against exactly one
+`gavel_tools` version, so let `gavel init` choose it: install the new gavel,
+delete the `gavel_tools` line from `MODULE.bazel`, and run
+`gavel init --from .gavel/gavel.yaml` again. If the old line stays, Bazel rejects
+the duplicate. Your `gavel.yaml`, `architecture.yml` and baselines are kept.
 
 ## 3. Verify
 

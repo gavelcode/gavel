@@ -743,7 +743,7 @@ func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {
 			require.Error(t, err)
 			assert.ErrorIs(t, err, gavelconfig.ErrParseConfig)
 			assert.Contains(t, err.Error(), "findings_source was removed")
-			assert.Contains(t, err.Error(), "docs/design/rules-lint-integration.md")
+			assert.Contains(t, err.Error(), "docs/configuration.md#bridges")
 		})
 	}
 }

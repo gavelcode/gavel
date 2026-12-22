@@ -29,4 +29,21 @@ describe("useCollapsed", () => {
     expect(result.current.collapsed).toBe(false);
     expect(localStorage.getItem("gavel-sidebar-collapsed")).toBe("false");
   });
+
+  it("still toggles collapsed state when writing to localStorage throws", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota exceeded");
+    });
+
+    try {
+      const { result } = renderHook(() => useCollapsed());
+      expect(result.current.collapsed).toBe(false);
+
+      expect(() => act(() => result.current.toggle())).not.toThrow();
+      expect(result.current.collapsed).toBe(true);
+      expect(setItem).toHaveBeenCalled();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
 });

@@ -1,12 +1,4 @@
 #!/bin/sh
-# Gavel CLI installer.
-#
-#   curl -fsSL https://raw.githubusercontent.com/gavelcode/gavel/main/install.sh | sh
-#
-# Environment overrides:
-#   GAVEL_VERSION   tag to install (default: latest release, e.g. v0.1.0)
-#   GAVEL_BIN_DIR   install directory (default: /usr/local/bin, or ~/.local/bin
-#                   when /usr/local/bin is not writable)
 set -eu
 
 REPO="gavelcode/gavel"
@@ -52,7 +44,6 @@ if [ -z "$version" ]; then
 	[ -n "$version" ] || err "could not determine latest release; set GAVEL_VERSION"
 fi
 
-# Archive name as produced by goreleaser: gavel_<version-without-v>_<os>_<arch>.tar.gz
 nov=${version#v}
 archive="gavel_${nov}_${os}_${arch}.tar.gz"
 base="https://github.com/${REPO}/releases/download/${version}"
@@ -63,7 +54,6 @@ trap 'rm -rf "$tmp"' EXIT
 echo "gavel-install: downloading ${archive} (${version})"
 dl "${base}/${archive}" "${tmp}/${archive}" || err "download failed: ${base}/${archive}"
 
-# Verify checksum when the binary is available.
 if command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1; then
 	echo "gavel-install: verifying checksum"
 	fetch "${base}/checksums.txt" >"${tmp}/checksums.txt" || err "could not fetch checksums.txt"

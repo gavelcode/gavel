@@ -1,6 +1,4 @@
 #!/bin/sh
-# Fake gavel binary for MCP e2e tests.
-# Returns canned responses based on the first argument.
 
 case "$1" in
   judge)

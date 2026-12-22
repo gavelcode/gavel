@@ -7,11 +7,10 @@ import (
 )
 
 type Result struct {
-	CaseFileID string
-	Verdict    judge.VerdictView
-	Counters   finalize.Counters
-	Delta      finalize.Delta
-	Events     []event.Event
-	// BaselineCreated is true only when this run wrote the first baseline for the branch.
+	CaseFileID      string
+	Verdict         judge.VerdictView
+	Counters        finalize.Counters
+	Delta           finalize.Delta
+	Events          []event.Event
 	BaselineCreated bool
 }

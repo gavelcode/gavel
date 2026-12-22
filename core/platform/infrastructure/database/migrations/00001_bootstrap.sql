@@ -1,20 +1,5 @@
 -- +goose Up
 
--- Bootstrap schema: the initial gavel database. goose applies this as
--- migration 0001 and records it in goose_db_version; later schema changes
--- are new numbered migrations, never edits to this file.
-
--- All aggregate identifiers are RFC 4122 v4 UUIDs minted by the domain
--- (uuid.New() inside each aggregate factory). Columns that hold them use
--- the native PostgreSQL UUID type — 16 bytes vs. 36 for canonical TEXT,
--- with type-safe binding through pgx/v5. Integer surrogate keys remain
--- TEXT-free identity columns; they are persistence concerns the domain
--- never sees.
-
--- IAM bounded context (core/iam/domain). These tables back the
--- Vernon-strict User/Session/APIToken/Tenant aggregates that replaced
--- the original platform/identity package.
-
 CREATE TABLE iam_tenants (
     id           UUID PRIMARY KEY,
     slug         TEXT NOT NULL UNIQUE,

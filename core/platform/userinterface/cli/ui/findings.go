@@ -17,7 +17,6 @@ type FindingItem struct {
 	Tool     string
 	RuleID   string
 	IsNew    bool
-	// IsBridge marks a finding from a project-provided linter that gavel does not guarantee.
 	IsBridge bool
 }
 
@@ -103,7 +102,6 @@ func ViolationsBlock(violations []ViolationItem) string {
 	return builder.String()
 }
 
-// BridgeLabel marks findings from a project-declared bridge in every output.
 const BridgeLabel = "bridge — not guaranteed by gavel"
 
 func formatFinding(finding FindingItem) string {

@@ -6,15 +6,8 @@ import (
 	"strings"
 )
 
-// gavelPropertyKey is the SARIF property-bag key under which gavel records
-// provenance on each run it emits.
 const gavelPropertyKey = "gavel"
 
-// ValidateBridgeSubmission checks a bridge's SARIF against the bridge contract
-// and returns one human-readable problem per violation (none when it
-// conforms). The contract is owned by gavel-tools (docs/bridge.md) and is
-// deliberately stricter than Parser, which tolerates missing locations for
-// catalog tools; this strictness applies to bridges only.
 func ValidateBridgeSubmission(data []byte) []string {
 	var doc bridgeDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -97,8 +90,6 @@ func workspaceRelative(uri string) bool {
 	return true
 }
 
-// TagRuns records properties under runs[].properties.gavel without otherwise
-// altering the document, so emitted SARIF carries gavel's provenance marker.
 func TagRuns(data []byte, properties map[string]any) ([]byte, error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(data, &doc); err != nil {

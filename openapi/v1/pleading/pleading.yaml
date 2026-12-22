@@ -1,8 +1,3 @@
-# Pleading bounded context paths, parameters, and schemas.
-#
-# Pleading is the domain name; the published vocabulary at the URL boundary
-# stays close to Git ("pull request") so integrators recognise the resource.
-
 paths:
   /projects/{key}/pleadings:
     parameters:

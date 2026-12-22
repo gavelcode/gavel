@@ -236,7 +236,6 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 	t.Helper()
-	// Login to get session cookie, then issue token
 	loginReq := `{"email":"` + adminEmail + `","password":"` + adminPassword + `"}`
 	resp, err := testServer.Client().Post(testServer.URL+"/api/v1/sessions", "application/json", bytes.NewBufferString(loginReq))
 	require.NoError(t, err)

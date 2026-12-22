@@ -32,6 +32,5 @@ type Result struct {
 	CoverageWarning        string
 	NoCoverageData         bool
 	UnanalyzedTools        []string
-	// ToolFailures are the tools that failed or ran incomplete, each marked with its provenance.
-	ToolFailures []evidencedto.ToolFailure
+	ToolFailures           []evidencedto.ToolFailure
 }

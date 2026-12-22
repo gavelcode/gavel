@@ -52,8 +52,6 @@ homebrew_casks:
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    # Binaries are unsigned; strip the macOS quarantine flag on install so
-    # Gatekeeper does not block the first run.
     hooks:
       post:
         install: |

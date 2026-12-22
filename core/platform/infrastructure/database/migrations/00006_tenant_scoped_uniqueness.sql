@@ -1,18 +1,8 @@
 -- +goose Up
 
--- Scope name/key uniqueness per tenant. A gavelspace name and a project key are
--- unique WITHIN a tenant, not globally — two tenants may each own a "gavel"
--- gavelspace or a "core" project. Before this, the global gavelspaces PK(name)
--- and projects UNIQUE(key) let one tenant's create silently upsert onto, or be
--- rejected by, another tenant's row. Uniqueness that spans aggregates is a
--- set-based invariant enforced here at the database (Vernon), not in the model.
-
--- projects: key unique per tenant, not global.
 ALTER TABLE projects DROP CONSTRAINT projects_key_key;
 ALTER TABLE projects ADD CONSTRAINT projects_tenant_key_key UNIQUE (tenant_id, key);
 
--- gavelspaces: identity is (tenant_id, name), not name alone. gavelspace_projects
--- references a gavelspace by name, so it gains tenant_id and a composite key.
 ALTER TABLE gavelspace_projects ADD COLUMN tenant_id UUID;
 UPDATE gavelspace_projects gp
     SET tenant_id = (SELECT g.tenant_id FROM gavelspaces g WHERE g.name = gp.gavelspace_name)

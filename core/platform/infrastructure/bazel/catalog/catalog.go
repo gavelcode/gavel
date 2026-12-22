@@ -7,14 +7,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// CoreModule is the module that publishes a tool's aspect when the catalog does not say otherwise.
 const CoreModule = "gavel_tools"
 
 const CommonTooling = "common"
 
 type Tool struct {
-	Name string
-	// Module and AspectsBzl are the effective values: the tool's own, else the defaults.
+	Name        string
 	Module      string
 	AspectsBzl  string
 	Aspect      string
@@ -24,8 +22,6 @@ type Tool struct {
 	Variants    []Variant
 }
 
-// Variant is a ruleset-specific build of a tool, chosen when the consumer's
-// root module already depends on WhenBazelDep. Gavel never imposes a ruleset.
 type Variant struct {
 	WhenBazelDep string
 	Module       string
@@ -34,7 +30,6 @@ type Variant struct {
 	BuildFlags   []string
 }
 
-// Deps is the set of bazel_dep module names the consumer's root module declares.
 type Deps map[string]bool
 
 type Catalog struct {
@@ -131,7 +126,6 @@ func convertTools(language string, tools []toolDTO, defaultAspectsBzl string) ([
 	return converted, nil
 }
 
-// Explicit, never implicit: a variant that does not say what it is gets rejected rather than guessed.
 func convertVariants(language string, tool toolDTO) ([]Variant, error) {
 	variants := make([]Variant, 0, len(tool.Variants))
 	for index, variant := range tool.Variants {
@@ -177,9 +171,6 @@ func (c *Catalog) aspects(languages []string, deps Deps, keep func(Tool) bool) [
 	return selected
 }
 
-// aspectFor resolves the effective definition of a tool: the first variant whose
-// when_bazel_dep the consumer satisfies, else the base entry. The label is
-// @<module><aspects_bzl>%<aspect>.
 func (c *Catalog) aspectFor(tool Tool, deps Deps) Aspect {
 	for _, variant := range tool.Variants {
 		if !deps[variant.WhenBazelDep] {

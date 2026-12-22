@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// Embedded (not read from Bazel runfiles) so the standalone binary runs off a workspace it did not build.
-//
 //go:embed catalog.yaml
 var embeddedCatalog []byte
 

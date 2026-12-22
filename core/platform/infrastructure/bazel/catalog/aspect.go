@@ -9,8 +9,7 @@ type Aspect struct {
 	Path        string
 	SARIFSuffix string
 	BuildFlags  []string
-	// Module is the bazel module that publishes the aspect (effective, after variant resolution).
-	Module string
+	Module      string
 }
 
 func IsArchtestAspect(name string) bool {
@@ -45,7 +44,6 @@ func SelectedAspects(selection map[string][]string, deps Deps) ([]Aspect, error)
 	return active().selectedAspects(selection, deps)
 }
 
-// AspectFor resolves one tool against the consumer's deps, as init and judge both do.
 func AspectFor(language, tool string, deps Deps) (Aspect, bool) {
 	return active().aspectForTool(language, tool, deps)
 }

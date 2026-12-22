@@ -9,7 +9,6 @@ import (
 
 const failureOutputTailLines = 15
 
-// BridgeConfig describes one project-declared aspect to build and collect.
 type BridgeConfig struct {
 	Workspace    string
 	Targets      []string
@@ -19,9 +18,7 @@ type BridgeConfig struct {
 	BazelConfigs []string
 }
 
-// SARIFFile is one SARIF output the build reported.
 type SARIFFile struct {
-	// Name is the output's path relative to bazel-bin, for messages.
 	Name string
 	Data []byte
 }
@@ -30,11 +27,6 @@ type BridgeResult struct {
 	Files []SARIFFile
 }
 
-// RunBridge builds the bridge's aspect and returns the SARIF files that this
-// very build reported in its gavel_submissions output group. It never globs
-// bazel-bin, so a file left over from an earlier build cannot leak in. Any
-// failure (build error, no matching output) is returned as an error whose
-// message is meant to be shown to the user as the tool execution failure.
 func RunBridge(ctx context.Context, config BridgeConfig) (*BridgeResult, error) {
 	return runBridge(ctx, &ExecRunner{}, config)
 }
@@ -92,7 +84,6 @@ func buildBridgeArgs(config BridgeConfig, bepPath string) ([]string, error) {
 		"--output_groups="+submissionsOutputGroup,
 		"--keep_going",
 		"--build_event_json_file="+bepPath,
-		// The reported outputs are read from disk, so a remote cache must materialize them.
 		"--remote_download_toplevel",
 	)
 	args = append(args, config.BuildFlags...)

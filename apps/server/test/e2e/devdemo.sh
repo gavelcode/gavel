@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
-#
-# devdemo.sh — Self-contained Gavel iterative analysis demo
-#
-# Demonstrates the full quality gate workflow:
-#   baseline → fix arch/security → fix errors → regression blocked → fix dead code → fix errcheck → trends
-#
-# Requirements: podman, jq, bazel, curl, python3, git
-#
 set -euo pipefail
 
-# ─── Configuration ───────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 EXAMPLE_DIR="$PROJECT_ROOT/examples/go-repo"
@@ -29,7 +20,6 @@ WORKDIR=""
 SERVER_PID=""
 COOKIE_JAR=""
 
-# ─── Colors ──────────────────────────────────────────────────────────────────
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
@@ -38,7 +28,6 @@ BOLD='\033[1m'
 DIM='\033[2m'
 NC='\033[0m'
 
-# ─── Helpers ─────────────────────────────────────────────────────────────────
 info()   { printf "${BLUE}▸${NC} %s\n" "$*"; }
 ok()     { printf "  ${GREEN}✓${NC} %s\n" "$*"; }
 warn()   { printf "  ${YELLOW}⚠${NC} %s\n" "$*"; }
@@ -99,7 +88,6 @@ p.write_text(c)
 " "$file" "$@"
 }
 
-# ─── Results tracking ────────────────────────────────────────────────────────
 SUMMARY_LINES=()
 
 record_cycle() {
@@ -121,7 +109,6 @@ record_cycle() {
         "$name" "${findings:--}" "${new_count:--}" "${fixed_count:--}" "${arch:--}" "${cov:--}%" "$verdict")")
 }
 
-# ─── Cleanup ─────────────────────────────────────────────────────────────────
 cleanup() {
     echo ""
     info "Cleaning up..."
@@ -141,14 +128,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ═════════════════════════════════════════════════════════════════════════════
 printf "${BOLD}"
 printf "═══════════════════════════════════════════════════════════════\n"
 printf " Gavel — Iterative Analysis Demo (7 cycles)\n"
 printf "═══════════════════════════════════════════════════════════════\n"
 printf "${NC}"
 
-# ─── Pre-flight checks ──────────────────────────────────────────────────────
 header "Pre-flight checks"
 
 for cmd in podman jq bazel curl python3 git rsync; do
@@ -167,7 +152,6 @@ ok "Ports $PG_PORT and $SERVER_PORT are free"
 [ -d "$EXAMPLE_DIR" ] || fail "Example repo not found at $EXAMPLE_DIR"
 ok "Example repo found"
 
-# ─── Build binaries ─────────────────────────────────────────────────────────
 header "Building binaries"
 
 info "bazel build //apps/cli/cmd/gavel //apps/server/cmd/gavel-server"
@@ -180,7 +164,6 @@ SERVER_BIN="$PROJECT_ROOT/bazel-bin/apps/server/cmd/gavel-server/gavel-server_/g
 [ -x "$SERVER_BIN" ] || fail "gavel-server binary not found at $SERVER_BIN"
 ok "Binaries built"
 
-# ─── Start PostgreSQL ────────────────────────────────────────────────────────
 header "Starting infrastructure"
 
 podman rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
@@ -201,7 +184,6 @@ done
 podman exec "$PG_CONTAINER" pg_isready -U "$PG_USER" -q 2>/dev/null || fail "PostgreSQL did not start"
 ok "PostgreSQL running on port $PG_PORT"
 
-# ─── Start gavel-server ─────────────────────────────────────────────────────
 export GAVEL_DATABASE_URL="postgres://$PG_USER:$PG_PASS@localhost:$PG_PORT/$PG_DB?sslmode=disable"
 export GAVEL_ADDR=":$SERVER_PORT"
 
@@ -216,7 +198,6 @@ done
 curl -sf "http://localhost:$SERVER_PORT/healthz" >/dev/null 2>&1 || fail "Server did not start"
 ok "gavel-server running on port $SERVER_PORT (PID $SERVER_PID)"
 
-# ─── Auth bootstrap ──────────────────────────────────────────────────────────
 header "Setting up authentication"
 
 COOKIE_JAR=$(mktemp)
@@ -253,7 +234,6 @@ TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.token')
 [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ] || fail "Failed to create API token"
 ok "API token: ${TOKEN:0:20}..."
 
-# ─── Prepare workspace ──────────────────────────────────────────────────────
 header "Preparing workspace"
 
 WORKDIR=$(mktemp -d)
@@ -274,11 +254,6 @@ ok "Git repository initialized at $WORKDIR"
 export GAVEL_SERVER_URL="http://localhost:$SERVER_PORT"
 export GAVEL_TOKEN="$TOKEN"
 
-# ═════════════════════════════════════════════════════════════════════════════
-#  CYCLES
-# ═════════════════════════════════════════════════════════════════════════════
-
-# ─── Cycle 1: Baseline ──────────────────────────────────────────────────────
 header "Cycle 1: Baseline"
 
 git checkout -q -b demo/cycle-1
@@ -296,37 +271,32 @@ git commit -q -m "chore: establish baseline for api-gateway"
 git checkout -q main
 git merge -q --no-ff demo/cycle-1 -m "Merge cycle 1: baseline"
 
-# ─── Cycle 2: Architecture + Security ────────────────────────────────────────
 header "Cycle 2: Architecture + Security"
 
 git checkout -q -b demo/cycle-2
 
 info "Fixing architecture violations and SQL injection..."
 
-# main.go: remove domain/infrastructure imports
 fix_file internal/userinterface/cli/main.go \
-    $'\n\t// deliberate archtest: interfaces imports domain directly (bypasses application)\n\t"github.com/example/go-repo/internal/domain/customer"\n\t// deliberate archtest: interfaces imports infrastructure directly\n\t"github.com/example/go-repo/internal/infrastructure/persistence"\n' \
+    $'\n\t"github.com/example/go-repo/internal/domain/customer"\n\t"github.com/example/go-repo/internal/infrastructure/persistence"\n' \
     $'\n'
 
-# main.go: remove direct domain/infrastructure usage
 fix_file internal/userinterface/cli/main.go \
-    $'\t// deliberate archtest: direct domain usage from interfaces layer\n\tc := customer.Customer{}\n\tfmt.Println("Customer:", c)\n\n\t// deliberate archtest: direct infrastructure usage from interfaces layer\n\trepo := persistence.SQLiteOrderRepo{}\n\tfmt.Println("Repo:", repo)\n\n\tcommand' \
+    $'\tc := customer.Customer{}\n\tfmt.Println("Customer:", c)\n\n\trepo := persistence.SQLiteOrderRepo{}\n\tfmt.Println("Repo:", repo)\n\n\tcommand' \
     $'\tcommand'
 
-# sqlite_order_repo.go: remove fmt import + parameterized queries
 fix_file internal/infrastructure/persistence/sqlite_order_repo.go \
     $'\t"database/sql"\n\t"fmt"' \
     $'\t"database/sql"'
 
 fix_file internal/infrastructure/persistence/sqlite_order_repo.go \
-    $'\t// deliberate gosec G201: SQL injection via fmt.Sprintf\n\tquery := fmt.Sprintf("INSERT INTO orders (id, customer_id, status) VALUES (%d, %d, \'%s\')", o.ID(), o.CustomerID(), o.Status())\n\t_, err := r.db.Exec(query)' \
+    $'\tquery := fmt.Sprintf("INSERT INTO orders (id, customer_id, status) VALUES (%d, %d, \'%s\')", o.ID(), o.CustomerID(), o.Status())\n\t_, err := r.db.Exec(query)' \
     $'\t_, err := r.db.Exec("INSERT INTO orders (id, customer_id, status) VALUES (?, ?, ?)", o.ID(), o.CustomerID(), o.Status())'
 
 fix_file internal/infrastructure/persistence/sqlite_order_repo.go \
     $'\tquery := fmt.Sprintf("SELECT id, customer_id FROM orders WHERE id = %d", id)\n\trow := r.db.QueryRow(query)' \
     $'\trow := r.db.QueryRow("SELECT id, customer_id FROM orders WHERE id = ?", id)'
 
-# sqlite_customer_repo.go: remove fmt import + parameterized query
 fix_file internal/infrastructure/persistence/sqlite_customer_repo.go \
     $'\t"database/sql"\n\t"fmt"' \
     $'\t"database/sql"'
@@ -348,29 +318,24 @@ ok "Architecture and security fixed"
 git checkout -q main
 git merge -q --no-ff demo/cycle-2 -m "Merge cycle 2: architecture and security fixes"
 
-# ─── Cycle 3: Error handling ─────────────────────────────────────────────────
 header "Cycle 3: Error Handling"
 
 git checkout -q -b demo/cycle-3
 
 info "Fixing defer-in-loop, errcheck on rows.Close, errcheck in order tests..."
 
-# sqlite_customer_repo.go: move defer out of loop + handle rows.Close
 fix_file internal/infrastructure/persistence/sqlite_customer_repo.go \
-    $'\tvar customers []customer.Customer\n\t// deliberate gocritic: defer in loop\n\tfor rows.Next() {\n\t\tdefer rows.Close()' \
+    $'\tvar customers []customer.Customer\n\tfor rows.Next() {\n\t\tdefer rows.Close()' \
     $'\tdefer func() { _ = rows.Close() }()\n\tvar customers []customer.Customer\n\tfor rows.Next() {'
 
-# order_test.go: check error on Confirm (line 70)
 fix_file internal/domain/order/order_test.go \
     $'\to.Confirm()\n\n\tif err := o.Confirm(); err == nil {\n\t\tt.Fatal("expected error confirming already confirmed order")' \
     $'\tif err := o.Confirm(); err != nil {\n\t\tt.Fatalf("unexpected error on first confirm: %v", err)\n\t}\n\n\tif err := o.Confirm(); err == nil {\n\t\tt.Fatal("expected error confirming already confirmed order")'
 
-# order_test.go: check error on Confirm + MarkPaid (lines 82-83)
 fix_file internal/domain/order/order_test.go \
     $'\to.Confirm()\n\to.MarkPaid()\n\n\tif o.Status() != order.StatusPaid {' \
     $'\tif err := o.Confirm(); err != nil {\n\t\tt.Fatalf("unexpected error confirming: %v", err)\n\t}\n\tif err := o.MarkPaid(); err != nil {\n\t\tt.Fatalf("unexpected error marking paid: %v", err)\n\t}\n\n\tif o.Status() != order.StatusPaid {'
 
-# order_test.go: check error on Cancel (line 92)
 fix_file internal/domain/order/order_test.go \
     $'\to.Cancel()\n\tif o.Status() != order.StatusCancelled {' \
     $'\tif err := o.Cancel(); err != nil {\n\t\tt.Fatalf("unexpected error cancelling: %v", err)\n\t}\n\tif o.Status() != order.StatusCancelled {'
@@ -388,14 +353,12 @@ ok "Error handling fixed"
 git checkout -q main
 git merge -q --no-ff demo/cycle-3 -m "Merge cycle 3: error handling fixes"
 
-# ─── Cycle 4: Regression (blocked by gate) ───────────────────────────────────
 header "Cycle 4: Regression (blocked by gate)"
 
 git checkout -q -b demo/cycle-4
 
 info "Introducing 2 new findings (forbidigo + errcheck)..."
 
-# Append a function with deliberate violations to main.go
 python3 -c "
 import pathlib
 p = pathlib.Path('internal/userinterface/cli/main.go')
@@ -435,24 +398,20 @@ ok "Regression resolved — gate passes"
 git checkout -q main
 git merge -q --no-ff demo/cycle-4 -m "Merge cycle 4: regression introduced and fixed"
 
-# ─── Cycle 5: Dead code + useless assignments ────────────────────────────────
 header "Cycle 5: Dead Code + Useless Assignments"
 
 git checkout -q -b demo/cycle-5
 
 info "Fixing unreachable code, unused type, ineffective assignment..."
 
-# address.go: remove unreachable return
 fix_file internal/domain/customer/address.go \
-    $'\treturn a.street + ", " + a.city\n\treturn a.street + ", " + a.city + " " + a.zipCode // deliberate unreachable code' \
+    $'\treturn a.street + ", " + a.city\n\treturn a.street + ", " + a.city + " " + a.zipCode' \
     $'\treturn a.street + ", " + a.city + " " + a.zipCode'
 
-# product.go: remove unused lowercase product struct
 fix_file internal/domain/product/product.go \
-    $'// deliberate revive: exported field in unexported struct\ntype product struct {\n\tID    int\n\tname  string\n\tdesc  string\n\tprice order.Money\n}\n\ntype Product' \
+    $'type product struct {\n\tID    int\n\tname  string\n\tdesc  string\n\tprice order.Money\n}\n\ntype Product' \
     $'type Product'
 
-# database_config.go: remove dead maxConns block
 fix_file internal/platform/config/database_config.go \
     $'\n\tmaxConns := 10\n\tif maxConns > 25 {\n\t\tmaxConns = 25\n\t}\n\n\treturn' \
     $'\n\treturn'
@@ -470,24 +429,20 @@ ok "Dead code removed"
 git checkout -q main
 git merge -q --no-ff demo/cycle-5 -m "Merge cycle 5: dead code and useless assignments"
 
-# ─── Cycle 6: Errcheck in payment tests ──────────────────────────────────────
 header "Cycle 6: Errcheck in Payment Tests"
 
 git checkout -q -b demo/cycle-6
 
 info "Fixing unchecked errors in payment_test.go..."
 
-# TestProcessAndFail: check Process + Fail
 fix_file internal/domain/payment/payment_test.go \
     $'\tp.Process()\n\tp.Fail()' \
     $'\tif err := p.Process(); err != nil {\n\t\tt.Fatalf("process: %v", err)\n\t}\n\tif err := p.Fail(); err != nil {\n\t\tt.Fatalf("fail: %v", err)\n\t}'
 
-# TestRefundCompleted: check Process + Complete
 fix_file internal/domain/payment/payment_test.go \
     $'\tp.Process()\n\tp.Complete()\n\tif err := p.Refund()' \
     $'\tif err := p.Process(); err != nil {\n\t\tt.Fatalf("process: %v", err)\n\t}\n\tif err := p.Complete(); err != nil {\n\t\tt.Fatalf("complete: %v", err)\n\t}\n\tif err := p.Refund()'
 
-# TestCannotProcessNonPending: check first Process
 fix_file internal/domain/payment/payment_test.go \
     $'\tp.Process()\n\tif err := p.Process(); err == nil {' \
     $'\tif err := p.Process(); err != nil {\n\t\tt.Fatalf("first process: %v", err)\n\t}\n\tif err := p.Process(); err == nil {'
@@ -505,7 +460,6 @@ ok "Payment errcheck resolved"
 git checkout -q main
 git merge -q --no-ff demo/cycle-6 -m "Merge cycle 6: errcheck in payment tests"
 
-# ─── Cycle 7: Trends ─────────────────────────────────────────────────────────
 header "Cycle 7: Trends"
 
 info "Fetching trends from server..."
@@ -513,9 +467,6 @@ echo ""
 "$GAVEL_BIN" trends --project api-gateway 2>/dev/null || true
 echo ""
 
-# ═════════════════════════════════════════════════════════════════════════════
-#  SUMMARY
-# ═════════════════════════════════════════════════════════════════════════════
 header "Summary"
 
 printf "${BOLD}%-28s %8s %5s %5s %5s %7s %7s${NC}\n" \

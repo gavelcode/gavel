@@ -1,5 +1,3 @@
-# CaseFile bounded context paths, parameters, and schemas.
-
 paths:
   /projects/{key}/casefiles:
     parameters:

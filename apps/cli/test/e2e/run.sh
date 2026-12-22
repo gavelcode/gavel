@@ -3,7 +3,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 
-# Restore BUILD.bazel if gazelle wiped it (gotags=e2e confuses gazelle)
 git checkout -- apps/cli/test/e2e/BUILD.bazel 2>/dev/null || true
 
 echo "Building gavel binary and test binary..."

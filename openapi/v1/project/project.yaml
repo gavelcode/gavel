@@ -1,5 +1,3 @@
-# Project bounded context paths, parameters, and schemas.
-
 paths:
   /projects:
     get:

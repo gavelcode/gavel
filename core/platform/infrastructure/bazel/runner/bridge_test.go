@@ -34,8 +34,6 @@ func emptyBEP(t *testing.T) func(string, []string) {
 	return bepHook(t, t.TempDir(), nil, false)
 }
 
-// hook plays bazel: it writes a build event stream that reports exactly
-// `reported` as the aspect's gavel_submissions outputs.
 func (s bepStream) hook(t *testing.T) func(string, []string) {
 	t.Helper()
 	return func(_ string, args []string) {

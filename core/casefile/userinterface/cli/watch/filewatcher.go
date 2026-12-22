@@ -28,7 +28,6 @@ func NewFileWatcher(root string, debounce time.Duration, onChange func(context.C
 	return &FileWatcher{watcher: w, root: root, debounce: debounce, onChange: onChange, log: log}, nil
 }
 
-// onStart fires only after the watch is registered, so no event is missed between the start signal and the watch.
 func (fw *FileWatcher) Run(ctx context.Context) error {
 	if err := fw.addRecursive(fw.root); err != nil {
 		return err

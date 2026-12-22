@@ -1,5 +1,3 @@
-# Identity & Access bounded context paths and schemas.
-
 paths:
   /sessions:
     post:

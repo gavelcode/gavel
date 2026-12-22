@@ -27,8 +27,6 @@ const (
 
 const coverageRAMBudget = "memory=HOST_RAM*0.67"
 
-// coveragePlatformSuffix sends instrumented outputs to their own output
-// directory so they never overwrite the ones a normal build or test uses.
 const coveragePlatformSuffix = "gavel-coverage"
 
 type AnalysisConfig struct {

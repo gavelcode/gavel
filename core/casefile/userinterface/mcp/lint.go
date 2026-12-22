@@ -43,7 +43,6 @@ type lintFinding struct {
 	Provenance  string `json:"provenance,omitempty"`
 }
 
-// bridgeLabel marks anything a project provided itself: gavel ran it but does not guarantee it.
 const bridgeLabel = "[bridge — not guaranteed by gavel]"
 
 const provenanceBridge = "bridge"

@@ -15,8 +15,7 @@ type Finding struct {
 	Line          int
 	Message       string
 	FingerprintID string
-	// Provenance is "catalog" (gavel-guaranteed) or "bridge" (provided by the project); empty means catalog.
-	Provenance string
+	Provenance    string
 }
 
 func ExtractFindings(evidences []Evidence) []Finding {

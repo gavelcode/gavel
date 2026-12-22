@@ -18,12 +18,7 @@ this index maps them. Start here and follow the links.
 ## Reference — look things up
 
 * [Configuration reference](configuration.md) — The `gavel.yaml` and `architecture.yml` schema: projects, quality-gate rules, DDD layer definitions.
-* [Domain model](model/domain-model.md) — The canonical aggregates, value objects, invariants, identity types, and events (Vernon IDDD strict).
-* [Application model](model/application-model.md) — The Simple CQRS commands and queries that orchestrate the aggregates.
-* [Project structure](specs/project-structure.md) — Product boundaries, the four-layer architecture, package rules, and the canonical directory tree.
-* [Server architecture](specs/server-architecture.md) · [CLI architecture](specs/cli-architecture.md) · [Web architecture](specs/web-architecture.md) — Current structure of each composition root.
 * [Language support](languages/index.md) — Languages, tools per language, how lint aspects flow to SARIF, coverage. Per-language: [Go](languages/go.md) · [Java](languages/java.md) · [Python](languages/python.md) · [TypeScript](languages/typescript.md) · [Rust](languages/rust.md).
-* [Implementation status](status.md) — A snapshot of what is built today across `core/`, server, and CLI.
 
 ## Guides — get a task done
 
@@ -35,16 +30,6 @@ this index maps them. Start here and follow the links.
 ## Explanation — understand the why
 
 * [Baseline](baseline.md) — How Gavel separates new findings from existing debt; the pass/ratchet update rules.
-* [Spec design](specs/spec-design.md) — How to write specification documents LLMs can follow reliably.
-
-### Decision records (`design/`)
-
-* [Incrementality decision record](design/incrementality-decision.md) — Why Gavel relies on Bazel's action cache instead of rdeps/diff scoping.
-* [Gavel and rules_lint integration](design/rules-lint-integration.md) — Superseded: the integrated mode was removed; kept as history.
-* [PostgreSQL connection pool tuning](design/postgres-pool-tuning.md) — Sizing the server's pgx pool.
-* [Coverage exclusion policy](design/coverage-exclusion-policy.md) — Why Gavel mirrors what the tools measure (no per-line pragma) and where legitimate exclusions belong.
-* [GitHub Checks reporting](design/github-checks-reporting.md) — Why `gavel report` is a separate command from `judge`, and why its GitHub client lives in userinterface.
-* [Multi-tenancy decision record](design/multi-tenancy.md) — Why tenants are isolated with a shared schema + `tenant_id` carried in each aggregate's identity, not schema-per-tenant, and where RLS fits as a future layer.
 
 ## Related
 

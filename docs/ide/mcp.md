@@ -19,22 +19,29 @@ delegates every operation to the `gavel` CLI binary.
 
 ## Claude Code
 
-Add to `.claude/settings.json` (project-level) or `~/.claude/settings.json`
-(global):
+Add the server to `.mcp.json` at the project root (commit it to share it with
+the team):
 
 ```json
 {
   "mcpServers": {
     "gavel": {
       "command": "gavel",
-      "args": ["mcp"],
-      "env": {
-        "GAVEL_WORKSPACE": "${workspaceFolder}"
-      }
+      "args": ["mcp"]
     }
   }
 }
 ```
+
+Or register it from the shell — `--scope project` writes that same file,
+`--scope user` makes the server available in every project:
+
+```bash
+claude mcp add --scope project gavel -- gavel mcp
+```
+
+Claude Code asks you to approve a project-scoped server the first time it sees
+it. `claude mcp list`, or `/mcp` inside a session, shows whether it connected.
 
 ## Other MCP clients
 

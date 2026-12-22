@@ -17,6 +17,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefile "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
@@ -24,8 +25,10 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -320,10 +323,10 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
 
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 
 	handler := casefile.New(casefile.Deps{
@@ -766,7 +769,7 @@ func TestIngestCaseFileEvidence_FileCoverageSaverCalled(t *testing.T) {
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
 
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	saver := &fakeFileCoverageSaver{}
 
@@ -1026,4 +1029,8 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.GetProjectBaseline404JSONResponse)
 	assert.True(t, ok, "expected 404, got %T", resp)
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

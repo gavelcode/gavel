@@ -13,8 +13,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -64,7 +67,7 @@ func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, pr
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))
 
-	h := createcasefile.NewHandler(caseFiles, projects)
+	h := createcasefile.NewHandler(caseFiles, judgingPolicies(projects))
 	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), project.ID().String(), "abc123", "main", testTime)
 	require.NoError(t, err)
 	res, err := h.Execute(context.Background(), cmd)
@@ -90,4 +93,8 @@ func newFindings(t *testing.T) evidencedto.Evidence {
 			},
 		},
 	}
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

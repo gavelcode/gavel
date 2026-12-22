@@ -17,8 +17,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -223,9 +226,9 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
 	assert.Panics(t, func() { submit.NewHandler(nil, ingestH, finalizeH) })
@@ -235,9 +238,9 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *submit.Handler {
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
@@ -275,4 +278,8 @@ func findingsEvidence(fingerprints ...string) evidencedto.Evidence {
 		CollectedAt: time.Now().UTC(),
 		Findings:    findings,
 	}
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

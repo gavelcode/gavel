@@ -29,6 +29,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
@@ -68,6 +69,7 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
@@ -296,8 +298,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
 	classifyH := classify.NewHandler(caseFileRepo)
-	judgeH := corejudge.NewHandler(caseFileRepo, coreProjectRepo)
-	createCFH := createcasefile.NewHandler(caseFileRepo, coreProjectRepo)
+	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
+	judgeH := corejudge.NewHandler(caseFileRepo, judgingPolicies)
+	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo)
 	finalizeH := finalize.NewHandler(caseFileRepo, coreProjectRepo, classifyH, judgeH, caseFileRepo, finalize.WithLogger(logger))
 	createProjectH := projectcreate.NewHandler(coreProjectRepo)

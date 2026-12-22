@@ -7,26 +7,26 @@ import (
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
 	caseFiles casefilerepo.CaseFileRepository
-	projects  projectrepo.ProjectRepository
+	policies  services.JudgingPolicies
 }
 
-func NewHandler(caseFiles casefilerepo.CaseFileRepository, projects projectrepo.ProjectRepository) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies) *Handler {
 	if caseFiles == nil {
 		panic("createcasefile: caseFiles repository must not be nil")
 	}
-	if projects == nil {
-		panic("createcasefile: projects repository must not be nil")
+	if policies == nil {
+		panic("createcasefile: judging policies must not be nil")
 	}
-	return &Handler{caseFiles: caseFiles, projects: projects}
+	return &Handler{caseFiles: caseFiles, policies: policies}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -40,8 +40,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}
 
-	if _, err := h.projects.FindByID(ctx, tenantID, projectID); err != nil {
-		return Result{}, fmt.Errorf("load project: %w", err)
+	if _, err := h.policies.ForProject(ctx, tenantID, projectID); err != nil {
+		return Result{}, fmt.Errorf("load judging policy: %w", err)
 	}
 
 	commitSHA, err := casefilevo.NewCommitSHA(cmd.CommitSHA())

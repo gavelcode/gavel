@@ -24,7 +24,6 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects/evidence",
-        "//core/casefile/domain/valueobjects/qualitygate",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/valueobjects/tenant",
@@ -49,8 +48,7 @@ go_test(
     deps = [
         ":gavelconfig",
         "//core/casefile/domain/valueobjects/evidence",
-        "//core/casefile/domain/valueobjects/qualitygate",
-        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects/gatepolicy",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

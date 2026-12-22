@@ -49,9 +49,9 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	updateGate := updatequalitygate.NewHandler(projectRepo)
 
 	classifyH := classify.NewHandler(caseFileRepo)
-	judgeH := judge.NewHandler(caseFileRepo, projectRepo)
+	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
-	createCF := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEv := ingestevidence.NewHandler(caseFileRepo)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 

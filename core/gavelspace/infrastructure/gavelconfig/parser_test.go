@@ -10,18 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
-
-func gateOf(t *testing.T, project aggregates.Project) qualitygate.Gate {
-	t.Helper()
-	gate, err := qualitygate.FromPolicy(project.GatePolicy())
-	require.NoError(t, err)
-	return gate
-}
 
 func locateGavelYaml(t *testing.T) string {
 	t.Helper()
@@ -200,13 +192,13 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCodeQuality, rule.Subtype())
-	assert.IsType(t, qualitygate.ZeroTolerance{}, rule.Strategy())
+	assert.Equal(t, evidence.SubtypeCodeQuality.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyZeroTolerance, rule.Strategy())
 }
 
 func TestParseShouldProduceQualityGateWithCountBySeverity(t *testing.T) {
@@ -225,13 +217,13 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCodeQuality, rule.Subtype())
-	assert.IsType(t, qualitygate.CountBySeverity{}, rule.Strategy())
+	assert.Equal(t, evidence.SubtypeCodeQuality.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyCountBySeverity, rule.Strategy())
 }
 
 func TestParseShouldProduceQualityGateWithMinCoverage(t *testing.T) {
@@ -248,13 +240,13 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCoverage, rule.Subtype())
-	assert.IsType(t, qualitygate.MinPercentage{}, rule.Strategy())
+	assert.Equal(t, evidence.SubtypeCoverage.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyMinPercentage, rule.Strategy())
 }
 
 func TestParseShouldProduceQualityGateWithAllRules(t *testing.T) {
@@ -277,7 +269,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	assert.Len(t, qg.Rules(), 4)
 }
 
@@ -295,13 +287,13 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeArchitecture, rule.Subtype())
-	assert.IsType(t, qualitygate.MaxViolations{}, rule.Strategy())
+	assert.Equal(t, evidence.SubtypeArchitecture.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyMaxViolations, rule.Strategy())
 }
 
 func TestParseShouldProduceQualityGateWithForbiddenLicenseList(t *testing.T) {
@@ -320,15 +312,14 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeLicense, rule.Subtype())
-	require.IsType(t, qualitygate.ForbiddenList{}, rule.Strategy())
-	strategy := rule.Strategy().(qualitygate.ForbiddenList)
-	assert.ElementsMatch(t, []string{"GPL-3.0", "AGPL-3.0"}, strategy.Forbidden())
+	assert.Equal(t, evidence.SubtypeLicense.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyForbiddenList, rule.Strategy())
+	assert.ElementsMatch(t, []string{"GPL-3.0", "AGPL-3.0"}, rule.Forbidden())
 }
 
 func TestParseShouldRejectLicenseRuleWithEmptyForbiddenList(t *testing.T) {
@@ -361,7 +352,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -385,7 +376,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -409,7 +400,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
@@ -450,7 +441,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 2)
 
@@ -519,7 +510,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	assert.Empty(t, qg.Rules())
 }
 
@@ -598,13 +589,13 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	qg := gateOf(t, config.Projects()[0])
+	qg := config.Projects()[0].GatePolicy()
 	rules := qg.Rules()
 	require.Len(t, rules, 1)
 
 	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeNewCodeCoverage, rule.Subtype())
-	assert.IsType(t, qualitygate.MinNewCodeCoverage{}, rule.Strategy())
+	assert.Equal(t, evidence.SubtypeNewCodeCoverage.String(), rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyMinNewCodeCoverage, rule.Strategy())
 }
 
 func TestParseShouldRejectInvalidMinNewCodeCoverage(t *testing.T) {

@@ -22,10 +22,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -50,8 +53,8 @@ func newLocalFixture(t *testing.T) localFixture {
 	projRepo := memproject.NewProjectRepository()
 
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
-	createCF := createcasefile.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
+	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
 	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
@@ -163,4 +166,8 @@ func mustBuildZeroToleranceGate(t *testing.T) gatepolicy.Policy {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	return gate
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

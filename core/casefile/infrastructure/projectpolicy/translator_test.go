@@ -1,16 +1,61 @@
-package qualitygate_test
+package projectpolicy_test
 
 import (
+	"context"
+	"fmt"
 	"math"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
+
+var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
+
+type world struct {
+	repo       *projectmemory.ProjectRepository
+	translator *projectpolicy.Translator
+}
+
+func newWorld() world {
+	repo := projectmemory.NewProjectRepository()
+	return world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(repo))}
+}
+
+func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {
+	t.Helper()
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	require.NoError(t, err)
+	project.UpdateGatePolicy(policy, time.Now().UTC())
+	project.ClearEvents()
+	require.NoError(t, w.repo.Save(context.Background(), project))
+	return project
+}
+
+func (w world) policyFor(t *testing.T, policy gatepolicy.Policy) (judgingpolicy.Policy, error) {
+	t.Helper()
+	project := w.seed(t, policy)
+	judging, err := w.translator.ForProject(context.Background(), testTenant, project.ID())
+	if err != nil {
+		return judgingpolicy.Policy{}, fmt.Errorf("for project: %w", err)
+	}
+	return judging, nil
+}
 
 func policyOf(t *testing.T, subtype, strategy string, opts ...gatepolicy.RuleOption) gatepolicy.Policy {
 	t.Helper()
@@ -21,7 +66,35 @@ func policyOf(t *testing.T, subtype, strategy string, opts ...gatepolicy.RuleOpt
 	return policy
 }
 
-func TestFromPolicyBuildsStrategyPerRule(t *testing.T) {
+func TestNewTranslatorPanicsOnNil(t *testing.T) {
+	assert.Panics(t, func() { projectpolicy.NewTranslator(nil) })
+}
+
+func TestForProjectCarriesDefaultBranch(t *testing.T) {
+	policy, err := newWorld().policyFor(t, gatepolicy.Policy{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "main", policy.DefaultBranch().String())
+}
+
+func TestForProjectUnknownProjectIsNotFound(t *testing.T) {
+	_, err := newWorld().translator.ForProject(context.Background(), testTenant, projectvo.NewProjectID(uuid.New()))
+
+	require.Error(t, err)
+	assert.Equal(t, apperr.NotFound, apperr.Of(err))
+}
+
+func TestForProjectOfAnotherTenantIsNotFound(t *testing.T) {
+	world := newWorld()
+	project := world.seed(t, gatepolicy.Policy{})
+
+	_, err := world.translator.ForProject(context.Background(), tenant.NewTenantID(uuid.New()), project.ID())
+
+	require.Error(t, err)
+	assert.Equal(t, apperr.NotFound, apperr.Of(err))
+}
+
+func TestForProjectBuildsStrategyPerRule(t *testing.T) {
 	forbidden, err := qualitygate.NewForbiddenList([]string{"GPL-3.0"})
 	require.NoError(t, err)
 	countBySeverity, err := qualitygate.NewCountBySeverity(1, 2, 3)
@@ -61,33 +134,33 @@ func TestFromPolicyBuildsStrategyPerRule(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			gate, err := qualitygate.FromPolicy(tcase.policy)
+			policy, err := newWorld().policyFor(t, tcase.policy)
 
 			require.NoError(t, err)
-			rule, ok := gate.RuleForSubtype(tcase.subtype)
+			rule, ok := policy.Gate().RuleForSubtype(tcase.subtype)
 			require.True(t, ok)
 			assert.True(t, tcase.expected.Equal(rule.Strategy()))
 		})
 	}
 }
 
-func TestFromPolicyEmptyPolicyYieldsEmptyGate(t *testing.T) {
-	gate, err := qualitygate.FromPolicy(gatepolicy.Policy{})
+func TestForProjectEmptyPolicyYieldsEmptyGate(t *testing.T) {
+	policy, err := newWorld().policyFor(t, gatepolicy.Policy{})
 
 	require.NoError(t, err)
-	assert.Empty(t, gate.Rules())
+	assert.Empty(t, policy.Gate().Rules())
 }
 
-func TestFromPolicyAppliesRuleOptions(t *testing.T) {
-	policy := policyOf(t, "coverage", gatepolicy.StrategyMinPercentage,
+func TestForProjectAppliesRuleOptions(t *testing.T) {
+	source := policyOf(t, "coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80),
 		gatepolicy.WithMinResolved(3),
 		gatepolicy.WithMinDelta(-0.5))
 
-	gate, err := qualitygate.FromPolicy(policy)
+	policy, err := newWorld().policyFor(t, source)
 
 	require.NoError(t, err)
-	rule, ok := gate.RuleForSubtype(evidence.SubtypeCoverage)
+	rule, ok := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
 	require.True(t, ok)
 	require.NotNil(t, rule.MinResolved())
 	assert.Equal(t, 3, *rule.MinResolved())
@@ -95,30 +168,30 @@ func TestFromPolicyAppliesRuleOptions(t *testing.T) {
 	assert.InDelta(t, -0.5, *rule.MinDelta(), 0)
 }
 
-func TestFromPolicyCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
-	policy := policyOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
+func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
+	source := policyOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 5))
 	expected, err := qualitygate.NewCountBySeverity(0, 5, 0)
 	require.NoError(t, err)
 
-	gate, err := qualitygate.FromPolicy(policy)
+	policy, err := newWorld().policyFor(t, source)
 
 	require.NoError(t, err)
-	rule, _ := gate.RuleForSubtype(evidence.SubtypeCodeQuality)
+	rule, _ := policy.Gate().RuleForSubtype(evidence.SubtypeCodeQuality)
 	assert.True(t, expected.Equal(rule.Strategy()))
 }
 
-func TestFromPolicyRejectsRuleWithoutSubtype(t *testing.T) {
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
+func TestForProjectRejectsRuleWithoutSubtype(t *testing.T) {
+	source, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
 	require.NoError(t, err)
 
-	_, err = qualitygate.FromPolicy(policy)
+	_, err = newWorld().policyFor(t, source)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
 }
 
-func TestFromPolicyAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
+func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 	subjects := []string{
 		"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca",
 		"license", "coverage", "new_code_coverage", "architecture", "tool_execution", "tests",
@@ -145,6 +218,7 @@ func TestFromPolicyAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 		"minDelta negative": {gatepolicy.WithMinDelta(-1.5)},
 	}
 
+	world := newWorld()
 	accepted := 0
 	for _, subject := range subjects {
 		for _, strategy := range strategies {
@@ -153,13 +227,13 @@ func TestFromPolicyAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 				if err != nil {
 					continue
 				}
-				policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+				source, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 				if err != nil {
 					continue
 				}
 				accepted++
 
-				_, err = qualitygate.FromPolicy(policy)
+				_, err = world.policyFor(t, source)
 
 				require.NoError(t, err, "subject=%s strategy=%s variant=%s", subject, strategy, name)
 			}

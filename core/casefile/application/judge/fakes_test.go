@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -69,43 +73,36 @@ func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectI
 	return nil, nil
 }
 
-type fakeProjectRepo struct {
-	mu      sync.Mutex
-	store   map[string]projectagg.Project
-	findErr error
+type fakePolicies struct {
+	mu    sync.Mutex
+	store map[string]judgingpolicy.Policy
+	err   error
 }
 
-func newFakeProjectRepo() *fakeProjectRepo {
-	return &fakeProjectRepo{store: make(map[string]projectagg.Project)}
+func newFakePolicies() *fakePolicies {
+	return &fakePolicies{store: make(map[string]judgingpolicy.Policy)}
 }
 
-func (r *fakeProjectRepo) seed(project projectagg.Project) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.store[project.ID().String()] = project
+func (f *fakePolicies) seed(t *testing.T, projectID projectvo.ProjectID, gate qualitygate.Gate) {
+	t.Helper()
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	policy, err := judgingpolicy.New(branch, gate)
+	require.NoError(t, err)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.store[projectID.String()] = policy
 }
 
-func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (projectagg.Project, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.findErr != nil {
-		return projectagg.Project{}, r.findErr
+func (f *fakePolicies) ForProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (judgingpolicy.Policy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return judgingpolicy.Policy{}, f.err
 	}
-	project, ok := r.store[projectID.String()]
+	policy, ok := f.store[projectID.String()]
 	if !ok {
-		return projectagg.Project{}, errNotFound
+		return judgingpolicy.Policy{}, errNotFound
 	}
-	return project, nil
-}
-
-func (r *fakeProjectRepo) Save(_ context.Context, _ projectagg.Project) error {
-	return nil
-}
-
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (projectagg.Project, error) {
-	return projectagg.Project{}, errNotFound
+	return policy, nil
 }

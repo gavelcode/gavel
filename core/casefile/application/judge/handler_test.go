@@ -3,8 +3,6 @@ package judge_test
 import (
 	"context"
 	"errors"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -15,21 +13,21 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func TestHandlerExecuteRendersVerdict(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
-	caseFile, project := seedPassingScenario(t, caseFiles, projects)
+	projects := newFakePolicies()
+	caseFile, projectID := seedPassingScenario(t, caseFiles, projects)
 
 	handler := judge.NewHandler(caseFiles, projects)
 	cmd := mustCommand(t, caseFile.ID().String(), nil)
@@ -39,13 +37,13 @@ func TestHandlerExecuteRendersVerdict(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, verdict.OutcomePass.String(), result.Verdict.Outcome)
 	assert.Equal(t, caseFile.ID().String(), result.CaseFileID)
-	assert.True(t, project.ID().Equal(caseFile.ProjectID()))
+	assert.True(t, projectID.Equal(caseFile.ProjectID()))
 	assert.Equal(t, 1, caseFiles.saveCalls, "case file persisted after judging")
 }
 
 func TestHandlerExecuteDrainsEventsAndPersists(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedFailingScenario(t, caseFiles, projects)
 
 	handler := judge.NewHandler(caseFiles, projects)
@@ -62,7 +60,7 @@ func TestHandlerExecuteDrainsEventsAndPersists(t *testing.T) {
 
 func TestHandlerExecuteFailingGate(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedFailingScenario(t, caseFiles, projects)
 
 	handler := judge.NewHandler(caseFiles, projects)
@@ -73,32 +71,24 @@ func TestHandlerExecuteFailingGate(t *testing.T) {
 	assert.Equal(t, verdict.OutcomeFail.String(), result.Verdict.Outcome)
 }
 
-func TestHandlerExecuteRejectsUnbuildableGatePolicy(t *testing.T) {
+func TestHandlerExecutePropagatesPolicyLookupFailure(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
-	require.NoError(t, err)
-	project := buildProject(t, policy)
-	projects.seed(project)
-	commitSHA1, err := casefilevo.NewCommitSHA("abc")
-	require.NoError(t, err)
-	branch1, err := casefilevo.NewBranch("main")
-	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA1, branch1, time.Now().UTC(), time.Now().UTC())
-	require.NoError(t, err)
-	caseFiles.seed(caseFile)
+	projects := newFakePolicies()
+	caseFile, _ := seedPassingScenario(t, caseFiles, projects)
+	projects.err = errors.New("policy source down")
 
 	handler := judge.NewHandler(caseFiles, projects)
-	_, err = handler.Execute(context.Background(), mustCommand(t, caseFile.ID().String(), nil))
+	_, err := handler.Execute(context.Background(), mustCommand(t, caseFile.ID().String(), nil))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
+	require.ErrorIs(t, err, projects.err)
+	assert.Contains(t, err.Error(), "load judging policy")
 	assert.Equal(t, 0, caseFiles.saveCalls)
 }
 
 func TestHandlerExecuteCaseFileNotFound(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 
 	handler := judge.NewHandler(caseFiles, projects)
 	cmd := mustCommand(t, "missing", nil)
@@ -109,7 +99,7 @@ func TestHandlerExecuteCaseFileNotFound(t *testing.T) {
 
 func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	projectID := projectvo.NewProjectID(uuid.New())
 	commitSHA2, err := casefilevo.NewCommitSHA("abc")
 	require.NoError(t, err)
@@ -128,7 +118,7 @@ func TestHandlerExecuteProjectNotFound(t *testing.T) {
 
 func TestHandlerExecutePropagatesAlreadyJudged(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedPassingScenario(t, caseFiles, projects)
 
 	handler := judge.NewHandler(caseFiles, projects)
@@ -144,7 +134,7 @@ func TestHandlerExecutePropagatesAlreadyJudged(t *testing.T) {
 
 func TestHandlerExecutePassesTracking(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedFailingScenario(t, caseFiles, projects)
 
 	tracking := evidencedto.Tracking{}
@@ -160,7 +150,7 @@ func TestHandlerExecutePassesTracking(t *testing.T) {
 
 func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedPassingScenario(t, caseFiles, projects)
 	caseFiles.saveErr = errors.New("disk full")
 
@@ -171,14 +161,14 @@ func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestNewHandlerRejectsNilRepos(t *testing.T) {
-	assert.Panics(t, func() { judge.NewHandler(nil, newFakeProjectRepo()) })
+func TestNewHandlerRejectsNilDependencies(t *testing.T) {
+	assert.Panics(t, func() { judge.NewHandler(nil, newFakePolicies()) })
 	assert.Panics(t, func() { judge.NewHandler(newFakeCaseFileRepo(), nil) })
 }
 
 func TestHandlerExecuteFindByIDError(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFiles.findErr = errors.New("db connection lost")
 
 	handler := judge.NewHandler(caseFiles, projects)
@@ -191,7 +181,7 @@ func TestHandlerExecuteFindByIDError(t *testing.T) {
 
 func TestHandlerExecuteTrackingConversionError(t *testing.T) {
 	caseFiles := newFakeCaseFileRepo()
-	projects := newFakeProjectRepo()
+	projects := newFakePolicies()
 	caseFile, _ := seedPassingScenario(t, caseFiles, projects)
 
 	tracking := &evidencedto.Tracking{
@@ -214,49 +204,36 @@ func mustCommand(t *testing.T, id string, tracking *evidencedto.Tracking) judge.
 	return cmd
 }
 
-func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefileagg.CaseFile, projectagg.Project) {
+func seedPassingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakePolicies) (casefileagg.CaseFile, projectvo.ProjectID) {
 	t.Helper()
-	project := buildProject(t, gatepolicy.Policy{})
-	projects.seed(project)
-
-	commitSHA3, err := casefilevo.NewCommitSHA("abc")
-	require.NoError(t, err)
-	branch3, err := casefilevo.NewBranch("main")
-	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA3, branch3, time.Now().UTC(), time.Now().UTC())
-	require.NoError(t, err)
-	caseFiles.seed(caseFile)
-	return caseFile, project
+	return seedScenario(t, caseFiles, projects, qualitygate.Gate{}, false)
 }
 
-func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakeProjectRepo) (casefileagg.CaseFile, projectagg.Project) {
+func seedFailingScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakePolicies) (casefileagg.CaseFile, projectvo.ProjectID) {
 	t.Helper()
-	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
 	require.NoError(t, err)
-	qg, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
-
-	project := buildProject(t, qg)
-	projects.seed(project)
-
-	commitSHA4, err := casefilevo.NewCommitSHA("abc")
-	require.NoError(t, err)
-	branch4, err := casefilevo.NewBranch("main")
-	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commitSHA4, branch4, time.Now().UTC(), time.Now().UTC())
-	require.NoError(t, err)
-	require.NoError(t, caseFile.AddEvidence(buildFindingsEvidence(t), time.Now().UTC()))
-	caseFiles.seed(caseFile)
-	return caseFile, project
+	return seedScenario(t, caseFiles, projects, gate, true)
 }
 
-func buildProject(t *testing.T, qg gatepolicy.Policy) projectagg.Project {
+func seedScenario(t *testing.T, caseFiles *fakeCaseFileRepo, projects *fakePolicies, gate qualitygate.Gate, withFindings bool) (casefileagg.CaseFile, projectvo.ProjectID) {
 	t.Helper()
-	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	projectID := projectvo.NewProjectID(uuid.New())
+	projects.seed(t, projectID, gate)
+
+	commitSHA, err := casefilevo.NewCommitSHA("abc")
 	require.NoError(t, err)
-	p.UpdateGatePolicy(qg, time.Now().UTC())
-	p.ClearEvents()
-	return p
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA, branch, time.Now().UTC(), time.Now().UTC())
+	require.NoError(t, err)
+	if withFindings {
+		require.NoError(t, caseFile.AddEvidence(buildFindingsEvidence(t), time.Now().UTC()))
+	}
+	caseFiles.seed(caseFile)
+	return caseFile, projectID
 }
 
 func buildFindingsEvidence(t *testing.T) evidence.Evidence {

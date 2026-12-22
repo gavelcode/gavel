@@ -11,7 +11,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -254,17 +253,10 @@ func buildGatePolicy(dto qualityGateDTO) (gatepolicy.Policy, error) {
 	return gatepolicy.NewPolicy(rules)
 }
 
-func validatedRule(subtype, strategy string, opts ...gatepolicy.RuleOption) (gatepolicy.Rule, error) {
+func newRule(subtype, strategy string, opts ...gatepolicy.RuleOption) (gatepolicy.Rule, error) {
 	rule, err := gatepolicy.NewRule(subtype, strategy, opts...)
 	if err != nil {
-		return gatepolicy.Rule{}, err
-	}
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
-	if err != nil {
-		return gatepolicy.Rule{}, err
-	}
-	if _, err := qualitygate.FromPolicy(policy); err != nil {
-		return gatepolicy.Rule{}, err
+		return gatepolicy.Rule{}, fmt.Errorf("new rule: %w", err)
 	}
 	return rule, nil
 }
@@ -283,7 +275,7 @@ func buildFindingsRule(dto findingsRuleDTO) (gatepolicy.Rule, error) {
 	if dto.MinResolved != nil {
 		opts = append(opts, gatepolicy.WithMinResolved(*dto.MinResolved))
 	}
-	return validatedRule(evidence.SubtypeCodeQuality.String(), strategy, opts...)
+	return newRule(evidence.SubtypeCodeQuality.String(), strategy, opts...)
 }
 
 func buildCoverageRule(dto coverageRuleDTO) (gatepolicy.Rule, error) {
@@ -291,11 +283,11 @@ func buildCoverageRule(dto coverageRuleDTO) (gatepolicy.Rule, error) {
 	if dto.MinDelta != nil {
 		opts = append(opts, gatepolicy.WithMinDelta(*dto.MinDelta))
 	}
-	return validatedRule(evidence.SubtypeCoverage.String(), gatepolicy.StrategyMinPercentage, opts...)
+	return newRule(evidence.SubtypeCoverage.String(), gatepolicy.StrategyMinPercentage, opts...)
 }
 
 func buildNewCodeCoverageRule(dto newCodeCoverageRuleDTO) (gatepolicy.Rule, error) {
-	return validatedRule(
+	return newRule(
 		evidence.SubtypeNewCodeCoverage.String(),
 		gatepolicy.StrategyMinNewCodeCoverage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, dto.Min),
@@ -307,11 +299,11 @@ func buildViolationsRule(dto violationsRuleDTO) (gatepolicy.Rule, error) {
 	if dto.MinResolved != nil {
 		opts = append(opts, gatepolicy.WithMinResolved(*dto.MinResolved))
 	}
-	return validatedRule(evidence.SubtypeArchitecture.String(), gatepolicy.StrategyMaxViolations, opts...)
+	return newRule(evidence.SubtypeArchitecture.String(), gatepolicy.StrategyMaxViolations, opts...)
 }
 
 func buildLicenseRule(dto licenseRuleDTO) (gatepolicy.Rule, error) {
-	return validatedRule(
+	return newRule(
 		evidence.SubtypeLicense.String(),
 		gatepolicy.StrategyForbiddenList,
 		gatepolicy.WithForbidden(dto.Forbidden),

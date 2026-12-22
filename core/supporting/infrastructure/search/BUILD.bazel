@@ -16,7 +16,7 @@ go_test(
     srcs = ["finder_integration_test.go"],
     deps = [
         ":search",
-        "//core/casefile/domain/aggregates",
+        "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",

@@ -1,4 +1,4 @@
-package aggregates
+package casefile
 
 import (
 	"fmt"
@@ -57,11 +57,11 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
 	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
-		return CaseFile{}, err
+		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
 	}
 	branchVO, err := casefilevo.NewBranch(branch)
 	if err != nil {
-		return CaseFile{}, err
+		return CaseFile{}, fmt.Errorf("branch: %w", err)
 	}
 	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
 		return CaseFile{}, err
@@ -111,8 +111,13 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 		return verdict.Result{}, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
-	grouped := cf.groupEvidenceBySubtype()
-	cf.applyTrackingFilter(grouped, tracking)
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return verdict.Result{}, fmt.Errorf("group evidence: %w", err)
+	}
+	if err := cf.applyTrackingFilter(grouped, tracking); err != nil {
+		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
+	}
 	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged.unmeasuredCoverage)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
 	if judged.testResult != nil {
@@ -192,7 +197,7 @@ func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
 	return nil
 }
 
-func (cf *CaseFile) groupEvidenceBySubtype() map[evidence.Subtype]evidence.Content {
+func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {
 	grouped := make(map[evidence.Subtype]evidence.Content)
 	for _, currentEvidence := range cf.evidences {
 		sub := currentEvidence.Subtype()
@@ -201,15 +206,18 @@ func (cf *CaseFile) groupEvidenceBySubtype() map[evidence.Subtype]evidence.Conte
 			grouped[sub] = currentEvidence.Content()
 			continue
 		}
-		merged, _ := existing.Merge(currentEvidence.Content())
+		merged, err := existing.Merge(currentEvidence.Content())
+		if err != nil {
+			return nil, fmt.Errorf("merge %s evidence: %w", sub, err)
+		}
 		grouped[sub] = merged
 	}
-	return grouped
+	return grouped, nil
 }
 
-func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result) {
+func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result) error {
 	if tracking == nil {
-		return
+		return nil
 	}
 
 	newFPs := buildNewFingerprintSet(tracking)
@@ -219,8 +227,13 @@ func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Co
 		if !ok {
 			continue
 		}
-		grouped[sub] = filterToNewFindings(sub, fc, newFPs)
+		filtered, err := filterToNewFindings(sub, fc, newFPs)
+		if err != nil {
+			return err
+		}
+		grouped[sub] = filtered
 	}
+	return nil
 }
 
 func buildNewFingerprintSet(tracking *tracking.Result) map[string]bool {
@@ -232,15 +245,18 @@ func buildNewFingerprintSet(tracking *tracking.Result) map[string]bool {
 	return set
 }
 
-func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[string]bool) evidence.Content {
+func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[string]bool) (evidence.Content, error) {
 	var filtered []finding.Finding
 	for _, f := range fc.Findings() {
 		if newFPs[f.ID().Value()] {
 			filtered = append(filtered, f)
 		}
 	}
-	content, _ := finding.NewContent(sub, filtered)
-	return content
+	content, err := finding.NewContent(sub, filtered)
+	if err != nil {
+		return nil, fmt.Errorf("new %s content: %w", sub, err)
+	}
+	return content, nil
 }
 
 func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, unmeasured *casefilevo.CoverageGapReason) []verdict.Ruling {

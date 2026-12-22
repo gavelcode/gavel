@@ -1,4 +1,4 @@
-package aggregates
+package casefile
 
 import (
 	"time"

@@ -14,17 +14,12 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
-// maxListedOffenders bounds how many offending files a contract failure names.
 const maxListedOffenders = 3
 
 type BridgeRunner interface {
 	RunBridge(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error)
 }
 
-// BazelBridgeCollector builds the project's bridges and judges what they
-// produced. A bridge is the project's own aspect, so every way it can fail
-// (build, missing output, contract) becomes a failed tool execution rather
-// than silence or a hard error that would hide the other bridges.
 type BazelBridgeCollector struct {
 	runner BridgeRunner
 	parser FindingsParser
@@ -106,10 +101,6 @@ func (c *BazelBridgeCollector) judge(ctx context.Context, bridge collectevidence
 	}
 }
 
-// contractViolations returns "" when every file conforms, else one message
-// naming the first offending files. A single bad file fails the whole bridge:
-// partial findings from a tool that breaks its contract would read as a clean
-// or smaller result that nobody can trust.
 func contractViolations(files []runner.SARIFFile) string {
 	var offenders []string
 	for _, file := range files {

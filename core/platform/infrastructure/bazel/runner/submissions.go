@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	// maxBuildEventBytes caps one JSON line of the build event stream; a NamedSetOfFiles event can be large.
 	maxBuildEventBytes      = 64 << 20
 	initialBuildEventBuffer = 1 << 20
 	submissionsOutputGroup  = "gavel_submissions"
@@ -69,7 +68,6 @@ type bepEvent struct {
 	} `json:"completed"`
 }
 
-// submissionFiles resolves the files the build reported, for aspects, in the gavel_submissions group.
 func submissionFiles(bepPath string) ([]reportedFile, error) {
 	data, err := os.ReadFile(bepPath)
 	if err != nil {
@@ -162,8 +160,6 @@ func localPath(uri string) (string, error) {
 	return parsed.Path, nil
 }
 
-// reportedCoverageFiles lists the test.lcov files the build reported; ok is
-// false when the stream has none or any is not a local file.
 func reportedCoverageFiles(bepPath string) ([]string, bool) {
 	data, err := os.ReadFile(bepPath)
 	if err != nil {

@@ -53,10 +53,6 @@ func (*Parser) ParseToolExecutions(data []byte) ([]evidencedto.ToolFailure, erro
 	return failures, nil
 }
 
-// degradedReason collects the warning-level execution notifications a tool
-// attaches to a *successful* run — its way of saying "I ran but could only
-// analyze part of this" (e.g. Error Prone on a target whose annotation
-// processors it could not replay). Returns "" when the run was clean.
 func degradedReason(inv invocation) string {
 	var texts []string
 	for _, note := range inv.ToolExecutionNotifications {

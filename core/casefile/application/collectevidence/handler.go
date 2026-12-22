@@ -120,7 +120,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var evidences []evidencedto.Evidence
 	evidences = append(evidences, findingsEvidences...)
-	// Bridge SARIF was already judged by the bridge collector, which names and marks its failures.
 	evidences = h.appendToolExecutionEvidence(evidences, catalogSARIF)
 
 	var covPercent float64

@@ -1,5 +1,3 @@
-# Supporting subdomain: source-blob storage and retrieval.
-
 paths:
   /projects/{key}/source:
     parameters:

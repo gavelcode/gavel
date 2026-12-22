@@ -193,8 +193,6 @@ func readFromConfig(path string) (string, []Project, Server, error) {
 	return dto.Name, projects, server, nil
 }
 
-// readBridges lists the bridges declared in the config now on disk, so their
-// bazelrc configs are written consistently with the catalog tools.
 func readBridges(path string) ([]loadgavelspace.BridgeView, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -158,10 +158,9 @@ func tryCreateProject(ctx context.Context, deps Deps, projectName, targetPattern
 }
 
 type evidenceFile struct {
-	Format string
-	Source string
-	Data   []byte
-	// Provenance is "catalog" or "bridge"; empty means catalog.
+	Format     string
+	Source     string
+	Data       []byte
 	Provenance string
 }
 

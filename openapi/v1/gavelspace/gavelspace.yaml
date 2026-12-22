@@ -1,5 +1,3 @@
-# Gavelspace bounded context paths, parameters, and schemas.
-
 paths:
   /gavelspaces:
     get:

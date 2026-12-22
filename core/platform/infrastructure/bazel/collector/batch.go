@@ -20,11 +20,6 @@ type Runner interface {
 	BridgeRunner
 }
 
-// BatchRunner serves every collector of one announced run from one lint
-// bazel build and one separate bazel coverage run. Lint stays a plain build so
-// it shares Bazel's cache with the developer's own builds; coverage runs on
-// its own output directory so instrumented outputs never displace them.
-// Anything not announced goes straight to the inner runner.
 type BatchRunner struct {
 	inner Runner
 

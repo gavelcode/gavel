@@ -12,10 +12,9 @@ type ToolExecution struct {
 }
 
 type ToolFailure struct {
-	Tool     string
-	Reason   string
-	Degraded bool
-	// Provenance is "catalog" or "bridge"; empty means catalog.
+	Tool       string
+	Reason     string
+	Degraded   bool
 	Provenance string
 }
 
@@ -62,7 +61,6 @@ func newToolFailure(failed ToolFailure) (toolexecution.Failure, error) {
 	return domainFailure.WithProvenance(provenance), nil
 }
 
-// ExtractToolFailures flattens the failures of every tool_execution evidence.
 func ExtractToolFailures(evidences []Evidence) []ToolFailure {
 	var out []ToolFailure
 	for _, ev := range evidences {

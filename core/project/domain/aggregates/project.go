@@ -134,9 +134,6 @@ func (p Project) ToolSelection() map[string][]string {
 	return copyToolSelection(p.toolSelection)
 }
 
-// UpdateBridges replaces the project's bridges. A bridge's name becomes the
-// tool name of its findings, so it must be unique and must not shadow a
-// catalog tool the project selected (fingerprints include the tool name).
 func (p *Project) UpdateBridges(bridges []valueobjects.Bridge, occurredAt time.Time) error {
 	catalogTools := make(map[string]bool)
 	for _, tools := range p.toolSelection {

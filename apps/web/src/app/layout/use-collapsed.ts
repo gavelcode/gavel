@@ -2,6 +2,14 @@ import { useState } from "react";
 
 const STORAGE_KEY = "gavel-sidebar-collapsed";
 
+function persistCollapsed(value: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY, String(value));
+  } catch {
+    return;
+  }
+}
+
 export function useCollapsed() {
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -14,9 +22,7 @@ export function useCollapsed() {
   function toggle() {
     setCollapsed((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEY, String(next));
-      } catch { /* noop */ }
+      persistCollapsed(next);
       return next;
     });
   }

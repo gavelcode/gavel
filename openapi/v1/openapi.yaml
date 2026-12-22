@@ -47,10 +47,6 @@ security:
   - bearerToken: []
 
 paths:
-  # Order here is significant: openapi-typescript emits paths in document
-  # order, so reordering changes apps/web's generated client. Path ordering
-  # below mirrors the original monolithic openapi.yaml so the TS client
-  # remains byte-identical after bundling.
   /health:
     $ref: 'platform/platform.yaml#/paths/~1health'
 
@@ -231,10 +227,6 @@ components:
     UpdateLanguagesRequest:
       $ref: 'project/project.yaml#/components/schemas/UpdateLanguagesRequest'
 
-    # Schema ordering mirrors the original monolithic openapi.yaml so the
-    # openapi-typescript output stays byte-identical. Per-BC schemas all
-    # live in their BC file; the ordering at the root is independent of
-    # where the definition resides.
     CaseFile:
       $ref: 'casefile/casefile.yaml#/components/schemas/CaseFile'
     CaseFileDetail:

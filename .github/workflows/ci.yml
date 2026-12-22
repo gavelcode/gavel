@@ -7,25 +7,16 @@ on:
     branches: [main]
 
 jobs:
-  # Dogfooding gate: gavel judges itself across all five projects. It is also
-  # the only place the tests run: every test in the repository belongs to one of
-  # those projects, and a failing test fails the verdict. Running them again in
-  # a job of their own paid for a second build and a second cache.
   dogfood:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       checks: write
       pull-requests: write
-    # Building every analyzer aspect from a cold Bazel cache takes ~18 min; warm
-    # runs are far quicker. Kept above the 10-min cap of the other jobs so a cold
-    # cache does not spuriously fail the gate.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      # Pull requests only restore the cache; the save step at the end
-      # refreshes it on main, with the commit in the key so each push saves.
       - name: Restore Bazel cache
         uses: actions/cache/restore@v6
         with:
@@ -41,8 +32,6 @@ jobs:
             https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
           sudo chmod +x /usr/local/bin/bazel
 
-      # gavel judge collects web coverage by running `npx vitest run` in
-      # apps/web, so it needs Node on PATH and the web devDependencies installed.
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -53,15 +42,12 @@ jobs:
       - name: Install web deps
         run: cd apps/web && pnpm install --frozen-lockfile
 
-      # gavel judge builds what it analyzes and tests; this also links every
-      # binary and bundle, and produces the CLI the next steps run.
       - name: Build
         run: bazel build //...
 
       - name: Judge (gavel gates itself)
         run: bazel-bin/apps/cli/cmd/gavel/gavel_/gavel judge --output-lcov coverage.lcov
 
-      # Codecov gets the coverage gavel measured, not a second measurement.
       - name: Upload coverage to Codecov
         if: always()
         uses: codecov/codecov-action@v7
@@ -103,8 +89,6 @@ jobs:
           path: ~/.cache/bazel
           key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
 
-  # Guards generated artifacts against drift from their source of truth:
-  # OpenAPI (Go DTOs + TS client) and the clispec (CLI flags.gen.go).
   drift:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -140,14 +124,6 @@ jobs:
       - name: Catalog drift (embedded gavel_tools catalog)
         run: make catalog-check
 
-  # Onboarding proof: the *distributed* binary — a standalone CGO-free `go
-  # build`, the same shape goreleaser ships, with no Bazel runfiles — must drive
-  # `gavel init` then `gavel judge` on a workspace it did not build itself. This
-  # is what caught the catalog-runfiles panic that made every shipped binary
-  # unusable. Linux covers all four examples; one macOS leg proves the darwin
-  # binary we ship actually runs. Windows is not supported. The examples
-  # intentionally fail coverage/architecture, so the gate keys off
-  # tool_execution alone, not the overall verdict.
   onboarding:
     strategy:
       fail-fast: false
@@ -177,13 +153,9 @@ jobs:
         with:
           node-version: "22"
 
-      # @bazel/bazelisk gives a cross-OS `bazel`; gavel judge shells out to it to
-      # run the analyzer aspects. pnpm is for the frontend example's coverage.
       - name: Install Bazelisk and pnpm
         run: npm install -g @bazel/bazelisk pnpm@9.15.4
 
-      # gavel collects TypeScript coverage by running `npx vitest run` in the
-      # project directory, so a frontend example needs its host node_modules.
       - name: Install example frontend deps
         run: |
           if [ -f "examples/${{ matrix.example }}/frontend/package.json" ]; then
@@ -191,9 +163,6 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
-      # Build the binary the way it ships — standalone, CGO-free, no runfiles — so
-      # this exercises the artifact a user downloads. goreleaser stays the tool of
-      # record for real releases (hack/release.sh).
       - name: Build the distributed gavel binary
         run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/gavel" ./apps/cli/cmd/gavel
 
@@ -208,14 +177,6 @@ jobs:
                  | ($te | length > 0) and ($te | all(.passed == true))' result.json > /dev/null \
             || { echo "::error::an analyzer failed to run (tool_execution) in ${{ matrix.example }} on ${{ matrix.os }}"; exit 1; }
 
-      # New-vs-baseline proof: go-repo commits a fixture (baseline_probe.go) that
-      # is deliberately kept out of the baseline, so judge must report a known,
-      # exact delta across all three signals. Asserting *known values* — not just
-      # "zero new" — is what catches a silent regression (a stray exclude, an
-      # analyzer that stopped running): a zero would pass for the wrong reason.
-      # The linux+darwin legs together prove the verdict reproduces off the
-      # author's machine. These golden values change only when the fixture does;
-      # update them in the same PR.
       - name: Assert the new-vs-baseline delta (fixture proof)
         if: matrix.example == 'go-repo'
         working-directory: examples/go-repo

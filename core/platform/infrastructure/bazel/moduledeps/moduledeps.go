@@ -1,11 +1,3 @@
-// Package moduledeps reads which bazel modules a consumer's root MODULE.bazel
-// depends on, so gavel can pick the tool variant matching the rulesets the
-// consumer already uses.
-//
-// Limitation: this is a textual scan, not a Starlark evaluation. It sees
-// bazel_dep(...) calls written literally in MODULE.bazel and in files pulled in
-// with include("//pkg:file"); deps produced by loops, variables or other
-// constructs are not detected.
 package moduledeps
 
 import (
@@ -23,8 +15,6 @@ var (
 	includeRe  = regexp.MustCompile(`\binclude\s*\(\s*"//([^":]*):?([^"]*)"`)
 )
 
-// Detect returns the bazel_dep module names declared by the workspace's root
-// MODULE.bazel (and the files it includes). A missing file yields no deps.
 func Detect(workspace string) map[string]bool {
 	deps := make(map[string]bool)
 	collect(workspace, rootModule, deps, make(map[string]bool))
@@ -53,7 +43,6 @@ func collect(workspace, relative string, deps, visited map[string]bool) {
 	}
 }
 
-// stripComments drops '#' comments while leaving '#' inside string literals alone.
 func stripComments(source string) string {
 	var out strings.Builder
 	inString := false

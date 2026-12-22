@@ -1,7 +1,3 @@
-# Shared OpenAPI components used across every bounded context.
-# Child files reference these via cross-file $ref (e.g.
-# ../shared/common.yaml#/components/responses/BadRequest).
-
 components:
   parameters:
     Limit:

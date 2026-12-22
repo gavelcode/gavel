@@ -27,8 +27,7 @@ type findingDTO struct {
 	Message       string `json:"message"`
 	FingerprintID string `json:"fingerprint"`
 	Status        string `json:"status,omitempty"`
-	// Provenance is "catalog" (guaranteed by gavel) or "bridge" (provided by the project, not guaranteed).
-	Provenance string `json:"provenance"`
+	Provenance    string `json:"provenance"`
 }
 
 type toolFailureDTO struct {

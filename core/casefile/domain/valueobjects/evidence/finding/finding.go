@@ -8,14 +8,13 @@ import (
 )
 
 type Finding struct {
-	id       FingerprintID
-	tool     string
-	ruleID   string
-	severity Severity
-	filePath string
-	line     int
-	message  string
-	// provenance defaults to catalog; bridge findings are marked via WithProvenance.
+	id         FingerprintID
+	tool       string
+	ruleID     string
+	severity   Severity
+	filePath   string
+	line       int
+	message    string
 	provenance evidence.Provenance
 }
 
@@ -53,7 +52,6 @@ func (f Finding) Message() string    { return f.message }
 
 func (f Finding) Provenance() evidence.Provenance { return f.provenance }
 
-// WithProvenance returns a copy marked with who stands behind this finding.
 func (f Finding) WithProvenance(provenance evidence.Provenance) Finding {
 	f.provenance = provenance
 	return f

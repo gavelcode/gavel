@@ -71,9 +71,6 @@ func toDomainFindings(tool string, provenance evidence.Provenance, parsed []Pars
 	return findings, nil
 }
 
-// scopeFingerprint namespaces a bridge's fingerprints by its name: tool-supplied
-// fingerprints do not include the tool, so without this two bridges (or a
-// bridge and a catalog tool) could collide in baselines and deduplication.
 func scopeFingerprint(tool string, provenance evidence.Provenance, fingerprint finding.FingerprintID) (finding.FingerprintID, error) {
 	if !provenance.IsBridge() {
 		return fingerprint, nil

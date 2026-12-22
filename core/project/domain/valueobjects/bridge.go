@@ -10,9 +10,6 @@ const sarifExtension = ".sarif"
 
 var bridgeNameRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// Bridge is a linter aspect the project provides itself. Gavel builds it and
-// judges its SARIF like a catalog tool, but does not guarantee it: the project
-// owns the aspect, its hermeticity and its SARIF contract.
 type Bridge struct {
 	name        string
 	aspect      string

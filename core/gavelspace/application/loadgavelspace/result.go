@@ -36,7 +36,6 @@ type ProjectView struct {
 	Bridges         []BridgeView
 }
 
-// BridgeView is a project-declared linter aspect (a "bridge").
 type BridgeView struct {
 	Name        string
 	Aspect      string

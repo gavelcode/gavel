@@ -1,5 +1,3 @@
-# Supporting subdomain: cross-resource search.
-
 paths:
   /search:
     get:

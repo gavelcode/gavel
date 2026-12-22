@@ -59,8 +59,6 @@ func TestProvisionPersistsTenantAndAdmin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, uservo.RoleAdmin, savedAdmin.Role())
 
-	// Read the security-relevant columns straight from Postgres, so a repo INSERT
-	// that dropped or defaulted them wrong is caught rather than shipping green.
 	var (
 		mustChange   bool
 		active       bool
@@ -83,8 +81,6 @@ func TestProvisionRollsBackTenantWhenAdminSaveFails(t *testing.T) {
 	provisioner := postgres.NewTenantProvisioner(testDB)
 
 	newTenant := buildTenant(t, "rollback")
-	// The admin references a different, non-existent tenant, so its insert
-	// violates the tenant_id foreign key after the tenant row is written.
 	orphanTenantID := tenantvo.NewTenantID(uuid.New())
 	admin := buildAdmin(t, orphanTenantID, "admin@rollback.com")
 

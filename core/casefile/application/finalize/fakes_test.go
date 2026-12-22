@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"

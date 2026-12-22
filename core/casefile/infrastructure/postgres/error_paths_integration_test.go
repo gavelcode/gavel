@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	"github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -189,7 +189,7 @@ func TestRepoSaveReturnsErrorOnRulingsInsertFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "ruling-fail", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := aggregates.ReconstituteCaseFile(
+	caseFile, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), nil, &verdictRes, false,
 	)
@@ -317,7 +317,7 @@ func TestRepoFindByIDReturnsErrorOnCorruptedVerdictTime(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "verdict-corrupt", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := aggregates.ReconstituteCaseFile(
+	caseFile, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), nil, &verdictRes, false,
 	)
@@ -342,7 +342,7 @@ func TestRepoFindByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "rulings-fail", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := aggregates.ReconstituteCaseFile(
+	caseFile, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), nil, &verdictRes, false,
 	)
@@ -751,7 +751,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "get-rulings", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := aggregates.ReconstituteCaseFile(
+	caseFile, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), nil, &verdictRes, false,
 	)
@@ -860,7 +860,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsScanCorruption(t *testing.T) 
 
 	caseFile := newTestCaseFile(t, project.ID(), "rul-scan", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := aggregates.ReconstituteCaseFile(
+	caseFile, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), nil, &verdictRes, false,
 	)

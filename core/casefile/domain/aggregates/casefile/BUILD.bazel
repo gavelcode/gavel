@@ -1,14 +1,14 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
-    name = "aggregates",
+    name = "casefile",
     srcs = [
         "casefile.go",
         "errors.go",
         "events.go",
         "judge_option.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/casefile/domain/aggregates",
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
@@ -27,10 +27,10 @@ go_library(
 )
 
 go_test(
-    name = "aggregates_test",
+    name = "casefile_test",
     srcs = ["casefile_test.go"],
     deps = [
-        ":aggregates",
+        ":casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",

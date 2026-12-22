@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"

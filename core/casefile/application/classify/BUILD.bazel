@@ -29,7 +29,7 @@ go_test(
     ],
     deps = [
         ":classify",
-        "//core/casefile/domain/aggregates",
+        "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/iam/domain/valueobjects/tenant",

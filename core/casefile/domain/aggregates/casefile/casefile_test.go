@@ -1,4 +1,4 @@
-package aggregates_test
+package casefile_test
 
 import (
 	"testing"
@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -115,9 +115,7 @@ func TestNewCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			sha, _ := casefilevo.NewCommitSHA(tcase.commitSHA)
-			branch, _ := casefilevo.NewBranch(tcase.branch)
-			caseF, err := casefileagg.NewCaseFile(testTenant, tcase.projectID, sha, branch, tcase.startedAt, tcase.createdAt)
+			caseF, err := casefileagg.NewCaseFile(testTenant, tcase.projectID, commitSHAOrZero(tcase.commitSHA), branchOrZero(tcase.branch), tcase.startedAt, tcase.createdAt)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -1110,4 +1108,20 @@ func TestCaseFileJudgeFailedTestsAndUnmeasuredCoverageAreIndependentRulings(t *t
 	require.NoError(t, err)
 	assert.False(t, rulingFor(v, evidence.SubtypeTests).Passed())
 	assert.False(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
+}
+
+func commitSHAOrZero(value string) casefilevo.CommitSHA {
+	sha, err := casefilevo.NewCommitSHA(value)
+	if err != nil {
+		return casefilevo.CommitSHA{}
+	}
+	return sha
+}
+
+func branchOrZero(value string) casefilevo.Branch {
+	branch, err := casefilevo.NewBranch(value)
+	if err != nil {
+		return casefilevo.Branch{}
+	}
+	return branch
 }

@@ -9,7 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/domain/aggregates",
+        "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence/finding",
@@ -24,7 +24,7 @@ go_test(
     srcs = ["case_file_repository_test.go"],
     deps = [
         ":memory",
-        "//core/casefile/domain/aggregates",
+        "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",

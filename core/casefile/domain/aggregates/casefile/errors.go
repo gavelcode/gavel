@@ -1,4 +1,4 @@
-package aggregates
+package casefile
 
 import "github.com/usegavel/gavel/core/shared/domain/failure"
 

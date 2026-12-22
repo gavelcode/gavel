@@ -123,21 +123,12 @@ inner loop is where quality is actually won.
 
 ## Status
 
-> **Alpha — v0.1.0.** Under active development; APIs and config formats may change.
+> **Alpha.** Under active development; APIs and config formats may change.
 > Gavel gates its own repository on every commit — it is its own first user.
 
 Working today:
 
-- `gavel init` — scaffold config + Bazel integration
-- `gavel judge` — analyze, evaluate the gate, show findings and the delta
-- `gavel judge --project <name>` · `--summary` — scope and shape the run
-- `gavel lint` — findings and architecture, no tests or coverage; `--target-file` limits it to the target owning one file
-- `gavel judge --absolute` — evaluate all findings (release gates, nightly)
-- `gavel judge --json` · `--output-sarif report.sarif` — structured output for CI, IDEs, GitHub Code Scanning
-- `gavel judge --server URL --token TOKEN` — shared team baseline: fetch and submit
-- `gavel watch` — re-analyze on change, emitting a JSONL event stream
-- `gavel mcp` — Model Context Protocol server for editor / agent integration
-- `gavel validate` — check Bazel integration health
+- CLI: commands and flags are defined in [`clispec/v1/clispec.yaml`](clispec/v1/clispec.yaml)
 - Baseline mode (default): fingerprint-based new/fixed/existing classification, committed to git for the team
 - Analyzers: golangci-lint, PMD, CPD, SpotBugs, Error Prone, Ruff, Bandit, ESLint, Clippy
 - Server (optional): web dashboard, centralized history, team baselines, API-token auth

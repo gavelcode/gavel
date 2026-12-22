@@ -23,12 +23,8 @@ On macOS runners, `brew install gavelcode/tap/gavel` also works.
 
 ## Exit codes
 
-| Code | Meaning |
-|------|---------|
-| 0 | All projects passed the quality gate |
-| 1 | One or more projects failed the quality gate (including failed tests: the `tests` ruling) |
-
-Use the exit code directly in CI to gate merges.
+Use the exit code directly in CI to gate merges. The codes are defined in
+[`clispec/v1/clispec.yaml`](../clispec/v1/clispec.yaml).
 
 ## Basic usage
 
@@ -178,7 +174,7 @@ gavel judge --project payments --json
 
 ## Timeout
 
-Set a maximum time for the entire judge run (default 30 minutes):
+Set a maximum time for the entire judge run:
 
 ```bash
 gavel judge --timeout 10m

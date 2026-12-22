@@ -4,6 +4,5 @@
 
 ## Checklist
 
-- [ ] Tests written first, and they pass (`bazel test //...`)
-- [ ] `gavel judge` is green (Gavel gates itself)
-- [ ] Docs / `clispec` / `openapi` updated if the change touches them
+- [ ] Tests written first
+- [ ] Docs updated if the change touches them

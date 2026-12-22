@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Options holds the parsed flag values for the lint command.
 type Options struct {
 	Absolute bool
 	Branch string
@@ -26,7 +25,6 @@ type Options struct {
 	ServerToken string
 }
 
-// RegisterFlags binds all lint flags to the given Options struct.
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.Absolute, "absolute", false, "Evaluate quality gate on total findings, ignoring baseline.")
 	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch name. Auto-detected from git if not provided.")

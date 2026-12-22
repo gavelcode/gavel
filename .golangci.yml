@@ -9,35 +9,165 @@ linters:
     - goconst
     - mnd
     - varnamelen
+    - bodyclose
+    - containedctx
+    - contextcheck
+    - depguard
+    - errname
+    - errorlint
+    - fatcontext
+    - forbidigo
+    - gochecknoinits
+    - gosec
+    - interfacebloat
+    - nestif
+    - nilerr
+    - noctx
+    - prealloc
+    - reassign
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - testifylint
+    - testpackage
+    - thelper
+    - wrapcheck
+  settings:
+    mnd:
+      ignored-numbers:
+        - "0"
+        - "1"
+        - "2"
+        - "100"
+      ignored-functions:
+        - "os.WriteFile"
+        - "os.MkdirAll"
+        - "os.OpenFile"
+        - "make"
+        - "time.Duration"
+    varnamelen:
+      ignore-type-assert-ok: true
+      ignore-map-index-ok: true
+      ignore-chan-recv-ok: true
+      ignore-decls:
+        - ctx context.Context
+        - err error
+    errcheck:
+      check-blank: true
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1020
+        - -ST1021
+        - -ST1022
+    depguard:
+      rules:
+        orm:
+          deny:
+            - pkg: gorm.io
+              desc: no ORM, use database/sql
+            - pkg: entgo.io
+              desc: no ORM, use database/sql
+            - pkg: github.com/uptrace/bun
+              desc: no ORM, use database/sql
+            - pkg: xorm.io
+              desc: no ORM, use database/sql
+        mocks:
+          deny:
+            - pkg: github.com/stretchr/testify/mock
+              desc: hand-rolled fakes, no mock frameworks
+            - pkg: github.com/golang/mock
+              desc: hand-rolled fakes, no mock frameworks
+            - pkg: go.uber.org/mock
+              desc: hand-rolled fakes, no mock frameworks
+            - pkg: github.com/vektra/mockery
+              desc: hand-rolled fakes, no mock frameworks
+        loggers:
+          deny:
+            - pkg: go.uber.org/zap
+              desc: use log/slog
+            - pkg: github.com/sirupsen/logrus
+              desc: use log/slog
+            - pkg: github.com/rs/zerolog
+              desc: use log/slog
+            - pkg: log$
+              desc: use log/slog
+        cgo:
+          deny:
+            - pkg: C$
+              desc: no CGO
+        reflection:
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: reflect$
+              desc: no reflection outside tests
+            - pkg: unsafe$
+              desc: no unsafe
+    forbidigo:
+      forbid:
+        - pattern: ^(fmt\.Print(f|ln)?|print|println)$
+          msg: write through an injected writer or logger
+        - pattern: ^context\.TODO$
+          msg: pass the real context
+        - pattern: ^context\.Background$
+          msg: context.Background only in main and tests
+    gosec:
+      includes:
+        - G101
+        - G112
+        - G114
+        - G201
+        - G202
+    revive:
+      rules:
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: early-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: receiver-naming
+        - name: var-naming
+        - name: error-naming
+        - name: error-strings
+        - name: errorf
+    sloglint:
+      no-global: all
+      context: scope
+      kv-only: true
+      static-msg: true
+    testifylint:
+      disable-all: true
+      enable:
+        - require-error
+        - error-is-as
+        - error-nil
+  exclusions:
+    rules:
+      - path: tools/
+        linters:
+          - govet
+        text: stdversion
+      - path: (_test\.go|/cmd/|/test/|/testkit/)
+        linters:
+          - forbidigo
+        text: context\.Background
 
 issues:
-  exclude-rules:
-    - path: tools/
-      linters:
-        - govet
-      text: stdversion
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
 
-linters-settings:
-  goconst:
-    min-len: 3
-    min-occurrences: 2
-  mnd:
-    ignored-numbers:
-      - "0"
-      - "1"
-      - "2"
-      - "100"
-    ignored-functions:
-      - "os.WriteFile"
-      - "os.MkdirAll"
-      - "os.OpenFile"
-      - "make"
-      - "time.Duration"
-  varnamelen:
-    min-name-length: 5
-    ignore-type-assert-ok: true
-    ignore-map-index-ok: true
-    ignore-chan-recv-ok: true
-    ignore-decls:
-      - ctx context.Context
-      - err error
+formatters:
+  enable:
+    - gofmt
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/usegavel/gavel)

@@ -14,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer"
 )
 
-const gavelDepLine = `bazel_dep(name = "gavel_tools", version = "0.5.3")`
+const gavelDepLine = `bazel_dep(name = "gavel_tools", version = "0.5.4")`
 
 const moduleIncludeLine = `include("//:.gavel/gavel.MODULE.bazel")`
 
@@ -434,7 +434,7 @@ func TestInstall_MultiLanguage_WritesOneDepPerDistinctModuleSorted(t *testing.T)
 	assert.Equal(t, []string{"gavel_tools_go", "gavel_tools_java", "gavel_tools_python", "gavel_tools_rust", "gavel_tools_typescript"},
 		moduleDepNames(t, root), "core gavel_tools stays in the root MODULE.bazel, not duplicated here")
 	assert.Contains(t, readFile(t, filepath.Join(root, "MODULE.bazel")), gavelDepLine)
-	assert.Contains(t, readFile(t, filepath.Join(root, installer.GavelModule)), `bazel_dep(name = "gavel_tools_go", version = "0.5.3")`)
+	assert.Contains(t, readFile(t, filepath.Join(root, installer.GavelModule)), `bazel_dep(name = "gavel_tools_go", version = "0.5.4")`)
 }
 
 func TestInstall_JavaOnly_WritesOnlyJavaModule(t *testing.T) {
@@ -510,7 +510,7 @@ func TestInstall_RulesRsConsumer_GetsVariantDepAndAspect(t *testing.T) {
 	require.NoError(t, err)
 
 	module := readFile(t, filepath.Join(root, installer.GavelModule))
-	assert.Contains(t, module, `bazel_dep(name = "gavel_tools_rust_rs", version = "0.5.3")`)
+	assert.Contains(t, module, `bazel_dep(name = "gavel_tools_rust_rs", version = "0.5.4")`)
 	assert.Equal(t, []string{"gavel_tools_rust_rs"}, moduleDepNames(t, root),
 		"the variant replaces gavel_tools_rust; archtest's core gavel_tools lives in the root MODULE.bazel")
 
@@ -679,24 +679,24 @@ func TestInstall_GavelToolsDeclaration(t *testing.T) {
 		{
 			name:     "DevDependency_KeepsOtherArguments",
 			existing: header + `bazel_dep(name = "gavel_tools", version = "0.3.6", dev_dependency = True)` + "\n",
-			want:     header + `bazel_dep(name = "gavel_tools", version = "0.5.3", dev_dependency = True)` + "\n",
+			want:     header + `bazel_dep(name = "gavel_tools", version = "0.5.4", dev_dependency = True)` + "\n",
 		},
 		{
 			name: "MultiLine_KeepsFormatting",
 			existing: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.3.6\",\n)\n" +
 				`bazel_dep(name = "rules_go", version = "0.50.0")` + "\n",
-			want: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.3\",\n)\n" +
+			want: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.4\",\n)\n" +
 				`bazel_dep(name = "rules_go", version = "0.50.0")` + "\n",
 		},
 		{
 			name:     "VersionBeforeName_IsReplaced",
 			existing: header + `bazel_dep(version = "0.3.6", name = "gavel_tools")` + "\n",
-			want:     header + `bazel_dep(version = "0.5.3", name = "gavel_tools")` + "\n",
+			want:     header + `bazel_dep(version = "0.5.4", name = "gavel_tools")` + "\n",
 		},
 		{
 			name:     "CurrentVersionOtherFormatting_IsUntouched",
-			existing: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.3\",\n)\n",
-			want:     header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.3\",\n)\n",
+			existing: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.4\",\n)\n",
+			want:     header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.4\",\n)\n",
 		},
 		{
 			name:     "NoVersionArgument_IsLeftAlone",
@@ -737,7 +737,7 @@ func TestInstall_GavelToolsDeclaration(t *testing.T) {
 
 func TestInstall_CurrentGavelToolsPin_IsNotReportedAsChanged(t *testing.T) {
 	existing := `module(name = "consumer-app", version = "1.0.0")` + "\n" +
-		"bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.3\",\n)\n"
+		"bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.4\",\n)\n"
 	root := setupWorkspace(t, existing+moduleIncludeLine+"\n")
 
 	modified, err := installer.NewInstaller().Install(root, []string{"go"})

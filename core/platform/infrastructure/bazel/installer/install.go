@@ -17,7 +17,12 @@ const (
 	filePermission = 0o644
 )
 
-var selfModuleRe = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
+var (
+	selfModuleRe      = regexp.MustCompile(`module\s*\(\s*name\s*=\s*"gavel(_tools)?"`)
+	bazelDepCallRe    = regexp.MustCompile(`(?m)^[ \t]*bazel_dep\s*\([^)]*\)`)
+	gavelToolsNameRe  = regexp.MustCompile(`\bname\s*=\s*"gavel_tools"`)
+	depVersionValueRe = regexp.MustCompile(`(\bversion\s*=\s*")[^"]*(")`)
+)
 
 func (i *Installer) Install(workspace string, tooling []string, bridges ...loadgavelspace.BridgeView) (map[string]bool, error) {
 	declared, err := distinctBridges(bridges)
@@ -98,7 +103,7 @@ func (i *Installer) installModule(root string, tooling []string, deps catalog.De
 
 	moduleChanged := false
 	if !isSelfModule(root) {
-		changed, err := ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
+		changed, err := ensureGavelToolsDep(root)
 		if err != nil {
 			return nil, err
 		}
@@ -215,6 +220,34 @@ func ensureRegistryLines(root string) (bool, error) {
 	}
 
 	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+}
+
+func ensureGavelToolsDep(root string) (bool, error) {
+	path := filepath.Join(root, "MODULE.bazel")
+	existing, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return false, fmt.Errorf("read MODULE.bazel: %w", err)
+	}
+
+	declared := false
+	updated := bazelDepCallRe.ReplaceAllStringFunc(string(existing), func(call string) string {
+		if !gavelToolsNameRe.MatchString(call) {
+			return call
+		}
+		declared = true
+		return depVersionValueRe.ReplaceAllString(call, "${1}"+gavelToolsVersion+"${2}")
+	})
+
+	if !declared {
+		return ensureIncludeLine(root, "MODULE.bazel", gavelDepLine)
+	}
+	if updated == string(existing) {
+		return false, nil
+	}
+	if err := os.WriteFile(path, []byte(updated), filePermission); err != nil {
+		return false, fmt.Errorf("write MODULE.bazel: %w", err)
+	}
+	return true, nil
 }
 
 func ensureIncludeLine(root, filename, line string) (bool, error) {

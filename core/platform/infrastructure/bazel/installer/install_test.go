@@ -16,6 +16,8 @@ import (
 
 const gavelDepLine = `bazel_dep(name = "gavel_tools", version = "0.5.0")`
 
+const moduleIncludeLine = `include("//:.gavel/gavel.MODULE.bazel")`
+
 const (
 	gavelRegistryLine = "common --registry=https://raw.githubusercontent.com/gavelcode/registry/main/"
 	bcrRegistryLine   = "common --registry=https://bcr.bazel.build"
@@ -660,4 +662,97 @@ func TestInstall_Bazelrc_SeparatesGroupsWithOneBlankLine(t *testing.T) {
 	assert.False(t, strings.HasPrefix(raw, "\n"))
 	assert.NotContains(t, raw, "\n\n\n")
 	assert.Equal(t, 6, strings.Count(raw, "\n\n"))
+}
+
+func TestInstall_GavelToolsDeclaration(t *testing.T) {
+	const header = `module(name = "consumer-app", version = "1.0.0")` + "\n"
+	cases := []struct {
+		name     string
+		existing string
+		want     string
+	}{
+		{
+			name:     "OlderPin_IsReplaced",
+			existing: header + `bazel_dep(name = "gavel_tools", version = "0.3.6")` + "\n",
+			want:     header + gavelDepLine + "\n",
+		},
+		{
+			name:     "DevDependency_KeepsOtherArguments",
+			existing: header + `bazel_dep(name = "gavel_tools", version = "0.3.6", dev_dependency = True)` + "\n",
+			want:     header + `bazel_dep(name = "gavel_tools", version = "0.5.0", dev_dependency = True)` + "\n",
+		},
+		{
+			name: "MultiLine_KeepsFormatting",
+			existing: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.3.6\",\n)\n" +
+				`bazel_dep(name = "rules_go", version = "0.50.0")` + "\n",
+			want: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.0\",\n)\n" +
+				`bazel_dep(name = "rules_go", version = "0.50.0")` + "\n",
+		},
+		{
+			name:     "VersionBeforeName_IsReplaced",
+			existing: header + `bazel_dep(version = "0.3.6", name = "gavel_tools")` + "\n",
+			want:     header + `bazel_dep(version = "0.5.0", name = "gavel_tools")` + "\n",
+		},
+		{
+			name:     "CurrentVersionOtherFormatting_IsUntouched",
+			existing: header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.0\",\n)\n",
+			want:     header + "bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.0\",\n)\n",
+		},
+		{
+			name:     "NoVersionArgument_IsLeftAlone",
+			existing: header + `bazel_dep(name = "gavel_tools")` + "\n",
+			want:     header + `bazel_dep(name = "gavel_tools")` + "\n",
+		},
+		{
+			name:     "CommentedOut_IsNotADeclaration",
+			existing: header + `# bazel_dep(name = "gavel_tools", version = "0.3.6")` + "\n",
+			want:     header + `# bazel_dep(name = "gavel_tools", version = "0.3.6")` + "\n\n" + gavelDepLine + "\n",
+		},
+		{
+			name: "SiblingModules_AreNeverMatched",
+			existing: header + `bazel_dep(name = "gavel_tools_go", version = "0.3.6")` + "\n" +
+				`bazel_dep(name = "gavel_tools_web", version = "0.3.6")` + "\n",
+			want: header + `bazel_dep(name = "gavel_tools_go", version = "0.3.6")` + "\n" +
+				`bazel_dep(name = "gavel_tools_web", version = "0.3.6")` + "\n\n" + gavelDepLine + "\n",
+		},
+		{
+			name:     "NotDeclared_IsAppended",
+			existing: header,
+			want:     header + "\n" + gavelDepLine + "\n",
+		},
+	}
+
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			root := setupWorkspace(t, scenario.existing)
+
+			_, err := installer.NewInstaller().Install(root, []string{"go"})
+			require.NoError(t, err)
+
+			module := readFile(t, filepath.Join(root, "MODULE.bazel"))
+			assert.Equal(t, strings.TrimSpace(scenario.want+"\n"+moduleIncludeLine), module)
+		})
+	}
+}
+
+func TestInstall_CurrentGavelToolsPin_IsNotReportedAsChanged(t *testing.T) {
+	existing := `module(name = "consumer-app", version = "1.0.0")` + "\n" +
+		"bazel_dep(\n    name = \"gavel_tools\",\n    version = \"0.5.0\",\n)\n"
+	root := setupWorkspace(t, existing+moduleIncludeLine+"\n")
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	assert.False(t, modified["MODULE.bazel"])
+}
+
+func TestInstall_OlderGavelToolsPin_IsReportedAsChanged(t *testing.T) {
+	existing := `module(name = "consumer-app", version = "1.0.0")` + "\n" +
+		`bazel_dep(name = "gavel_tools", version = "0.3.6")` + "\n"
+	root := setupWorkspace(t, existing+moduleIncludeLine+"\n")
+
+	modified, err := installer.NewInstaller().Install(root, []string{"go"})
+	require.NoError(t, err)
+
+	assert.True(t, modified["MODULE.bazel"])
 }

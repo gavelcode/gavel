@@ -30,7 +30,6 @@ type ProjectView struct {
 	Languages       []string
 	ToolSelection   map[string][]string
 	GateRules       []GateRuleView
-	Baseline        BaselineView
 	ArchPolicy      *ArchPolicyView
 	BazelConfigs    []string
 	Bridges         []BridgeView
@@ -45,13 +44,6 @@ type BridgeView struct {
 
 type GateRuleView struct {
 	Subtype string
-}
-
-type BaselineView struct {
-	FingerprintCount int
-	ArchIDCount      int
-	ArchIDs          []string
-	HasPrevious      bool
 }
 
 type ArchPolicyView struct {
@@ -93,14 +85,6 @@ func buildView(gavelspace gavelspaceagg.Gavelspace, projects []projectagg.Projec
 			})
 		}
 
-		bl := project.Baseline(project.DefaultBranch())
-		baselineView := BaselineView{
-			FingerprintCount: len(bl.Fingerprints()),
-			ArchIDCount:      len(bl.ArchIDs()),
-			ArchIDs:          bl.ArchIDs(),
-			HasPrevious:      bl.HasPrevious(),
-		}
-
 		var archPolicyView *ArchPolicyView
 		if pol := project.Policy(); pol != nil {
 			policyView := ArchPolicyView{}
@@ -122,7 +106,6 @@ func buildView(gavelspace gavelspaceagg.Gavelspace, projects []projectagg.Projec
 			Languages:       langs,
 			ToolSelection:   project.ToolSelection(),
 			GateRules:       rules,
-			Baseline:        baselineView,
 			ArchPolicy:      archPolicyView,
 			BazelConfigs:    view.BazelConfigs,
 			Bridges:         bridgeViews(project.Bridges()),

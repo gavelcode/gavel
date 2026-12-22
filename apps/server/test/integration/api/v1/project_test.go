@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectview "github.com/usegavel/gavel/core/project/application/projectview"
 )
@@ -154,8 +155,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	require.NoError(t, err)
 	p, err := fixture.projRepo.FindByName(context.Background(), tenantID, "Core")
 	require.NoError(t, err)
-	p.UpdateBaseline("main", []string{"fp1"}, []string{"a1"}, nil, nil)
-	require.NoError(t, fixture.projRepo.Save(context.Background(), p))
+	casefiletest.SeedBaseline(t, fixture.baselines, tenantID, p.ID(), "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
 
 	fixture.projects.put(&projectview.ProjectDetail{
 		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",

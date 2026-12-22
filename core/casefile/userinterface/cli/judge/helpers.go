@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
-	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 )
 
 func bridgeSpecs(project loadgavelspace.ProjectView) []collectevidence.BridgeSpec {
@@ -84,7 +84,7 @@ func resolveConfigPath(explicit, workspace string) string {
 func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []loadgavelspace.ProjectView) preparebaseline.Result {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
 	for _, p := range projects {
-		inputs = append(inputs, preparebaseline.ProjectInput{Name: p.Name, DefaultBranch: p.DefaultBranch})
+		inputs = append(inputs, preparebaseline.ProjectInput{ID: p.ID, Name: p.Name, DefaultBranch: p.DefaultBranch})
 	}
 	cmd, err := preparebaseline.NewCommand(tenantID, inputs)
 	if err != nil {
@@ -97,7 +97,7 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 		opts = append(opts, preparebaseline.WithFetcher(&clientBaselineFetcher{client: deps.serverClient}))
 	}
 
-	handler := preparebaseline.NewHandler(deps.projectRepo, deps.fpSeeder, opts...)
+	handler := preparebaseline.NewHandler(deps.baselines, opts...)
 	result, err := handler.Execute(ctx, cmd)
 	if err != nil {
 		deps.log.Warn("baseline preparation failed", "error", err)
@@ -122,11 +122,19 @@ func (f *clientBaselineFetcher) FetchBaseline(ctx context.Context, projectKey, b
 	}, nil
 }
 
+func previousViolations(result preparebaseline.Result) map[string][]string {
+	byProject := make(map[string][]string, len(result.Baselines))
+	for _, prepared := range result.Baselines {
+		byProject[prepared.ProjectName] = prepared.ArchIDs
+	}
+	return byProject
+}
+
 func printBaselineStatus(writer io.Writer, result preparebaseline.Result) error {
 	for _, baseline := range result.Baselines {
 		if baseline.HasPrevious {
 			if _, err := fmt.Fprintf(writer, "  %s %s: baseline (%s): %d fingerprints, %d arch violations\n",
-				ui.Dim.Render("·"), baseline.ProjectName, baseline.Source, baseline.FingerprintCount, baseline.ArchIDCount); err != nil {
+				ui.Dim.Render("·"), baseline.ProjectName, baseline.Source, baseline.FingerprintCount, len(baseline.ArchIDs)); err != nil {
 				return err
 			}
 		} else {

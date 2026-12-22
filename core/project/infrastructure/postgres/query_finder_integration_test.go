@@ -71,7 +71,7 @@ func TestProjectQueryGetByID(t *testing.T) {
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
@@ -252,7 +252,7 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))
@@ -290,7 +290,7 @@ func TestProjectQueryGetByIDWithoutCasefiles(t *testing.T) {
 	require.NoError(t, err)
 	project, err = projectagg.ReconstituteProject(
 		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil, nil,
+		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
 	)
 	require.NoError(t, err)
 	require.NoError(t, projRepo.Save(ctx, project))

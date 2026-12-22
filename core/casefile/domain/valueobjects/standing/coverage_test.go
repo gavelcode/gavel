@@ -1,0 +1,82 @@
+package standing_test
+
+import (
+	"math"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
+)
+
+func mustFile(t *testing.T, path string, covered, uncovered []int) standing.FileCoverage {
+	t.Helper()
+	file, err := standing.NewFileCoverage(path, covered, uncovered)
+	require.NoError(t, err)
+	return file
+}
+
+func TestNewCoverageIsMeasured(t *testing.T) {
+	coverage, err := standing.NewCoverage(85.5, []standing.FileCoverage{mustFile(t, "f.go", []int{1}, []int{2})})
+	require.NoError(t, err)
+
+	percent, measured := coverage.Percent()
+	assert.True(t, measured)
+	assert.InDelta(t, 85.5, percent, 0.001)
+	assert.True(t, coverage.IsMeasured())
+	require.Len(t, coverage.Files(), 1)
+	assert.Equal(t, "f.go", coverage.Files()[0].Path())
+}
+
+func TestNewCoverageAcceptsTheBounds(t *testing.T) {
+	for _, percent := range []float64{0, 100} {
+		coverage, err := standing.NewCoverage(percent, nil)
+
+		require.NoError(t, err)
+		got, measured := coverage.Percent()
+		assert.True(t, measured)
+		assert.InDelta(t, percent, got, 0.001)
+	}
+}
+
+func TestNewCoverageRejectsPercentOutsideRange(t *testing.T) {
+	for _, percent := range []float64{-0.1, 100.1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		_, err := standing.NewCoverage(percent, nil)
+
+		require.ErrorIs(t, err, standing.ErrInvalidStanding)
+		assert.Equal(t, failure.Validation, failure.Of(err))
+	}
+}
+
+func TestUnmeasuredCoverageHasNoPercent(t *testing.T) {
+	coverage := standing.Unmeasured()
+
+	percent, measured := coverage.Percent()
+	assert.False(t, measured)
+	assert.Zero(t, percent)
+	assert.False(t, coverage.IsMeasured())
+	assert.Empty(t, coverage.Files())
+	assert.Equal(t, standing.Coverage{}, coverage)
+}
+
+func TestCoverageDefensiveCopyOfFiles(t *testing.T) {
+	files := []standing.FileCoverage{mustFile(t, "f.go", []int{1}, nil)}
+	coverage, err := standing.NewCoverage(50, files)
+	require.NoError(t, err)
+
+	files[0] = standing.FileCoverage{}
+	assert.Equal(t, "f.go", coverage.Files()[0].Path())
+
+	got := coverage.Files()
+	got[0] = standing.FileCoverage{}
+	assert.Equal(t, "f.go", coverage.Files()[0].Path())
+}
+
+func TestCoverageWithoutFilesReturnsNil(t *testing.T) {
+	coverage, err := standing.NewCoverage(50, nil)
+	require.NoError(t, err)
+
+	assert.Nil(t, coverage.Files())
+}

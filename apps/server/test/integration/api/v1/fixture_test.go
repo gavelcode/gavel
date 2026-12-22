@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
@@ -52,7 +53,6 @@ import (
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
@@ -88,6 +88,7 @@ type testFixture struct {
 	gavelspaces *gavelspaceStore
 	projects    *projectStore
 	projRepo    *memproject.ProjectRepository
+	baselines   *memcasefile.BaselineRepository
 	cfRepo      *memcasefile.CaseFileRepository
 	casefiles   *casefileStore
 	pleadings   *pleadingStore
@@ -152,8 +153,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	classifyH := classify.NewHandler(cfRepo)
-	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	baselineRepo := memcasefile.NewBaselineRepository()
+	classifyH := classify.NewHandler(baselineRepo)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, classifyH, judgeH, nil)
 
 	plStore := newPleadingStore()
 	plListH := pleadinglist.NewHandler(plStore)
@@ -175,7 +177,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListCaseFiles:       cfListH,
 			GetCaseFile:         cfGetH,
 			ListFindings:        findListH,
-			GetBaseline:         getbaseline.NewHandler(projStore, projRepo),
+			GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
 			CreateCaseFile:      cfCreateH,
 			IngestEvidence:      cfIngestH,
 			FinalizeCaseFile:    cfFinalizeH,
@@ -235,6 +237,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		gavelspaces: gsStore,
 		projects:    projStore,
 		projRepo:    projRepo,
+		baselines:   baselineRepo,
 		cfRepo:      cfRepo,
 		casefiles:   cfStore,
 		pleadings:   plStore,

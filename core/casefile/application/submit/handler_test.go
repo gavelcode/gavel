@@ -17,11 +17,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -29,13 +31,14 @@ var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-2222
 
 func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	casefiletest.SeedBaseline(t, baselines, testTenant, project.ID(), "main", casefiletest.Standing([]string{"fp-existing", "fp-resolved"}, nil))
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
@@ -58,12 +61,13 @@ func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 
 func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	projRepo.seed(project)
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
@@ -77,20 +81,20 @@ func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious())
-	assert.Equal(t, []string{"fp-1"}, baseline.Fingerprints())
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.False(t, baseline.Standing().IsEmpty())
+	assert.Equal(t, []string{"fp-1"}, baseline.Standing().Fingerprints())
 }
 
 func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	projRepo.seed(project)
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
@@ -102,10 +106,10 @@ func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	baseline := projRepo.lastSaved().Baseline("main")
-	entries := baseline.FileCoverage()
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	entries := baseline.Standing().Coverage().Files()
 	require.Len(t, entries, 1)
-	assert.Equal(t, "file.go", entries[0].FilePath())
+	assert.Equal(t, "file.go", entries[0].Path())
 	assert.Equal(t, []int{1, 2}, entries[0].Covered())
 	assert.Equal(t, []int{3}, entries[0].Uncovered())
 }
@@ -117,12 +121,13 @@ func TestExecuteInvalidCommandRejected(t *testing.T) {
 
 func TestExecuteCreateCaseFileCommandError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	projRepo.seed(project)
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
@@ -136,9 +141,10 @@ func TestExecuteCreateCaseFileCommandError(t *testing.T) {
 
 func TestExecuteCreateCaseFileError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, "00000000-0000-0000-0000-000000000001", "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
@@ -155,12 +161,13 @@ func TestExecuteCreateCaseFileError(t *testing.T) {
 
 func TestExecuteIngestCommandError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	projRepo.seed(project)
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
 		nil,
@@ -177,12 +184,13 @@ func TestExecuteIngestCommandError(t *testing.T) {
 
 func TestExecuteIngestExecuteError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	projRepo.seed(project)
+	seedProject(t, projRepo, project)
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{{Subtype: "INVALID", Source: "test", CollectedAt: time.Now().UTC()}},
@@ -199,15 +207,16 @@ func TestExecuteIngestExecuteError(t *testing.T) {
 
 func TestExecuteFinalizeError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
 	project := mustProject(t)
-	project.UpdateBaseline("main", []string{"fp-old"}, nil, nil, nil)
-	projRepo.seed(project)
+	casefiletest.SeedBaseline(t, baselines, testTenant, project.ID(), "main", casefiletest.Standing([]string{"fp-old"}, nil))
+	seedProject(t, projRepo, project)
 
-	cfRepo.fpErr = errors.New("db timeout")
+	baselines.FindErr = errors.New("db timeout")
 
-	handler := newSubmitHandler(cfRepo, projRepo)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
@@ -224,10 +233,11 @@ func TestExecuteFinalizeError(t *testing.T) {
 
 func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
-	classifyH := classify.NewHandler(cfRepo)
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
@@ -236,13 +246,18 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	assert.Panics(t, func() { submit.NewHandler(createH, ingestH, nil) })
 }
 
-func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *submit.Handler {
-	classifyH := classify.NewHandler(cfRepo)
+func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	return submit.NewHandler(createH, ingestH, finalizeH)
+}
+
+func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project aggregates.Project) {
+	t.Helper()
+	require.NoError(t, repo.Save(context.Background(), project))
 }
 
 func mustProject(t *testing.T) aggregates.Project {

@@ -2,14 +2,19 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "app",
-    srcs = ["root.go"],
+    srcs = [
+        "baseline_summary.go",
+        "root.go",
+    ],
     importpath = "github.com/usegavel/gavel/apps/cli/internal/app",
     visibility = ["//apps/cli:__subpackages__"],
     deps = [
         "//apps/cli/mcp",
         "//core/casefile/application/collectevidence",
+        "//core/casefile/application/getbaseline",
         "//core/casefile/application/ingestcoverage",
         "//core/casefile/application/ingestfindings",
+        "//core/casefile/application/preparebaseline",
         "//core/casefile/application/submit",
         "//core/casefile/userinterface/cli/judge",
         "//core/casefile/userinterface/cli/lint",
@@ -21,7 +26,6 @@ go_library(
         "//core/gavelspace/userinterface/cli/initgavel",
         "//core/gavelspace/userinterface/cli/projects",
         "//core/gavelspace/userinterface/cli/validate",
-        "//core/project/application/preparebaseline",
         "//core/supporting/application/analyzetarget",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -29,10 +33,20 @@ go_library(
 
 go_test(
     name = "app_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "baseline_summary_test.go",
+        "root_test.go",
+    ],
     deps = [
         ":app",
+        "//core/casefile/application/getbaseline",
+        "//core/casefile/casefiletest",
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/casefile/domain/valueobjects/qualitygate",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

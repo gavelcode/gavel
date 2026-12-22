@@ -17,6 +17,7 @@ go_test(
         "//core/casefile/application/ingestfindings",
         "//core/casefile/application/judge",
         "//core/casefile/application/submit",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/infrastructure/lcov",
         "//core/casefile/infrastructure/memory",

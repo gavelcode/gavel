@@ -70,13 +70,9 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 
 	if h.projectSaver != nil {
-		for index, project := range projects {
+		for _, project := range projects {
 			if err := h.projectSaver.Save(ctx, project); err != nil {
 				return Result{}, fmt.Errorf("save project %s: %w", project.Name(), err)
-			}
-			saved, err := h.projectSaver.FindByKey(ctx, project.TenantID(), project.Key())
-			if err == nil {
-				projects[index] = saved
 			}
 		}
 	}

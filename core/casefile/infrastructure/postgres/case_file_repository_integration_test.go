@@ -301,29 +301,6 @@ func TestCaseFileRepoFindLatestByBranchNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "not found")
 }
 
-func TestCaseFileRepoFindFingerprintsByBranch(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, repo.Save(ctx, caseFile))
-
-	fps, err := repo.FindFingerprintIDsByBranch(ctx, project.ID(), "main")
-	require.NoError(t, err)
-	assert.Len(t, fps, 2)
-
-	values := map[string]bool{}
-	for _, fp := range fps {
-		values[fp.Value()] = true
-	}
-	assert.True(t, values["fp-aaa"])
-	assert.True(t, values["fp-bbb"])
-}
-
 func TestCaseFileRepoSaveIsIdempotentForFindings(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
@@ -467,15 +444,6 @@ func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, second.ID())
 	require.NoError(t, err)
 	assert.Equal(t, "same-commit", found.CommitSHA())
-}
-
-func TestCaseFileRepoFindFingerprintsByBranchEmpty(t *testing.T) {
-	db := setupDB(t)
-	repo := casefilepostgres.NewRepository(db)
-
-	fps, err := repo.FindFingerprintIDsByBranch(context.Background(), mustGenerateProjectID(t), "main")
-	require.NoError(t, err)
-	assert.Nil(t, fps)
 }
 
 func TestCaseFileRepoWriteCounters(t *testing.T) {

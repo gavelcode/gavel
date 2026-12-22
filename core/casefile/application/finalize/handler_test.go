@@ -15,12 +15,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -28,31 +31,33 @@ import (
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
-func newHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, judgingPolicies(projRepo)), nil)
+func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
+	return newHandlerWithCounterWriter(cfRepo, env, nil)
 }
 
-func newHandlerWithCounterWriter(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo, cw finalize.CounterWriter) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, judgingPolicies(projRepo)), cw)
+func newHandlerWithCounterWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.CounterWriter) *finalize.Handler {
+	policies := judgingPolicies(env.projects)
+	return finalize.NewHandler(cfRepo, policies, env.baselines, classify.NewHandler(env.baselines), judge.NewHandler(cfRepo, policies), cw)
 }
 
 func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-new", "fp-existing"}),
@@ -71,19 +76,19 @@ func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
 
 func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
+	entry, err := standing.NewFileCoverage("a.go", []int{1, 2}, []int{3, 4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-1"}, nil, &prevPct, []standing.FileCoverage{entry})
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
 	)
@@ -102,15 +107,15 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 
 func TestExecuteDeltaEmptyWhenNoBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -127,16 +132,16 @@ func TestExecuteDeltaEmptyWhenNoBaseline(t *testing.T) {
 
 func TestExecuteUpdatesBaselineWhenVerdictPasses(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 85.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -148,28 +153,26 @@ func TestExecuteUpdatesBaselineWhenVerdictPasses(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious())
-	assert.Equal(t, []string{"fp-1"}, baseline.Fingerprints())
-	assert.Equal(t, []string{"arch-1"}, baseline.ArchIDs())
-	require.NotNil(t, baseline.CoveragePercent())
-	assert.InDelta(t, 85.0, *baseline.CoveragePercent(), 0.001)
+	baseline := env.loaded(t, project, "main")
+	assert.False(t, baseline.Standing().IsEmpty())
+	assert.Equal(t, []string{"fp-1"}, baseline.Standing().Fingerprints())
+	assert.Equal(t, []string{"arch-1"}, baseline.Standing().ViolationIDs())
+	assert.InDelta(t, 85.0, measuredPercent(t, baseline), 0.001)
 }
 
 func TestExecuteWithoutBaselineUpdateSkipsPersistButKeepsDelta(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	project.UpdateBaseline("main", []string{"fp-old"}, nil, &prevPct, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-old"}, nil, &prevPct, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 85.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -182,22 +185,22 @@ func TestExecuteWithoutBaselineUpdateSkipsPersistButKeepsDelta(t *testing.T) {
 
 	require.NotNil(t, result.Delta.PreviousCoveragePercent)
 	assert.InDelta(t, 80.0, *result.Delta.PreviousCoveragePercent, 0.001)
-	assert.Empty(t, projRepo.saved)
+	assert.Zero(t, env.saves())
 }
 
 func TestExecuteSeedsBaselineOnFirstFailure(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1", "fp-2"}, 85.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1", "fp-2"}),
@@ -209,30 +212,28 @@ func TestExecuteSeedsBaselineOnFirstFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious(), "baseline must be seeded on first failure")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Fingerprints())
-	assert.Equal(t, []string{"arch-1"}, baseline.ArchIDs())
-	require.NotNil(t, baseline.CoveragePercent())
-	assert.InDelta(t, 85.0, *baseline.CoveragePercent(), 0.001)
+	baseline := env.loaded(t, project, "main")
+	assert.False(t, baseline.Standing().IsEmpty(), "baseline must be seeded on first failure")
+	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Standing().Fingerprints())
+	assert.Equal(t, []string{"arch-1"}, baseline.Standing().ViolationIDs())
+	assert.InDelta(t, 85.0, measuredPercent(t, baseline), 0.001)
 }
 
 func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	cov := 75.0
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, &cov, nil)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, &cov, nil)
 	gate := mustFailingGate()
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-existing", "fp-new"}),
@@ -244,25 +245,23 @@ func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.Equal(t, []string{"fp-existing"}, baseline.Fingerprints(), "resolved items removed, new items NOT added")
-	assert.Equal(t, []string{"a1"}, baseline.ArchIDs(), "resolved arch IDs removed, new ones NOT added")
-	require.NotNil(t, baseline.CoveragePercent(), "coverage preserved from previous baseline")
-	assert.InDelta(t, 75.0, *baseline.CoveragePercent(), 0.001)
+	baseline := env.loaded(t, project, "main")
+	assert.Equal(t, []string{"fp-existing"}, baseline.Standing().Fingerprints(), "resolved items removed, new items NOT added")
+	assert.Equal(t, []string{"a1"}, baseline.Standing().ViolationIDs(), "resolved arch IDs removed, new ones NOT added")
+	assert.InDelta(t, 75.0, measuredPercent(t, baseline), 0.001)
 }
 
 func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithArchDelta(finalize.ArchDeltaInput{
@@ -283,16 +282,16 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 
 func TestExecuteQuickUpdatesArchBaselineLikeFingerprints(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", nil, []string{"old-arch"}, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", nil, []string{"old-arch"}, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -305,19 +304,19 @@ func TestExecuteQuickUpdatesArchBaselineLikeFingerprints(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	baseline := projRepo.lastSaved().Baseline("main")
-	assert.Equal(t, []string{"new-arch"}, baseline.ArchIDs())
-	assert.Equal(t, []string{"fp-1"}, baseline.Fingerprints())
+	baseline := env.loaded(t, project, "main")
+	assert.Equal(t, []string{"new-arch"}, baseline.Standing().ViolationIDs())
+	assert.Equal(t, []string{"fp-1"}, baseline.Standing().Fingerprints())
 }
 
 func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, nil, nil)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, nil, nil)
 	project.UpdateGatePolicy(mustFailingGate(), time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
@@ -329,23 +328,23 @@ func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *tes
 	)
 	require.NoError(t, err)
 
-	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 
-	baseline := projRepo.lastSaved().Baseline("main")
-	assert.Equal(t, []string{"fp-existing"}, baseline.Fingerprints())
-	assert.Equal(t, []string{"a1"}, baseline.ArchIDs())
+	baseline := env.loaded(t, project, "main")
+	assert.Equal(t, []string{"fp-existing"}, baseline.Standing().Fingerprints())
+	assert.Equal(t, []string{"a1"}, baseline.Standing().ViolationIDs())
 }
 
 func TestExecuteQuickWithoutBaselineUpdateLeavesArchBaselineAlone(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing"}, []string{"old-arch"}, nil, nil)
-	projRepo.seed(project)
-	saves := len(projRepo.saved)
+	env.baseline(t, project, "main", []string{"fp-existing"}, []string{"old-arch"}, nil, nil)
+	env.seed(t, project)
+	saves := env.saves()
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
@@ -357,15 +356,15 @@ func TestExecuteQuickWithoutBaselineUpdateLeavesArchBaselineAlone(t *testing.T) 
 	)
 	require.NoError(t, err)
 
-	_, err = newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	_, err = newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	assert.Len(t, projRepo.saved, saves)
+	assert.Equal(t, saves, env.saves())
 }
 
 func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	archRule, err := gatepolicy.NewRule("architecture", gatepolicy.StrategyMaxViolations,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0))
@@ -378,7 +377,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	now := time.Now().UTC()
 	commitSHA1, err := casefilevo.NewCommitSHA("abc")
@@ -402,7 +401,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	)
 	require.NoError(t, err)
 
-	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
 	assert.Equal(t, "fail", result.Verdict.Outcome)
@@ -416,19 +415,19 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 
 func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 94.6
-	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2, 3}, []int{4})
+	entry, err := standing.NewFileCoverage("a.go", []int{1, 2, 3}, []int{4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-existing"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing"}, nil, &prevPct, []standing.FileCoverage{entry})
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -440,27 +439,25 @@ func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	require.NotNil(t, baseline.CoveragePercent())
-	assert.InDelta(t, prevPct, *baseline.CoveragePercent(), 0.001)
-	assert.Len(t, baseline.FileCoverage(), 1)
+	baseline := env.loaded(t, project, "main")
+	assert.InDelta(t, prevPct, measuredPercent(t, baseline), 0.001)
+	assert.Len(t, baseline.Standing().Coverage().Files(), 1)
 }
 
 func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing"}, nil, nil, nil)
+	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
 	gate := mustFailingGate()
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-existing"}),
@@ -473,20 +470,20 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 
 	assert.Equal(t, "fail", result.Verdict.Outcome, "absolute mode evaluates ALL findings, not just new")
 	assert.Equal(t, finalize.Delta{}, result.Delta, "absolute mode should not compute delta")
-	assert.Empty(t, projRepo.saved, "absolute mode should not save project (no baseline update)")
+	assert.Zero(t, env.saves(), "absolute mode should not save project (no baseline update)")
 }
 
 func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
@@ -497,9 +494,7 @@ func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	found, _ := projRepo.FindByID(context.Background(), testTenant, project.ID())
-	baseline := found.Baseline("main")
-	assert.False(t, baseline.HasPrevious(), "absolute mode must not update baseline")
+	assert.False(t, casefiletest.HasBaseline(t, env.baselines, testTenant, project.ID(), "main"), "absolute mode must not update baseline")
 }
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
@@ -575,7 +570,7 @@ func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branc
 
 func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance,
 		gatepolicy.WithMinResolved(2))
@@ -584,14 +579,14 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-existing"}),
 	)
@@ -607,7 +602,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 
 func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance,
 		gatepolicy.WithMinResolved(1))
@@ -616,14 +611,14 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-existing"}),
 	)
@@ -636,7 +631,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 
 func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50),
@@ -647,14 +642,14 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", nil, nil, &prevCov, nil)
+	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 75.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -667,7 +662,7 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 
 func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50),
@@ -678,14 +673,14 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", nil, nil, &prevCov, nil)
+	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 80.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -696,16 +691,16 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 
 func TestExecuteDerivesFingerprointsFromEvidenceWhenNotProvided(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
@@ -718,25 +713,24 @@ func TestExecuteDerivesFingerprointsFromEvidenceWhenNotProvided(t *testing.T) {
 	assert.Equal(t, 1, result.Delta.ExistingCount)
 	assert.True(t, result.Delta.HasPrevious)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious())
-	assert.Equal(t, []string{"fp-existing", "fp-new"}, baseline.Fingerprints())
+	baseline := env.loaded(t, project, "main")
+	assert.False(t, baseline.Standing().IsEmpty())
+	assert.Equal(t, []string{"fp-existing", "fp-new"}, baseline.Standing().Fingerprints())
 }
 
 func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	counterWr := &fakeCounterWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, projRepo, counterWr)
+	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-new", "fp-existing"}),
@@ -754,17 +748,17 @@ func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 
 func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "feature-x", []string{"fp-1", "fp-2"}, 85.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1", "fp-2"}),
@@ -775,33 +769,30 @@ func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	saved := projRepo.lastSaved()
+	featureBL := env.loaded(t, project, "feature-x")
+	assert.False(t, featureBL.Standing().IsEmpty(), "feature branch baseline must be seeded")
 
-	featureBL := saved.Baseline("feature-x")
-	assert.True(t, featureBL.HasPrevious(), "feature branch baseline must be seeded")
-
-	mainBL := saved.Baseline("main")
-	assert.True(t, mainBL.HasPrevious(), "default branch baseline must be seeded from feature branch analysis")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, mainBL.Fingerprints())
-	assert.Equal(t, []string{"arch-1"}, mainBL.ArchIDs())
-	require.NotNil(t, mainBL.CoveragePercent())
-	assert.InDelta(t, 85.0, *mainBL.CoveragePercent(), 0.001)
+	mainBL := env.loaded(t, project, "main")
+	assert.False(t, mainBL.Standing().IsEmpty(), "default branch baseline must be seeded from feature branch analysis")
+	assert.Equal(t, []string{"fp-1", "fp-2"}, mainBL.Standing().Fingerprints())
+	assert.Equal(t, []string{"arch-1"}, mainBL.Standing().ViolationIDs())
+	assert.InDelta(t, 85.0, measuredPercent(t, mainBL), 0.001)
 }
 
 func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"original-fp"}, []string{"original-arch"}, nil, nil)
+	env.baseline(t, project, "main", []string{"original-fp"}, []string{"original-arch"}, nil, nil)
 	gate := mustFailingGate()
 	project.UpdateGatePolicy(gate, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "feature-y", []string{"fp-new"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-new"}),
@@ -812,24 +803,23 @@ func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	saved := projRepo.lastSaved()
-	mainBL := saved.Baseline("main")
-	assert.Equal(t, []string{"original-fp"}, mainBL.Fingerprints(), "existing main baseline must not be overwritten")
-	assert.Equal(t, []string{"original-arch"}, mainBL.ArchIDs(), "existing main arch IDs must not be overwritten")
+	mainBL := env.loaded(t, project, "main")
+	assert.Equal(t, []string{"original-fp"}, mainBL.Standing().Fingerprints(), "existing main baseline must not be overwritten")
+	assert.Equal(t, []string{"original-arch"}, mainBL.Standing().ViolationIDs(), "existing main arch IDs must not be overwritten")
 }
 
 func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
@@ -846,16 +836,16 @@ func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
 
 func TestExecuteWithPrecomputedVerdictComputesDelta(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
@@ -876,15 +866,15 @@ func TestExecuteWithPrecomputedVerdictComputesDelta(t *testing.T) {
 
 func TestExecuteWithPrecomputedVerdictSeedsBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1", "fp-2"}, 85.0)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
@@ -898,25 +888,24 @@ func TestExecuteWithPrecomputedVerdictSeedsBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.True(t, baseline.HasPrevious(), "baseline must be seeded on first precomputed failure")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Fingerprints())
+	baseline := env.loaded(t, project, "main")
+	assert.False(t, baseline.Standing().IsEmpty(), "baseline must be seeded on first precomputed failure")
+	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Standing().Fingerprints())
 }
 
 func TestExecuteWithPrecomputedVerdictRatchetsBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
 	cov := 75.0
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, &cov, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, &cov, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-existing", "fp-new"}),
@@ -931,23 +920,22 @@ func TestExecuteWithPrecomputedVerdictRatchetsBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 
-	saved := projRepo.lastSaved()
-	baseline := saved.Baseline("main")
-	assert.Equal(t, []string{"fp-existing"}, baseline.Fingerprints(), "resolved items removed, new items NOT added")
+	baseline := env.loaded(t, project, "main")
+	assert.Equal(t, []string{"fp-existing"}, baseline.Standing().Fingerprints(), "resolved items removed, new items NOT added")
 }
 
 func TestExecuteWithPrecomputedVerdictWritesCounters(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	counterWr := &fakeCounterWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1", "fp-2"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, projRepo, counterWr)
+	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
@@ -977,12 +965,12 @@ func TestNewCommandRejectsEmptyPrecomputedOutcome(t *testing.T) {
 
 func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	counterWr := &fakeCounterWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseFile := mustCaseFileWithDuplicateFindings(t, project.ID(), "main",
 		[]string{"fp-existing", "fp-new"},
@@ -990,7 +978,7 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	)
 	require.NoError(t, cfRepo.Save(context.Background(), caseFile))
 
-	handler := newHandlerWithCounterWriter(cfRepo, projRepo, counterWr)
+	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseFile.ID().String())
 	require.NoError(t, err)
@@ -1043,29 +1031,32 @@ func mustFailingGate() gatepolicy.Policy {
 
 func TestNewHandlerPanicsOnNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
-	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
+	env := newEnvironment()
+	policies := judgingPolicies(env.projects)
+	classifyH := classify.NewHandler(env.baselines)
+	judgeH := judge.NewHandler(cfRepo, policies)
 
-	assert.Panics(t, func() { finalize.NewHandler(nil, projRepo, classifyH, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, classifyH, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, projRepo, nil, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, projRepo, classifyH, nil, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(nil, policies, env.baselines, classifyH, judgeH, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, env.baselines, classifyH, judgeH, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, nil, classifyH, judgeH, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, env.baselines, nil, judgeH, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, env.baselines, classifyH, nil, nil) })
 }
 
 func TestNewHandlerWithLoggerOption(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
-	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
+	env := newEnvironment()
+	policies := judgingPolicies(env.projects)
+	classifyH := classify.NewHandler(env.baselines)
+	judgeH := judge.NewHandler(cfRepo, policies)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil, finalize.WithLogger(logger))
+	handler := finalize.NewHandler(cfRepo, policies, env.baselines, classifyH, judgeH, nil, finalize.WithLogger(logger))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -1074,7 +1065,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 }
 
 func TestExecuteInvalidCaseFileID(t *testing.T) {
-	handler := newHandler(newFakeCaseFileRepo(), newFakeProjectRepo())
+	handler := newHandler(newFakeCaseFileRepo(), newEnvironment())
 	cmd, err := finalize.NewCommand(testTenant.String(), "not-a-uuid")
 	require.NoError(t, err)
 
@@ -1086,7 +1077,7 @@ func TestExecuteInvalidCaseFileID(t *testing.T) {
 func TestExecuteCaseFileNotFound(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	cfRepo.findErr = errors.New("db error")
-	handler := newHandler(cfRepo, newFakeProjectRepo())
+	handler := newHandler(cfRepo, newEnvironment())
 
 	cmd, err := finalize.NewCommand(testTenant.String(), "00000000-0000-0000-0000-000000000001")
 	require.NoError(t, err)
@@ -1098,17 +1089,17 @@ func TestExecuteCaseFileNotFound(t *testing.T) {
 
 func TestExecuteProjectNotFound(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	projRepo.store = make(map[string]projectagg.Project)
+	env.projects = projectmemory.NewProjectRepository()
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -1117,40 +1108,40 @@ func TestExecuteProjectNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "load project")
 }
 
-func TestExecuteClassifyError(t *testing.T) {
+func TestExecuteReferenceBaselineLoadError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-old"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-old"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cfRepo.fpErr = errors.New("db timeout")
+	env.baselines.FindErr = errors.New("db timeout")
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "classify")
+	assert.Contains(t, err.Error(), "load reference baseline")
 }
 
 func TestExecuteCounterWriterError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	counterWr := &fakeCounterWriter{err: errors.New("write failed")}
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, projRepo, counterWr)
+	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -1161,17 +1152,17 @@ func TestExecuteCounterWriterError(t *testing.T) {
 
 func TestExecuteBaselineSaveError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	projRepo.saveErr = errors.New("disk full")
+	env.baselines.SaveErr = errors.New("disk full")
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
 	)
@@ -1184,18 +1175,18 @@ func TestExecuteBaselineSaveError(t *testing.T) {
 
 func TestExecuteBaselineSaveErrorOnUpdate(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-old"}, nil, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-old"}, nil, nil, nil)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	projRepo.saveErr = errors.New("disk full")
+	env.baselines.SaveErr = errors.New("disk full")
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
 	)
@@ -1208,15 +1199,15 @@ func TestExecuteBaselineSaveErrorOnUpdate(t *testing.T) {
 
 func TestExecutePrecomputedVerdictInvalidSubtype(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "pass",
@@ -1233,17 +1224,17 @@ func TestExecutePrecomputedVerdictInvalidSubtype(t *testing.T) {
 
 func TestExecutePrecomputedVerdictSaveError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	cfRepo.saveErr = errors.New("disk full")
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "pass",
@@ -1259,10 +1250,10 @@ func TestExecutePrecomputedVerdictSaveError(t *testing.T) {
 
 func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
 	now := time.Now().UTC()
 	commitSHA5, err := casefilevo.NewCommitSHA("abc")
@@ -1281,7 +1272,7 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandler(cfRepo, projRepo)
+	handler := newHandler(cfRepo, env)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
@@ -1297,49 +1288,49 @@ func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) arc
 	return v
 }
 
-func executeFinalize(t *testing.T, projRepo *fakeProjectRepo, project projectagg.Project, opts ...finalize.Option) finalize.Result {
+func executeFinalize(t *testing.T, env *environment, project projectagg.Project, opts ...finalize.Option) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{finalize.WithFingerprints([]string{"fp-1"})}, opts...)...)
 	require.NoError(t, err)
-	res, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	return res
 }
 
 func TestExecuteReportsBaselineCreatedOnTheFirstRun(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
-	assert.True(t, executeFinalize(t, projRepo, project).BaselineCreated)
+	assert.True(t, executeFinalize(t, env, project).BaselineCreated)
 }
 
 func TestExecuteReportsNoBaselineCreatedOnTheSecondRun(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
-	executeFinalize(t, projRepo, project)
+	env.seed(t, project)
+	executeFinalize(t, env, project)
 
-	assert.False(t, executeFinalize(t, projRepo, project).BaselineCreated)
+	assert.False(t, executeFinalize(t, env, project).BaselineCreated)
 }
 
 func TestExecuteReportsNoBaselineCreatedInAbsoluteMode(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
-	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithAbsolute(true)).BaselineCreated)
+	assert.False(t, executeFinalize(t, env, project, finalize.WithAbsolute(true)).BaselineCreated)
 }
 
 func TestExecuteReportsNoBaselineCreatedWhenBaselineUpdateIsDisabled(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
-	assert.False(t, executeFinalize(t, projRepo, project, finalize.WithoutBaselineUpdate(true)).BaselineCreated)
+	assert.False(t, executeFinalize(t, env, project, finalize.WithoutBaselineUpdate(true)).BaselineCreated)
 }
 
 func coverageGate(t *testing.T) gatepolicy.Policy {
@@ -1352,7 +1343,7 @@ func coverageGate(t *testing.T) gatepolicy.Policy {
 	return gate
 }
 
-func executeUnmeasured(t *testing.T, project projectagg.Project, projRepo *fakeProjectRepo, opts ...finalize.Option) finalize.Result {
+func executeUnmeasured(t *testing.T, project projectagg.Project, env *environment, opts ...finalize.Option) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
@@ -1363,7 +1354,7 @@ func executeUnmeasured(t *testing.T, project projectagg.Project, projRepo *fakeP
 	}, opts...)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), all...)
 	require.NoError(t, err)
-	result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	return result
 }
@@ -1374,12 +1365,12 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 		"absolute mode": {finalize.WithAbsolute(true)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			projRepo := newFakeProjectRepo()
+			env := newEnvironment()
 			project := mustProject(t, "test", "test", "//test/...")
 			project.UpdateGatePolicy(coverageGate(t), time.Now())
-			projRepo.seed(project)
+			env.seed(t, project)
 
-			result := executeUnmeasured(t, project, projRepo, opts...)
+			result := executeUnmeasured(t, project, env, opts...)
 
 			assert.Equal(t, "fail", result.Verdict.Outcome)
 			var detail string
@@ -1395,61 +1386,54 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 }
 
 func TestExecuteUnmeasuredCoverageKeepsTheBaselineCoverageUntouched(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	entry, err := projectvo.NewFileCoverageEntry("a.go", []int{1, 2}, []int{3, 4})
+	entry, err := standing.NewFileCoverage("a.go", []int{1, 2}, []int{3, 4})
 	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, []projectvo.FileCoverageEntry{entry})
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-1"}, nil, &prevPct, []standing.FileCoverage{entry})
+	env.seed(t, project)
 
-	executeUnmeasured(t, project, projRepo)
+	executeUnmeasured(t, project, env)
 
-	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
-	require.NoError(t, err)
-	baseline := found.Baseline("main")
-	require.NotNil(t, baseline.CoveragePercent())
-	assert.InDelta(t, 80.0, *baseline.CoveragePercent(), 0.001, "an unmeasured run must not write 0% over the real baseline")
-	require.Len(t, baseline.FileCoverage(), 1)
-	assert.Equal(t, "a.go", baseline.FileCoverage()[0].FilePath())
+	baseline := env.loaded(t, project, "main")
+	assert.InDelta(t, 80.0, measuredPercent(t, baseline), 0.001, "an unmeasured run must not write 0% over the real baseline")
+	require.Len(t, baseline.Standing().Coverage().Files(), 1)
+	assert.Equal(t, "a.go", baseline.Standing().Coverage().Files()[0].Path())
 }
 
 func TestExecuteUnmeasuredCoverageSeedsAFirstBaselineWithoutCoverage(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	projRepo.seed(project)
+	env.seed(t, project)
 
-	result := executeUnmeasured(t, project, projRepo)
+	result := executeUnmeasured(t, project, env)
 
-	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
-	require.NoError(t, err)
-	baseline := found.Baseline("main")
-	assert.True(t, baseline.HasPrevious())
-	assert.Nil(t, baseline.CoveragePercent())
-	assert.Empty(t, baseline.FileCoverage())
+	baseline := env.loaded(t, project, "main")
+	assert.False(t, baseline.Standing().IsEmpty())
+	assert.False(t, baseline.Standing().Coverage().IsMeasured())
+	assert.Empty(t, baseline.Standing().Coverage().Files())
 	assert.Nil(t, result.Delta.PreviousCoveragePercent)
 }
 
 func TestExecuteUnmeasuredCoverageStillRatchetsFindingsAndArchitecture(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateBaseline("main", []string{"fp-1", "fp-gone"}, []string{"arch-old"}, nil, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-1", "fp-gone"}, []string{"arch-old"}, nil, nil)
+	env.seed(t, project)
 
-	executeUnmeasured(t, project, projRepo, finalize.WithArchIDs([]string{"arch-new"}))
+	executeUnmeasured(t, project, env, finalize.WithArchIDs([]string{"arch-new"}))
 
-	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
-	require.NoError(t, err)
-	assert.NotContains(t, found.Baseline("main").Fingerprints(), "fp-gone")
+	assert.NotContains(t, env.loaded(t, project, "main").Standing().Fingerprints(), "fp-gone")
 }
 
 func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing.T) {
-	projRepo := newFakeProjectRepo()
+	env := newEnvironment()
 	cfRepo := newFakeCaseFileRepo()
 	project := mustProject(t, "test", "test", "//test/...")
 	prevPct := 80.0
-	project.UpdateBaseline("main", []string{"fp-1"}, nil, &prevPct, nil)
-	projRepo.seed(project)
+	env.baseline(t, project, "main", []string{"fp-1"}, nil, &prevPct, nil)
+	env.seed(t, project)
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
@@ -1458,13 +1442,10 @@ func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing
 	)
 	require.NoError(t, err)
 
-	_, err = newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+	_, err = newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	found, err := projRepo.FindByID(context.Background(), testTenant, project.ID())
-	require.NoError(t, err)
-	require.NotNil(t, found.Baseline("main").CoveragePercent())
-	assert.InDelta(t, 80.0, *found.Baseline("main").CoveragePercent(), 0.001)
+	assert.InDelta(t, 80.0, measuredPercent(t, env.loaded(t, project, "main")), 0.001)
 }
 
 func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
@@ -1473,17 +1454,17 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 		"absolute mode": {finalize.WithAbsolute(true)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			projRepo := newFakeProjectRepo()
+			env := newEnvironment()
 			cfRepo := newFakeCaseFileRepo()
 			project := mustProject(t, "test", "test", "//test/...")
-			projRepo.seed(project)
+			env.seed(t, project)
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 			require.NoError(t, cfRepo.Save(context.Background(), caseF))
 			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 				append([]finalize.Option{finalize.WithTestResult(casefilevo.TestsFailed)}, opts...)...)
 			require.NoError(t, err)
 
-			result, err := newHandler(cfRepo, projRepo).Execute(context.Background(), cmd)
+			result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 
 			require.NoError(t, err)
 			assert.Equal(t, "fail", result.Verdict.Outcome)
@@ -1502,4 +1483,63 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+func measuredPercent(t *testing.T, stored baseline.Baseline) float64 {
+	t.Helper()
+	percent, measured := stored.Standing().Coverage().Percent()
+	require.True(t, measured, "baseline coverage must be measured")
+	return percent
+}
+
+func finalizeBranch(t *testing.T, env *environment, project projectagg.Project, branch string, fingerprints ...string) finalize.Result {
+	t.Helper()
+	cfRepo := newFakeCaseFileRepo()
+	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.WithFingerprints(fingerprints))
+	require.NoError(t, err)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecuteRetriesTheBaselineUpdateWhenItConflicts(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	env.baseline(t, project, "main", []string{"fp-old"}, nil, nil, nil)
+	env.baselines.ConflictsOn["main"] = 2
+
+	finalizeBranch(t, env, project, "main", "fp-1")
+
+	assert.Equal(t, 3, env.baselines.SaveAttempts["main"])
+	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
+}
+
+func TestExecuteGivesUpTheBaselineUpdateAfterThreeConflicts(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	env.baseline(t, project, "main", []string{"fp-old"}, nil, nil, nil)
+	env.baselines.ConflictsOn["main"] = 10
+
+	result := finalizeBranch(t, env, project, "main", "fp-1")
+
+	assert.Equal(t, "pass", result.Verdict.Outcome)
+	assert.Equal(t, 3, env.baselines.SaveAttempts["main"])
+	assert.Equal(t, []string{"fp-old"}, env.loaded(t, project, "main").Standing().Fingerprints())
+}
+
+func TestExecuteIgnoresAConflictSeedingTheDefaultBranch(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	env.baselines.ConflictsOn["main"] = 1
+
+	result := finalizeBranch(t, env, project, "feature-z", "fp-1")
+
+	assert.True(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "feature-z").Standing().Fingerprints())
+	assert.False(t, casefiletest.HasBaseline(t, env.baselines, testTenant, project.ID(), "main"))
 }

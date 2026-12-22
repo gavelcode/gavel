@@ -11,17 +11,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -31,7 +28,8 @@ type CounterWriter interface {
 
 type Handler struct {
 	caseFiles     casefilerepo.CaseFileRepository
-	projects      projectrepo.ProjectRepository
+	policies      services.JudgingPolicies
+	baselines     casefilerepo.BaselineRepository
 	classify      *classify.Handler
 	judge         *judge.Handler
 	counterWriter CounterWriter
@@ -46,7 +44,8 @@ func WithLogger(log *slog.Logger) HandlerOption {
 
 func NewHandler(
 	caseFiles casefilerepo.CaseFileRepository,
-	projects projectrepo.ProjectRepository,
+	policies services.JudgingPolicies,
+	baselines casefilerepo.BaselineRepository,
 	classifyH *classify.Handler,
 	judgeH *judge.Handler,
 	counterWriter CounterWriter,
@@ -55,8 +54,11 @@ func NewHandler(
 	if caseFiles == nil {
 		panic("finalize: caseFiles repository must not be nil")
 	}
-	if projects == nil {
-		panic("finalize: projects repository must not be nil")
+	if policies == nil {
+		panic("finalize: policies must not be nil")
+	}
+	if baselines == nil {
+		panic("finalize: baselines repository must not be nil")
 	}
 	if classifyH == nil {
 		panic("finalize: classify handler must not be nil")
@@ -66,7 +68,8 @@ func NewHandler(
 	}
 	handler := &Handler{
 		caseFiles:     caseFiles,
-		projects:      projects,
+		policies:      policies,
+		baselines:     baselines,
 		classify:      classifyH,
 		judge:         judgeH,
 		counterWriter: counterWriter,
@@ -92,9 +95,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load case file: %w", err)
 	}
 
-	project, err := h.projects.FindByID(ctx, caseFile.TenantID(), caseFile.ProjectID())
+	policy, err := h.policies.ForProject(ctx, caseFile.TenantID(), caseFile.ProjectID())
 	if err != nil {
-		return Result{}, fmt.Errorf("load project: %w", err)
+		return Result{}, fmt.Errorf("load project policy: %w", err)
+	}
+	defaultBranch := policy.DefaultBranch()
+	branch, err := casefilevo.NewBranch(caseFile.Branch())
+	if err != nil {
+		return Result{}, fmt.Errorf("case file branch: %w", err)
 	}
 
 	findings := extractFindings(caseFile.Evidences())
@@ -111,6 +119,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	coveragePercent := extractCoveragePercent(caseFile.Evidences())
 	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence(caseFile.Evidences()) || len(cmd.FileCoverage()) > 0)
 
+	var reference referenceBaseline
+	var delta Delta
+	if !cmd.Absolute() {
+		reference, err = h.loadReference(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch)
+		if err != nil {
+			return Result{}, err
+		}
+		delta = reference.deltaOf(fingerprints, cmd.ArchDelta())
+	}
+
 	var verdictView judge.VerdictView
 	var events []event.Event
 	var trackingPtr *evidencedto.Tracking
@@ -124,7 +142,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		events = evts
 	} else {
 		if !cmd.Absolute() && !caseFile.IsFreshEvaluation() {
-			classifyCmd, err := classify.NewCommand(project.ID().String(), project.DefaultBranch(), findings)
+			classifyCmd, err := classify.NewCommand(cmd.TenantID(), caseFile.ProjectID().String(), defaultBranch.String(), findings)
 			if err != nil {
 				return Result{}, fmt.Errorf("classify command: %w", err)
 			}
@@ -144,8 +162,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			judgeOpts = append(judgeOpts, judge.WithTestResult(*result))
 		}
 		if !cmd.Absolute() {
-			delta := computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
-			baselineDelta := buildBaselineDelta(delta, project, caseFile.Branch(), coveragePercent, coverageMeasured)
+			baselineDelta := buildBaselineDelta(delta, coveragePercent, coverageMeasured)
 			judgeOpts = append(judgeOpts, judge.WithBaselineDelta(&baselineDelta))
 		}
 
@@ -161,14 +178,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		events = judgeRes.Events
 	}
 
-	var delta Delta
 	baselineCreated := false
-	if !cmd.Absolute() {
-		delta = computeDelta(project, caseFile.Branch(), fingerprints, cmd.ArchDelta())
-		if !cmd.NoBaselineUpdate() {
-			seeded := updateBaseline(ctx, h.projects, project, caseFile.Branch(), verdictView.Outcome, fingerprints, archIDs, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage(), h.log)
-			baselineCreated = seeded && !delta.HasPrevious
-		}
+	if !cmd.Absolute() && !cmd.NoBaselineUpdate() {
+		current := h.currentStanding(ctx, fingerprints, archIDs, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage())
+		seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, verdictView.Outcome, current, reference)
+		baselineCreated = seeded && !delta.HasPrevious
 	}
 
 	counters := buildCounters(caseFile.Evidences(), fingerprints, trackingPtr, delta)
@@ -236,90 +250,12 @@ func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters
 	}
 }
 
-func buildBaselineDelta(delta Delta, project projectagg.Project, branch string, coveragePercent float64, coverageMeasured bool) casefilevo.BaselineDelta {
+func buildBaselineDelta(delta Delta, coveragePercent float64, coverageMeasured bool) casefilevo.BaselineDelta {
 	var previousCoverage *float64
-	baseline := project.Baseline(branch)
-	if cp := baseline.CoveragePercent(); cp != nil && coverageMeasured {
-		previousCoverage = cp
+	if delta.PreviousCoveragePercent != nil && coverageMeasured {
+		previousCoverage = delta.PreviousCoveragePercent
 	}
 	return casefilevo.NewBaselineDelta(delta.FixedCount, delta.FixedViolationsCount, previousCoverage, coveragePercent)
-}
-
-func computeDelta(project projectagg.Project, branch string, fingerprints []string, archDelta ArchDeltaInput) Delta {
-	baseline := project.Baseline(branch)
-
-	classified := tracking.ClassifyIdentifiers(fingerprints, baseline.Fingerprints())
-
-	return Delta{
-		NewCount:        classified.NewCount(),
-		FixedCount:      classified.ResolvedCount(),
-		ExistingCount:   classified.ExistingCount(),
-		NewFingerprints: classified.NewIdentifiers(),
-		HasPrevious:     baseline.HasPrevious(),
-
-		PreviousCoveragePercent: baseline.CoveragePercent(),
-		PreviousFileCoverage:    toEvidenceFileCoverage(baseline.FileCoverage()),
-
-		NewViolationsCount:      archDelta.NewCount,
-		FixedViolationsCount:    archDelta.FixedCount,
-		ExistingViolationsCount: archDelta.ExistingCount,
-		NewViolationIDs:         archDelta.NewIDs,
-		HasArchPrevious:         archDelta.NewCount > 0 || archDelta.FixedCount > 0 || archDelta.ExistingCount > 0,
-	}
-}
-
-func toEvidenceFileCoverage(entries []projectvo.FileCoverageEntry) []evidencedto.FileCoverage {
-	if len(entries) == 0 {
-		return nil
-	}
-	out := make([]evidencedto.FileCoverage, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, evidencedto.FileCoverage{
-			FilePath:  e.FilePath(),
-			Covered:   e.Covered(),
-			Uncovered: e.Uncovered(),
-		})
-	}
-	return out
-}
-
-func updateBaseline(ctx context.Context, projects projectrepo.ProjectRepository, project projectagg.Project, branch, outcomeStr string, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, fileCoverage []projectvo.FileCoverageEntry, log *slog.Logger) bool {
-	outcome, err := verdict.NewOutcome(outcomeStr)
-	if err != nil {
-		return false
-	}
-
-	effectiveCoveragePercent := &coveragePercent
-	effectiveFileCoverage := fileCoverage
-	existing := project.Baseline(branch)
-	if quick || !coverageMeasured {
-		effectiveCoveragePercent = existing.CoveragePercent()
-		effectiveFileCoverage = existing.FileCoverage()
-	}
-
-	if project.SeedBaselineIfAbsent(branch, fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage) {
-		if branch != project.DefaultBranch() && !project.Baseline(project.DefaultBranch()).HasPrevious() {
-			project.SeedBaselineIfAbsent(project.DefaultBranch(), fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage)
-			log.Info("seeded default branch baseline from feature branch analysis",
-				"branch", branch, "defaultBranch", project.DefaultBranch())
-		}
-		if err := projects.Save(ctx, project); err != nil {
-			log.Warn("failed to save baseline", "error", err)
-			return false
-		}
-		return true
-	}
-
-	if outcome.ShouldRecordAsBaseline() {
-		project.UpdateBaseline(branch, fingerprints, archIDs, effectiveCoveragePercent, effectiveFileCoverage)
-	} else {
-		project.RatchetBaseline(branch, fingerprints, archIDs)
-	}
-
-	if err := projects.Save(ctx, project); err != nil {
-		log.Warn("failed to save baseline", "error", err)
-	}
-	return false
 }
 
 func extractFindings(evidences []evidence.Evidence) []finding.Finding {

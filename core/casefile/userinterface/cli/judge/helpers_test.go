@@ -14,12 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
-	"github.com/usegavel/gavel/core/project/application/preparebaseline"
-	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
@@ -128,7 +127,7 @@ func TestPrintBaselineStatus_WithPreviousBaseline(t *testing.T) {
 	var buf bytes.Buffer
 	result := preparebaseline.Result{
 		Baselines: []preparebaseline.ProjectBaseline{
-			{ProjectName: "core", FingerprintCount: 42, ArchIDCount: 3, HasPrevious: true, Source: "local"},
+			{ProjectName: "core", FingerprintCount: 42, ArchIDs: []string{"a", "b", "c"}, HasPrevious: true, Source: "local"},
 		},
 	}
 
@@ -182,7 +181,7 @@ func TestValidateStructure_WriteError(t *testing.T) {
 func TestPrintBaselineStatus_WriteErrorWithPrevious(t *testing.T) {
 	result := preparebaseline.Result{
 		Baselines: []preparebaseline.ProjectBaseline{
-			{ProjectName: "core", HasPrevious: true, Source: "local", FingerprintCount: 5, ArchIDCount: 2},
+			{ProjectName: "core", HasPrevious: true, Source: "local", FingerprintCount: 5, ArchIDs: []string{"a", "b"}},
 		},
 	}
 
@@ -207,9 +206,8 @@ func TestPrintBaselineStatus_WriteErrorNoPrevious(t *testing.T) {
 
 func helperDeps() deps {
 	return deps{
-		projectRepo: projectmemory.NewProjectRepository(),
-		fpSeeder:    casefilememory.NewCaseFileRepository(),
-		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		baselines: casefiletest.NewBaselines(),
+		log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
 
@@ -224,7 +222,7 @@ func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 	dependencies := helperDeps()
 	projects := []loadgavelspace.ProjectView{
-		{Name: "core", DefaultBranch: "main"},
+		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
 
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)
@@ -259,7 +257,7 @@ func TestPrepareBaselines_WithServerClient(t *testing.T) {
 	dependencies.serverClient = client
 
 	projects := []loadgavelspace.ProjectView{
-		{Name: "core", DefaultBranch: "main"},
+		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
 
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)

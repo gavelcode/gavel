@@ -2,10 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "memory",
-    srcs = [
-        "baseline_store.go",
-        "project_repository.go",
-    ],
+    srcs = ["project_repository.go"],
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
@@ -19,10 +16,7 @@ go_library(
 
 go_test(
     name = "memory_test",
-    srcs = [
-        "baseline_store_test.go",
-        "project_repository_test.go",
-    ],
+    srcs = ["project_repository_test.go"],
     deps = [
         ":memory",
         "//core/iam/domain/valueobjects/tenant",

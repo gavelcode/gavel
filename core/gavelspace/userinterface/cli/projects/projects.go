@@ -14,6 +14,10 @@ import (
 
 type WorkspaceResolver func() (string, error)
 
+type BaselineSummary interface {
+	CountsOf(ctx context.Context, tenantID, projectID string) (findings, violations int, err error)
+}
+
 type outputDTO struct {
 	Projects     []projectDTO     `json:"projects"`
 	Architecture *architectureDTO `json:"architecture,omitempty"`
@@ -57,21 +61,21 @@ type denyDTO struct {
 	Deny   []string `json:"deny"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, summary BaselineSummary) *cobra.Command {
 	var configPath string
 	cmd := &cobra.Command{
 		Use:   "projects",
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, configPath, resolveWorkspace, handler)
+			return run(cmd, configPath, resolveWorkspace, handler, summary)
 		},
 	}
 	cmd.Flags().StringVar(&configPath, "config", "", "Path to gavel.yaml")
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler) error {
+func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, summary BaselineSummary) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
@@ -94,6 +98,10 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		for _, r := range proj.GateRules {
 			rules = append(rules, ruleDTO{Subtype: r.Subtype})
 		}
+		findings, violations, err := summary.CountsOf(cmd.Context(), view.TenantID, proj.ID)
+		if err != nil {
+			return fmt.Errorf("baseline of %s: %w", proj.Name, err)
+		}
 		projects = append(projects, projectDTO{
 			Name:      proj.Name,
 			Pattern:   proj.TargetPattern,
@@ -101,8 +109,8 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 			Languages: proj.Languages,
 			Gate:      gateDTO{Rules: rules},
 			Baseline: baselineDTO{
-				FindingsCount:   proj.Baseline.FingerprintCount,
-				ViolationsCount: proj.Baseline.ArchIDCount,
+				FindingsCount:   findings,
+				ViolationsCount: violations,
 			},
 		})
 	}

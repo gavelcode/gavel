@@ -1,0 +1,158 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+var _ casefilerepo.BaselineRepository = (*BaselineRepository)(nil)
+
+type BaselineRepository struct {
+	db *database.DB
+}
+
+func NewBaselineRepository(db *database.DB) *BaselineRepository {
+	return &BaselineRepository{db: db}
+}
+
+type fileCoverageDTO struct {
+	FilePath  string `json:"file_path"`
+	Covered   []int  `json:"covered"`
+	Uncovered []int  `json:"uncovered,omitempty"`
+}
+
+func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline) error {
+	fingerprints, err := json.Marshal(toSave.Standing().Fingerprints())
+	if err != nil {
+		return fmt.Errorf("marshal fingerprints: %w", err)
+	}
+	violations, err := json.Marshal(toSave.Standing().ViolationIDs())
+	if err != nil {
+		return fmt.Errorf("marshal arch ids: %w", err)
+	}
+	percent, byFile, err := coverageColumns(toSave.Standing().Coverage())
+	if err != nil {
+		return err
+	}
+
+	var result sql.Result
+	if toSave.Version() == 0 {
+		result, err = r.db.ExecContext(ctx, `
+			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+			ON CONFLICT (project_id, branch) DO NOTHING
+		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
+			string(fingerprints), string(violations), percent, byFile)
+	} else {
+		result, err = r.db.ExecContext(ctx, `
+			UPDATE project_baselines
+			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, version = version + 1
+			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
+		`, string(fingerprints), string(violations), percent, byFile,
+			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
+	}
+	if err != nil {
+		return fmt.Errorf("save baseline: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("save baseline: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s on %s at version %d", baseline.ErrConcurrentUpdate, toSave.ProjectID(), toSave.Branch(), toSave.Version())
+	}
+	return nil
+}
+
+func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
+	var fingerprintsJSON, violationsJSON string
+	var percent *float64
+	var byFileJSON *string
+	var version int
+	err := r.db.QueryRowContext(ctx, `
+		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, version
+		FROM project_baselines
+		WHERE project_id = ? AND branch = ? AND tenant_id = ?
+	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&fingerprintsJSON, &violationsJSON, &percent, &byFileJSON, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return baseline.Baseline{}, fmt.Errorf("%w: %s on %s", baseline.ErrBaselineNotFound, projectID, branch)
+	}
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("query baseline: %w", err)
+	}
+
+	var fingerprints []string
+	if err := json.Unmarshal([]byte(fingerprintsJSON), &fingerprints); err != nil {
+		return baseline.Baseline{}, fmt.Errorf("unmarshal fingerprints: %w", err)
+	}
+	var violations []string
+	if err := json.Unmarshal([]byte(violationsJSON), &violations); err != nil {
+		return baseline.Baseline{}, fmt.Errorf("unmarshal arch ids: %w", err)
+	}
+	coverage, err := coverageFrom(percent, byFileJSON)
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("coverage: %w", err)
+	}
+	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(fingerprints, violations, coverage), version)
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("reconstitute baseline: %w", err)
+	}
+	return stored, nil
+}
+
+func coverageColumns(coverage standing.Coverage) (*float64, *string, error) {
+	percent, measured := coverage.Percent()
+	if !measured {
+		return nil, nil, nil
+	}
+	files := coverage.Files()
+	if len(files) == 0 {
+		return &percent, nil, nil
+	}
+	dtos := make([]fileCoverageDTO, 0, len(files))
+	for _, file := range files {
+		dtos = append(dtos, fileCoverageDTO{FilePath: file.Path(), Covered: file.Covered(), Uncovered: file.Uncovered()})
+	}
+	encoded, err := json.Marshal(dtos)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal file coverage: %w", err)
+	}
+	byFile := string(encoded)
+	return &percent, &byFile, nil
+}
+
+func coverageFrom(percent *float64, byFileJSON *string) (standing.Coverage, error) {
+	if percent == nil {
+		return standing.Unmeasured(), nil
+	}
+	var files []standing.FileCoverage
+	if byFileJSON != nil {
+		var dtos []fileCoverageDTO
+		if err := json.Unmarshal([]byte(*byFileJSON), &dtos); err != nil {
+			return standing.Coverage{}, fmt.Errorf("unmarshal file coverage: %w", err)
+		}
+		for _, dto := range dtos {
+			file, err := standing.NewFileCoverage(dto.FilePath, dto.Covered, dto.Uncovered)
+			if err != nil {
+				return standing.Coverage{}, fmt.Errorf("file coverage: %w", err)
+			}
+			files = append(files, file)
+		}
+	}
+	coverage, err := standing.NewCoverage(*percent, files)
+	if err != nil {
+		return standing.Coverage{}, fmt.Errorf("coverage: %w", err)
+	}
+	return coverage, nil
+}

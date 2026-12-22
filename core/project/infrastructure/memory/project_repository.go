@@ -31,9 +31,8 @@ func newTenantProjects() *tenantProjects {
 }
 
 type ProjectRepository struct {
-	mu            sync.RWMutex
-	byTenant      map[string]*tenantProjects
-	baselineStore *BaselineStore
+	mu       sync.RWMutex
+	byTenant map[string]*tenantProjects
 }
 
 func NewProjectRepository() *ProjectRepository {
@@ -42,37 +41,9 @@ func NewProjectRepository() *ProjectRepository {
 	}
 }
 
-func NewProjectRepositoryWithBaseline(store *BaselineStore) *ProjectRepository {
-	return &ProjectRepository{
-		byTenant:      make(map[string]*tenantProjects),
-		baselineStore: store,
-	}
-}
-
-func (r *ProjectRepository) SetBaselineStore(store *BaselineStore) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.baselineStore = store
-}
-
 func (r *ProjectRepository) Save(_ context.Context, project aggregates.Project) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-
-	if r.baselineStore != nil {
-		if baselines := project.Baselines(); len(baselines) > 0 {
-			if bl, ok := baselines[project.DefaultBranch()]; ok {
-				if err := r.baselineStore.Save(project.Name(), bl); err != nil {
-					return fmt.Errorf("save baselines: %w", err)
-				}
-			}
-		} else {
-			bl := r.baselineStore.Load(project.Name())
-			if bl.HasPrevious() {
-				project.UpdateBaseline(project.DefaultBranch(), bl.Fingerprints(), bl.ArchIDs(), bl.CoveragePercent(), bl.FileCoverage())
-			}
-		}
-	}
 
 	tenantKey := project.TenantID().String()
 	scoped := r.byTenant[tenantKey]

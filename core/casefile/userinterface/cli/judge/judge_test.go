@@ -27,6 +27,8 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -39,7 +41,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -74,15 +75,16 @@ func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (ingestcov.Parsed
 func newTestDeps(findingsParser ingestfind.Parser, coverageParser ingestcov.Parser) deps {
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
+	baselines := casefiletest.NewBaselines()
 
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(caseFileRepo)
+	classifyHandler := classify.NewHandler(baselines)
 	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	return deps{
@@ -90,8 +92,7 @@ func newTestDeps(findingsParser ingestfind.Parser, coverageParser ingestcov.Pars
 		coverage:         coverageHandler,
 		submitH:          submitHandler,
 		collectEvH:       nil,
-		projectRepo:      projectRepo,
-		fpSeeder:         caseFileRepo,
+		baselines:        baselines,
 		resolveWorkspace: stubWorkspaceResolver,
 		source:           stubSourceContext{},
 		validate:         nil,
@@ -170,13 +171,13 @@ var _ StructureVerifier = stubStructureVerifier{}
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil))
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -186,7 +187,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
 			dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -196,7 +197,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -209,7 +210,7 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -243,7 +244,7 @@ func TestIngestFindings_ReturnsEvidence(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -252,28 +253,16 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
 	assert.Equal(t, "false", flag.DefValue)
 }
 
-func TestProjectBaseline_LoadsFromAggregate(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
-	require.NoError(t, err)
-	project.UpdateBaseline("main", []string{"fp1", "fp2"}, []string{"rule:a:b"}, nil, nil)
-
-	bl := project.Baseline("main")
-
-	assert.True(t, bl.HasPrevious())
-	assert.Equal(t, []string{"fp1", "fp2"}, bl.Fingerprints())
-	assert.Equal(t, []string{"rule:a:b"}, bl.ArchIDs())
-}
-
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -291,7 +280,7 @@ func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 	})
 }
 
@@ -342,6 +331,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	t.Helper()
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
+	baselines := casefiletest.NewBaselines()
 
 	findingsParser := stubFindingsParser{}
 	coverageParser := stubCoverageParser{}
@@ -349,11 +339,11 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(caseFileRepo)
+	classifyHandler := classify.NewHandler(baselines)
 	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	collectEvH := collectevidence.NewHandler(
@@ -373,8 +363,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 		submitH:          submitHandler,
 		collectEvH:       collectEvH,
 		loadWorkspace:    loadWsH,
-		projectRepo:      projectRepo,
-		fpSeeder:         caseFileRepo,
+		baselines:        baselines,
 		resolveWorkspace: stubWorkspaceResolver,
 		source:           stubSourceContext{},
 		validate:         stubStructureVerifier{},
@@ -802,14 +791,15 @@ func TestEmitSARIF_ConfirmationWriteError(t *testing.T) {
 func TestExecuteProjects_WriteError(t *testing.T) {
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
+	baselines := casefiletest.NewBaselines()
 
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": stubFindingsParser{}})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": stubCoverageParser{}})
-	classifyHandler := classify.NewHandler(caseFileRepo)
+	classifyHandler := classify.NewHandler(baselines)
 	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	proj := newProject(t, "core", "//core/...")
@@ -830,7 +820,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	}
 
 	_, err := executeProjects(context.Background(), failWriter{}, dependencies, t.TempDir(),
-		localTenantID, projects, "abc123", "main", time.Now(), RunOptions{Quick: true})
+		localTenantID, projects, nil, "abc123", "main", time.Now(), RunOptions{Quick: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -1023,11 +1013,15 @@ func TestEmitResults_DeltaSummaryWriteError(t *testing.T) {
 func newBaselinedProject(t *testing.T) projectagg.Project {
 	t.Helper()
 	proj := newProject(t, "core", "//core/...")
-	proj.UpdateBaseline(testDefaultBranch, []string{"fp-old"}, []string{"arch-old"}, nil, nil)
 	return proj
 }
 
-func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectagg.Project, args ...string) projectvo.Baseline {
+func seedOldBaseline(t *testing.T, dependencies deps, proj projectagg.Project) {
+	t.Helper()
+	casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), testDefaultBranch, casefiletest.Standing([]string{"fp-old"}, []string{"arch-old"}))
+}
+
+func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectagg.Project, args ...string) baseline.Baseline {
 	t.Helper()
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1039,9 +1033,7 @@ func runQuickAndLoadBaseline(t *testing.T, dependencies deps, proj projectagg.Pr
 	cmd.SetArgs(args)
 	require.NoError(t, cmd.Execute())
 
-	stored, err := dependencies.projectRepo.FindByID(context.Background(), tenant.LocalTenantID, proj.ID())
-	require.NoError(t, err)
-	return stored.Baseline(testDefaultBranch)
+	return casefiletest.LoadBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), testDefaultBranch)
 }
 
 func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
@@ -1049,19 +1041,23 @@ func TestRun_TargetFileRunLeavesBaselineUntouched(t *testing.T) {
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 
-	baseline := runQuickAndLoadBaseline(t, dependencies, proj, "--target-file=main.go")
+	seedOldBaseline(t, dependencies, proj)
 
-	assert.Equal(t, []string{"fp-old"}, baseline.Fingerprints())
-	assert.Equal(t, []string{"arch-old"}, baseline.ArchIDs())
+	stored := runQuickAndLoadBaseline(t, dependencies, proj, "--target-file=main.go")
+
+	assert.Equal(t, []string{"fp-old"}, stored.Standing().Fingerprints())
+	assert.Equal(t, []string{"arch-old"}, stored.Standing().ViolationIDs())
 }
 
 func TestRun_UnscopedQuickRunUpdatesBaseline(t *testing.T) {
 	proj := newBaselinedProject(t)
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
 
-	baseline := runQuickAndLoadBaseline(t, dependencies, proj)
+	seedOldBaseline(t, dependencies, proj)
 
-	assert.NotEqual(t, []string{"fp-old"}, baseline.Fingerprints())
+	stored := runQuickAndLoadBaseline(t, dependencies, proj)
+
+	assert.NotEqual(t, []string{"fp-old"}, stored.Standing().Fingerprints())
 }
 
 func TestRun_EmitResultsError(t *testing.T) {
@@ -1113,7 +1109,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
 	writeCmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil))
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1389,7 +1385,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 		return newQuickCommand(dependencies), args[1:]
 	}
 	return NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.projectRepo, dependencies.fpSeeder, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)), args
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)), args
 }
 
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
@@ -1465,7 +1461,7 @@ func TestEmitLCOV_WriteError(t *testing.T) {
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.projectRepo, dependencies.fpSeeder, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)

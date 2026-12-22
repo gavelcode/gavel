@@ -19,6 +19,7 @@ import (
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -41,9 +42,10 @@ const (
 )
 
 type localFixture struct {
-	deps     pipeline.Deps
-	cfRepo   *memcasefile.CaseFileRepository
-	projRepo *memproject.ProjectRepository
+	deps      pipeline.Deps
+	cfRepo    *memcasefile.CaseFileRepository
+	projRepo  *memproject.ProjectRepository
+	baselines *casefiletest.Baselines
 }
 
 func newLocalFixture(t *testing.T) localFixture {
@@ -51,12 +53,13 @@ func newLocalFixture(t *testing.T) localFixture {
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
 
-	classifyH := classify.NewHandler(cfRepo)
+	classifyH := classify.NewHandler(baselines)
 	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
 	sarifParser := sarif.NewParser()
@@ -77,8 +80,9 @@ func newLocalFixture(t *testing.T) localFixture {
 			Coverage:     coverageH,
 			ServerClient: nil,
 		},
-		cfRepo:   cfRepo,
-		projRepo: projRepo,
+		cfRepo:    cfRepo,
+		projRepo:  projRepo,
+		baselines: baselines,
 	}
 }
 
@@ -135,12 +139,6 @@ type projectOption func(t *testing.T, p *aggregates.Project)
 func withGate(gate gatepolicy.Policy) projectOption {
 	return func(_ *testing.T, p *aggregates.Project) {
 		p.UpdateGatePolicy(gate, time.Now().UTC())
-	}
-}
-
-func withBaseline(branch string, fingerprints []string) projectOption {
-	return func(_ *testing.T, p *aggregates.Project) {
-		p.UpdateBaseline(branch, fingerprints, nil, nil, nil)
 	}
 }
 

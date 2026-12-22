@@ -113,7 +113,7 @@ func TestReconstituteProjectRevalidatesThroughValueObjects(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, tcase.key, tcase.pname, tcase.pattern, "main", nil, gatepolicy.Policy{}, nil, nil)
+			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, tcase.key, tcase.pname, tcase.pattern, "main", nil, gatepolicy.Policy{}, nil)
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
@@ -369,7 +369,7 @@ func TestReconstituteProject(t *testing.T) {
 		t.Run(tcase.name, func(t *testing.T) {
 			project, err := aggregates.ReconstituteProject(
 				tcase.id, testTenant, tcase.key, tcase.projectName, tcase.targetPattern,
-				tcase.defaultBranch, tcase.languages, tcase.gatePolicy, nil, nil,
+				tcase.defaultBranch, tcase.languages, tcase.gatePolicy, nil,
 			)
 
 			if tcase.expectErr {
@@ -389,89 +389,6 @@ func TestReconstituteProject(t *testing.T) {
 			assert.Equal(t, tcase.gatePolicy, project.GatePolicy())
 		})
 	}
-}
-
-func TestReconstituteProjectWithBaselines(t *testing.T) {
-	projectID := valueobjects.NewProjectID(uuid.New())
-	policy0, err := gatepolicy.NewPolicy(nil)
-	require.NoError(t, err)
-
-	cov := 85.5
-	baselines := map[string]valueobjects.Baseline{
-		"main":    valueobjects.NewBaseline([]string{"fp-1", "fp-2"}, []string{"arch-1"}, &cov, nil),
-		"develop": valueobjects.NewBaseline([]string{"fp-3"}, nil, nil, nil),
-	}
-
-	project, err := aggregates.ReconstituteProject(
-		projectID, testTenant, "svc", "svc", "//svc/...", "main",
-		nil, policy0, nil, baselines,
-	)
-	require.NoError(t, err)
-
-	mainBL := project.Baseline("main")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, mainBL.Fingerprints())
-	assert.Equal(t, []string{"arch-1"}, mainBL.ArchIDs())
-	require.NotNil(t, mainBL.CoveragePercent())
-	assert.InDelta(t, 85.5, *mainBL.CoveragePercent(), 0.01)
-	assert.True(t, mainBL.HasPrevious())
-
-	devBL := project.Baseline("develop")
-	assert.Equal(t, []string{"fp-3"}, devBL.Fingerprints())
-	assert.True(t, devBL.HasPrevious())
-
-	featureBL := project.Baseline("nonexistent")
-	assert.True(t, featureBL.HasPrevious(),
-		"unknown branch falls back to default-branch baseline")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, featureBL.Fingerprints())
-}
-
-func TestBaselineFallbackToDefaultBranch(t *testing.T) {
-	projectID := valueobjects.NewProjectID(uuid.New())
-	policy0, err := gatepolicy.NewPolicy(nil)
-	require.NoError(t, err)
-
-	cov := 72.3
-	baselines := map[string]valueobjects.Baseline{
-		"main": valueobjects.NewBaseline([]string{"fp-1", "fp-2"}, []string{"arch-1"}, &cov, nil),
-	}
-
-	project, err := aggregates.ReconstituteProject(
-		projectID, testTenant, "svc", "svc", "//svc/...", "main",
-		nil, policy0, nil, baselines,
-	)
-	require.NoError(t, err)
-
-	t.Run("shouldReturnBaselineForExactBranch", func(t *testing.T) {
-		bl := project.Baseline("main")
-		assert.True(t, bl.HasPrevious())
-		assert.Equal(t, []string{"fp-1", "fp-2"}, bl.Fingerprints())
-	})
-
-	t.Run("shouldFallbackToDefaultBranchWhenBranchNotFound", func(t *testing.T) {
-		bl := project.Baseline("feature-x")
-		assert.True(t, bl.HasPrevious())
-		assert.Equal(t, []string{"fp-1", "fp-2"}, bl.Fingerprints())
-		assert.Equal(t, []string{"arch-1"}, bl.ArchIDs())
-		require.NotNil(t, bl.CoveragePercent())
-		assert.InDelta(t, 72.3, *bl.CoveragePercent(), 0.001)
-	})
-
-	t.Run("shouldReturnEmptyWhenDefaultBranchHasNoBaseline", func(t *testing.T) {
-		empty, err := aggregates.NewProject(testTenant, projecttest.Key(t, "empty"), projecttest.Name(t, "empty"), projecttest.TargetPattern(t, "//empty/..."))
-		require.NoError(t, err)
-		bl := empty.Baseline("main")
-		assert.False(t, bl.HasPrevious())
-	})
-
-	t.Run("shouldPreferExactBranchOverFallback", func(t *testing.T) {
-		p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "multi"), projecttest.Name(t, "multi"), projecttest.TargetPattern(t, "//multi/..."))
-		require.NoError(t, err)
-		p.UpdateBaseline("main", []string{"main-fp"}, nil, nil, nil)
-		p.UpdateBaseline("feature-x", []string{"feature-fp"}, nil, nil, nil)
-
-		bl := p.Baseline("feature-x")
-		assert.Equal(t, []string{"feature-fp"}, bl.Fingerprints())
-	})
 }
 
 func TestNewProjectRejectsZeroTenant(t *testing.T) {

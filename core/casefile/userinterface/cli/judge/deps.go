@@ -7,10 +7,10 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
-	"github.com/usegavel/gavel/core/project/application/preparebaseline"
 )
 
 type SourceContext interface {
@@ -38,8 +38,7 @@ type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	loadWorkspace    *loadgavelspace.Handler
-	projectRepo      preparebaseline.ProjectRepository
-	fpSeeder         preparebaseline.FingerprintSeeder
+	baselines        preparebaseline.BaselineRepository
 	resolveWorkspace WorkspaceResolver
 	source           SourceContext
 	validate         StructureVerifier

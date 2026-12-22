@@ -30,7 +30,6 @@ type Project struct {
 	defaultBranch      string
 	gatePolicy         gatepolicy.Policy
 	architecturePolicy *archpolicy.Policy
-	baselines          map[string]valueobjects.Baseline
 	events             []event.DomainEvent
 }
 
@@ -63,7 +62,6 @@ func ReconstituteProject(
 	languages []language.Language,
 	gatePolicy gatepolicy.Policy,
 	architecturePolicy *archpolicy.Policy,
-	baselines map[string]valueobjects.Baseline,
 ) (Project, error) {
 	keyVO, err := valueobjects.NewKey(key)
 	if err != nil {
@@ -82,13 +80,6 @@ func ReconstituteProject(
 	}
 	copied := make([]language.Language, len(languages))
 	copy(copied, languages)
-	var blCopy map[string]valueobjects.Baseline
-	if len(baselines) > 0 {
-		blCopy = make(map[string]valueobjects.Baseline, len(baselines))
-		for k, v := range baselines {
-			blCopy[k] = v
-		}
-	}
 	return Project{
 		id:                 projectID,
 		tenantID:           tenantID,
@@ -99,7 +90,6 @@ func ReconstituteProject(
 		languages:          copied,
 		gatePolicy:         gatePolicy,
 		architecturePolicy: architecturePolicy,
-		baselines:          blCopy,
 	}, nil
 }
 
@@ -240,53 +230,6 @@ func (p Project) GatePolicy() gatepolicy.Policy {
 func (p *Project) UpdateArchitecturePolicy(policy archpolicy.Policy, occurredAt time.Time) {
 	p.architecturePolicy = &policy
 	p.events = append(p.events, NewArchitecturePolicyUpdated(p.id, occurredAt))
-}
-
-func (p Project) Baseline(branch string) valueobjects.Baseline {
-	if p.baselines == nil {
-		return valueobjects.Baseline{}
-	}
-	if bl, ok := p.baselines[branch]; ok {
-		return bl
-	}
-	if branch != p.defaultBranch {
-		return p.baselines[p.defaultBranch]
-	}
-	return valueobjects.Baseline{}
-}
-
-func (p *Project) SeedBaselineIfAbsent(branch string, fingerprints, archIDs []string, coveragePercent *float64, fileCoverage []valueobjects.FileCoverageEntry) bool {
-	if _, ok := p.baselines[branch]; ok {
-		return false
-	}
-	p.UpdateBaseline(branch, fingerprints, archIDs, coveragePercent, fileCoverage)
-	return true
-}
-
-func (p *Project) UpdateBaseline(branch string, fingerprints, archIDs []string, coveragePercent *float64, fileCoverage []valueobjects.FileCoverageEntry) {
-	if p.baselines == nil {
-		p.baselines = make(map[string]valueobjects.Baseline)
-	}
-	p.baselines[branch] = valueobjects.NewBaseline(fingerprints, archIDs, coveragePercent, fileCoverage)
-}
-
-func (p *Project) RatchetBaseline(branch string, currentFingerprints, currentArchIDs []string) {
-	existing, ok := p.baselines[branch]
-	if !ok {
-		return
-	}
-	p.baselines[branch] = existing.Ratchet(currentFingerprints, currentArchIDs)
-}
-
-func (p Project) Baselines() map[string]valueobjects.Baseline {
-	if p.baselines == nil {
-		return nil
-	}
-	cp := make(map[string]valueobjects.Baseline, len(p.baselines))
-	for k, v := range p.baselines {
-		cp[k] = v
-	}
-	return cp
 }
 
 func (p Project) Policy() *archpolicy.Policy {

@@ -1,0 +1,385 @@
+package baselinefile_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+	"github.com/usegavel/gavel/core/project/projecttest"
+)
+
+var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
+
+type fixture struct {
+	workspace string
+	project   projectvo.ProjectID
+	policies  *getpolicy.Handler
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	projects := projectmemory.NewProjectRepository()
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."))
+	require.NoError(t, err)
+	require.NoError(t, projects.Save(context.Background(), project))
+	return fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projects)}
+}
+
+func (env fixture) repository() *baselinefile.Repository {
+	return baselinefile.NewRepository(env.workspace, env.policies)
+}
+
+func (env fixture) dir() string {
+	return filepath.Join(env.workspace, ".gavel", "baseline", "backend")
+}
+
+func (env fixture) write(t *testing.T, name, content string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(env.dir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(env.dir(), name), []byte(content), 0o644))
+}
+
+func (env fixture) read(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(env.dir(), name))
+	require.NoError(t, err)
+	return string(data)
+}
+
+func (env fixture) exists(name string) bool {
+	_, err := os.Stat(filepath.Join(env.dir(), name))
+	return err == nil
+}
+
+func (env fixture) find(t *testing.T, repo *baselinefile.Repository, branch string) (baseline.Baseline, error) {
+	t.Helper()
+	found, err := repo.FindByBranch(context.Background(), testTenant, env.project, branchOf(t, branch))
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("find baseline: %w", err)
+	}
+	return found, nil
+}
+
+func (env fixture) seed(t *testing.T, repo *baselinefile.Repository, branch string, first standing.Standing) error {
+	t.Helper()
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, branch), first)
+	require.NoError(t, err)
+	if err := repo.Save(context.Background(), seeded); err != nil {
+		return fmt.Errorf("save baseline: %w", err)
+	}
+	return nil
+}
+
+func branchOf(t *testing.T, name string) casefilevo.Branch {
+	t.Helper()
+	branch, err := casefilevo.NewBranch(name)
+	require.NoError(t, err)
+	return branch
+}
+
+func measured(t *testing.T, percent float64, files ...standing.FileCoverage) standing.Coverage {
+	t.Helper()
+	coverage, err := standing.NewCoverage(percent, files)
+	require.NoError(t, err)
+	return coverage
+}
+
+func fileOf(t *testing.T, path string, covered, uncovered []int) standing.FileCoverage {
+	t.Helper()
+	file, err := standing.NewFileCoverage(path, covered, uncovered)
+	require.NoError(t, err)
+	return file
+}
+
+func plain(fingerprints []string, violations []string) standing.Standing {
+	return standing.New(fingerprints, violations, standing.Unmeasured())
+}
+
+func TestSavingTheDefaultBranchWritesTheFormatOnDisk(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp2", "fp1"}, []string{"arch1"}, measured(t, 57.5))))
+
+	assert.Equal(t, "fp1\nfp2\n", env.read(t, "findings"))
+	assert.Equal(t, "arch1\n", env.read(t, "architecture"))
+	assert.Equal(t, "57.5\n", env.read(t, "coverage"))
+	assert.False(t, env.exists("coverage.json"))
+}
+
+func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	coverage := measured(t, 75,
+		fileOf(t, "pkg/a.go", []int{1, 2, 3}, []int{4, 5}),
+		fileOf(t, "pkg/b.go", []int{10}, nil),
+	)
+
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp1"}, nil, coverage)))
+
+	assert.Equal(t, `{"percent":75,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
+	assert.Equal(t, "75\n", env.read(t, "coverage"))
+}
+
+func TestTheDefaultBranchSurvivesANewRepository(t *testing.T) {
+	env := newFixture(t)
+	coverage := measured(t, 75, fileOf(t, "pkg/a.go", []int{1, 2, 3}, []int{4, 5}), fileOf(t, "pkg/b.go", []int{10}, nil))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New([]string{"fp2", "fp1"}, []string{"arch1"}, coverage)))
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp1", "fp2"}, found.Standing().Fingerprints())
+	assert.Equal(t, []string{"arch1"}, found.Standing().ViolationIDs())
+	percent, ok := found.Standing().Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 75, percent, 0.001)
+	files := found.Standing().Coverage().Files()
+	require.Len(t, files, 2)
+	assert.Equal(t, "pkg/a.go", files[0].Path())
+	assert.Equal(t, []int{1, 2, 3}, files[0].Covered())
+	assert.Equal(t, []int{4, 5}, files[0].Uncovered())
+	assert.Equal(t, "pkg/b.go", files[1].Path())
+	assert.Nil(t, files[1].Uncovered())
+	assert.Equal(t, "main", found.Branch().String())
+	assert.Equal(t, env.project, found.ProjectID())
+	assert.Equal(t, testTenant, found.TenantID())
+}
+
+func TestReadsTheLegacyCoverageFile(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage", "85.5\n")
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	percent, ok := found.Standing().Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 85.5, percent, 0.001)
+	assert.Empty(t, found.Standing().Coverage().Files())
+}
+
+func TestMissingFilesMeanNotFound(t *testing.T) {
+	env := newFixture(t)
+
+	_, err := env.find(t, env.repository(), "main")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestEmptyFilesMeanNotFound(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "  \n")
+	env.write(t, "coverage", "   \n")
+
+	_, err := env.find(t, env.repository(), "main")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestAnUnreadableCoverageIsReadAsUnmeasured(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{name: "non numeric", files: map[string]string{"coverage": "abc\n"}},
+		{name: "out of range", files: map[string]string{"coverage": "250\n"}},
+		{name: "not a number", files: map[string]string{"coverage": "NaN\n"}},
+		{name: "corrupted json", files: map[string]string{"coverage.json": "{invalid json"}},
+		{name: "out of range json", files: map[string]string{"coverage.json": `{"percent":-3,"by_file":[]}`}},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			env := newFixture(t)
+			env.write(t, "findings", "fp1\n")
+			for name, content := range testCase.files {
+				env.write(t, name, content)
+			}
+
+			found, err := env.find(t, env.repository(), "main")
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
+			assert.False(t, found.Standing().Coverage().IsMeasured())
+		})
+	}
+}
+
+func TestAnUnreadableCoverageAloneMeansNotFound(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", "{invalid json")
+
+	_, err := env.find(t, env.repository(), "main")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestFileCoverageWithABlankPathIsSkipped(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", `{"percent":80.0,"by_file":[{"file_path":"","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	percent, ok := found.Standing().Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 80, percent, 0.001)
+	assert.Empty(t, found.Standing().Coverage().Files())
+}
+
+func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp1"}, []string{"v1"}, measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
+	loaded, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	loaded.Adopt(plain([]string{"fp1"}, nil))
+	require.NoError(t, repo.Save(context.Background(), loaded))
+
+	assert.True(t, env.exists("findings"))
+	assert.False(t, env.exists("architecture"))
+	assert.False(t, env.exists("coverage"))
+	assert.False(t, env.exists("coverage.json"))
+}
+
+func TestSavingNoFingerprintsClearsTheFindingsFile(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, []string{"v1"})))
+	loaded, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	loaded.Adopt(plain(nil, []string{"v1"}))
+	require.NoError(t, repo.Save(context.Background(), loaded))
+
+	assert.False(t, env.exists("findings"))
+	assert.Equal(t, "v1\n", env.read(t, "architecture"))
+}
+
+func TestOtherBranchesLiveInMemoryAndNeverTouchTheFiles(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+
+	require.NoError(t, env.seed(t, repo, "feature", plain([]string{"on-feature"}, nil)))
+
+	found, err := env.find(t, repo, "feature")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"on-feature"}, found.Standing().Fingerprints())
+	_, statErr := os.Stat(env.dir())
+	assert.True(t, os.IsNotExist(statErr), "saving another branch must not create the baseline directory")
+
+	_, err = env.find(t, env.repository(), "feature")
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestOtherBranchesDoNotOverwriteTheDefaultBranchFiles(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"on-main"}, nil)))
+
+	require.NoError(t, env.seed(t, repo, "feature", plain([]string{"on-feature"}, nil)))
+
+	assert.Equal(t, "on-main\n", env.read(t, "findings"))
+}
+
+func TestAFailedWriteReturnsAnErrorButTheRunKeepsTheBaseline(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, os.MkdirAll(env.dir(), 0o755))
+	require.NoError(t, os.Chmod(env.dir(), 0o555))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(env.dir(), 0o755)) })
+
+	err := env.seed(t, repo, "main", plain([]string{"fp1"}, nil))
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, baseline.ErrConcurrentUpdate)
+	found, findErr := env.find(t, repo, "main")
+	require.NoError(t, findErr)
+	assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
+	assert.Equal(t, 1, found.Version())
+}
+
+func TestAFailedDirectoryCreationReturnsAnError(t *testing.T) {
+	env := newFixture(t)
+	require.NoError(t, os.Chmod(env.workspace, 0o555))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(env.workspace, 0o755)) })
+
+	err := env.seed(t, env.repository(), "main", plain([]string{"fp1"}, nil))
+
+	require.Error(t, err)
+}
+
+func TestSeedingTheDefaultBranchOverExistingFilesConflicts(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "on-disk\n")
+
+	err := env.seed(t, env.repository(), "main", plain([]string{"fresh"}, nil))
+
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+	assert.Equal(t, "on-disk\n", env.read(t, "findings"))
+}
+
+func TestAStaleCopyCannotOverwriteTheDefaultBranch(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, nil)))
+	first, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	second, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	first.Adopt(plain([]string{"from-first"}, nil))
+	second.Adopt(plain([]string{"from-second"}, nil))
+	require.NoError(t, repo.Save(context.Background(), first))
+	err = repo.Save(context.Background(), second)
+
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+	assert.Equal(t, "from-first\n", env.read(t, "findings"))
+}
+
+func TestAnUnknownProjectIsAnError(t *testing.T) {
+	env := newFixture(t)
+	unknown := projectvo.NewProjectID(uuid.New())
+
+	_, err := env.repository().FindByBranch(context.Background(), testTenant, unknown, branchOf(t, "main"))
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestSavingForAnUnknownProjectIsAnError(t *testing.T) {
+	env := newFixture(t)
+	seeded, err := baseline.Seed(testTenant, projectvo.NewProjectID(uuid.New()), branchOf(t, "main"), plain([]string{"fp"}, nil))
+	require.NoError(t, err)
+
+	err = env.repository().Save(context.Background(), seeded)
+
+	require.Error(t, err)
+}
+
+func TestTheDefaultBranchComesFromTheProjectPolicy(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"on-main"}, nil)))
+
+	_, err := env.find(t, repo, "develop")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}

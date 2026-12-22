@@ -6,6 +6,7 @@ import (
 )
 
 type ProjectInput struct {
+	ID            string
 	Name          string
 	DefaultBranch string
 }

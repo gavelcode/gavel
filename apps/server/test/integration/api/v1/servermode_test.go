@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
@@ -48,7 +49,6 @@ import (
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
-	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
@@ -182,8 +182,9 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfListH := casefilelist.NewHandler(cfFinder)
 	findListH := findinglist.NewHandler(cfFinder)
 	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	classifyH := classify.NewHandler(cfRepo)
-	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
+	baselineRepo := memcasefile.NewBaselineRepository()
+	classifyH := classify.NewHandler(baselineRepo)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, classifyH, judgeH, nil)
 
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)
@@ -196,7 +197,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			ListCaseFiles:       cfListH,
 			GetCaseFile:         cfGetH,
 			ListFindings:        findListH,
-			GetBaseline:         getbaseline.NewHandler(projFinder, projRepo),
+			GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
 			CreateCaseFile:      cfCreateH,
 			IngestEvidence:      cfIngestH,
 			FinalizeCaseFile:    cfFinalizeH,

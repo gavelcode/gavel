@@ -608,8 +608,8 @@ commands:
     summary: Watch workspace and emit JSONL analysis events
     description: >
       Watches for file changes, determines affected Bazel targets, and runs
-      lint analysis on them. Designed to be consumed by LLM monitors, CI
-      pipelines, and IDE bridges. Emits one JSON event per line to stdout;
+      lint analysis on them. Designed to be consumed by LLM monitors
+      and CI pipelines. Emits one JSON event per line to stdout;
       warnings and errors go to stderr.
     examples:
       - command: gavel watch

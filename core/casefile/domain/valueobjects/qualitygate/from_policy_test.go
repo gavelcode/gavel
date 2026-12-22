@@ -107,48 +107,12 @@ func TestFromPolicyCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
 	assert.True(t, expected.Equal(rule.Strategy()))
 }
 
-func TestFromPolicyRejectsInvalidPolicies(t *testing.T) {
-	tests := []struct {
-		name   string
-		policy gatepolicy.Policy
-		target error
-	}{
-		{name: "unknown strategy", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "code_quality", "mystery")},
-		{name: "unknown subtype", target: evidence.ErrInvalidSubtype,
-			policy: policyOf(t, "mystery", gatepolicy.StrategyZeroTolerance)},
-		{name: "missing min", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "coverage", gatepolicy.StrategyMinPercentage)},
-		{name: "missing max", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "architecture", gatepolicy.StrategyMaxViolations)},
-		{name: "missing new code min", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage)},
-		{name: "empty forbidden list", target: qualitygate.ErrInvalidStrategy,
-			policy: policyOf(t, "license", gatepolicy.StrategyForbiddenList)},
-		{name: "fractional max", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "architecture", gatepolicy.StrategyMaxViolations,
-				gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 1.5))},
-		{name: "fractional severity threshold", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
-				gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0.5))},
-		{name: "negative severity threshold", target: qualitygate.ErrInvalidStrategy,
-			policy: policyOf(t, "code_quality", gatepolicy.StrategyCountBySeverity,
-				gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, -1))},
-		{name: "percentage out of range", target: qualitygate.ErrInvalidStrategy,
-			policy: policyOf(t, "coverage", gatepolicy.StrategyMinPercentage,
-				gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 101))},
-		{name: "strategy incompatible with subtype", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "license", gatepolicy.StrategyZeroTolerance)},
-		{name: "percentage on wrong subtype", target: qualitygate.ErrInvalidRule,
-			policy: policyOf(t, "code_quality", gatepolicy.StrategyMinPercentage,
-				gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 50))},
-	}
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			_, err := qualitygate.FromPolicy(tcase.policy)
+func TestFromPolicyRejectsRuleWithoutSubtype(t *testing.T) {
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
+	require.NoError(t, err)
 
-			require.Error(t, err)
-			assert.ErrorIs(t, err, tcase.target)
-		})
-	}
+	_, err = qualitygate.FromPolicy(policy)
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
 }

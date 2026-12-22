@@ -68,6 +68,9 @@ func NewRule(subtype, strategy string, opts ...RuleOption) (Rule, error) {
 			return Rule{}, err
 		}
 	}
+	if err := rule.validate(); err != nil {
+		return Rule{}, err
+	}
 	return rule, nil
 }
 

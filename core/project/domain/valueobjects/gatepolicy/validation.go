@@ -1,0 +1,75 @@
+package gatepolicy
+
+import (
+	"fmt"
+	"math"
+	"slices"
+)
+
+const maxPercentage = 100
+
+var severityThresholds = []string{ThresholdMaxError, ThresholdMaxWarning, ThresholdMaxNote}
+
+func (rule Rule) validate() error {
+	if !slices.Contains(subjects, rule.subtype) {
+		return fmt.Errorf("%w: unknown subject %q", ErrInvalidRule, rule.subtype)
+	}
+	if !slices.Contains(strategies, rule.strategy) {
+		return fmt.Errorf("%w: unknown strategy %q", ErrInvalidRule, rule.strategy)
+	}
+	if !compatible(rule.subtype, rule.strategy) {
+		return fmt.Errorf("%w: strategy %q does not apply to subject %q", ErrInvalidRule, rule.strategy, rule.subtype)
+	}
+	switch rule.strategy {
+	case StrategyCountBySeverity:
+		return rule.validateSeverityCounts()
+	case StrategyMinPercentage, StrategyMinNewCodeCoverage:
+		return rule.validatePercentage()
+	case StrategyForbiddenList:
+		if len(rule.forbidden) == 0 {
+			return fmt.Errorf("%w: forbidden list must not be empty", ErrInvalidRule)
+		}
+	case StrategyMaxViolations:
+		return rule.validateMaxViolations()
+	}
+	return nil
+}
+
+func (rule Rule) validateSeverityCounts() error {
+	for _, name := range severityThresholds {
+		value, found := rule.thresholds[name]
+		if !found {
+			continue
+		}
+		if err := validateCount(name, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (rule Rule) validatePercentage() error {
+	value, found := rule.thresholds[ThresholdMin]
+	if !found {
+		return fmt.Errorf("%w: threshold %q is required", ErrInvalidRule, ThresholdMin)
+	}
+	if math.IsNaN(value) || value < 0 || value > maxPercentage {
+		return fmt.Errorf("%w: threshold %q must be between 0 and %d", ErrInvalidRule, ThresholdMin, maxPercentage)
+	}
+	return nil
+}
+
+func (rule Rule) validateMaxViolations() error {
+	value, found := rule.thresholds[ThresholdMax]
+	if !found {
+		return fmt.Errorf("%w: threshold %q is required", ErrInvalidRule, ThresholdMax)
+	}
+	return validateCount(ThresholdMax, value)
+}
+
+func validateCount(name string, value float64) error {
+	if math.IsNaN(value) || value != math.Trunc(value) || value < 0 || value > math.MaxInt32 {
+		return fmt.Errorf("%w: threshold %q must be a whole number between 0 and %d", ErrInvalidRule, name, math.MaxInt32)
+	}
+	return nil
+}

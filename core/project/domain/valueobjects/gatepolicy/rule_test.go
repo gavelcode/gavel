@@ -96,7 +96,7 @@ func TestRuleEqual(t *testing.T) {
 		require.NoError(t, err)
 		return rule
 	}
-	base := build(t, "license", gatepolicy.StrategyForbiddenList,
+	base := build(t, "sast", gatepolicy.StrategyZeroTolerance,
 		gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))
 
 	tests := []struct {
@@ -104,22 +104,22 @@ func TestRuleEqual(t *testing.T) {
 		other    gatepolicy.Rule
 		expected bool
 	}{
-		{name: "identical", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "identical", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2)), expected: true},
-		{name: "forbidden in other order", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "forbidden in other order", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"B", "A"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2)), expected: true},
-		{name: "different subtype", other: build(t, "coverage", gatepolicy.StrategyForbiddenList,
+		{name: "different subtype", other: build(t, "secrets", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different strategy", other: build(t, "license", gatepolicy.StrategyMaxViolations,
+		{name: "different strategy", other: build(t, "sast", gatepolicy.StrategyCountBySeverity,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different forbidden", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "different forbidden", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "C"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different threshold", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "different threshold", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithThreshold("min", 1),
 			gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "missing min resolved", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "missing min resolved", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinDelta(2))},
-		{name: "different min delta", other: build(t, "license", gatepolicy.StrategyForbiddenList,
+		{name: "different min delta", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
 			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(3))},
 	}
 	for _, tcase := range tests {

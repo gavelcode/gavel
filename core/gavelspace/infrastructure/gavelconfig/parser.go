@@ -338,7 +338,7 @@ func valueOrZero(p *int) int {
 	return *p
 }
 
-var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/design/rules-lint-integration.md)")
+var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/configuration.md#bridges)")
 
 func validateBazelConfigs(names []string) error {
 	for _, name := range names {

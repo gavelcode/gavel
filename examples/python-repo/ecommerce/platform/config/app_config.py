@@ -19,5 +19,4 @@ class AppConfig:
     def write_pid_file(self, path="/tmp/ecommerce.pid"):
         with open(path, "w") as f:
             f.write(str(os.getpid()))
-        # DELIBERATE: overly permissive chmod (Bandit B103)
         os.chmod(path, stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO)

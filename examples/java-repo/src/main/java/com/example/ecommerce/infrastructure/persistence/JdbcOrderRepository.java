@@ -21,7 +21,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
     @Override
     public void save(Order order) {
-        // DELIBERATE: SQL injection via string concatenation (SpotBugs SQL_INJECTION, PMD)
         String sql = "INSERT INTO orders (id, customer_id, status, total) VALUES ("
             + order.getId() + ", "
             + order.getCustomerId() + ", '"
@@ -37,7 +36,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
     @Override
     public Optional<Order> findById(long id) {
-        // DELIBERATE: also SQL injection via concatenation
         String sql = "SELECT id, customer_id, status FROM orders WHERE id = " + id;
 
         try {

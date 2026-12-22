@@ -25,7 +25,6 @@ public class JdbcCustomerRepository implements CustomerRepository {
             stmt.setString(2, customer.getName());
             stmt.setString(3, customer.getEmail());
             stmt.executeUpdate();
-            // DELIBERATE: PreparedStatement not closed (SpotBugs OBL_UNSATISFIED_OBLIGATION)
         } catch (SQLException e) {
             throw new RuntimeException("failed to save customer: " + e.getMessage(), e);
         }
@@ -38,7 +37,6 @@ public class JdbcCustomerRepository implements CustomerRepository {
             PreparedStatement stmt = connection.prepareStatement(sql);
             stmt.setLong(1, id);
             ResultSet rs = stmt.executeQuery();
-            // DELIBERATE: ResultSet and PreparedStatement not closed
             if (rs.next()) {
                 return Optional.of(new Customer(
                     rs.getLong("id"),

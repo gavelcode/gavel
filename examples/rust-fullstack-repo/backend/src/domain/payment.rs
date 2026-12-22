@@ -49,7 +49,6 @@ impl Payment {
         Ok(())
     }
 
-    // clippy::redundant_clone — order_id is not used after this
     pub fn receipt_reference(&self) -> String {
         let reference = self.order_id.clone();
         format!("PAY-{}-{}", self.id, reference.clone())

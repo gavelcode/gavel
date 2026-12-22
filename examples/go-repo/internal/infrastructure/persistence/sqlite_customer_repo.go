@@ -41,7 +41,6 @@ func (r *SQLiteCustomerRepo) FindAll() ([]customer.Customer, error) {
 		return nil, err
 	}
 	var customers []customer.Customer
-	// deliberate gocritic: defer in loop
 	for rows.Next() {
 		defer rows.Close()
 		var cid int

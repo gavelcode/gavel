@@ -1,6 +1,5 @@
 package com.example.ecommerce.domain.customer;
 
-// DELIBERATE: unused import (PMD UnusedImports)
 import java.util.Collections;
 
 public class Customer {

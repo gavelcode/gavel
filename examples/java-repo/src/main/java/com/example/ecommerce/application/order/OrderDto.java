@@ -22,7 +22,6 @@ public class OrderDto {
     }
 
     public static OrderDto fromDomain(Order order) {
-        // DELIBERATE: unused variable (PMD UnusedLocalVariable)
         int lineCount = order.getLines().size();
 
         List<LineDto> lineDtos = new ArrayList<>();

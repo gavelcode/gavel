@@ -24,7 +24,6 @@ public class Money {
         return new Money(BigDecimal.ZERO, Currency.getInstance(currencyCode));
     }
 
-    // DELIBERATE: returns mutable internal field without defensive copy (SpotBugs EI_EXPOSE_REP)
     public BigDecimal getAmount() {
         return amount;
     }

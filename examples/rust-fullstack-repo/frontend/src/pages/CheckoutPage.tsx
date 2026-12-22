@@ -7,7 +7,6 @@ export function CheckoutPage() {
   const [status, setStatus] = useState("idle");
 
   const handleSubmit = (productId: string, quantity: number) => {
-    // deliberate eqeqeq: == instead of ===
     if (status == "processing") {
       return;
     }

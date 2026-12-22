@@ -9,7 +9,6 @@ export function OrderForm({ onSubmit, isLoggedIn }: OrderFormProps) {
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
 
-  // deliberate react-hooks/rules-of-hooks: conditional hook
   if (isLoggedIn) {
     const [, setAutoFilled] = useState(false);
     setAutoFilled(true);

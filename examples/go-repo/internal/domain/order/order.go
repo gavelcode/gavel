@@ -10,7 +10,7 @@ type Order struct {
 	customerID int
 	lines      []OrderLine
 	status     Status
-	unused     string // deliberate unused field
+	unused     string
 }
 
 func NewOrder(id, customerID int) (Order, error) {
@@ -48,7 +48,6 @@ func (o *Order) Total() Money {
 	return total
 }
 
-// deliberate gosimple S1002: if x == true
 func (o *Order) IsEmpty() bool {
 	if len(o.lines) == 0 == true {
 		return true
@@ -93,7 +92,7 @@ func (o *Order) Cancel() error {
 
 func (o *Order) SafeTotalString() string {
 	defer func() {
-		recover() // deliberate: bare recover
+		recover()
 	}()
 	return o.Total().String()
 }

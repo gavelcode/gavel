@@ -38,7 +38,6 @@ impl Product {
         Ok(())
     }
 
-    // clippy::single_match — should use if let
     pub fn discount_rate(&self) -> f64 {
         match self.category {
             ProductCategory::Books => 0.1,

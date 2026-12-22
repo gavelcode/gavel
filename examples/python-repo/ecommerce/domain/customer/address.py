@@ -1,4 +1,3 @@
-# DELIBERATE: wildcard import (Ruff F403)
 from string import *
 
 

@@ -31,7 +31,6 @@ public class Order {
         return customerId;
     }
 
-    // DELIBERATE: returns mutable internal list (SpotBugs EI_EXPOSE_REP)
     public List<OrderLine> getLines() {
         return lines;
     }
@@ -79,7 +78,6 @@ public class Order {
         this.status = OrderStatus.CANCELLED;
     }
 
-    // DELIBERATE: equals without hashCode (SpotBugs HE_EQUALS_USE_HASHCODE)
     @Override
     public boolean equals(Object obj) {
         if (this == obj) return true;

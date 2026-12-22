@@ -6,7 +6,6 @@ interface OrderSummary {
   status: string;
 }
 
-// deliberate no-unused-vars: unusedHelper is never used
 function unusedHelper(value: string): string {
   return value.toUpperCase();
 }

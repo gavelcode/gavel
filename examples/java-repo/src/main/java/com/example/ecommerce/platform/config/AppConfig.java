@@ -2,7 +2,6 @@ package com.example.ecommerce.platform.config;
 
 public class AppConfig {
 
-    // DELIBERATE: mutable static field (SpotBugs MS_SHOULD_BE_FINAL)
     public static String APP_NAME = "ecommerce";
     public static String APP_VERSION = "1.0.0";
 

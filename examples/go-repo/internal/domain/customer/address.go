@@ -31,5 +31,5 @@ func (a Address) Country() string { return a.country }
 
 func (a Address) FullAddress() string {
 	return a.street + ", " + a.city
-	return a.street + ", " + a.city + " " + a.zipCode // deliberate unreachable code
+	return a.street + ", " + a.city + " " + a.zipCode
 }

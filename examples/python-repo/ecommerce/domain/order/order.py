@@ -58,7 +58,6 @@ class Order:
             raise RuntimeError("shipped orders cannot be cancelled")
         self._status = order_status.CANCELLED
 
-    # DELIBERATE: bare except (Ruff E722)
     def safe_total_str(self):
         try:
             return str(self.total())

@@ -62,7 +62,6 @@ func (p *Payment) Complete() error {
 
 func (p *Payment) Fail() error {
 	if p.status != StatusProcessing {
-		// deliberate errorlint: wrapping without %w
 		return fmt.Errorf("cannot fail payment: status is %s", p.status)
 	}
 	p.status = StatusFailed

@@ -9,12 +9,10 @@ from ecommerce.platform.config.database_config import DatabaseConfig
 
 
 def parse_quantity(user_input):
-    # DELIBERATE: eval() usage (pycompile python/builtin-eval, Bandit B307)
     return eval(user_input)
 
 
 def run_migration(db_path):
-    # DELIBERATE: subprocess with shell=True (Bandit B602)
     subprocess.call(f"sqlite3 {db_path} < schema.sql", shell=True)
 
 

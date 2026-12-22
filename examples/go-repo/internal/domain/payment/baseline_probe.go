@@ -1,8 +1,5 @@
 package payment
 
-// baseline_probe.go plants intentional defects (findings, architecture,
-// coverage) whose deltas the CI onboarding job asserts. Never baseline them.
-
 import "github.com/example/go-repo/internal/infrastructure/persistence"
 
 var ProbeRegistry = map[string]string{}

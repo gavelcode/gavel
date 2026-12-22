@@ -16,11 +16,9 @@ import java.util.List;
 
 public class Main {
 
-    // DELIBERATE: hardcoded password (PMD HardCodedCryptoKey)
     private static final String DB_PASSWORD = "s3cret_passw0rd";
 
     public static void main(String[] args) {
-        // DELIBERATE: System.out.println instead of logger (PMD SystemPrintln)
         System.out.println("Starting e-commerce application...");
         System.out.println("Database password configured: " + (DB_PASSWORD != null));
 

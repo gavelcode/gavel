@@ -2,7 +2,6 @@ use crate::domain::customer::Customer;
 use crate::domain::order::Order;
 use crate::domain::payment::{Payment, PaymentMethod};
 
-// deliberate archtest: application imports infrastructure (violates application-imports-domain-only rule)
 #[allow(unused_imports)]
 use crate::infrastructure::memory_repo::InMemoryOrderRepository;
 
@@ -29,7 +28,6 @@ pub fn place_order(
         order.add_line(product_id.clone(), *quantity, *price);
     }
 
-    // clippy::bool_comparison — should use !order.has_lines()
     if order.has_lines() == false {
         return Err("order must have at least one line".to_string());
     }
@@ -46,7 +44,6 @@ pub fn place_order(
     payment.authorize()?;
     payment.capture()?;
 
-    // clippy::useless_format — format! with no args beyond the string
     let _log_msg = format!("order placed successfully");
 
     Ok(PlaceOrderResult {

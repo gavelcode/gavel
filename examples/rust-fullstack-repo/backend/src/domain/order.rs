@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-// deliberate archtest: domain imports infrastructure (violates domain-imports-nothing rule)
 #[allow(unused_imports)]
 use crate::infrastructure::memory_repo::InMemoryOrderRepository;
 
@@ -47,13 +46,11 @@ impl Order {
         });
     }
 
-    // clippy::needless_return
     pub fn total(&self) -> f64 {
         let sum: f64 = self.lines.iter().map(|l| l.quantity as f64 * l.unit_price).sum();
         return sum;
     }
 
-    // clippy::len_zero — should use !self.lines.is_empty()
     pub fn has_lines(&self) -> bool {
         self.lines.len() > 0
     }
@@ -74,7 +71,6 @@ impl Order {
         Ok(())
     }
 
-    // clippy::needless_return
     pub fn is_complete(&self) -> bool {
         return self.status == OrderStatus::Delivered;
     }

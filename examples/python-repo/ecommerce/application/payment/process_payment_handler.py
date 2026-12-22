@@ -24,7 +24,6 @@ class ProcessPaymentHandler:
 
         payment.process()
 
-        # DELIBERATE: deeply nested ifs (complexity)
         if payment.amount is not None:
             if not payment.amount.is_negative():
                 if payment.method == "credit_card":

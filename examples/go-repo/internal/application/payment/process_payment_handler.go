@@ -23,7 +23,6 @@ func NewProcessPaymentHandler(
 	}
 }
 
-// deliberate dupl: duplicated validation pattern with PlaceOrderHandler
 func (h *ProcessPaymentHandler) Execute(orderID int, method string) (*domainpayment.Payment, error) {
 	if method == "" {
 		return nil, errors.New("payment method must not be empty")

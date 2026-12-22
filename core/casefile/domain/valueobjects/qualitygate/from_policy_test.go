@@ -1,6 +1,7 @@
 package qualitygate_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,4 +116,54 @@ func TestFromPolicyRejectsRuleWithoutSubtype(t *testing.T) {
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
+}
+
+func TestFromPolicyAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
+	subjects := []string{
+		"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca",
+		"license", "coverage", "new_code_coverage", "architecture", "tool_execution", "tests",
+	}
+	strategies := []string{
+		gatepolicy.StrategyZeroTolerance, gatepolicy.StrategyCountBySeverity, gatepolicy.StrategyMinPercentage,
+		gatepolicy.StrategyForbiddenList, gatepolicy.StrategyMaxViolations, gatepolicy.StrategyMinNewCodeCoverage,
+	}
+	variants := map[string][]gatepolicy.RuleOption{
+		"no options":        nil,
+		"maxError zero":     {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0)},
+		"maxError max":      {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, math.MaxInt32)},
+		"maxWarning zero":   {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 0)},
+		"maxWarning max":    {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, math.MaxInt32)},
+		"maxNote zero":      {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 0)},
+		"maxNote max":       {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, math.MaxInt32)},
+		"all severities":    {gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 1), gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 2), gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 3)},
+		"min zero":          {gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 0)},
+		"min hundred":       {gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 100)},
+		"max zero":          {gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0)},
+		"max large":         {gatepolicy.WithThreshold(gatepolicy.ThresholdMax, math.MaxInt32)},
+		"forbidden one":     {gatepolicy.WithForbidden([]string{"GPL-3.0"})},
+		"minResolved zero":  {gatepolicy.WithMinResolved(0)},
+		"minDelta negative": {gatepolicy.WithMinDelta(-1.5)},
+	}
+
+	accepted := 0
+	for _, subject := range subjects {
+		for _, strategy := range strategies {
+			for name, opts := range variants {
+				rule, err := gatepolicy.NewRule(subject, strategy, opts...)
+				if err != nil {
+					continue
+				}
+				policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+				if err != nil {
+					continue
+				}
+				accepted++
+
+				_, err = qualitygate.FromPolicy(policy)
+
+				require.NoError(t, err, "subject=%s strategy=%s variant=%s", subject, strategy, name)
+			}
+		}
+	}
+	assert.Positive(t, accepted)
 }

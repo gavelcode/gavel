@@ -3,7 +3,6 @@ package updatequalitygate
 import (
 	"fmt"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
@@ -18,10 +17,7 @@ func toPolicy(input Input) (gatepolicy.Policy, error) {
 	}
 	policy, err := gatepolicy.NewPolicy(rules)
 	if err != nil {
-		return gatepolicy.Policy{}, err
-	}
-	if _, err := qualitygate.FromPolicy(policy); err != nil {
-		return gatepolicy.Policy{}, err
+		return gatepolicy.Policy{}, fmt.Errorf("build gate policy: %w", err)
 	}
 	return policy, nil
 }

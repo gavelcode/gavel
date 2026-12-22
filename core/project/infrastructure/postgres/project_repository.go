@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -201,10 +200,7 @@ func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (g
 
 	policy, err := gatepolicy.NewPolicy(rules)
 	if err != nil {
-		return gatepolicy.Policy{}, err
-	}
-	if _, err := qualitygate.FromPolicy(policy); err != nil {
-		return gatepolicy.Policy{}, err
+		return gatepolicy.Policy{}, fmt.Errorf("build gate policy: %w", err)
 	}
 	return policy, nil
 }

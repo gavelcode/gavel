@@ -30,6 +30,10 @@
   already runs in the same Bazel build as the lint aspects, so lint paid for it
   and discarded the result; only tests and coverage are left to `gavel judge`.
   The `gavel_arch` MCP tool uses it and no longer runs the tests.
+- **Fixed: `gavel init` updates the `gavel_tools` version in `MODULE.bazel`.**
+  After upgrading gavel it added a second `bazel_dep` below the old one, and
+  Bazel rejected the duplicate. A `MODULE.bazel` that already has both lines
+  needs the older one deleted by hand.
 
 ### MCP
 

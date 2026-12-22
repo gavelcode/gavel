@@ -56,6 +56,11 @@
   cache. The first coverage run after upgrading rebuilds once into the new
   directory. A bridge's `build_flags` apply to the whole lint build.
   `gavel lint` runs that same build, so a judge after a lint reuses it.
+- **Go lint is about five times faster on a cold cache.** Each target used to
+  analyse its whole dependency closure from scratch; `gavel_tools` 0.5.1 keeps
+  one analyzer cache for the length of the build. On this repository a full
+  `gavel judge` without any cache went from 13 to 4 minutes. Findings are
+  unchanged.
 - **Go lint no longer builds with `export_stdlib`.** That flag generated about
   180 MB of extra stdlib export data per Go project and slowed the first lint;
   the analyzer reads the stdlib archives rules_go builds anyway. Findings are

@@ -25,7 +25,6 @@ impl InMemoryOrderRepository {
         self.orders.values().collect()
     }
 
-    // clippy::unnecessary_mut_passed — self doesn't need to be &mut
     pub fn count(&mut self) -> usize {
         self.orders.len()
     }

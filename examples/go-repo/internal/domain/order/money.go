@@ -19,7 +19,7 @@ func NewMoney(amount float64, currency string) (Money, error) {
 }
 
 func ZeroMoney(currency string) Money {
-	m, _ := NewMoney(0, currency) // deliberate errcheck: discarded error
+	m, _ := NewMoney(0, currency)
 	return m
 }
 

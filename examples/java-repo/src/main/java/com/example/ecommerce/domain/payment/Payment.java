@@ -53,7 +53,6 @@ public class Payment {
         return status;
     }
 
-    // DELIBERATE: returns mutable Date without defensive copy (SpotBugs EI_EXPOSE_REP)
     public Date getCreatedAt() {
         return createdAt;
     }

@@ -12,13 +12,11 @@ class SqliteOrderRepository(OrderRepository):
         self._lock = threading.Lock()
 
     def save(self, order):
-        # DELIBERATE: SQL injection via f-string (Bandit B608)
         sql = f"INSERT OR REPLACE INTO orders (id, customer_id, status, total) VALUES ({order.id}, {order.customer_id}, '{order.status}', '{order.total()}')"
         self._conn.execute(sql)
         self._conn.commit()
 
     def find_by_id(self, order_id):
-        # DELIBERATE: also SQL injection
         cursor = self._conn.execute(
             f"SELECT id, customer_id FROM orders WHERE id = {order_id}"
         )

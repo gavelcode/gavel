@@ -2,7 +2,6 @@ from decimal import Decimal
 
 
 class Money:
-    # DELIBERATE: mutable default argument (Ruff B006)
     def __init__(self, amount=Decimal(0), currency="USD", tags=[]):
         if not isinstance(amount, Decimal):
             amount = Decimal(str(amount))

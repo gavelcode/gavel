@@ -1,7 +1,6 @@
 from ecommerce.domain.customer.customer import Customer
 from ecommerce.domain.customer.customer_repository import CustomerRepository
 
-# DELIBERATE: hardcoded password (Bandit B105)
 DB_PASSWORD = "s3cret_passw0rd"
 
 

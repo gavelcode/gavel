@@ -36,7 +36,6 @@ func NewPlaceOrderHandler(
 	}
 }
 
-// deliberate gocognit: high cognitive complexity
 func (h *PlaceOrderHandler) Execute(customerID int, items []OrderItem) (*domainorder.Order, error) {
 	if len(items) == 0 {
 		return nil, errors.New("items must not be empty")

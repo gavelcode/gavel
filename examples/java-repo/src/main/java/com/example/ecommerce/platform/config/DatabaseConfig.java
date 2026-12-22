@@ -17,7 +17,6 @@ public class DatabaseConfig {
     }
 
     public Connection createConnection() {
-        // DELIBERATE: magic numbers in conditions (PMD AvoidLiteralsInIfCondition)
         if (timeoutSeconds > 60) {
             timeoutSeconds = 60;
         }

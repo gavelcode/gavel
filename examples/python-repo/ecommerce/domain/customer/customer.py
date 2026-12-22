@@ -31,7 +31,6 @@ class Customer:
     def update_name(self, name):
         if not name or not name.strip():
             raise ValueError("name must not be blank")
-        # DELIBERATE: unused variable (Ruff F841)
         old_name = self._name
         self._name = name
 

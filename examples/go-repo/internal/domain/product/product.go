@@ -6,7 +6,6 @@ import (
 	"github.com/example/go-repo/internal/domain/order"
 )
 
-// deliberate revive: exported field in unexported struct
 type product struct {
 	ID    int
 	name  string

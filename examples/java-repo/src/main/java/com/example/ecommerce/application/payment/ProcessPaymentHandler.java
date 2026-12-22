@@ -16,7 +16,6 @@ public class ProcessPaymentHandler {
         this.orderRepo = orderRepo;
     }
 
-    // DELIBERATE: duplicated validation block with PlaceOrderHandler (CPD)
     public PaymentDto execute(long orderId, String paymentMethod) {
         Optional<Order> orderOpt = orderRepo.findById(orderId);
         if (!orderOpt.isPresent()) {

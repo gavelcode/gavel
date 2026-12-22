@@ -3,7 +3,6 @@ import sqlite3
 
 class DatabaseConfig:
     def __init__(self, db_path=":memory:"):
-        # DELIBERATE: assert in validation (Bandit B101)
         assert isinstance(db_path, str), "db_path must be a string"
         self._db_path = db_path
 

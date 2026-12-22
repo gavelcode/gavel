@@ -17,7 +17,6 @@ func NewSQLiteOrderRepo(db *sql.DB) *SQLiteOrderRepo {
 }
 
 func (r *SQLiteOrderRepo) Save(o order.Order) error {
-	// deliberate gosec G201: SQL injection via fmt.Sprintf
 	query := fmt.Sprintf("INSERT INTO orders (id, customer_id, status) VALUES (%d, %d, '%s')", o.ID(), o.CustomerID(), o.Status())
 	_, err := r.db.Exec(query)
 	return err

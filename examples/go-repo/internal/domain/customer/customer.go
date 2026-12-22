@@ -26,7 +26,6 @@ func (c *Customer) Rename(name string) error {
 	if name == "" {
 		return errors.New("name must not be empty")
 	}
-	// deliberate govet shadow: shadows outer 'name' parameter
 	if name := validate(name); name == "" {
 		return errors.New("invalid name")
 	}

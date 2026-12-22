@@ -54,7 +54,6 @@ class Payment:
             raise RuntimeError("only processing payments can be completed")
         self._status = payment_status.COMPLETED
 
-    # DELIBERATE: too broad exception (Ruff BLE001)
     def fail(self):
         try:
             if self._status != payment_status.PROCESSING:

@@ -16,7 +16,6 @@ func NewDatabaseConfig() DatabaseConfig {
 		host = "localhost"
 	}
 
-	// deliberate mnd: magic numbers
 	port := 5432
 	if host == "production" {
 		port = 5433

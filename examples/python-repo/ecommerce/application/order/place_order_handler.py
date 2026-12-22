@@ -57,7 +57,6 @@ class PlaceOrderHandler:
         order.confirm()
         self._order_repo.save(order)
 
-        # DELIBERATE: f-string in logging (Ruff G004)
         logging.info(f"Order {order.id} placed for customer {customer_id} with total {total}")
 
         return OrderDto.from_domain(order)

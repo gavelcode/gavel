@@ -31,7 +31,6 @@ public class PlaceOrderHandler {
         this.inventoryRepo = inventoryRepo;
     }
 
-    // DELIBERATE: long method with high cyclomatic complexity (PMD CyclomaticComplexity)
     public OrderDto execute(long customerId, List<OrderItemRequest> items) {
         Optional<Customer> customerOpt = customerRepo.findById(customerId);
         if (!customerOpt.isPresent()) {

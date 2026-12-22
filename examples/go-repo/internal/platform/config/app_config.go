@@ -1,6 +1,5 @@
 package config
 
-// deliberate gochecknoglobals: global mutable variable
 var AppName = "ecommerce"
 var AppVersion = "1.0.0"
 var Debug = false

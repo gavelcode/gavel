@@ -23,12 +23,10 @@ impl Customer {
         }
     }
 
-    // clippy::ptr_arg — should take &str instead of &String
     pub fn update_email(&mut self, new_email: &String) {
         self.email = new_email.clone();
     }
 
-    // clippy::ptr_arg — should take &str instead of &String
     pub fn matches_name(&self, query: &String) -> bool {
         self.name.to_lowercase().contains(&query.to_lowercase())
     }

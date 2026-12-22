@@ -8,7 +8,6 @@ public class Address {
     private final String country;
 
     public Address(String street, String city, String zipCode, String country) {
-        // DELIBERATE: empty catch block (PMD EmptyCatchBlock)
         try {
             if (zipCode != null) {
                 Integer.parseInt(zipCode.replaceAll("-", ""));

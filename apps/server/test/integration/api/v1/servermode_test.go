@@ -176,12 +176,12 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
-	cfCreateH := createcasefile.NewHandler(cfRepo, projRepo)
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	cfGetH := casefileget.NewHandler(cfFinder)
 	cfListH := casefilelist.NewHandler(cfFinder)
 	findListH := findinglist.NewHandler(cfFinder)
-	judgeH := corejudge.NewHandler(cfRepo, projRepo)
+	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	classifyH := classify.NewHandler(cfRepo)
 	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 

@@ -8,28 +8,27 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
 	caseFiles casefilerepo.CaseFileRepository
-	projects  projectrepo.ProjectRepository
+	policies  services.JudgingPolicies
 }
 
-func NewHandler(caseFiles casefilerepo.CaseFileRepository, projects projectrepo.ProjectRepository) *Handler {
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies) *Handler {
 	if caseFiles == nil {
 		panic("judge: caseFiles repository must not be nil")
 	}
-	if projects == nil {
-		panic("judge: projects repository must not be nil")
+	if policies == nil {
+		panic("judge: judging policies must not be nil")
 	}
-	return &Handler{caseFiles: caseFiles, projects: projects}
+	return &Handler{caseFiles: caseFiles, policies: policies}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -48,14 +47,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("load case file: %w", err)
 	}
 
-	project, err := h.projects.FindByID(ctx, caseFile.TenantID(), caseFile.ProjectID())
+	policy, err := h.policies.ForProject(ctx, caseFile.TenantID(), caseFile.ProjectID())
 	if err != nil {
-		return Result{}, fmt.Errorf("load project: %w", err)
-	}
-
-	gate, err := qualitygate.FromPolicy(project.GatePolicy())
-	if err != nil {
-		return Result{}, fmt.Errorf("build quality gate: %w", err)
+		return Result{}, fmt.Errorf("load judging policy: %w", err)
 	}
 
 	var domainTracking *tracking.Result
@@ -74,7 +68,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if result := cmd.TestResult(); result != nil {
 		judgeOpts = append(judgeOpts, casefileagg.WithTestResult(*result))
 	}
-	verdictResult, err := caseFile.Judge(gate, domainTracking, time.Now().UTC(), cmd.BaselineDelta(), judgeOpts...)
+	verdictResult, err := caseFile.Judge(policy.Gate(), domainTracking, time.Now().UTC(), cmd.BaselineDelta(), judgeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("execute judge: %w", err)
 	}

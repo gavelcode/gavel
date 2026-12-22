@@ -4,7 +4,6 @@ go_library(
     name = "qualitygate",
     srcs = [
         "errors.go",
-        "from_policy.go",
         "gate.go",
         "outcome.go",
         "rule.go",
@@ -24,7 +23,6 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
-        "//core/project/domain/valueobjects/gatepolicy",
         "//core/shared/domain/failure",
     ],
 )
@@ -33,7 +31,6 @@ go_test(
     name = "qualitygate_test",
     srcs = [
         "equal_test.go",
-        "from_policy_test.go",
         "gate_test.go",
         "outcome_test.go",
         "rule_test.go",
@@ -51,7 +48,6 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
-        "//core/project/domain/valueobjects/gatepolicy",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

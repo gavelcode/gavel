@@ -21,8 +21,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -31,11 +34,11 @@ import (
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func newHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, projRepo), nil)
+	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, judgingPolicies(projRepo)), nil)
 }
 
 func newHandlerWithCounterWriter(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo, cw finalize.CounterWriter) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, projRepo), cw)
+	return finalize.NewHandler(cfRepo, projRepo, classify.NewHandler(cfRepo), judge.NewHandler(cfRepo, judgingPolicies(projRepo)), cw)
 }
 
 func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
@@ -1042,7 +1045,7 @@ func TestNewHandlerPanicsOnNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 
 	assert.Panics(t, func() { finalize.NewHandler(nil, projRepo, classifyH, judgeH, nil) })
 	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, classifyH, judgeH, nil) })
@@ -1054,7 +1057,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := newFakeProjectRepo()
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	project := mustProject(t, "test", "test", "//test/...")
@@ -1495,4 +1498,8 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 			assert.True(t, found)
 		})
 	}
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

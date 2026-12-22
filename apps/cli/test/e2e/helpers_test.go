@@ -33,6 +33,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
 	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
@@ -57,8 +58,10 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/projectview"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
@@ -272,12 +275,12 @@ func startServer(t *testing.T) *serverFixture {
 
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &e2eCaseFileFinder{repo: cfRepo}
-	cfCreateH := createcasefile.NewHandler(cfRepo, projRepo)
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	cfGetH := casefileget.NewHandler(cfFinder)
 	cfListH := casefilelist.NewHandler(cfFinder)
 	findListH := findinglist.NewHandler(cfFinder)
-	judgeH := corejudge.NewHandler(cfRepo, projRepo)
+	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	classifyH := classify.NewHandler(cfRepo)
 	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 
@@ -503,4 +506,8 @@ func (r *e2ePleadingRepo) FindByID(_ context.Context, id pleadingvo.PleadingID) 
 		return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
 	}
 	return p, nil
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

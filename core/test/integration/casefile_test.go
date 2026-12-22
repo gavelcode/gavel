@@ -20,8 +20,11 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -121,7 +124,7 @@ func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
 	projRepo.seed(project)
 
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	finalizeH := newFinalizeHandler(cfRepo, projRepo)
 
@@ -213,7 +216,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *submit.Handler {
-	createH := createcasefile.NewHandler(cfRepo, projRepo)
+	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	finalizeH := newFinalizeHandler(cfRepo, projRepo)
 	return submit.NewHandler(createH, ingestH, finalizeH)
@@ -221,7 +224,7 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *subm
 
 func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *fakeProjectRepo) *finalize.Handler {
 	classifyH := classify.NewHandler(cfRepo)
-	judgeH := judge.NewHandler(cfRepo, projRepo)
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	return finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 }
 
@@ -386,4 +389,8 @@ func (r *fakeProjectRepo) lastSaved() projectagg.Project {
 		return projectagg.Project{}
 	}
 	return r.saved[len(r.saved)-1]
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "services",
+    srcs = ["judging_policies.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/services",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+    ],
+)

@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectpolicy",
+    srcs = [
+        "gate_rules.go",
+        "translator.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/services",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/getpolicy",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "projectpolicy_test",
+    srcs = ["translator_test.go"],
+    deps = [
+        ":projectpolicy",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/getpolicy",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/infrastructure/memory",
+        "//core/project/projecttest",
+        "//core/shared/application/apperr",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "judgingpolicy",
+    srcs = [
+        "errors.go",
+        "policy.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "judgingpolicy_test",
+    srcs = ["policy_test.go"],
+    deps = [
+        ":judgingpolicy",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

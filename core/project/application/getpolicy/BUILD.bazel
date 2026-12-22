@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getpolicy",
+    srcs = [
+        "errors.go",
+        "gate_rules.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+        "vocabulary.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/getpolicy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/repositories",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "getpolicy_test",
+    srcs = [
+        "fixtures_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":getpolicy",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/infrastructure/memory",
+        "//core/project/projecttest",
+        "//core/shared/application/apperr",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -29,13 +29,16 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -76,8 +79,8 @@ func newTestDeps(findingsParser ingestfind.Parser, coverageParser ingestcov.Pars
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
 	classifyHandler := classify.NewHandler(caseFileRepo)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, projectRepo)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -347,8 +350,8 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
 	classifyHandler := classify.NewHandler(caseFileRepo)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, projectRepo)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -803,8 +806,8 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": stubFindingsParser{}})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": stubCoverageParser{}})
 	classifyHandler := classify.NewHandler(caseFileRepo)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, projectRepo)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
@@ -1467,4 +1470,8 @@ func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)
 	assert.Equal(t, "", flag.DefValue)
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

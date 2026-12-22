@@ -15,10 +15,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -31,9 +34,9 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	projectRepo := projectpostgres.NewRepository(db)
 	caseFileRepo := casefilepostgres.NewRepository(db)
 
-	createH := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
-	judgeH := judge.NewHandler(caseFileRepo, projectRepo)
+	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	classifyH := classify.NewHandler(caseFileRepo)
 	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
 
@@ -68,9 +71,9 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	seedLocalTenant(t, ctx, db)
 	projectRepo := projectpostgres.NewRepository(db)
 	caseFileRepo := casefilepostgres.NewRepository(db)
-	createH := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
-	judgeH := judge.NewHandler(caseFileRepo, projectRepo)
+	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	classifyH := classify.NewHandler(caseFileRepo)
 	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
 
@@ -105,9 +108,9 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	seedLocalTenant(t, ctx, db)
 	projectRepo := projectpostgres.NewRepository(db)
 	caseFileRepo := casefilepostgres.NewRepository(db)
-	createH := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
-	judgeH := judge.NewHandler(caseFileRepo, projectRepo)
+	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	classifyH := classify.NewHandler(caseFileRepo)
 	finalizeH := finalize.NewHandler(caseFileRepo, projectRepo, classifyH, judgeH, nil)
 
@@ -161,4 +164,8 @@ func cleanFinding(t *testing.T) evidencedto.Evidence {
 			FingerprintID: "11111111-1111-1111-1111-111111111111",
 		}},
 	}
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

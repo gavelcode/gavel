@@ -21,6 +21,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
@@ -53,9 +54,11 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getbaseline"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
@@ -146,9 +149,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfListH := casefilelist.NewHandler(cfStore)
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore)
-	cfCreateH := createcasefile.NewHandler(cfRepo, projRepo)
+	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
-	judgeH := corejudge.NewHandler(cfRepo, projRepo)
+	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	classifyH := classify.NewHandler(cfRepo)
 	cfFinalizeH := finalize.NewHandler(cfRepo, projRepo, classifyH, judgeH, nil)
 
@@ -291,4 +294,8 @@ func (f *testFixture) do(t *testing.T, method, path string, body any, cookie *ht
 func mustDecode(t *testing.T, body []byte, dst any) {
 	t.Helper()
 	require.NoError(t, json.Unmarshal(body, dst))
+}
+
+func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }

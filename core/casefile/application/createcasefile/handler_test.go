@@ -2,6 +2,7 @@ package createcasefile_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -12,10 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 var testTenantExternal = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -23,12 +22,12 @@ var testTenantExternal = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2
 var testTime = time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC)
 
 func TestExecutePersistsEmptyCaseFile(t *testing.T) {
-	caseFiles, project := setup(t)
+	caseFiles, policies := setup(t)
 
-	handler := createcasefile.NewHandler(caseFiles, project)
+	handler := createcasefile.NewHandler(caseFiles, policies)
 	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
-		seededProjectID(t, project).String(),
+		seededProjectID(t, policies).String(),
 		"abc123",
 		"main",
 		testTime,
@@ -46,12 +45,12 @@ func TestExecutePersistsEmptyCaseFile(t *testing.T) {
 }
 
 func TestExecuteFreshEvaluationOption(t *testing.T) {
-	caseFiles, project := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, project)
+	caseFiles, policies := setup(t)
+	handler := createcasefile.NewHandler(caseFiles, policies)
 
 	cmd, err := createcasefile.NewCommand(
 		testTenantExternal.String(),
-		seededProjectID(t, project).String(),
+		seededProjectID(t, policies).String(),
 		"abc123",
 		"main",
 		testTime,
@@ -64,8 +63,8 @@ func TestExecuteFreshEvaluationOption(t *testing.T) {
 }
 
 func TestExecuteProjectNotFound(t *testing.T) {
-	caseFiles, project := setup(t)
-	handler := createcasefile.NewHandler(caseFiles, project)
+	caseFiles, policies := setup(t)
+	handler := createcasefile.NewHandler(caseFiles, policies)
 
 	cmd, _ := createcasefile.NewCommand(
 		testTenantExternal.String(),
@@ -77,15 +76,16 @@ func TestExecuteProjectNotFound(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "load project")
+	assert.Contains(t, err.Error(), "load judging policy")
+	assert.Equal(t, apperr.NotFound, apperr.Of(err))
 }
 
 func TestNewHandlerPanicsOnNilCaseFiles(t *testing.T) {
-	_, projects := setup(t)
-	assert.Panics(t, func() { createcasefile.NewHandler(nil, projects) })
+	_, policies := setup(t)
+	assert.Panics(t, func() { createcasefile.NewHandler(nil, policies) })
 }
 
-func TestNewHandlerPanicsOnNilProjects(t *testing.T) {
+func TestNewHandlerPanicsOnNilPolicies(t *testing.T) {
 	caseFiles, _ := setup(t)
 	assert.Panics(t, func() { createcasefile.NewHandler(caseFiles, nil) })
 }
@@ -107,16 +107,26 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	require.ErrorIs(t, err, createcasefile.ErrInvalidCommand)
 }
 
-func setup(t *testing.T) (*casefilememory.CaseFileRepository, *projectmemory.ProjectRepository) {
+func setup(t *testing.T) (*casefilememory.CaseFileRepository, *fakePolicies) {
 	t.Helper()
-	return casefilememory.NewCaseFileRepository(), projectmemory.NewProjectRepository()
+	return casefilememory.NewCaseFileRepository(), newFakePolicies()
 }
 
-func seededProjectID(t *testing.T, repo *projectmemory.ProjectRepository) valueobjects.ProjectID {
+func seededProjectID(t *testing.T, policies *fakePolicies) valueobjects.ProjectID {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenantExternal, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//..."))
+	projectID := valueobjects.NewProjectID(uuid.New())
+	policies.seed(t, projectID)
+	return projectID
+}
+
+func TestExecutePolicyLookupFailurePropagates(t *testing.T) {
+	caseFiles, policies := setup(t)
+	policies.err = errors.New("policy source down")
+	handler := createcasefile.NewHandler(caseFiles, policies)
+	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), uuid.NewString(), "abc123", "main", testTime)
 	require.NoError(t, err)
-	p.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), p))
-	return p.ID()
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, policies.err)
 }

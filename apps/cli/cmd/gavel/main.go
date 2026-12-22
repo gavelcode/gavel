@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -32,6 +33,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/infrastructure/archconfig"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
@@ -65,8 +67,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
 
 	classifyHandler := classify.NewHandler(caseFileRepo)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, projectRepo)
-	createCFHandler := createcasefile.NewHandler(caseFileRepo, projectRepo)
+	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(projectRepo))
+	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies)
+	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, projectRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
 	nccHandler := ingestncc.NewHandler(lcovParser)

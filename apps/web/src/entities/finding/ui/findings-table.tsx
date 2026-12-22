@@ -1,6 +1,6 @@
 import {
-  useReactTable,
-  getCoreRowModel,
+  useTable,
+  tableFeatures,
   flexRender,
   createColumnHelper,
 } from "@tanstack/react-table";
@@ -9,9 +9,11 @@ import { FindingBadge } from "./finding-badge";
 import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
 
-const columnHelper = createColumnHelper<Finding>();
+const features = tableFeatures({});
 
-const columns = [
+const columnHelper = createColumnHelper<typeof features, Finding>();
+
+const columns = columnHelper.columns([
   columnHelper.accessor("status", {
     header: "Status",
     cell: (info) => <FindingBadge label={info.getValue()} kind="status" />,
@@ -40,7 +42,7 @@ const columns = [
       <span className="text-xs text-muted-foreground line-clamp-2">{info.getValue()}</span>
     ),
   }),
-];
+]);
 
 interface FindingsTableProps {
   findings: Finding[];
@@ -48,10 +50,10 @@ interface FindingsTableProps {
 }
 
 export function FindingsTable({ findings, isLoading }: FindingsTableProps) {
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: findings,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   if (isLoading) {
@@ -81,7 +83,7 @@ export function FindingsTable({ findings, isLoading }: FindingsTableProps) {
       <tbody>
         {table.getRowModel().rows.map((row) => (
           <tr key={row.id} className="border-b last:border-0">
-            {row.getVisibleCells().map((cell) => (
+            {row.getAllCells().map((cell) => (
               <td key={cell.id} className="px-4 py-3">
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </td>

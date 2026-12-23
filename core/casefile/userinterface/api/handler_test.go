@@ -611,63 +611,13 @@ func TestIngestCaseFileEvidence_CaseFileNotFoundReturns404(t *testing.T) {
 	assert.True(t, ok, "expected 404 response, got %T", resp)
 }
 
-func TestFinalizeCaseFile_PrecomputedVerdictSuccess(t *testing.T) {
-	handler, _, projRepo := newMutationHandler(t)
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	rulings := []gen.Ruling{
-		{Subtype: "code_quality", Passed: true, Detail: "0 findings"},
-	}
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.Pass,
-				Rulings:     &rulings,
-				EvaluatedAt: evaluatedAt,
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
-	require.True(t, ok, "expected 200 response, got %T", resp)
-	assert.Equal(t, httpx.ParseUUIDOrZero(cfID), jsonResp.CaseFileId)
-	assert.Equal(t, gen.Pass, jsonResp.Verdict.Outcome)
-	require.NotNil(t, jsonResp.Verdict.Rulings)
-	require.Len(t, *jsonResp.Verdict.Rulings, 1)
-	assert.Equal(t, "code_quality", (*jsonResp.Verdict.Rulings)[0].Subtype)
-	assert.True(t, (*jsonResp.Verdict.Rulings)[0].Passed)
-}
-
-func TestFinalizeCaseFile_EmptyOutcomeReturns400(t *testing.T) {
-	handler, _, _ := newMutationHandler(t)
-
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222"),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{Outcome: ""},
-		},
-	})
-
-	require.NoError(t, err)
-	_, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
-	assert.True(t, ok, "expected 400 response, got %T", resp)
-}
-
 func TestFinalizeCaseFile_CaseFileNotFoundReturns404(t *testing.T) {
 	handler, _, _ := newMutationHandler(t)
 
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id: httpx.ParseUUIDOrZero("99999999-9999-9999-9999-999999999999"),
 		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.Pass,
-				EvaluatedAt: evaluatedAt,
-			},
+			Tests: gen.Passed,
 		},
 	})
 
@@ -681,12 +631,8 @@ func TestFinalizeCaseFile_AlreadyJudgedReturns409(t *testing.T) {
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
 
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	body := &gen.FinalizeCaseFileRequest{
-		Verdict: gen.Verdict{
-			Outcome:     gen.Pass,
-			EvaluatedAt: evaluatedAt,
-		},
+		Tests: gen.Passed,
 	}
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
@@ -707,38 +653,16 @@ func TestFinalizeCaseFile_AlreadyJudgedReturns409(t *testing.T) {
 func TestMapFinalizeError_NotFound(t *testing.T) {
 	handler, _, _ := newMutationHandler(t)
 
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id: httpx.ParseUUIDOrZero("99999999-9999-9999-9999-999999999999"),
 		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{Outcome: gen.Pass, EvaluatedAt: evaluatedAt},
+			Tests: gen.Passed,
 		},
 	})
 
 	require.NoError(t, err)
 	_, ok := resp.(gen.FinalizeCaseFile404JSONResponse)
 	assert.True(t, ok, "expected 404 from mapFinalizeError, got %T", resp)
-}
-
-func TestMapFinalizeError_Validation(t *testing.T) {
-	handler, _, projRepo := newMutationHandler(t)
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.VerdictOutcome("invalid-outcome"),
-				EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	_, isBadRequest := resp.(gen.FinalizeCaseFile400JSONResponse)
-	_, isServerErr := resp.(gen.FinalizeCaseFile200JSONResponse)
-	assert.True(t, isBadRequest || !isServerErr, "expected error response for invalid outcome, got %T", resp)
 }
 
 func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
@@ -765,57 +689,6 @@ func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
 	jsonResp, ok := resp.(gen.IngestCaseFileEvidence201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
 	assert.Equal(t, httpx.ParseUUIDOrZero(clientID), jsonResp.EvidenceId)
-}
-
-func TestFinalizeCaseFile_CountersPopulated(t *testing.T) {
-	handler, _, projRepo := newMutationHandler(t)
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	rulings := []gen.Ruling{
-		{Subtype: "code_quality", Passed: true, Detail: "0 findings"},
-		{Subtype: "coverage", Passed: true, Detail: "90%"},
-	}
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.Pass,
-				Rulings:     &rulings,
-				EvaluatedAt: evaluatedAt,
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
-	require.True(t, ok, "expected 200 response, got %T", resp)
-	require.NotNil(t, jsonResp.Verdict.Rulings)
-	assert.Len(t, *jsonResp.Verdict.Rulings, 2)
-	assert.Equal(t, int32(0), jsonResp.Counters.FindingsCount)
-}
-
-func TestFinalizeCaseFile_NoRulingsOmitsRulings(t *testing.T) {
-	handler, _, projRepo := newMutationHandler(t)
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	evaluatedAt := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.Pass,
-				EvaluatedAt: evaluatedAt,
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
-	require.True(t, ok, "expected 200 response, got %T", resp)
-	assert.Equal(t, gen.Pass, jsonResp.Verdict.Outcome)
 }
 
 func TestListCaseFiles_WithGavelspaceParam(t *testing.T) {
@@ -1060,28 +933,6 @@ func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Tran
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }
 
-func TestFinalizeCaseFile_ContradictoryVerdictReturns400(t *testing.T) {
-	handler, _, projRepo := newMutationHandler(t)
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-	rulings := []gen.Ruling{{Subtype: "code_quality", Passed: false, Detail: "5 errors"}}
-
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{
-			Verdict: gen.Verdict{
-				Outcome:     gen.Pass,
-				Rulings:     &rulings,
-				EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	_, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
-	assert.True(t, ok, "expected 400 response, got %T", resp)
-}
-
 type failingSaves struct {
 	*memcf.CaseFileRepository
 	failing bool
@@ -1124,7 +975,7 @@ func TestIngestCaseFileEvidence_AfterTheVerdictReturns409(t *testing.T) {
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
 	finalized, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{Verdict: gen.Verdict{Outcome: gen.Pass, EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}},
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
 	})
 	require.NoError(t, err)
 	require.IsType(t, gen.FinalizeCaseFile200JSONResponse{}, finalized)
@@ -1193,7 +1044,7 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.FinalizeCaseFileRequest{Verdict: gen.Verdict{Outcome: gen.Pass, EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}},
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
 	})
 
 	require.NoError(t, err)
@@ -1201,4 +1052,91 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 	require.True(t, ok, "expected 409, got %T", resp)
 	assert.Contains(t, conflict.Title, "changed concurrently")
 	assert.NotContains(t, conflict.Title, "already judged")
+}
+
+func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Failed},
+	})
+
+	require.NoError(t, err)
+	judged, ok := resp.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	assert.Equal(t, gen.Fail, judged.Verdict.Outcome)
+	require.NotNil(t, judged.Verdict.Rulings)
+	subtypes := make([]string, 0, len(*judged.Verdict.Rulings))
+	for _, ruling := range *judged.Verdict.Rulings {
+		subtypes = append(subtypes, ruling.Subtype)
+	}
+	assert.Contains(t, subtypes, "tests")
+}
+
+func TestFinalizeCaseFile_ATestsValueItDoesNotKnowReturns400ToTheOutdatedCLI(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+
+	for _, tests := range []gen.FinalizeCaseFileRequestTests{"", "green"} {
+		resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+			Id:   httpx.ParseUUIDOrZero(cfID),
+			Body: &gen.FinalizeCaseFileRequest{Tests: tests},
+		})
+
+		require.NoError(t, err)
+		bad, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
+		require.True(t, ok, "expected 400, got %T", resp)
+		assert.Contains(t, bad.Title, "judges the run itself")
+		assert.Contains(t, bad.Title, "update the gavel CLI")
+	}
+}
+
+func TestFinalizeCaseFile_ACoverageGapItDoesNotKnowReturns400(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	gap := gen.FinalizeCaseFileRequestCoverageGap("sunspots")
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed, CoverageGap: &gap},
+	})
+
+	require.NoError(t, err)
+	assert.IsType(t, gen.FinalizeCaseFile400JSONResponse{}, resp)
+}
+
+func TestIngestCaseFileEvidence_ToolExecutionFailures(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	bridge := gen.IngestToolFailureProvenance("bridge")
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.ToolExecution,
+			Source:      "bazel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			ToolExecution: &gen.IngestToolExecution{Failures: []gen.IngestToolFailure{
+				{Tool: "bazel", Reason: "some targets failed to build", Degraded: false, Provenance: &bridge},
+			}},
+		},
+	})
+
+	require.NoError(t, err)
+	assert.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+
+	finalized, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
+	})
+	require.NoError(t, err)
+	judged, ok := finalized.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", finalized)
+	assert.Equal(t, gen.Fail, judged.Verdict.Outcome, "a tool failure makes the analysis incomplete")
 }

@@ -82,7 +82,6 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "Enable debug logging")
 
 	runner := judge.NewRunner(
-		deps.FindingsHandler, deps.CoverageHandler,
 		deps.SubmitHandler, deps.CollectEvHandler,
 		deps.LoadWsHandler, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,

@@ -78,6 +78,8 @@ paths:
     $ref: 'project/project.yaml#/paths/~1projects~1{key}'
   /projects/{key}/quality-gate:
     $ref: 'project/project.yaml#/paths/~1projects~1{key}~1quality-gate'
+  /projects/{key}/default-branch:
+    $ref: 'project/project.yaml#/paths/~1projects~1{key}~1default-branch'
   /projects/{key}/languages:
     $ref: 'project/project.yaml#/paths/~1projects~1{key}~1languages'
 

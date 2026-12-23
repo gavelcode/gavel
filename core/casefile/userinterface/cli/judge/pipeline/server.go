@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
@@ -20,60 +22,61 @@ func RunServer(
 ) (Result, error) {
 	log := deps.Log.With("project", projectName)
 
-	localResult, err := RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
+	compareOpts := opts
+	compareOpts.NoBaselineUpdate = true
+	compared, err := RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, compareOpts)
 	if err != nil {
 		return Result{}, err
 	}
 
-	var sent sendtoserver.Result
-	cmd, err := sendCommand(projectName, commitSHA, branch, collected, localResult, opts)
-	if err == nil {
-		sent, err = deps.Server.Execute(ctx, cmd)
-	}
+	cmd, err := sendCommand(projectName, commitSHA, branch, collected, compared, opts)
 	if err != nil {
-		if opts.RequireSubmit {
-			return Result{}, fmt.Errorf("submit to server: %w", err)
-		}
-		log.WarnContext(ctx, "server submission failed", "error", err)
-		localResult.ServerFailed = true
+		return Result{}, err
+	}
+	sent, err := deps.Server.Execute(ctx, cmd)
+	if err != nil {
+		return Result{}, fmt.Errorf("the quality gate of %s could not judge the run: %w", opts.ServerURL, err)
 	}
 	if sent.PleadingFailure != nil {
 		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
 	}
+	if sent.ServerDefaultBranch != "" {
+		log.WarnContext(ctx, "the default branch on the server differs from gavel.yaml; the server's one is used to judge",
+			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+projectName+"/default-branch")
+	}
 
-	log.DebugContext(ctx, "results submitted to server", "project", projectName)
-	return localResult, nil
+	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)
+	delegated := judgedByServer(compared, sent.Judgement, opts)
+	delegated.GateAdopted = sent.GateAdopted
+	return delegated, nil
+}
+
+func judgedByServer(compared Result, judgement sendtoserver.Judgement, opts Options) Result {
+	compared.Verdict = judgement.Verdict.Outcome
+	compared.Rulings = make([]finalize.RulingView, 0, len(judgement.Verdict.Rulings))
+	for _, ruling := range judgement.Verdict.Rulings {
+		compared.Rulings = append(compared.Rulings, finalize.RulingView{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
+	}
+	compared.FirstRun = false
+	compared.JudgedBy = JudgedByServer
+	compared.ServerURL = opts.ServerURL
+	return compared
 }
 
 func sendCommand(
 	projectName, commitSHA, branch string,
 	collected collectevidence.Result,
-	localResult Result,
+	compared Result,
 	opts Options,
 ) (sendtoserver.Command, error) {
-	sarifFiles := make([]sendtoserver.RawEvidence, 0, len(collected.RawSARIF))
-	for _, raw := range collected.RawSARIF {
-		sarifFiles = append(sarifFiles, sendtoserver.RawEvidence{Format: raw.Format, Source: raw.Source, Data: raw.Data, Provenance: raw.Provenance})
-	}
-	evidence := sendtoserver.Evidence{SARIF: sarifFiles, LCOV: collected.RawLCOV, Architecture: collected.ArchEvidence}
-
-	verdict := sendtoserver.Verdict{Outcome: localResult.Verdict}
-	for _, ruling := range localResult.Rulings {
-		verdict.Rulings = append(verdict.Rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
-	}
-
-	counters := sendtoserver.Counters{
-		FindingsCount:   localResult.FindingsCount,
-		CoveragePercent: localResult.CoveragePercent,
-		HasTracking:     localResult.Delta.HasPrevious,
-		NewCount:        localResult.Delta.NewCount,
-		ExistingCount:   localResult.Delta.ExistingCount,
-		ResolvedCount:   localResult.Delta.FixedCount,
-	}
-
 	cmdOpts := []sendtoserver.CommandOption{
 		sendtoserver.WithTargetPattern(opts.TargetPattern),
-		sendtoserver.WithSourceFiles(opts.Workspace, localResult.Findings),
+		sendtoserver.WithDefaultBranch(opts.DefaultBranch),
+		sendtoserver.WithGate(opts.Gate),
+		sendtoserver.WithSourceFiles(opts.Workspace, compared.Findings),
+	}
+	if opts.Absolute {
+		cmdOpts = append(cmdOpts, sendtoserver.WithAbsolute())
 	}
 	if opts.PRNumber > 0 {
 		cmdOpts = append(cmdOpts, sendtoserver.WithPleading(sendtoserver.Pleading{
@@ -83,12 +86,48 @@ func sendCommand(
 			SourceBranch: opts.PRBranch,
 		}))
 	}
-	if !opts.RequireSubmit {
-		cmdOpts = append(cmdOpts, sendtoserver.WithPleadingAfterFailure())
-	}
-	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, evidence, verdict, counters, cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, evidencesToSend(collected), reportOf(collected), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}
 	return cmd, nil
+}
+
+func evidencesToSend(collected collectevidence.Result) []evidencedto.Evidence {
+	sent := make([]evidencedto.Evidence, 0, len(collected.Evidences)+1)
+	for _, evidence := range collected.Evidences {
+		if evidence.Subtype == "architecture" && collected.ArchEvidence != nil {
+			continue
+		}
+		sent = append(sent, evidence)
+	}
+	if collected.ArchEvidence != nil {
+		sent = append(sent, *collected.ArchEvidence)
+	}
+	return sent
+}
+
+func reportOf(collected collectevidence.Result) sendtoserver.Report {
+	report := sendtoserver.Report{Tests: "not_run", NewCodeGap: collected.NewCodeUnmeasured}
+	switch collected.Tests {
+	case collectevidence.TestsPassed:
+		report.Tests = "passed"
+	case collectevidence.TestsFailed:
+		report.Tests = "failed"
+	case collectevidence.TestsIncomplete:
+		report.Tests = "incomplete"
+	case collectevidence.TestsNotRun:
+	}
+	if !collected.NoCoverageData {
+		return report
+	}
+	switch collected.CoverageWarning {
+	case collectevidence.CoverageWarningTestsFailed:
+		report.CoverageGap = "tests_failed"
+	case collectevidence.CoverageWarningNoTests:
+		report.CoverageGap = "no_tests"
+	case collectevidence.CoverageWarningNone, collectevidence.CoverageWarningPartial:
+		report.CoverageGap = "no_data"
+	}
+	return report
 }

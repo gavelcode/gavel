@@ -74,6 +74,8 @@ type finalization struct {
 
 type measurements struct {
 	fingerprints     []string
+	archIDs          []string
+	archEvaluated    bool
 	archViolations   standing.Violations
 	coveragePercent  float64
 	coverageMeasured bool
@@ -95,25 +97,26 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
+	absolute := cmd.Absolute() || run.caseFile.IsFreshEvaluation()
 	var reference referenceBaseline
 	var delta Delta
-	if !cmd.Absolute() {
-		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch)
+	if !absolute {
+		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.defaultBranch)
 		if err != nil {
 			return Result{}, err
 		}
-		delta = reference.deltaOf(measured.fingerprints, cmd.ArchDelta())
+		delta = reference.deltaOf(measured)
 	}
 
-	decided, err := h.decide(ctx, &run, cmd, measured, delta)
+	decided, err := h.decide(ctx, &run, cmd, measured, reference, delta, absolute)
 	if err != nil {
 		return Result{}, err
 	}
 
-	baselineCreated := h.recordBaselineOf(ctx, run, cmd, measured, decided.verdict, reference, delta)
+	baselineCreated := h.recordBaselineOf(ctx, run, cmd, absolute, measured, decided.verdict, reference, delta)
 
-	counters := buildCounters(measured.coveragePercent, measured.fingerprints, decided.tracking, delta)
-	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(decided.tracking, delta))
+	counters := buildCounters(measured.coveragePercent, measured.fingerprints, decided.tracking)
+	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(decided.tracking))
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
@@ -171,14 +174,16 @@ func measure(caseFile casefileagg.CaseFile, cmd Command) (measurements, error) {
 	}
 	return measurements{
 		fingerprints:     fingerprints,
+		archIDs:          archIDs,
+		archEvaluated:    archEvaluated,
 		archViolations:   archViolations,
 		coveragePercent:  mergedCoverage.Percent(),
 		coverageMeasured: cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence || len(cmd.FileCoverage()) > 0),
 	}, nil
 }
 
-func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, measured measurements, judged verdict.Result, reference referenceBaseline, delta Delta) bool {
-	if cmd.Absolute() || cmd.NoBaselineUpdate() {
+func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, absolute bool, measured measurements, judged verdict.Result, reference referenceBaseline, delta Delta) bool {
+	if absolute || cmd.NoBaselineUpdate() {
 		return false
 	}
 	current := h.currentStanding(ctx, measured, cmd)
@@ -195,7 +200,7 @@ func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Co
 	}
 }
 
-func newFingerprintsOf(result *tracking.Result, delta Delta) map[string]bool {
+func newFingerprintsOf(result *tracking.Result) map[string]bool {
 	if result != nil {
 		fingerprints := make(map[string]bool, len(result.NewFindings()))
 		for _, f := range result.NewFindings() {
@@ -203,16 +208,10 @@ func newFingerprintsOf(result *tracking.Result, delta Delta) map[string]bool {
 		}
 		return fingerprints
 	}
-	if delta.HasPrevious {
-		if delta.NewFingerprints == nil {
-			return map[string]bool{}
-		}
-		return delta.NewFingerprints
-	}
 	return nil
 }
 
-func buildCounters(coveragePercent float64, fingerprints []string, result *tracking.Result, delta Delta) Counters {
+func buildCounters(coveragePercent float64, fingerprints []string, result *tracking.Result) Counters {
 	out := Counters{
 		FindingsCount:   len(fingerprints),
 		CoveragePercent: coveragePercent,
@@ -222,11 +221,6 @@ func buildCounters(coveragePercent float64, fingerprints []string, result *track
 		out.NewCount = len(result.NewFindings())
 		out.ExistingCount = len(result.ExistingFindings())
 		out.ResolvedCount = result.ResolvedCount()
-	} else if delta.HasPrevious {
-		out.HasTracking = true
-		out.NewCount = delta.NewCount
-		out.ExistingCount = delta.ExistingCount
-		out.ResolvedCount = delta.FixedCount
 	}
 	return out
 }

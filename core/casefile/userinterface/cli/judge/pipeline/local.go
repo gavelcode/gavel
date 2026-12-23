@@ -23,7 +23,6 @@ func RunLocal(
 		collected.Evidences,
 		collected.Fingerprints,
 		collected.ArchIDs,
-		collected.ArchDelta,
 		collected.CoverageByFile,
 		opts.Quick,
 		opts.Absolute,
@@ -53,6 +52,7 @@ func RunLocal(
 	result.CommitSHA = commitSHA
 	result.Branch = branch
 	result.StartedAt = startedAt
+	result.JudgedBy = JudgedByLocal
 	return result, nil
 }
 

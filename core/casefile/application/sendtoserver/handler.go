@@ -2,34 +2,18 @@ package sendtoserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"time"
-
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 )
 
-const (
-	defaultTargetPattern = "//..."
-	formatSARIF          = "sarif"
-	formatLCOV           = "lcov"
-	formatSource         = "source"
-	subtypeCodeQuality   = "code_quality"
-	lcovSource           = "coverage.lcov"
-	emptySARIFSuffix     = ".empty.sarif"
-	emptySARIF           = `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"gavel","informationUri":"https://gavel.dev","rules":[]}},"results":[]}]}`
-)
+const defaultTargetPattern = "//..."
 
 type Handler struct {
-	server   Server
-	findings *parsefind.Handler
-	coverage *parsecov.Handler
-	sources  SourceReader
-	log      *slog.Logger
-	now      func() time.Time
+	server  Server
+	sources SourceReader
+	log     *slog.Logger
 }
 
 type HandlerOption func(*Handler)
@@ -38,30 +22,17 @@ func WithLogger(log *slog.Logger) HandlerOption {
 	return func(h *Handler) { h.log = log }
 }
 
-func WithClock(now func() time.Time) HandlerOption {
-	return func(h *Handler) { h.now = now }
-}
-
-func NewHandler(server Server, findings *parsefind.Handler, coverage *parsecov.Handler, sources SourceReader, opts ...HandlerOption) *Handler {
+func NewHandler(server Server, sources SourceReader, opts ...HandlerOption) *Handler {
 	if server == nil {
 		panic("sendtoserver: server must not be nil")
-	}
-	if findings == nil {
-		panic("sendtoserver: findings parser must not be nil")
-	}
-	if coverage == nil {
-		panic("sendtoserver: coverage parser must not be nil")
 	}
 	if sources == nil {
 		panic("sendtoserver: source reader must not be nil")
 	}
 	handler := &Handler{
-		server:   server,
-		findings: findings,
-		coverage: coverage,
-		sources:  sources,
-		log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		now:      time.Now,
+		server:  server,
+		sources: sources,
+		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	for _, opt := range opts {
 		opt(handler)
@@ -70,40 +41,79 @@ func NewHandler(server Server, findings *parsefind.Handler, coverage *parsecov.H
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	submitErr := h.submit(ctx, cmd)
-	if submitErr != nil && !cmd.PleadingAfterFailure() {
-		return Result{}, submitErr
-	}
-	return h.filePleading(ctx, cmd), submitErr
-}
-
-func (h *Handler) submit(ctx context.Context, cmd Command) error {
-	projectID, err := h.server.FindProject(ctx, cmd.Project())
+	project, adopted, err := h.prepareProject(ctx, cmd)
 	if err != nil {
-		h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
-		projectID, err = h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd))
-		if err != nil {
-			return fmt.Errorf("fetch project: %w", err)
+		return Result{}, err
+	}
+
+	caseFileID, err := h.server.OpenCaseFile(ctx, project.ID, cmd.CommitSHA(), cmd.Branch(), cmd.Absolute())
+	if err != nil {
+		return Result{}, fmt.Errorf("open case file: %w", err)
+	}
+	for _, evidence := range cmd.Evidences() {
+		if err := h.server.IngestEvidence(ctx, caseFileID, evidence); err != nil {
+			return Result{}, fmt.Errorf("ingest %s evidence: %w", evidence.Subtype, err)
 		}
 	}
-
-	caseFileID, err := h.server.OpenCaseFile(ctx, projectID, cmd.CommitSHA(), cmd.Branch())
+	judgement, err := h.server.Finalize(ctx, caseFileID, cmd.Report())
 	if err != nil {
-		return fmt.Errorf("open case file: %w", err)
-	}
-
-	if err := h.ingest(ctx, caseFileID, cmd); err != nil {
-		return err
-	}
-
-	verdict := cmd.Verdict()
-	verdict.EvaluatedAt = h.now().UTC()
-	if err := h.server.Finalize(ctx, caseFileID, verdict, cmd.Counters()); err != nil {
-		return fmt.Errorf("finalize case file: %w", err)
+		return Result{}, fmt.Errorf("finalize case file: %w", err)
 	}
 
 	h.uploadSources(ctx, cmd)
-	return nil
+	result := h.filePleading(ctx, cmd)
+	result.Judgement = judgement
+	result.GateAdopted = adopted
+	if wanted := cmd.DefaultBranch(); wanted != "" && project.DefaultBranch != wanted {
+		result.ServerDefaultBranch = project.DefaultBranch
+	}
+	return result, nil
+}
+
+func (h *Handler) prepareProject(ctx context.Context, cmd Command) (ProjectInfo, bool, error) {
+	project, err := h.server.FindProject(ctx, cmd.Project())
+	switch {
+	case errors.Is(err, ErrProjectNotFound):
+		project, err = h.createProject(ctx, cmd)
+		if err != nil {
+			return ProjectInfo{}, false, err
+		}
+	case err != nil:
+		return ProjectInfo{}, false, fmt.Errorf("fetch project: %w", err)
+	}
+	if project.HasGate || len(cmd.Gate().Rules) == 0 {
+		return project, false, nil
+	}
+	err = h.server.AdoptGate(ctx, cmd.Project(), cmd.Gate())
+	if errors.Is(err, ErrGateAlreadySet) {
+		return project, false, nil
+	}
+	if errors.Is(err, ErrForbidden) {
+		return ProjectInfo{}, false, fmt.Errorf("the project %s has no quality gate on the server and the token may not set it: use an administrator's token with the project_sync scope, or ask an administrator to set it (%w)", cmd.Project(), err)
+	}
+	if err != nil {
+		return ProjectInfo{}, false, fmt.Errorf("set quality gate: %w", err)
+	}
+	return project, true, nil
+}
+
+func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, error) {
+	h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
+	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd), cmd.DefaultBranch())
+	if errors.Is(err, ErrProjectAlreadyExists) {
+		project, err = h.server.FindProject(ctx, cmd.Project())
+		if err != nil {
+			return ProjectInfo{}, fmt.Errorf("fetch project: %w", err)
+		}
+		return project, nil
+	}
+	if errors.Is(err, ErrForbidden) {
+		return ProjectInfo{}, fmt.Errorf("the token may not create the project %s on the server: use an administrator's token with the project_sync scope, or ask an administrator to create it (%w)", cmd.Project(), err)
+	}
+	if err != nil {
+		return ProjectInfo{}, fmt.Errorf("create project: %w", err)
+	}
+	return project, nil
 }
 
 func targetPatternOf(cmd Command) string {
@@ -111,72 +121,6 @@ func targetPatternOf(cmd Command) string {
 		return defaultTargetPattern
 	}
 	return cmd.TargetPattern()
-}
-
-func (h *Handler) ingest(ctx context.Context, caseFileID string, cmd Command) error {
-	for _, file := range evidenceFiles(cmd) {
-		evidence, err := h.parse(ctx, file)
-		if err != nil {
-			return fmt.Errorf("parse %s evidence %q: %w", file.Format, file.Source, err)
-		}
-		if evidence == nil {
-			continue
-		}
-		if err := h.server.IngestEvidence(ctx, caseFileID, *evidence); err != nil {
-			return fmt.Errorf("ingest %s evidence: %w", file.Format, err)
-		}
-	}
-
-	if architecture := cmd.Evidence().Architecture; architecture != nil {
-		if err := h.server.IngestEvidence(ctx, caseFileID, *architecture); err != nil {
-			return fmt.Errorf("ingest architecture evidence: %w", err)
-		}
-	}
-	return nil
-}
-
-func evidenceFiles(cmd Command) []RawEvidence {
-	collected := cmd.Evidence()
-	files := append([]RawEvidence(nil), collected.SARIF...)
-	if collected.LCOV != nil {
-		files = append(files, RawEvidence{Format: formatLCOV, Source: lcovSource, Data: collected.LCOV})
-	}
-	if len(files) == 0 {
-		files = append(files, RawEvidence{Format: formatSARIF, Source: cmd.Project() + emptySARIFSuffix, Data: []byte(emptySARIF)})
-	}
-	return files
-}
-
-func (h *Handler) parse(ctx context.Context, file RawEvidence) (*evidencedto.Evidence, error) {
-	switch file.Format {
-	case formatSARIF:
-		query, err := parsefind.NewQuery(file.Data, formatSARIF, file.Source, subtypeCodeQuality)
-		if err != nil {
-			return nil, fmt.Errorf("findings query: %w", err)
-		}
-		query, err = query.WithProvenanceName(file.Provenance)
-		if err != nil {
-			return nil, fmt.Errorf("findings provenance: %w", err)
-		}
-		result, err := h.findings.Execute(ctx, query)
-		if err != nil {
-			return nil, fmt.Errorf("parse findings: %w", err)
-		}
-		return &result.Evidence, nil
-	case formatLCOV:
-		query, err := parsecov.NewQuery(file.Data, formatLCOV, file.Source)
-		if err != nil {
-			return nil, fmt.Errorf("coverage query: %w", err)
-		}
-		result, err := h.coverage.Execute(ctx, query)
-		if err != nil {
-			return nil, fmt.Errorf("parse coverage: %w", err)
-		}
-		return &result.Evidence, nil
-	case formatSource:
-		return nil, nil
-	}
-	return nil, fmt.Errorf("unknown evidence format %q", file.Format)
 }
 
 func (h *Handler) uploadSources(ctx context.Context, cmd Command) {

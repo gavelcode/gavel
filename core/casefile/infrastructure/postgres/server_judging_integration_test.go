@@ -1,0 +1,133 @@
+package postgres_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
+)
+
+type serverJudging struct {
+	db        *dbpkg.DB
+	project   projectagg.Project
+	caseFiles *casefilepostgres.Repository
+	baselines *casefilepostgres.BaselineRepository
+	finalize  *finalize.Handler
+}
+
+func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) serverJudging {
+	t.Helper()
+	testDB := setupDB(t)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "judged"), projecttest.Name(t, "Judged"), projecttest.TargetPattern(t, "//judged/..."))
+	require.NoError(t, err)
+	projectBranch, err := projectvo.NewBranch(defaultBranch)
+	require.NoError(t, err)
+	_, err = project.FollowDefaultBranch(projectBranch, time.Now())
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	project.EnforceGate(policy, time.Now())
+	projects := projectpostgres.NewRepository(testDB)
+	require.NoError(t, projects.Save(context.Background(), project))
+	caseFiles := casefilepostgres.NewRepository(testDB)
+	baselines := casefilepostgres.NewBaselineRepository(testDB)
+	handler := finalize.NewHandler(caseFiles, projectpolicy.NewTranslator(getpolicy.NewHandler(projects)), baselines, caseFiles)
+	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler}
+}
+
+func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.Evidence) finalize.Result {
+	t.Helper()
+	caseFile := newTestCaseFile(t, s.project.ID(), "sha-"+branch+time.Now().Format("150405.000000"), branch)
+	for _, item := range evidences {
+		require.NoError(t, caseFile.AddEvidence(item, time.Now().UTC()))
+	}
+	require.NoError(t, s.caseFiles.Save(context.Background(), caseFile))
+	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(),
+		finalize.WithReported(finalize.Reported{Tests: "passed"}), finalize.WithSubmittedEvidenceRequired())
+	require.NoError(t, err)
+	result, err := s.finalize.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func (s serverJudging) fingerprintsOn(t *testing.T, branch string) []string {
+	t.Helper()
+	found, err := s.baselines.FindByBranch(context.Background(), testTenantID, s.project.ID(), branchOf(t, branch))
+	require.NoError(t, err)
+	return found.Standing().Fingerprints()
+}
+
+func findingsOf(t *testing.T, fingerprints ...string) evidence.Evidence {
+	t.Helper()
+	items := make([]finding.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		id, err := finding.NewFingerprintID(fingerprint)
+		require.NoError(t, err)
+		item, err := finding.NewFinding("pmd", "UnusedVariable", finding.SeverityWarning, "src/Foo.java", 10, "unused var", id)
+		require.NoError(t, err)
+		items = append(items, item)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, items)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func toolFailureOf(t *testing.T, tool, reason string) evidence.Evidence {
+	t.Helper()
+	failed, err := toolexecution.NewFailure(tool, reason)
+	require.NoError(t, err)
+	content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, tool, content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func minResolvedRule(t *testing.T, minimum int) gatepolicy.Rule {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(minimum))
+	require.NoError(t, err)
+	return rule
+}
+
+func TestServerJudgingAgainstPostgresUsesTheBaselineOfTheDefaultBranchForEveryPush(t *testing.T) {
+	judging := newServerJudging(t, "master", minResolvedRule(t, 1))
+	judging.judge(t, "master", findingsOf(t, "fp-a", "fp-b"))
+
+	first := judging.judge(t, "feature", findingsOf(t, "fp-a"))
+	second := judging.judge(t, "feature", findingsOf(t, "fp-a"))
+
+	assert.Equal(t, "pass", first.Verdict.Outcome)
+	assert.Equal(t, "pass", second.Verdict.Outcome)
+	assert.Equal(t, first.Verdict.Rulings, second.Verdict.Rulings)
+	assert.Equal(t, 1, second.Counters.ResolvedCount)
+	assert.Equal(t, []string{"fp-a", "fp-b"}, judging.fingerprintsOn(t, "master"), "the default branch baseline does not follow a feature branch")
+}
+
+func TestServerJudgingAgainstPostgresLeavesTheBaselineAloneOnAnIncompleteAnalysis(t *testing.T) {
+	judging := newServerJudging(t, "main", minResolvedRule(t, 0))
+	judging.judge(t, "main", findingsOf(t, "fp-a"))
+
+	broken := judging.judge(t, "main", findingsOf(t, "fp-b"), toolFailureOf(t, "bazel", "some targets failed to build, so they were not analyzed"))
+
+	assert.Equal(t, "fail", broken.Verdict.Outcome)
+	assert.Equal(t, []string{"fp-a"}, judging.fingerprintsOn(t, "main"))
+}

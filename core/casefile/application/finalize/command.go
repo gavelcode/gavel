@@ -3,39 +3,31 @@ package finalize
 import (
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
-type PrecomputedVerdict struct {
-	Outcome     string
-	Rulings     []RulingInput
-	EvaluatedAt time.Time
-}
-
-type RulingInput struct {
-	Subtype string
-	Passed  bool
-	Detail  string
+type Reported struct {
+	Tests       string
+	CoverageGap string
+	NewCodeGap  bool
 }
 
 type Command struct {
-	tenantID           string
-	caseFileID         string
-	fingerprints       []string
-	archIDs            []string
-	archDelta          evidencedto.ViolationsDelta
-	quick              bool
-	absolute           bool
-	noBaselineUpdate   bool
-	precomputedVerdict *PrecomputedVerdict
-	fileCoverage       []standing.FileCoverage
-	unmeasured         *casefilevo.CoverageGapReason
-	unmeasuredNewCode  *casefilevo.CoverageGapReason
-	testResult         *casefilevo.TestResult
+	tenantID                  string
+	caseFileID                string
+	fingerprints              []string
+	archIDs                   []string
+	quick                     bool
+	absolute                  bool
+	noBaselineUpdate          bool
+	submittedEvidenceRequired bool
+	fileCoverage              []standing.FileCoverage
+	unmeasured                *casefilevo.CoverageGapReason
+	unmeasuredNewCode         *casefilevo.CoverageGapReason
+	testResult                *casefilevo.TestResult
+	reportErr                 error
 }
 
 func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
@@ -49,13 +41,8 @@ func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
 	for _, opt := range opts {
 		opt(&cmd)
 	}
-	if pv := cmd.precomputedVerdict; pv != nil {
-		if strings.TrimSpace(pv.Outcome) == "" {
-			return Command{}, fmt.Errorf("%w: precomputed verdict outcome must not be empty", ErrInvalidCommand)
-		}
-		if pv.EvaluatedAt.IsZero() {
-			return Command{}, fmt.Errorf("%w: precomputed verdict evaluatedAt must not be zero", ErrInvalidCommand)
-		}
+	if cmd.reportErr != nil {
+		return Command{}, cmd.reportErr
 	}
 	return cmd, nil
 }
@@ -68,10 +55,6 @@ func WithFingerprints(fps []string) Option {
 
 func WithArchIDs(ids []string) Option {
 	return func(c *Command) { c.archIDs = ids }
-}
-
-func WithArchDelta(d evidencedto.ViolationsDelta) Option {
-	return func(c *Command) { c.archDelta = d }
 }
 
 func WithQuick(q bool) Option {
@@ -102,20 +85,60 @@ func WithTestResult(result casefilevo.TestResult) Option {
 	return func(c *Command) { c.testResult = &result }
 }
 
-func WithPrecomputedVerdict(v PrecomputedVerdict) Option {
-	return func(c *Command) { c.precomputedVerdict = &v }
+func WithSubmittedEvidenceRequired() Option {
+	return func(c *Command) { c.submittedEvidenceRequired = true }
 }
+
+func WithReported(reported Reported) Option {
+	return func(c *Command) {
+		if err := c.apply(reported); err != nil {
+			c.reportErr = err
+		}
+	}
+}
+
+func (c *Command) apply(reported Reported) error {
+	switch reported.Tests {
+	case "passed":
+		c.testResult = testResult(casefilevo.TestsPassed)
+	case "failed":
+		c.testResult = testResult(casefilevo.TestsFailed)
+	case "incomplete":
+		c.testResult = testResult(casefilevo.TestsIncomplete)
+	case "not_run":
+	default:
+		return fmt.Errorf("%w: tests must be one of passed, failed, incomplete, not_run, got %q", ErrInvalidCommand, reported.Tests)
+	}
+	switch reported.CoverageGap {
+	case "":
+	case "tests_failed":
+		c.unmeasured = gapReason(casefilevo.CoverageTestsFailed)
+	case "no_tests":
+		c.unmeasured = gapReason(casefilevo.CoverageNoTests)
+	case "no_data":
+		c.unmeasured = gapReason(casefilevo.CoverageNoData)
+	default:
+		return fmt.Errorf("%w: coverage_gap must be one of tests_failed, no_tests, no_data, got %q", ErrInvalidCommand, reported.CoverageGap)
+	}
+	if reported.NewCodeGap {
+		c.unmeasuredNewCode = gapReason(casefilevo.CoverageNewCodeUndetermined)
+	}
+	return nil
+}
+
+func testResult(result casefilevo.TestResult) *casefilevo.TestResult { return &result }
+
+func gapReason(reason casefilevo.CoverageGapReason) *casefilevo.CoverageGapReason { return &reason }
 
 func (c Command) TenantID() string                                  { return c.tenantID }
 func (c Command) CaseFileID() string                                { return c.caseFileID }
 func (c Command) Fingerprints() []string                            { return c.fingerprints }
 func (c Command) ArchIDs() []string                                 { return c.archIDs }
-func (c Command) ArchDelta() evidencedto.ViolationsDelta            { return c.archDelta }
 func (c Command) Quick() bool                                       { return c.quick }
 func (c Command) Absolute() bool                                    { return c.absolute }
 func (c Command) NoBaselineUpdate() bool                            { return c.noBaselineUpdate }
+func (c Command) SubmittedEvidenceRequired() bool                   { return c.submittedEvidenceRequired }
 func (c Command) FileCoverage() []standing.FileCoverage             { return c.fileCoverage }
 func (c Command) UnmeasuredCoverage() *casefilevo.CoverageGapReason { return c.unmeasured }
 func (c Command) UnmeasuredNewCode() *casefilevo.CoverageGapReason  { return c.unmeasuredNewCode }
 func (c Command) TestResult() *casefilevo.TestResult                { return c.testResult }
-func (c Command) PrecomputedVerdict() *PrecomputedVerdict           { return c.precomputedVerdict }

@@ -13,7 +13,10 @@ go_library(
 
 go_test(
     name = "tracking_test",
-    srcs = ["result_test.go"],
+    srcs = [
+        "identifier_result_test.go",
+        "result_test.go",
+    ],
     deps = [
         ":tracking",
         "//core/casefile/domain/valueobjects/evidence/finding",

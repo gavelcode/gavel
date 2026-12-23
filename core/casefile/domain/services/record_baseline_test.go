@@ -58,21 +58,21 @@ func (scripted *scriptedBaselines) FindByBranch(ctx context.Context, tenantID te
 
 func passed(t *testing.T) verdict.Result {
 	t.Helper()
-	result, err := verdict.Declare(verdict.OutcomePass, nil, time.Now())
+	result, err := verdict.Compose(nil, time.Now())
 	require.NoError(t, err)
 	return result
 }
 
 func failed(t *testing.T) verdict.Result {
 	t.Helper()
-	result, err := verdict.Declare(verdict.OutcomeFail, []verdict.Ruling{verdict.NewRuling(evidence.SubtypeCodeQuality, false, "new findings")}, time.Now())
+	result, err := verdict.Compose([]verdict.Ruling{verdict.NewRuling(evidence.SubtypeCodeQuality, false, "new findings")}, time.Now())
 	require.NoError(t, err)
 	return result
 }
 
 func incomplete(t *testing.T) verdict.Result {
 	t.Helper()
-	result, err := verdict.Declare(verdict.OutcomeFail, []verdict.Ruling{verdict.NewRuling(evidence.SubtypeToolExecution, false, "tool failed")}, time.Now())
+	result, err := verdict.Compose([]verdict.Ruling{verdict.NewRuling(evidence.SubtypeToolExecution, false, "tool failed")}, time.Now())
 	require.NoError(t, err)
 	return result
 }

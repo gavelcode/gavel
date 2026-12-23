@@ -135,6 +135,14 @@ func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bo
 	return true
 }
 
+func (p *Project) AdoptInitialGate(policy gatepolicy.Policy, occurredAt time.Time) error {
+	if len(p.gatePolicy.Rules()) > 0 {
+		return ErrGateAlreadySet
+	}
+	p.EnforceGate(policy, occurredAt)
+	return nil
+}
+
 func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt time.Time) (bool, error) {
 	if branch.IsZero() {
 		return false, fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)

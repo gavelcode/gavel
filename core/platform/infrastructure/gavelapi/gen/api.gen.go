@@ -76,6 +76,47 @@ func (e CreatedUserRole) Valid() bool {
 }
 
 const (
+	NoData      FinalizeCaseFileRequestCoverageGap = "no_data"
+	NoTests     FinalizeCaseFileRequestCoverageGap = "no_tests"
+	TestsFailed FinalizeCaseFileRequestCoverageGap = "tests_failed"
+)
+
+func (e FinalizeCaseFileRequestCoverageGap) Valid() bool {
+	switch e {
+	case NoData:
+		return true
+	case NoTests:
+		return true
+	case TestsFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Failed     FinalizeCaseFileRequestTests = "failed"
+	Incomplete FinalizeCaseFileRequestTests = "incomplete"
+	NotRun     FinalizeCaseFileRequestTests = "not_run"
+	Passed     FinalizeCaseFileRequestTests = "passed"
+)
+
+func (e FinalizeCaseFileRequestTests) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Incomplete:
+		return true
+	case NotRun:
+		return true
+	case Passed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
 	Ok HealthStatus = "ok"
 )
 
@@ -95,6 +136,7 @@ const (
 	License         IngestEvidenceRequestSubtype = "license"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
 	Source          IngestEvidenceRequestSubtype = "source"
+	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
 func (e IngestEvidenceRequestSubtype) Valid() bool {
@@ -110,6 +152,24 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 	case NewCodeCoverage:
 		return true
 	case Source:
+		return true
+	case ToolExecution:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Bridge  IngestToolFailureProvenance = "bridge"
+	Catalog IngestToolFailureProvenance = "catalog"
+)
+
+func (e IngestToolFailureProvenance) Valid() bool {
+	switch e {
+	case Bridge:
+		return true
+	case Catalog:
 		return true
 	default:
 		return false
@@ -335,8 +395,9 @@ type CreateGavelspaceRequest struct {
 }
 
 type CreateProjectRequest struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	DefaultBranch *string `json:"default_branch,omitempty"`
+	Key           string  `json:"key"`
+	Name          string  `json:"name"`
 
 	TargetPattern *string `json:"target_pattern,omitempty"`
 }
@@ -415,9 +476,15 @@ type FiledPleading struct {
 }
 
 type FinalizeCaseFileRequest struct {
-	Counters AnalysisCounters `json:"counters"`
-	Verdict  Verdict          `json:"verdict"`
+	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
+
+	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
+	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
+
+type FinalizeCaseFileRequestCoverageGap string
+
+type FinalizeCaseFileRequestTests string
 
 type FinalizedCaseFile struct {
 	CaseFileId openapi_types.UUID `json:"case_file_id"`
@@ -519,8 +586,9 @@ type IngestEvidenceRequest struct {
 	License         *IngestLicense         `json:"license,omitempty"`
 	NewCodeCoverage *IngestNewCodeCoverage `json:"new_code_coverage,omitempty"`
 
-	Source  string                       `json:"source"`
-	Subtype IngestEvidenceRequestSubtype `json:"subtype"`
+	Source        string                       `json:"source"`
+	Subtype       IngestEvidenceRequestSubtype `json:"subtype"`
+	ToolExecution *IngestToolExecution         `json:"tool_execution,omitempty"`
 }
 
 type IngestEvidenceRequestSubtype string
@@ -555,6 +623,19 @@ type IngestNewCodeCoverage struct {
 	CoverableLines int32 `json:"coverable_lines"`
 	CoveredLines   int32 `json:"covered_lines"`
 }
+
+type IngestToolExecution struct {
+	Failures []IngestToolFailure `json:"failures"`
+}
+
+type IngestToolFailure struct {
+	Degraded   bool                         `json:"degraded"`
+	Provenance *IngestToolFailureProvenance `json:"provenance,omitempty"`
+	Reason     string                       `json:"reason"`
+	Tool       string                       `json:"tool"`
+}
+
+type IngestToolFailureProvenance string
 
 type IngestViolation struct {
 	Message   string `json:"message"`
@@ -745,6 +826,10 @@ type TokenSummary struct {
 	Scopes     []string           `json:"scopes"`
 }
 
+type UpdateDefaultBranchRequest struct {
+	DefaultBranch string `json:"default_branch"`
+}
+
 type UpdateLanguagesRequest struct {
 	Languages []string `json:"languages"`
 }
@@ -904,9 +989,13 @@ type ResolvePleadingJSONRequestBody = ResolvePleadingRequest
 
 type CreateProjectJSONRequestBody = CreateProjectRequest
 
+type UpdateProjectDefaultBranchJSONRequestBody = UpdateDefaultBranchRequest
+
 type UpdateProjectLanguagesJSONRequestBody = UpdateLanguagesRequest
 
 type FileProjectPleadingJSONRequestBody = FilePleadingRequest
+
+type AdoptProjectQualityGateJSONRequestBody = QualityGate
 
 type UpdateProjectQualityGateJSONRequestBody = QualityGate
 
@@ -1035,6 +1124,10 @@ type ClientInterface interface {
 
 	ListProjectCaseFiles(ctx context.Context, key ProjectKey, params *ListProjectCaseFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	UpdateProjectDefaultBranchWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateProjectDefaultBranch(ctx context.Context, key ProjectKey, body UpdateProjectDefaultBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	UpdateProjectLanguagesWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateProjectLanguages(ctx context.Context, key ProjectKey, body UpdateProjectLanguagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1044,6 +1137,10 @@ type ClientInterface interface {
 	FileProjectPleadingWithBody(ctx context.Context, key ProjectKey, params *FileProjectPleadingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	FileProjectPleading(ctx context.Context, key ProjectKey, params *FileProjectPleadingParams, body FileProjectPleadingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	AdoptProjectQualityGateWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	AdoptProjectQualityGate(ctx context.Context, key ProjectKey, body AdoptProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateProjectQualityGateWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1496,6 +1593,30 @@ func (c *Client) ListProjectCaseFiles(ctx context.Context, key ProjectKey, param
 	return c.Client.Do(req)
 }
 
+func (c *Client) UpdateProjectDefaultBranchWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateProjectDefaultBranchRequestWithBody(c.Server, key, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateProjectDefaultBranch(ctx context.Context, key ProjectKey, body UpdateProjectDefaultBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateProjectDefaultBranchRequest(c.Server, key, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) UpdateProjectLanguagesWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateProjectLanguagesRequestWithBody(c.Server, key, contentType, body)
 	if err != nil {
@@ -1546,6 +1667,30 @@ func (c *Client) FileProjectPleadingWithBody(ctx context.Context, key ProjectKey
 
 func (c *Client) FileProjectPleading(ctx context.Context, key ProjectKey, params *FileProjectPleadingParams, body FileProjectPleadingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewFileProjectPleadingRequest(c.Server, key, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AdoptProjectQualityGateWithBody(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdoptProjectQualityGateRequestWithBody(c.Server, key, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AdoptProjectQualityGate(ctx context.Context, key ProjectKey, body AdoptProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdoptProjectQualityGateRequest(c.Server, key, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2970,6 +3115,51 @@ func NewListProjectCaseFilesRequest(server string, key ProjectKey, params *ListP
 	return req, nil
 }
 
+func NewUpdateProjectDefaultBranchRequest(server string, key ProjectKey, body UpdateProjectDefaultBranchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateProjectDefaultBranchRequestWithBody(server, key, "application/json", bodyReader)
+}
+
+func NewUpdateProjectDefaultBranchRequestWithBody(server string, key ProjectKey, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/default-branch", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func NewUpdateProjectLanguagesRequest(server string, key ProjectKey, body UpdateProjectLanguagesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
@@ -3161,6 +3351,51 @@ func NewFileProjectPleadingRequestWithBody(server string, key ProjectKey, params
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+func NewAdoptProjectQualityGateRequest(server string, key ProjectKey, body AdoptProjectQualityGateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdoptProjectQualityGateRequestWithBody(server, key, "application/json", bodyReader)
+}
+
+func NewAdoptProjectQualityGateRequestWithBody(server string, key ProjectKey, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/quality-gate", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
@@ -3568,6 +3803,10 @@ type ClientWithResponsesInterface interface {
 
 	ListProjectCaseFilesWithResponse(ctx context.Context, key ProjectKey, params *ListProjectCaseFilesParams, reqEditors ...RequestEditorFn) (*ListProjectCaseFilesResponse, error)
 
+	UpdateProjectDefaultBranchWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectDefaultBranchResponse, error)
+
+	UpdateProjectDefaultBranchWithResponse(ctx context.Context, key ProjectKey, body UpdateProjectDefaultBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectDefaultBranchResponse, error)
+
 	UpdateProjectLanguagesWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectLanguagesResponse, error)
 
 	UpdateProjectLanguagesWithResponse(ctx context.Context, key ProjectKey, body UpdateProjectLanguagesJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectLanguagesResponse, error)
@@ -3577,6 +3816,10 @@ type ClientWithResponsesInterface interface {
 	FileProjectPleadingWithBodyWithResponse(ctx context.Context, key ProjectKey, params *FileProjectPleadingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FileProjectPleadingResponse, error)
 
 	FileProjectPleadingWithResponse(ctx context.Context, key ProjectKey, params *FileProjectPleadingParams, body FileProjectPleadingJSONRequestBody, reqEditors ...RequestEditorFn) (*FileProjectPleadingResponse, error)
+
+	AdoptProjectQualityGateWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdoptProjectQualityGateResponse, error)
+
+	AdoptProjectQualityGateWithResponse(ctx context.Context, key ProjectKey, body AdoptProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdoptProjectQualityGateResponse, error)
 
 	UpdateProjectQualityGateWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectQualityGateResponse, error)
 
@@ -4364,6 +4607,37 @@ func (r ListProjectCaseFilesResponse) ContentType() string {
 	return ""
 }
 
+type UpdateProjectDefaultBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON403      *Forbidden
+	JSON404      *NotFound
+	JSON409      *Problem
+}
+
+func (r UpdateProjectDefaultBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r UpdateProjectDefaultBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r UpdateProjectDefaultBranchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UpdateProjectLanguagesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4449,6 +4723,37 @@ func (r FileProjectPleadingResponse) StatusCode() int {
 }
 
 func (r FileProjectPleadingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdoptProjectQualityGateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON403      *Forbidden
+	JSON404      *NotFound
+	JSON409      *Problem
+}
+
+func (r AdoptProjectQualityGateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r AdoptProjectQualityGateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r AdoptProjectQualityGateResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4917,6 +5222,22 @@ func (c *ClientWithResponses) ListProjectCaseFilesWithResponse(ctx context.Conte
 	return ParseListProjectCaseFilesResponse(rsp)
 }
 
+func (c *ClientWithResponses) UpdateProjectDefaultBranchWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectDefaultBranchResponse, error) {
+	rsp, err := c.UpdateProjectDefaultBranchWithBody(ctx, key, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateProjectDefaultBranchResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateProjectDefaultBranchWithResponse(ctx context.Context, key ProjectKey, body UpdateProjectDefaultBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectDefaultBranchResponse, error) {
+	rsp, err := c.UpdateProjectDefaultBranch(ctx, key, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateProjectDefaultBranchResponse(rsp)
+}
+
 func (c *ClientWithResponses) UpdateProjectLanguagesWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectLanguagesResponse, error) {
 	rsp, err := c.UpdateProjectLanguagesWithBody(ctx, key, contentType, body, reqEditors...)
 	if err != nil {
@@ -4955,6 +5276,22 @@ func (c *ClientWithResponses) FileProjectPleadingWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseFileProjectPleadingResponse(rsp)
+}
+
+func (c *ClientWithResponses) AdoptProjectQualityGateWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdoptProjectQualityGateResponse, error) {
+	rsp, err := c.AdoptProjectQualityGateWithBody(ctx, key, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdoptProjectQualityGateResponse(rsp)
+}
+
+func (c *ClientWithResponses) AdoptProjectQualityGateWithResponse(ctx context.Context, key ProjectKey, body AdoptProjectQualityGateJSONRequestBody, reqEditors ...RequestEditorFn) (*AdoptProjectQualityGateResponse, error) {
+	rsp, err := c.AdoptProjectQualityGate(ctx, key, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdoptProjectQualityGateResponse(rsp)
 }
 
 func (c *ClientWithResponses) UpdateProjectQualityGateWithBodyWithResponse(ctx context.Context, key ProjectKey, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectQualityGateResponse, error) {
@@ -6134,6 +6471,59 @@ func ParseListProjectCaseFilesResponse(rsp *http.Response) (*ListProjectCaseFile
 	return response, nil
 }
 
+func ParseUpdateProjectDefaultBranchResponse(rsp *http.Response) (*UpdateProjectDefaultBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateProjectDefaultBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
 func ParseUpdateProjectLanguagesResponse(rsp *http.Response) (*UpdateProjectLanguagesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
@@ -6273,6 +6663,59 @@ func ParseFileProjectPleadingResponse(rsp *http.Response) (*FileProjectPleadingR
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+func ParseAdoptProjectQualityGateResponse(rsp *http.Response) (*AdoptProjectQualityGateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdoptProjectQualityGateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

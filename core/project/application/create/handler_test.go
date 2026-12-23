@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {
@@ -62,4 +64,49 @@ func TestHandlerExecuteNewProjectValidationError(t *testing.T) {
 
 func TestNewHandlerRejectsNilRepo(t *testing.T) {
 	assert.Panics(t, func() { create.NewHandler(nil) })
+}
+
+func TestHandlerExecuteFollowsTheRequestedDefaultBranch(t *testing.T) {
+	projects := newFakeProjectRepo()
+	handler := create.NewHandler(projects)
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...", create.WithDefaultBranch("master"))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(result.ProjectID)
+	require.NoError(t, err)
+	stored, err := projects.FindByID(context.Background(), testTenant, projectID)
+	require.NoError(t, err)
+	assert.Equal(t, "master", stored.DefaultBranch())
+}
+
+func TestHandlerExecuteKeepsMainWhenNoDefaultBranchIsRequested(t *testing.T) {
+	projects := newFakeProjectRepo()
+	handler := create.NewHandler(projects)
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...")
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(result.ProjectID)
+	require.NoError(t, err)
+	stored, err := projects.FindByID(context.Background(), testTenant, projectID)
+	require.NoError(t, err)
+	assert.Equal(t, "main", stored.DefaultBranch())
+}
+
+func TestHandlerExecuteRejectsAnInvalidDefaultBranch(t *testing.T) {
+	projects := newFakeProjectRepo()
+	handler := create.NewHandler(projects)
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...", create.WithDefaultBranch("bad..name"))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.Equal(t, 0, projects.count())
 }

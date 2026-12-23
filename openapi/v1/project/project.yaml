@@ -70,6 +70,39 @@ paths:
   /projects/{key}/quality-gate:
     parameters:
       - $ref: '#/components/parameters/ProjectKey'
+    post:
+      summary: Set the quality gate of a project that has none
+      description: |
+        Gives the project its first quality gate. It never changes rules that
+        exist: a project that already has rules answers 409, and replacing
+        them is the `PUT` of this path, which is admin only. Callable with
+        the `project_sync` scope, so that the first `gavel judge --server`
+        run of a repository can set the gate declared in its `gavel.yaml`.
+      operationId: adoptProjectQualityGate
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityGate'
+      responses:
+        "201":
+          description: Quality gate set.
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The project already has quality gate rules, or was changed by another request.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
     put:
       summary: Replace the project's quality gate (admin only)
       operationId: updateProjectQualityGate
@@ -83,6 +116,42 @@ paths:
       responses:
         "204":
           description: Quality gate updated.
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The project was changed by another request; try again.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
+
+  /projects/{key}/default-branch:
+    parameters:
+      - $ref: '#/components/parameters/ProjectKey'
+    put:
+      summary: Change the project's default branch (admin only)
+      description: |
+        The default branch is the reference of what counts as new. It is not
+        callable with the `project_sync` scope: whoever writes a pull request
+        controls `gavel.yaml`, and pointing the default branch at their own
+        branch would change what counts as new.
+      operationId: updateProjectDefaultBranch
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDefaultBranchRequest'
+      responses:
+        "204":
+          description: Default branch updated.
         "400":
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
@@ -243,6 +312,9 @@ components:
         target_pattern:
           type: string
           description: Bazel target pattern of the project. Defaults to `//...`, the whole repository.
+        default_branch:
+          type: string
+          description: Branch that counts as the reference of what is new. Defaults to `main`.
 
     CreatedProject:
       type: object
@@ -352,6 +424,13 @@ components:
         min:
           type: number
           format: double
+
+    UpdateDefaultBranchRequest:
+      type: object
+      required: [default_branch]
+      properties:
+        default_branch:
+          type: string
 
     UpdateLanguagesRequest:
       type: object

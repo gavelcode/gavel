@@ -191,10 +191,9 @@ func TestPhaseHeaderWithElapsed(t *testing.T) {
 	assert.Contains(t, got, "5s")
 }
 
-func TestServerFallbackWarning(t *testing.T) {
-	got := ui.ServerFallbackWarning()
-	assert.Contains(t, got, "server unreachable")
-	assert.Contains(t, got, "local pipeline")
+func TestJudgedByServer(t *testing.T) {
+	got := ui.JudgedByServer("https://gavel.example")
+	assert.Contains(t, got, "judged by the quality gate of https://gavel.example")
 }
 
 func TestBuildWarning(t *testing.T) {

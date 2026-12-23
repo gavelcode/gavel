@@ -59,12 +59,12 @@ x-analysis-flags: &analysis_flags
     type: bool
     default: false
     field: NoBaselineUpdate
-    description: Evaluate the delta but do not persist any baseline changes or submit the run to the server. Used by read-only tooling; the normal gate still updates the baseline.
+    description: Evaluate the delta but do not persist any baseline changes. The run is judged locally and is not sent to the server. Used by read-only tooling; the normal gate still updates the baseline.
   server:
     type: string
     field: ServerURL
     env: GAVEL_SERVER_URL
-    description: Gavel server URL for shared baseline and result submission.
+    description: Gavel server URL. With a server the run is judged by the quality gate stored on the server, not by gavel.yaml, and the command fails if the server cannot answer.
   token:
     type: string
     field: ServerToken
@@ -86,9 +86,13 @@ commands:
     description: >
       Loads project configuration, runs Bazel lint aspects and coverage
       collection, evaluates the quality gate, and reports the verdict.
-      When server mode is enabled, fetches baseline from the server and
-      submits results. Exits 1 on verdict fail (no error message printed)
-      or on any runtime error (message printed to stderr).
+      Without a server the local machine judges with the rules of gavel.yaml
+      and the baseline in .gavel/baseline. With a server, the local machine
+      only analyzes: the server judges with its own rules and baseline, its
+      verdict is the one printed, and .gavel/baseline is not written. A
+      server that cannot answer fails the command. Exits 1 on verdict fail
+      (no error message printed) or on any runtime error (message printed
+      to stderr).
     examples:
       - command: gavel judge
         description: Run with default config
@@ -112,7 +116,7 @@ commands:
       require-submit:
         type: bool
         default: false
-        description: Exit with error if server submission fails. Default behavior is warn and continue.
+        description: Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.
       pr-number:
         type: int
         description: Pull request number. Creates or updates PR record on server.

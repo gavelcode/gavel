@@ -9,6 +9,7 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
@@ -121,12 +122,17 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	if cf.verdict != nil {
 		return verdict.Result{}, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
+	if cf.isFreshEvaluation {
+		tracking = nil
+		delta = nil
+		judged.violationTracking = nil
+	}
 
 	grouped, err := cf.groupEvidenceBySubtype()
 	if err != nil {
 		return verdict.Result{}, fmt.Errorf("group evidence: %w", err)
 	}
-	if err := cf.applyTrackingFilter(grouped, tracking); err != nil {
+	if err := cf.applyTrackingFilter(grouped, tracking, judged.violationTracking); err != nil {
 		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
 	}
 	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged)
@@ -199,15 +205,6 @@ func toolExecutionFailures(grouped map[evidence.Subtype]evidence.Content) []tool
 	return executions.Failures()
 }
 
-func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
-	if cf.verdict != nil {
-		return fmt.Errorf("%w: cannot record verdict after judgment", ErrAlreadyJudged)
-	}
-	cf.verdict = &v
-	cf.emitVerdictEvents(v, v.Rulings(), v.EvaluatedAt())
-	return nil
-}
-
 func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
 	grouped, err := cf.groupEvidenceBySubtype()
 	if err != nil {
@@ -235,40 +232,64 @@ func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Cont
 	return grouped, nil
 }
 
-func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result) error {
-	if tracking == nil {
-		return nil
+func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result, violations *tracking.IdentifierResult) error {
+	var existingFPs map[string]bool
+	if tracking != nil {
+		existingFPs = buildExistingFingerprintSet(tracking)
 	}
 
-	newFPs := buildNewFingerprintSet(tracking)
-
 	for sub, content := range grouped {
-		fc, ok := content.(finding.Content)
-		if !ok {
-			continue
+		switch typed := content.(type) {
+		case finding.Content:
+			if existingFPs == nil {
+				continue
+			}
+			filtered, err := filterToNewFindings(sub, typed, existingFPs)
+			if err != nil {
+				return err
+			}
+			grouped[sub] = filtered
+		case architecture.Content:
+			if violations == nil {
+				continue
+			}
+			filtered, err := filterToNewViolations(typed, violations)
+			if err != nil {
+				return err
+			}
+			grouped[sub] = filtered
 		}
-		filtered, err := filterToNewFindings(sub, fc, newFPs)
-		if err != nil {
-			return err
-		}
-		grouped[sub] = filtered
 	}
 	return nil
 }
 
-func buildNewFingerprintSet(tracking *tracking.Result) map[string]bool {
-	newFindings := tracking.NewFindings()
-	set := make(map[string]bool, len(newFindings))
-	for _, f := range newFindings {
+func filterToNewViolations(content architecture.Content, classified *tracking.IdentifierResult) (evidence.Content, error) {
+	var filtered []architecture.Violation
+	for _, violation := range content.Violations() {
+		if !classified.WasAlreadyThere(violation.ID()) {
+			filtered = append(filtered, violation)
+		}
+	}
+	narrowed, err := architecture.NewContent(filtered)
+	if err != nil {
+		return nil, fmt.Errorf("new architecture content: %w", err)
+	}
+	return narrowed, nil
+}
+
+func buildExistingFingerprintSet(tracking *tracking.Result) map[string]bool {
+	existing := tracking.ExistingFindings()
+	set := make(map[string]bool, len(existing))
+	for _, f := range existing {
 		set[f.ID().Value()] = true
 	}
 	return set
 }
 
-func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[string]bool) (evidence.Content, error) {
+func filterToNewFindings(sub evidence.Subtype, fc finding.Content, existingFPs map[string]bool) (evidence.Content, error) {
 	var filtered []finding.Finding
 	for _, f := range fc.Findings() {
-		if newFPs[f.ID().Value()] {
+		if !existingFPs[f.ID().Value()] {
 			filtered = append(filtered, f)
 		}
 	}
@@ -289,6 +310,10 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
+		if judged.evidenceRequired && !hasEvidence {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
+			continue
+		}
 		absolutePassed := true
 		absoluteDetail := ""
 		if hasEvidence {

@@ -3,6 +3,7 @@ package gavelserver_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -61,134 +62,6 @@ func TestNew_NoTokenOmitsHeader(t *testing.T) {
 	assert.Empty(t, gotAuth)
 }
 
-func TestFindProject_ReturnsTheID(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)
-
-		resp := map[string]any{
-			"id":             "00000000-0000-0000-0000-000000000001",
-			"key":            "core",
-			"name":           "Core Module",
-			"default_branch": "main",
-			"languages":      []string{"go"},
-			"created_at":     "2026-01-01T00:00:00Z",
-		}
-		writer.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(writer).Encode(resp))
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	projectID, err := apiClient.FindProject(context.Background(), "core")
-
-	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000001", projectID)
-}
-
-func TestFindProject_NotFound(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNotFound)
-		writeBody(t, writer, `{"detail":"not found"}`)
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	_, err = apiClient.FindProject(context.Background(), "missing")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "404")
-}
-
-func TestCreateProject_ReturnsTheIDOfTheFetchedProject(t *testing.T) {
-	callCount := 0
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		callCount++
-		writer.Header().Set("Content-Type", "application/json")
-		if req.Method == http.MethodPost {
-			resp := map[string]any{
-				"project_id": "00000000-0000-0000-0000-000000000002",
-			}
-			writer.WriteHeader(http.StatusCreated)
-			require.NoError(t, json.NewEncoder(writer).Encode(resp))
-			return
-		}
-		resp := map[string]any{
-			"id":             "00000000-0000-0000-0000-000000000002",
-			"key":            "new-proj",
-			"name":           "New Project",
-			"default_branch": "main",
-			"languages":      []string{},
-			"created_at":     "2026-01-01T00:00:00Z",
-		}
-		require.NoError(t, json.NewEncoder(writer).Encode(resp))
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	projectID, err := apiClient.CreateProject(context.Background(), "new-proj", "New Project", "//new/...")
-
-	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000002", projectID)
-	assert.Equal(t, 2, callCount)
-}
-
-func TestCreateProject_ServerError(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusInternalServerError)
-		writeBody(t, writer, `{"detail":"internal"}`)
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	_, err = apiClient.CreateProject(context.Background(), "x", "X", "//x/...")
-	assert.Error(t, err)
-}
-
-func TestOpenCaseFile_ReturnsID(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodPost, req.Method)
-		assert.Equal(t, "/api/v1/casefiles", req.URL.Path)
-
-		resp := map[string]any{
-			"case_file_id": "00000000-0000-0000-0000-000000000003",
-		}
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusCreated)
-		require.NoError(t, json.NewEncoder(writer).Encode(resp))
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	caseFileID, err := apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main")
-
-	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000003", caseFileID)
-}
-
-func TestOpenCaseFile_ServerRejects(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusBadRequest)
-		writeBody(t, writer, `{"detail":"bad"}`)
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	_, err = apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "400")
-}
-
 func TestIngestEvidence_PostsTheEvidence(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
@@ -216,70 +89,6 @@ func TestIngestEvidence_PostsTheEvidence(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-}
-
-func TestFinalize_SendsTheVerdictAndTheCounters(t *testing.T) {
-	now := time.Now().UTC().Truncate(time.Second)
-	var gotBody map[string]any
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		assert.Equal(t, http.MethodPost, req.Method)
-		assert.Contains(t, req.URL.Path, "/finalize")
-		require.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
-		resp := map[string]any{
-			"case_file_id": "00000000-0000-0000-0000-000000000003",
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": now.Format(time.RFC3339)},
-			"counters": map[string]any{
-				"findings_count": 10, "coverage_percent": 92.5, "new_count": 2,
-				"existing_count": 7, "resolved_count": 1, "has_tracking": true,
-			},
-		}
-		writer.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(writer).Encode(resp))
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	err = apiClient.Finalize(context.Background(),
-		"00000000-0000-0000-0000-000000000003",
-		sendtoserver.Verdict{
-			Outcome:     "pass",
-			EvaluatedAt: now,
-			Rulings:     []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, Detail: "0 new findings"}},
-		},
-		sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
-	)
-
-	require.NoError(t, err)
-	verdict, ok := gotBody["verdict"].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "pass", verdict["outcome"])
-	assert.Equal(t, now.Format(time.RFC3339), verdict["evaluated_at"])
-	assert.Equal(t, []any{map[string]any{"subtype": "code_quality", "passed": true, "detail": "0 new findings"}}, verdict["rulings"])
-	assert.Equal(t, map[string]any{
-		"findings_count": float64(10), "coverage_percent": 92.5, "new_count": float64(2),
-		"existing_count": float64(7), "resolved_count": float64(1), "has_tracking": true,
-	}, gotBody["counters"])
-}
-
-func TestFinalize_ServerError(t *testing.T) {
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusInternalServerError)
-		writeBody(t, writer, `{"detail":"fail"}`)
-	}))
-	defer testSrv.Close()
-
-	apiClient, err := gavelserver.New(testSrv.URL, "tok")
-	require.NoError(t, err)
-
-	err = apiClient.Finalize(context.Background(),
-		"00000000-0000-0000-0000-000000000003",
-		sendtoserver.Verdict{Outcome: "pass", EvaluatedAt: time.Now()},
-		sendtoserver.Counters{},
-	)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "finalize: status 500")
 }
 
 func TestFetchBaseline_ReturnsData(t *testing.T) {
@@ -715,4 +524,376 @@ func writeBody(t *testing.T, writer http.ResponseWriter, body string) {
 	t.Helper()
 	_, err := writer.Write([]byte(body))
 	assert.NoError(t, err)
+}
+
+func jsonServer(t *testing.T, handle func(req *http.Request, body map[string]any) (int, any)) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		var body map[string]any
+		if req.Body != nil && req.Method != http.MethodGet {
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				body = nil
+			}
+		}
+		status, payload := handle(req, body)
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(status)
+		require.NoError(t, json.NewEncoder(writer).Encode(payload))
+	}))
+}
+
+func clientOf(t *testing.T, srv *httptest.Server) *gavelserver.Client {
+	t.Helper()
+	apiClient, err := gavelserver.New(srv.URL, "tok")
+	require.NoError(t, err)
+	return apiClient
+}
+
+func projectPayload(id, defaultBranch string, rules ...map[string]any) map[string]any {
+	return map[string]any{
+		"id": id, "key": "core", "name": "Core", "default_branch": defaultBranch, "languages": []string{},
+		"created_at": "2026-01-01T00:00:00Z", "quality_gate_rules": rules, "severity_counts": map[string]any{},
+		"latest_verdict": "none", "target_pattern": "//...", "total_findings": 0,
+	}
+}
+
+func TestFindProject_ReturnsTheProjectWithItsDefaultBranchAndGate(t *testing.T) {
+	srv := jsonServer(t, func(req *http.Request, _ map[string]any) (int, any) {
+		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000001", "master", map[string]any{"subtype": "coverage", "strategy_type": "min_percentage"})
+	})
+	defer srv.Close()
+
+	project, err := clientOf(t, srv).FindProject(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.Equal(t, sendtoserver.ProjectInfo{ID: "00000000-0000-0000-0000-000000000001", DefaultBranch: "master", HasGate: true}, project)
+}
+
+func TestFindProject_ReportsAProjectWithoutRulesAsWithoutGate(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000001", "main")
+	})
+	defer srv.Close()
+
+	project, err := clientOf(t, srv).FindProject(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.False(t, project.HasGate)
+}
+
+func TestFindProject_ASingle404MeansTheProjectDoesNotExist(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusNotFound, map[string]any{"title": "not found"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).FindProject(context.Background(), "missing")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+}
+
+func TestFindProject_AnyOtherStatusIsAFailureNotAMissingProject(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError} {
+		srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+			return status, map[string]any{"title": "no"}
+		})
+
+		_, err := clientOf(t, srv).FindProject(context.Background(), "core")
+		srv.Close()
+
+		require.Error(t, err)
+		require.NotErrorIs(t, err, sendtoserver.ErrProjectNotFound)
+		assert.Contains(t, err.Error(), fmt.Sprint(status))
+	}
+}
+
+func TestCreateProject_SendsTheDefaultBranchAndReturnsTheCreatedProject(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		if req.Method == http.MethodPost {
+			posted = body
+			return http.StatusCreated, map[string]any{"project_id": "00000000-0000-0000-0000-000000000002"}
+		}
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000002", "master")
+	})
+	defer srv.Close()
+
+	project, err := clientOf(t, srv).CreateProject(context.Background(), "new-proj", "New Project", "//new/...", "master")
+
+	require.NoError(t, err)
+	assert.Equal(t, "00000000-0000-0000-0000-000000000002", project.ID)
+	assert.Equal(t, "master", posted["default_branch"])
+	assert.Equal(t, "//new/...", posted["target_pattern"])
+}
+
+func TestCreateProject_OmitsTheDefaultBranchWhenNoneIsGiven(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		if req.Method == http.MethodPost {
+			posted = body
+			return http.StatusCreated, map[string]any{"project_id": "00000000-0000-0000-0000-000000000002"}
+		}
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000002", "main")
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "p", "p", "//...", "")
+
+	require.NoError(t, err)
+	assert.NotContains(t, posted, "default_branch")
+}
+
+func TestCreateProject_ServerError(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"title": "internal"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "x", "X", "//x/...", "")
+
+	assert.Error(t, err)
+}
+
+func TestCreateProject_AConflictMeansTheProjectAlreadyExists(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusConflict, map[string]any{"title": "exists"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "x", "X", "//x/...", "")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectAlreadyExists)
+}
+
+func TestCreateProject_AForbiddenAnswerIsReportedAsSuch(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "x", "X", "//x/...", "")
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+}
+
+func TestAdoptGate_AForbiddenAnswerIsReportedAsSuch(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	err := clientOf(t, srv).AdoptGate(context.Background(), "core", sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}})
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+}
+
+func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"title": "boom"}
+	})
+	down := clientOf(t, srv)
+	srv.Close()
+	caseFile := "00000000-0000-0000-0000-000000000003"
+	ctx := context.Background()
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}}
+	failures := map[string]error{}
+	_, failures["fetch project"] = down.FindProject(ctx, "core")
+	_, failures["create project"] = down.CreateProject(ctx, "x", "X", "//x/...", "")
+	failures["set quality gate"] = down.AdoptGate(ctx, "core", gate)
+	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", false)
+	failures["ingest evidence"] = down.IngestEvidence(ctx, caseFile, evidencedto.Evidence{Subtype: "coverage"})
+	_, failures["finalize"] = down.Finalize(ctx, caseFile, sendtoserver.Report{Tests: "passed"})
+
+	for step, err := range failures {
+		require.Error(t, err, step)
+		assert.NotContains(t, err.Error(), step+":", step)
+	}
+}
+
+func TestAdoptGate_PostsTheCompleteRules(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Equal(t, "/api/v1/projects/core/quality-gate", req.URL.Path)
+		posted = body
+		return http.StatusCreated, map[string]any{}
+	})
+	defer srv.Close()
+	minResolved := 2
+	minDelta := -1.5
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{
+		{Subtype: "code_quality", Strategy: "count_by_severity", Thresholds: map[string]float64{"maxError": 0, "maxWarning": 500, "maxNote": 500}, MinResolved: &minResolved},
+		{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 80}, MinDelta: &minDelta},
+		{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0"}},
+		{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 3}},
+		{Subtype: "new_code_coverage", Strategy: "min_new_code_coverage", Thresholds: map[string]float64{"min": 70}},
+		{Subtype: "secrets", Strategy: "zero_tolerance"},
+	}}
+
+	err := clientOf(t, srv).AdoptGate(context.Background(), "core", gate)
+
+	require.NoError(t, err)
+	raw, err := json.Marshal(posted)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rules":[
+		{"subtype":"code_quality","min_resolved":2,"strategy":{"type":"count_by_severity","count_by_severity":{"max_error":0,"max_warning":500,"max_note":500}}},
+		{"subtype":"coverage","min_delta":-1.5,"strategy":{"type":"min_percentage","min_percentage":{"min":80}}},
+		{"subtype":"license","strategy":{"type":"forbidden_list","forbidden_list":{"forbidden":["GPL-3.0"]}}},
+		{"subtype":"architecture","strategy":{"type":"max_violations","max_violations":{"max":3}}},
+		{"subtype":"new_code_coverage","strategy":{"type":"min_new_code_coverage","min_new_code_coverage":{"min":70}}},
+		{"subtype":"secrets","strategy":{"type":"zero_tolerance"}}]}`, string(raw))
+}
+
+func TestAdoptGate_AConflictMeansTheGateAlreadyExists(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusConflict, map[string]any{"title": "already set"}
+	})
+	defer srv.Close()
+
+	err := clientOf(t, srv).AdoptGate(context.Background(), "core", sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}})
+
+	require.ErrorIs(t, err, sendtoserver.ErrGateAlreadySet)
+}
+
+func TestAdoptGate_ServerError(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	err := clientOf(t, srv).AdoptGate(context.Background(), "core", sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}})
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, sendtoserver.ErrGateAlreadySet)
+	assert.Contains(t, err.Error(), "403")
+}
+
+func TestOpenCaseFile_ReturnsIDAndSendsTheFreshEvaluationFlag(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		var posted map[string]any
+		srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+			assert.Equal(t, "/api/v1/casefiles", req.URL.Path)
+			posted = body
+			return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+		})
+
+		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", fresh)
+		srv.Close()
+
+		require.NoError(t, err)
+		assert.Equal(t, "00000000-0000-0000-0000-000000000003", caseFileID)
+		assert.Equal(t, fresh, posted["fresh_evaluation"])
+	}
+}
+
+func TestOpenCaseFile_ServerRejects(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusBadRequest, map[string]any{"title": "bad"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", false)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "400")
+}
+
+func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		assert.Contains(t, req.URL.Path, "/finalize")
+		posted = body
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict": map[string]any{
+				"outcome": "fail", "evaluated_at": now.Format(time.RFC3339),
+				"rulings": []any{map[string]any{"subtype": "coverage", "passed": false, "detail": "70% (min 80%)"}},
+			},
+			"counters": map[string]any{
+				"findings_count": 10, "coverage_percent": 92.5, "new_count": 2,
+				"existing_count": 7, "resolved_count": 1, "has_tracking": true,
+			},
+		}
+	})
+	defer srv.Close()
+
+	judgement, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003",
+		sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"tests": "failed", "coverage_gap": "tests_failed", "new_code_gap": true}, posted)
+	assert.Equal(t, sendtoserver.Judgement{
+		Verdict: sendtoserver.Verdict{
+			Outcome: "fail", EvaluatedAt: now,
+			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)"}},
+		},
+		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
+	}, judgement)
+}
+
+func TestFinalize_OmitsTheGapsThatWereNotReported(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusOK, map[string]any{
+			"case_file_id": "00000000-0000-0000-0000-000000000003",
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2026-01-01T00:00:00Z"},
+			"counters":     map[string]any{},
+		}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"tests": "passed"}, posted)
+}
+
+func TestFinalize_ServerError(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"title": "fail"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 500")
+}
+
+func TestFinalize_AnOutdatedServerSaysWhy(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusBadRequest, map[string]any{"title": "this server judges the run itself: update the gavel CLI"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 400")
+	assert.Contains(t, err.Error(), "judges the run itself")
+}
+
+func TestEvidenceToWire_ToolExecution(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "tool_execution",
+		Source:      "bazel",
+		CollectedAt: time.Now().UTC(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{
+			{Tool: "bazel", Reason: "some targets failed to build", Degraded: false, Provenance: "catalog"},
+			{Tool: "ruff", Reason: "timed out", Degraded: true, Provenance: "bridge"},
+		}},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.ToolExecution)
+	require.Len(t, wire.ToolExecution.Failures, 2)
+	assert.Equal(t, "bazel", wire.ToolExecution.Failures[0].Tool)
+	assert.False(t, wire.ToolExecution.Failures[0].Degraded)
+	assert.True(t, wire.ToolExecution.Failures[1].Degraded)
+	require.NotNil(t, wire.ToolExecution.Failures[1].Provenance)
+	assert.Equal(t, "bridge", string(*wire.ToolExecution.Failures[1].Provenance))
 }

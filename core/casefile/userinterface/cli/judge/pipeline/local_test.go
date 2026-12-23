@@ -15,8 +15,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -34,22 +32,6 @@ import (
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
-
-type stubFindingsParser struct {
-	results []parsefind.Parsed
-}
-
-func (p stubFindingsParser) Parse(_ context.Context, _ []byte) ([]parsefind.Parsed, error) {
-	return p.results, nil
-}
-
-type stubCoverageParser struct {
-	result parsecov.Parsed
-}
-
-func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed, error) {
-	return p.result, nil
-}
 
 func newTestDeps(t *testing.T) (Deps, *projectmemory.ProjectRepository) {
 	t.Helper()
@@ -246,7 +228,6 @@ func TestRunProject_NoServerDelegatesToLocal(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.False(t, result.ServerFailed)
 }
 
 func TestMapSubmitResult_ExposesToolFailuresWithProvenance(t *testing.T) {

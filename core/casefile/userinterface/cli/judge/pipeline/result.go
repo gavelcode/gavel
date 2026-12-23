@@ -7,6 +7,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 )
 
+const (
+	JudgedByLocal  = "local"
+	JudgedByServer = "server"
+)
+
 type Result struct {
 	Name                   string
 	Verdict                string
@@ -27,7 +32,9 @@ type Result struct {
 	FirstRun               bool
 	RawSARIFDocs           [][]byte
 	RawLCOV                []byte
-	ServerFailed           bool
+	JudgedBy               string
+	ServerURL              string
+	GateAdopted            bool
 	BuildWarning           string
 	CoverageWarning        string
 	NoCoverageData         bool

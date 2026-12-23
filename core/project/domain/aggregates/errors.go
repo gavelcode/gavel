@@ -5,3 +5,5 @@ import "github.com/usegavel/gavel/core/shared/domain/failure"
 var ErrDuplicateProjectKey = failure.New("duplicate project key", failure.Conflict)
 
 var ErrConcurrentUpdate = failure.New("project was changed concurrently", failure.Conflict)
+
+var ErrGateAlreadySet = failure.New("project already has quality gate rules", failure.Conflict)

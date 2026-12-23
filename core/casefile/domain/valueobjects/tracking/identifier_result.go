@@ -1,9 +1,10 @@
 package tracking
 
 type IdentifierResult struct {
-	newIdentifiers map[string]bool
-	existingCount  int
-	resolvedCount  int
+	newIdentifiers      map[string]bool
+	existingIdentifiers map[string]bool
+	existingCount       int
+	resolvedCount       int
 }
 
 func ClassifyIdentifiers(current, previous []string) IdentifierResult {
@@ -19,9 +20,11 @@ func ClassifyIdentifiers(current, previous []string) IdentifierResult {
 
 	newIDs := make(map[string]bool)
 	existingCount := 0
+	existingIDs := make(map[string]bool)
 	for id := range currentSet {
 		if prevSet[id] {
 			existingCount++
+			existingIDs[id] = true
 		} else {
 			newIDs[id] = true
 		}
@@ -35,9 +38,10 @@ func ClassifyIdentifiers(current, previous []string) IdentifierResult {
 	}
 
 	return IdentifierResult{
-		newIdentifiers: newIDs,
-		existingCount:  existingCount,
-		resolvedCount:  resolvedCount,
+		newIdentifiers:      newIDs,
+		existingIdentifiers: existingIDs,
+		existingCount:       existingCount,
+		resolvedCount:       resolvedCount,
 	}
 }
 
@@ -48,6 +52,8 @@ func (c IdentifierResult) NewIdentifiers() map[string]bool {
 	}
 	return cp
 }
+
+func (c IdentifierResult) WasAlreadyThere(id string) bool { return c.existingIdentifiers[id] }
 
 func (c IdentifierResult) NewCount() int      { return len(c.newIdentifiers) }
 func (c IdentifierResult) ExistingCount() int { return c.existingCount }

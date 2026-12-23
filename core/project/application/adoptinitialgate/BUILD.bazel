@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "adoptinitialgate",
+    srcs = [
+        "command.go",
+        "handler.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/adoptinitialgate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/reviseproject",
+        "//core/project/application/updatequalitygate",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/repositories",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/shared/application/event",
+    ],
+)
+
+go_test(
+    name = "adoptinitialgate_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":adoptinitialgate",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/updatequalitygate",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

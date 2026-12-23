@@ -50,10 +50,12 @@ import (
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
+	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -140,6 +142,8 @@ func newTestFixture(t *testing.T) *testFixture {
 	projListH := projectlist.NewHandler(projStore)
 	projGetH := projectgetbykey.NewHandler(projStore)
 	projCreateH := projectcreate.NewHandler(projRepo)
+	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
+	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)
 	projUpdQGH := updatequalitygate.NewHandler(projRepo)
 	projUpdLangsH := updatelanguages.NewHandler(projRepo)
 
@@ -208,11 +212,13 @@ func newTestFixture(t *testing.T) *testFixture {
 			ResolveProjectByKey: projGetH,
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
-			ListProjects:             projListH,
-			CreateProject:            projCreateH,
-			GetProject:               projGetH,
-			UpdateProjectLanguages:   projUpdLangsH,
-			UpdateProjectQualityGate: projUpdQGH,
+			ListProjects:               projListH,
+			CreateProject:              projCreateH,
+			GetProject:                 projGetH,
+			UpdateProjectLanguages:     projUpdLangsH,
+			UpdateProjectQualityGate:   projUpdQGH,
+			AdoptProjectQualityGate:    projAdoptGateH,
+			UpdateProjectDefaultBranch: projUpdDefaultBranchH,
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: srH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
@@ -288,6 +294,34 @@ func (f *testFixture) do(t *testing.T, method, path string, body any, cookie *ht
 	rec := httptest.NewRecorder()
 	f.mux.ServeHTTP(rec, req)
 	return rec
+}
+
+func (f *testFixture) doBearer(t *testing.T, method, path string, body any, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		require.NoError(t, json.NewEncoder(&buf).Encode(body))
+	}
+	req := httptest.NewRequestWithContext(context.Background(), method, path, &buf)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	f.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func (f *testFixture) issueToken(t *testing.T, cookie *http.Cookie, scopes ...string) string {
+	t.Helper()
+	res := f.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": "ci", "scopes": scopes}, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	var body struct {
+		Token string `json:"token"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.NotEmpty(t, body.Token)
+	return body.Token
 }
 
 func mustDecode(t *testing.T, body []byte, dst any) {

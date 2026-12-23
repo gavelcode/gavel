@@ -21,12 +21,19 @@ type PleadingFiling struct {
 	CommitSHA    string
 }
 
+type ProjectInfo struct {
+	ID            string
+	DefaultBranch string
+	HasGate       bool
+}
+
 type Server interface {
-	FindProject(ctx context.Context, key string) (string, error)
-	CreateProject(ctx context.Context, key, name, targetPattern string) (string, error)
-	OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string) (string, error)
+	FindProject(ctx context.Context, key string) (ProjectInfo, error)
+	CreateProject(ctx context.Context, key, name, targetPattern, defaultBranch string) (ProjectInfo, error)
+	AdoptGate(ctx context.Context, projectKey string, gate Gate) error
+	OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, fresh bool) (string, error)
 	IngestEvidence(ctx context.Context, caseFileID string, evidence evidencedto.Evidence) error
-	Finalize(ctx context.Context, caseFileID string, verdict Verdict, counters Counters) error
+	Finalize(ctx context.Context, caseFileID string, report Report) (Judgement, error)
 	UploadSource(ctx context.Context, projectKey, commitSHA string, files []SourceFile) error
 	FilePleading(ctx context.Context, filing PleadingFiling) error
 }

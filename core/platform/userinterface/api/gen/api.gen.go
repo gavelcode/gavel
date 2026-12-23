@@ -76,6 +76,47 @@ func (e CreatedUserRole) Valid() bool {
 }
 
 const (
+	NoData      FinalizeCaseFileRequestCoverageGap = "no_data"
+	NoTests     FinalizeCaseFileRequestCoverageGap = "no_tests"
+	TestsFailed FinalizeCaseFileRequestCoverageGap = "tests_failed"
+)
+
+func (e FinalizeCaseFileRequestCoverageGap) Valid() bool {
+	switch e {
+	case NoData:
+		return true
+	case NoTests:
+		return true
+	case TestsFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Failed     FinalizeCaseFileRequestTests = "failed"
+	Incomplete FinalizeCaseFileRequestTests = "incomplete"
+	NotRun     FinalizeCaseFileRequestTests = "not_run"
+	Passed     FinalizeCaseFileRequestTests = "passed"
+)
+
+func (e FinalizeCaseFileRequestTests) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Incomplete:
+		return true
+	case NotRun:
+		return true
+	case Passed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
 	Ok HealthStatus = "ok"
 )
 
@@ -95,6 +136,7 @@ const (
 	License         IngestEvidenceRequestSubtype = "license"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
 	Source          IngestEvidenceRequestSubtype = "source"
+	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
 func (e IngestEvidenceRequestSubtype) Valid() bool {
@@ -110,6 +152,24 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 	case NewCodeCoverage:
 		return true
 	case Source:
+		return true
+	case ToolExecution:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Bridge  IngestToolFailureProvenance = "bridge"
+	Catalog IngestToolFailureProvenance = "catalog"
+)
+
+func (e IngestToolFailureProvenance) Valid() bool {
+	switch e {
+	case Bridge:
+		return true
+	case Catalog:
 		return true
 	default:
 		return false
@@ -335,8 +395,9 @@ type CreateGavelspaceRequest struct {
 }
 
 type CreateProjectRequest struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	DefaultBranch *string `json:"default_branch,omitempty"`
+	Key           string  `json:"key"`
+	Name          string  `json:"name"`
 
 	TargetPattern *string `json:"target_pattern,omitempty"`
 }
@@ -415,9 +476,15 @@ type FiledPleading struct {
 }
 
 type FinalizeCaseFileRequest struct {
-	Counters AnalysisCounters `json:"counters"`
-	Verdict  Verdict          `json:"verdict"`
+	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
+
+	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
+	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
+
+type FinalizeCaseFileRequestCoverageGap string
+
+type FinalizeCaseFileRequestTests string
 
 type FinalizedCaseFile struct {
 	CaseFileId openapi_types.UUID `json:"case_file_id"`
@@ -519,8 +586,9 @@ type IngestEvidenceRequest struct {
 	License         *IngestLicense         `json:"license,omitempty"`
 	NewCodeCoverage *IngestNewCodeCoverage `json:"new_code_coverage,omitempty"`
 
-	Source  string                       `json:"source"`
-	Subtype IngestEvidenceRequestSubtype `json:"subtype"`
+	Source        string                       `json:"source"`
+	Subtype       IngestEvidenceRequestSubtype `json:"subtype"`
+	ToolExecution *IngestToolExecution         `json:"tool_execution,omitempty"`
 }
 
 type IngestEvidenceRequestSubtype string
@@ -555,6 +623,19 @@ type IngestNewCodeCoverage struct {
 	CoverableLines int32 `json:"coverable_lines"`
 	CoveredLines   int32 `json:"covered_lines"`
 }
+
+type IngestToolExecution struct {
+	Failures []IngestToolFailure `json:"failures"`
+}
+
+type IngestToolFailure struct {
+	Degraded   bool                         `json:"degraded"`
+	Provenance *IngestToolFailureProvenance `json:"provenance,omitempty"`
+	Reason     string                       `json:"reason"`
+	Tool       string                       `json:"tool"`
+}
+
+type IngestToolFailureProvenance string
 
 type IngestViolation struct {
 	Message   string `json:"message"`
@@ -745,6 +826,10 @@ type TokenSummary struct {
 	Scopes     []string           `json:"scopes"`
 }
 
+type UpdateDefaultBranchRequest struct {
+	DefaultBranch string `json:"default_branch"`
+}
+
 type UpdateLanguagesRequest struct {
 	Languages []string `json:"languages"`
 }
@@ -904,9 +989,13 @@ type ResolvePleadingJSONRequestBody = ResolvePleadingRequest
 
 type CreateProjectJSONRequestBody = CreateProjectRequest
 
+type UpdateProjectDefaultBranchJSONRequestBody = UpdateDefaultBranchRequest
+
 type UpdateProjectLanguagesJSONRequestBody = UpdateLanguagesRequest
 
 type FileProjectPleadingJSONRequestBody = FilePleadingRequest
+
+type AdoptProjectQualityGateJSONRequestBody = QualityGate
 
 type UpdateProjectQualityGateJSONRequestBody = QualityGate
 
@@ -941,9 +1030,11 @@ type ServerInterface interface {
 	GetProject(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	GetProjectBaseline(w http.ResponseWriter, r *http.Request, key ProjectKey, params GetProjectBaselineParams)
 	ListProjectCaseFiles(w http.ResponseWriter, r *http.Request, key ProjectKey, params ListProjectCaseFilesParams)
+	UpdateProjectDefaultBranch(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	UpdateProjectLanguages(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	ListProjectPleadings(w http.ResponseWriter, r *http.Request, key ProjectKey, params ListProjectPleadingsParams)
 	FileProjectPleading(w http.ResponseWriter, r *http.Request, key ProjectKey, params FileProjectPleadingParams)
+	AdoptProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	UpdateProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	GetProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey, params GetProjectSourceParams)
 	UploadProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey)
@@ -1058,6 +1149,10 @@ func (_ Unimplemented) ListProjectCaseFiles(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+func (_ Unimplemented) UpdateProjectDefaultBranch(w http.ResponseWriter, r *http.Request, key ProjectKey) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 func (_ Unimplemented) UpdateProjectLanguages(w http.ResponseWriter, r *http.Request, key ProjectKey) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -1067,6 +1162,10 @@ func (_ Unimplemented) ListProjectPleadings(w http.ResponseWriter, r *http.Reque
 }
 
 func (_ Unimplemented) FileProjectPleading(w http.ResponseWriter, r *http.Request, key ProjectKey, params FileProjectPleadingParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func (_ Unimplemented) AdoptProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2136,6 +2235,38 @@ func (siw *ServerInterfaceWrapper) ListProjectCaseFiles(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+func (siw *ServerInterfaceWrapper) UpdateProjectDefaultBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var key ProjectKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProjectDefaultBranch(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 func (siw *ServerInterfaceWrapper) UpdateProjectLanguages(w http.ResponseWriter, r *http.Request) {
 
 	var err error
@@ -2282,6 +2413,38 @@ func (siw *ServerInterfaceWrapper) FileProjectPleading(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FileProjectPleading(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+func (siw *ServerInterfaceWrapper) AdoptProjectQualityGate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var key ProjectKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdoptProjectQualityGate(w, r, key)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2693,6 +2856,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/projects/{key}/casefiles", wrapper.ListProjectCaseFiles)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/projects/{key}/default-branch", wrapper.UpdateProjectDefaultBranch)
+	})
+	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/projects/{key}/languages", wrapper.UpdateProjectLanguages)
 	})
 	r.Group(func(r chi.Router) {
@@ -2700,6 +2866,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/projects/{key}/pleadings", wrapper.FileProjectPleading)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{key}/quality-gate", wrapper.AdoptProjectQualityGate)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/projects/{key}/quality-gate", wrapper.UpdateProjectQualityGate)
@@ -4265,6 +4434,93 @@ func (response ListProjectCaseFiles404JSONResponse) VisitListProjectCaseFilesRes
 	return err
 }
 
+type UpdateProjectDefaultBranchRequestObject struct {
+	Key  ProjectKey `json:"key"`
+	Body *UpdateProjectDefaultBranchJSONRequestBody
+}
+
+type UpdateProjectDefaultBranchResponseObject interface {
+	VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error
+}
+
+type UpdateProjectDefaultBranch204Response struct {
+}
+
+func (response UpdateProjectDefaultBranch204Response) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateProjectDefaultBranch400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateProjectDefaultBranch400JSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectDefaultBranch401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateProjectDefaultBranch401JSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectDefaultBranch403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateProjectDefaultBranch403JSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectDefaultBranch404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateProjectDefaultBranch404JSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectDefaultBranch409JSONResponse Problem
+
+func (response UpdateProjectDefaultBranch409JSONResponse) VisitUpdateProjectDefaultBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateProjectLanguagesRequestObject struct {
 	Key  ProjectKey `json:"key"`
 	Body *UpdateProjectLanguagesJSONRequestBody
@@ -4479,6 +4735,93 @@ func (response FileProjectPleading404JSONResponse) VisitFileProjectPleadingRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGateRequestObject struct {
+	Key  ProjectKey `json:"key"`
+	Body *AdoptProjectQualityGateJSONRequestBody
+}
+
+type AdoptProjectQualityGateResponseObject interface {
+	VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error
+}
+
+type AdoptProjectQualityGate201Response struct {
+}
+
+func (response AdoptProjectQualityGate201Response) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(201)
+	return nil
+}
+
+type AdoptProjectQualityGate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response AdoptProjectQualityGate400JSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AdoptProjectQualityGate401JSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AdoptProjectQualityGate403JSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AdoptProjectQualityGate404JSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProjectQualityGate409JSONResponse Problem
+
+func (response AdoptProjectQualityGate409JSONResponse) VisitAdoptProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4857,9 +5200,11 @@ type StrictServerInterface interface {
 	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
 	GetProjectBaseline(ctx context.Context, request GetProjectBaselineRequestObject) (GetProjectBaselineResponseObject, error)
 	ListProjectCaseFiles(ctx context.Context, request ListProjectCaseFilesRequestObject) (ListProjectCaseFilesResponseObject, error)
+	UpdateProjectDefaultBranch(ctx context.Context, request UpdateProjectDefaultBranchRequestObject) (UpdateProjectDefaultBranchResponseObject, error)
 	UpdateProjectLanguages(ctx context.Context, request UpdateProjectLanguagesRequestObject) (UpdateProjectLanguagesResponseObject, error)
 	ListProjectPleadings(ctx context.Context, request ListProjectPleadingsRequestObject) (ListProjectPleadingsResponseObject, error)
 	FileProjectPleading(ctx context.Context, request FileProjectPleadingRequestObject) (FileProjectPleadingResponseObject, error)
+	AdoptProjectQualityGate(ctx context.Context, request AdoptProjectQualityGateRequestObject) (AdoptProjectQualityGateResponseObject, error)
 	UpdateProjectQualityGate(ctx context.Context, request UpdateProjectQualityGateRequestObject) (UpdateProjectQualityGateResponseObject, error)
 	GetProjectSource(ctx context.Context, request GetProjectSourceRequestObject) (GetProjectSourceResponseObject, error)
 	UploadProjectSource(ctx context.Context, request UploadProjectSourceRequestObject) (UploadProjectSourceResponseObject, error)
@@ -5048,13 +5393,10 @@ func (sh *strictHandler) FinalizeCaseFile(w http.ResponseWriter, r *http.Request
 
 	var body FinalizeCaseFileJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-			return
-		}
-	} else {
-		request.Body = &body
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
 	}
+	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.FinalizeCaseFile(ctx, request.(FinalizeCaseFileRequestObject))
@@ -5609,6 +5951,38 @@ func (sh *strictHandler) ListProjectCaseFiles(w http.ResponseWriter, r *http.Req
 	}
 }
 
+func (sh *strictHandler) UpdateProjectDefaultBranch(w http.ResponseWriter, r *http.Request, key ProjectKey) {
+	var request UpdateProjectDefaultBranchRequestObject
+
+	request.Key = key
+
+	var body UpdateProjectDefaultBranchJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateProjectDefaultBranch(ctx, request.(UpdateProjectDefaultBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateProjectDefaultBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateProjectDefaultBranchResponseObject); ok {
+		if err := validResponse.VisitUpdateProjectDefaultBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 func (sh *strictHandler) UpdateProjectLanguages(w http.ResponseWriter, r *http.Request, key ProjectKey) {
 	var request UpdateProjectLanguagesRequestObject
 
@@ -5693,6 +6067,38 @@ func (sh *strictHandler) FileProjectPleading(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FileProjectPleadingResponseObject); ok {
 		if err := validResponse.VisitFileProjectPleadingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+func (sh *strictHandler) AdoptProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey) {
+	var request AdoptProjectQualityGateRequestObject
+
+	request.Key = key
+
+	var body AdoptProjectQualityGateJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdoptProjectQualityGate(ctx, request.(AdoptProjectQualityGateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdoptProjectQualityGate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdoptProjectQualityGateResponseObject); ok {
+		if err := validResponse.VisitAdoptProjectQualityGateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -241,6 +241,15 @@ func TestAdoptKeepsTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
 	assert.InDelta(t, 70, percent, 0.001)
 }
 
+func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {
+	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
+
+	current.Forget()
+
+	assert.True(t, current.Standing().IsEmpty())
+	assert.Empty(t, current.Standing().ViolationIDs())
+}
+
 func TestCompareClassifiesAgainstTheStanding(t *testing.T) {
 	current := seeded(t, snap([]string{"known", "gone"}, nil, standing.Unmeasured()))
 
@@ -301,4 +310,23 @@ func TestBaselineWithoutHistoryClassifiesEveryFindingAsNew(t *testing.T) {
 	assert.Len(t, result.NewFindings(), 1)
 	assert.Empty(t, result.ExistingFindings())
 	assert.Zero(t, result.ResolvedCount())
+}
+
+func TestCompareViolationsClassifiesAgainstTheKnownViolations(t *testing.T) {
+	known := seeded(t, snap(nil, []string{"rule:a:b", "rule:c:d"}, standing.Unmeasured()))
+
+	classified := known.CompareViolations([]string{"rule:a:b", "rule:e:f"})
+
+	assert.Equal(t, map[string]bool{"rule:e:f": true}, classified.NewIdentifiers())
+	assert.Equal(t, 1, classified.ExistingCount())
+	assert.Equal(t, 1, classified.ResolvedCount())
+}
+
+func TestCompareViolationsCountsEveryViolationAsNewWhenTheBaselineDoesNotKnowThem(t *testing.T) {
+	unknown := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
+
+	classified := unknown.CompareViolations([]string{"rule:a:b"})
+
+	assert.Equal(t, map[string]bool{"rule:a:b": true}, classified.NewIdentifiers())
+	assert.Zero(t, classified.ResolvedCount())
 }

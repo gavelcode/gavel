@@ -19,6 +19,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -278,4 +279,46 @@ func TestExecute_ViewExposesProjectBridges(t *testing.T) {
 	assert.Equal(t, loadgavelspace.BridgeView{
 		Name: "shellcheck", Aspect: "//tools/lint:shellcheck.bzl%shellcheck_gavel", SARIFSuffix: ".shellcheck.sarif", BuildFlags: []string{"--flag"},
 	}, result.View.Projects[0].Bridges[0])
+}
+
+func TestExecute_ViewExposesTheCompleteGateRules(t *testing.T) {
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	require.NoError(t, err)
+	quality, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 500),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 500),
+		gatepolicy.WithMinResolved(2))
+	require.NoError(t, err)
+	coverage, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80), gatepolicy.WithMinDelta(-1.5))
+	require.NoError(t, err)
+	license, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"}))
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{quality, coverage, license})
+	require.NoError(t, err)
+	project.EnforceGate(policy, time.Now())
+	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, "myrepo"))
+	require.NoError(t, err)
+	h := loadgavelspace.NewHandler(&fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{project}})
+	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), q)
+
+	require.NoError(t, err)
+	rules := result.View.Projects[0].GateRules
+	require.Len(t, rules, 3)
+	minResolved := 2
+	minDelta := -1.5
+	assert.Equal(t, loadgavelspace.GateRuleView{
+		Subtype: "code_quality", Strategy: "count_by_severity",
+		Thresholds:  map[string]float64{"maxError": 0, "maxWarning": 500, "maxNote": 500},
+		MinResolved: &minResolved,
+	}, rules[0])
+	assert.Equal(t, loadgavelspace.GateRuleView{
+		Subtype: "coverage", Strategy: "min_percentage",
+		Thresholds: map[string]float64{"min": 80}, MinDelta: &minDelta,
+	}, rules[1])
+	assert.Equal(t, []string{"GPL-3.0"}, rules[2].Forbidden)
 }

@@ -804,6 +804,32 @@ func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
 	assert.False(t, unmeasured)
 }
 
+func newCodeEvidenceOf(result collectevidence.Result) *evidencedto.NewCodeCoverage {
+	for _, evidence := range result.Evidences {
+		if evidence.NewCodeCoverage != nil {
+			return evidence.NewCodeCoverage
+		}
+	}
+	return nil
+}
+
+func TestExecute_NoChangedLinesYieldsNewCodeCoverageEvidenceWithNothingCoverable(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{}})
+
+	require.NoError(t, err)
+	measured := newCodeEvidenceOf(result)
+	require.NotNil(t, measured)
+	assert.Zero(t, measured.CoverableLines)
+	assert.Zero(t, measured.CoveredLines)
+}
+
+func TestExecute_UnknownChangedLinesYieldNoNewCodeCoverageEvidence(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("no base")})
+
+	require.NoError(t, err)
+	assert.Nil(t, newCodeEvidenceOf(result))
+}
+
 func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},

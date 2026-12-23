@@ -3,9 +3,9 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "services",
     srcs = [
+        "baseline_of.go",
         "judging_policies.go",
         "record_baseline.go",
-        "reference_baseline.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/services",
     visibility = ["//visibility:public"],
@@ -24,8 +24,8 @@ go_library(
 go_test(
     name = "services_test",
     srcs = [
+        "baseline_of_test.go",
         "record_baseline_test.go",
-        "reference_baseline_test.go",
     ],
     deps = [
         ":services",

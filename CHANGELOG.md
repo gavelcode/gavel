@@ -1,7 +1,37 @@
 ## Unreleased
 
+### Breaking
+
+- **A run with a server is judged by the server.** Update the CLI and the
+  server together: an older CLI is refused with `400` on finalize. With
+  `--server`, `GAVEL_SERVER_URL` or `server.url`, the command ends with the
+  verdict of the quality gate stored on the server, fails if the server
+  cannot judge the run, and no longer writes `.gavel/baseline/`. Before, the
+  CLI judged locally and the server stored its verdict.
+  `--require-submit` is still accepted and changes nothing.
+
+### Server
+
+- **Added: `POST /projects/{key}/quality-gate`** sets the first gate (`201`,
+  or `409` when the project has rules) with the `project_sync` scope or an
+  administrator; `PUT` stays administrator only.
+- **Added: `default_branch` on `POST /projects`** and
+  `PUT /projects/{key}/default-branch` (administrator).
+- **Changed: finalize takes `tests`, `coverage_gap` and `new_code_gap`**
+  instead of a verdict and counters, and the `tool_execution` evidence
+  subtype is accepted on ingest.
+- **Changed: on the server a rule without evidence fails.** Every rule of the
+  gate needs the evidence of its subject (`no <subject> evidence was
+  submitted`); a local run keeps passing such a rule.
+- **Fixed: the server judges against the default branch baseline.**
+  `min_resolved` and `min_delta` gave different results on a second push of
+  the same branch, and architecture violations already in the baseline counted.
+
 ### CLI
 
+- **Added: the first run against a server without a gate sets it from
+  `gavel.yaml`** and says so; `--json` prints the notice on stderr.
+- **Added: `judged_by` (`local` or `server`) per project in `--json`.**
 - **Fixed: only files inside the workspace are uploaded to the server.** A
   finding path such as `../../secret`, an absolute path or a symlink leaving
   the workspace made `gavel judge --server` read that file and send its

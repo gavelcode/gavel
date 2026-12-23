@@ -3,6 +3,7 @@ package create
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -46,6 +47,15 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("new project: %w", err)
 	}
 
+	if requested := cmd.DefaultBranch(); requested != "" {
+		branch, err := valueobjects.NewBranch(requested)
+		if err != nil {
+			return Result{}, fmt.Errorf("new project: %w", err)
+		}
+		if _, err := project.FollowDefaultBranch(branch, time.Now().UTC()); err != nil {
+			return Result{}, fmt.Errorf("new project: %w", err)
+		}
+	}
 	events := project.Events()
 	project.ClearEvents()
 

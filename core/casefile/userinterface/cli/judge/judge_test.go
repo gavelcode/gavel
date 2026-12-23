@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -71,13 +73,10 @@ func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed,
 	return p.result, nil
 }
 
-func newTestDeps(findingsParser parsefind.Parser, coverageParser parsecov.Parser) deps {
+func newTestDeps() deps {
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
-
-	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
-	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
@@ -85,8 +84,6 @@ func newTestDeps(findingsParser parsefind.Parser, coverageParser parsecov.Parser
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	return deps{
-		findings:         findingsHandler,
-		coverage:         coverageHandler,
 		submitH:          submitHandler,
 		collectEvH:       nil,
 		baselines:        baselines,
@@ -166,15 +163,15 @@ func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 var _ StructureVerifier = stubStructureVerifier{}
 
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil, stubServerConnector, stubSourceReader))
+		NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil, stubServerConnector, stubSourceReader))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -183,8 +180,8 @@ func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
-			dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+			dependencies := newTestDeps()
+			cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -193,8 +190,8 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 }
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -206,42 +203,17 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 }
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
 	assert.Equal(t, "", flag.DefValue)
 }
 
-func TestIngestFindings_ReturnsEvidence(t *testing.T) {
-	filePath, err := finding.NewFingerprintID("test-fingerprint-001")
-	require.NoError(t, err)
-	parser := stubFindingsParser{
-		results: []parsefind.Parsed{
-			{
-				RuleID:        "unused-var",
-				Severity:      finding.SeverityWarning,
-				FilePath:      "main.go",
-				Line:          10,
-				Message:       "unused variable",
-				FingerprintID: filePath,
-			},
-		},
-	}
-	dependencies := newTestDeps(parser, stubCoverageParser{})
-
-	cmd, err := parsefind.NewQuery([]byte(`{"runs":[]}`), "sarif", "test-tool", "code_quality")
-	require.NoError(t, err)
-
-	result, err := dependencies.findings.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	assert.NotEqual(t, evidencedto.Evidence{}, result.Evidence)
-}
-
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -249,8 +221,8 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 }
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -258,8 +230,8 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 }
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -275,9 +247,9 @@ func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 }
 
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+		NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 	})
 }
 
@@ -363,8 +335,6 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	}
 
 	return deps{
-		findings:         findingsHandler,
-		coverage:         coverageHandler,
 		submitH:          submitHandler,
 		collectEvH:       collectEvH,
 		loadWorkspace:    loadWsH,
@@ -649,11 +619,10 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 		},
 	}
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
-	dependencies.findings = findingsHandler
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&findingsCollectorWithData{findings: findingsParser.results, parser: findingsHandler},
-		nil, nil, findingsHandler, dependencies.coverage, nil,
+		nil, nil, findingsHandler, testCoverageHandler(), nil,
 	)
 
 	cmd := newQuickCommand(dependencies)
@@ -745,9 +714,9 @@ func TestEmitResults_FirstRunHintWriteError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestEmitResults_ServerWarningWriteError(t *testing.T) {
+func TestEmitResults_JudgedByServerWriteError(t *testing.T) {
 	results := []pipeline.Result{
-		{Name: "core", Verdict: "pass", ServerFailed: true},
+		{Name: "core", Verdict: "pass", JudgedBy: pipeline.JudgedByServer, ServerURL: "https://gavel.example"},
 	}
 	opts := Options{JSONOutput: false}
 
@@ -813,8 +782,6 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	collectEvH := collectevidence.NewHandler(stubFindingsCollector{}, nil, nil, findingsHandler, coverageHandler, nil)
 
 	dependencies := deps{
-		findings:   findingsHandler,
-		coverage:   coverageHandler,
 		submitH:    submitHandler,
 		collectEvH: collectEvH,
 		log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -867,7 +834,7 @@ func TestRun_CollectEvidenceError(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&failingCollector{err: errors.New("collect failed")},
-		nil, nil, dependencies.findings, dependencies.coverage, nil,
+		nil, nil, testFindingsHandler(), testCoverageHandler(), nil,
 	)
 
 	workspace := t.TempDir()
@@ -901,7 +868,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&buildWarningCollector{},
-		nil, nil, dependencies.findings, dependencies.coverage, nil,
+		nil, nil, testFindingsHandler(), testCoverageHandler(), nil,
 	)
 
 	workspace := t.TempDir()
@@ -966,12 +933,12 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 }
 
 func TestNewRunner_PanicsWithoutConnectorOrSources(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, nil, stubSourceReader)
+		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, nil, stubSourceReader)
 	})
 	assert.Panics(t, func() {
-		NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, nil)
+		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, nil)
 	})
 }
 
@@ -1145,7 +1112,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
-	writeCmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+	writeCmd := NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
 		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil, stubServerConnector, stubSourceReader))
 
 	var buf bytes.Buffer
@@ -1281,7 +1248,7 @@ func runJudgeWithCoverage(t *testing.T, proj projectagg.Project, coverage collec
 	dependencies := newRunDeps(t, finder)
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, coverage, nil,
-		dependencies.findings, dependencies.coverage, nil,
+		testFindingsHandler(), testCoverageHandler(), nil,
 	)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1421,7 +1388,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 	if len(args) > 0 && args[0] == lintVerb {
 		return newQuickCommand(dependencies), args[1:]
 	}
-	return NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
+	return NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
 		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil, stubServerConnector, stubSourceReader)), args
 }
 
@@ -1497,8 +1464,8 @@ func TestEmitLCOV_WriteError(t *testing.T) {
 }
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
-	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)
@@ -1507,4 +1474,238 @@ func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+func testFindingsHandler() *parsefind.Handler {
+	return parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
+}
+
+func testCoverageHandler() *parsecov.Handler {
+	return parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}})
+}
+
+func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {
+	var out bytes.Buffer
+	results := []pipeline.Result{
+		{Name: "core", Verdict: "fail", JudgedBy: pipeline.JudgedByServer, ServerURL: "https://gavel.example"},
+		{Name: "cli", Verdict: "pass", JudgedBy: pipeline.JudgedByLocal},
+	}
+
+	require.NoError(t, emitResults(&out, results, Options{Summary: true}, time.Now()))
+
+	assert.Equal(t, 1, strings.Count(out.String(), "judged by the quality gate of https://gavel.example"))
+}
+
+type judgingServer struct {
+	sendtoserver.Server
+	judgement sendtoserver.Judgement
+	hasGate   bool
+	failAt    error
+	adopted   []sendtoserver.Gate
+	opened    []string
+}
+
+func (s *judgingServer) FindProject(_ context.Context, _ string) (sendtoserver.ProjectInfo, error) {
+	return sendtoserver.ProjectInfo{ID: "550e8400-e29b-41d4-a716-446655440000", DefaultBranch: "main", HasGate: s.hasGate}, nil
+}
+
+func (s *judgingServer) AdoptGate(_ context.Context, _ string, gate sendtoserver.Gate) error {
+	s.adopted = append(s.adopted, gate)
+	return nil
+}
+
+func (s *judgingServer) OpenCaseFile(_ context.Context, _, _, _ string, fresh bool) (string, error) {
+	s.opened = append(s.opened, fmt.Sprint(fresh))
+	return "660e8400-e29b-41d4-a716-446655440000", s.failAt
+}
+
+func (s *judgingServer) IngestEvidence(context.Context, string, evidencedto.Evidence) error {
+	return nil
+}
+
+func (s *judgingServer) Finalize(context.Context, string, sendtoserver.Report) (sendtoserver.Judgement, error) {
+	return s.judgement, nil
+}
+
+func (s *judgingServer) UploadSource(context.Context, string, string, []sendtoserver.SourceFile) error {
+	return nil
+}
+
+func (s *judgingServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+	return &preparebaseline.RemoteBaseline{}, nil
+}
+
+func newDelegatedCommand(t *testing.T, server *judgingServer, proj projectagg.Project, args ...string) (*bytes.Buffer, deps, error) {
+	t.Helper()
+	var buf bytes.Buffer
+	dependencies, err := runDelegated(t, server, proj, &buf, &buf, args...)
+	return &buf, dependencies, err
+}
+
+func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
+	return runDelegatedSeeded(t, server, proj, nil, out, errOut, args...)
+}
+
+func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
+	gs := newGavelspace(t, "test")
+	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	if seed != nil {
+		seed(dependencies)
+	}
+	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	opts := RunOptions{}
+	cmd := &cobra.Command{
+		Use: "judge",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return run(cmd, opts, dependencies)
+		},
+	}
+	RegisterFlags(cmd, &opts.Options)
+	cmd.SetOut(out)
+	cmd.SetErr(errOut)
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		return dependencies, fmt.Errorf("run judge: %w", err)
+	}
+	return dependencies, nil
+}
+
+func TestRun_SaysItSetTheGateOfTheServerOnTheFirstRunOnly(t *testing.T) {
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProjectWithGate(t, "core", "//core/...")
+
+	first, _, err := newDelegatedCommand(t, server, proj)
+	require.NoError(t, err)
+	server.hasGate = true
+	second, _, err := newDelegatedCommand(t, server, proj)
+	require.NoError(t, err)
+
+	assert.Contains(t, first.String(), "the server had no quality gate for core: it now uses the one in gavel.yaml")
+	assert.NotContains(t, second.String(), "quality gate for core")
+}
+
+func TestRun_AJSONRunSaysItSetTheGateOnStderrAndKeepsStdoutParseable(t *testing.T) {
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	var out, errOut bytes.Buffer
+
+	_, err := runDelegated(t, server, newProjectWithGate(t, "core", "//core/..."), &out, &errOut, "--json")
+
+	require.NoError(t, err)
+	assert.Contains(t, errOut.String(), "the server had no quality gate for core: it now uses the one in gavel.yaml")
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+}
+
+func TestRun_AServerJudgesTheRunAndFailsTheCommand(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{
+		Verdict: sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Detail: "70% (min 80%)"}}},
+	}}
+
+	proj := newProjectWithGate(t, "core", "//core/...")
+	buf, dependencies, err := newDelegatedCommand(t, server, proj)
+
+	require.ErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, buf.String(), "judged by the quality gate of http://gavel.example.com")
+	assert.Contains(t, buf.String(), "70% (min 80%)")
+	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts["main"])
+}
+
+func TestRun_AServerThatCannotJudgeFailsTheCommandWithItsReasonAndNoVerdict(t *testing.T) {
+	server := &judgingServer{hasGate: true, failAt: errors.New("connection refused")}
+
+	buf, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."))
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrVerdictFail)
+	assert.Contains(t, err.Error(), "http://gavel.example.com")
+	assert.Contains(t, err.Error(), "connection refused")
+	assert.NotContains(t, buf.String(), "PASS")
+	assert.NotContains(t, buf.String(), "judged by the quality gate of")
+}
+
+func TestRun_AJSONRunSaysItWasJudgedByTheServer(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	buf, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."), "--json")
+
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "server", got["projects"].([]any)[0].(map[string]any)["judged_by"])
+}
+
+func TestRun_AServerWithoutGateReceivesTheGateOfTheConfiguration(t *testing.T) {
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	_, _, err := newDelegatedCommand(t, server, newProjectWithGate(t, "core", "//core/..."))
+
+	require.NoError(t, err)
+	require.Len(t, server.adopted, 1)
+	require.Len(t, server.adopted[0].Rules, 1)
+	rule := server.adopted[0].Rules[0]
+	assert.Equal(t, "code_quality", rule.Subtype)
+	assert.Equal(t, "count_by_severity", rule.Strategy)
+	assert.Equal(t, map[string]float64{"maxError": 0, "maxWarning": 0, "maxNote": 0}, rule.Thresholds)
+}
+
+func TestRun_AbsoluteIsAFreshEvaluationOnTheServer(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	_, _, err := newDelegatedCommand(t, server, newProject(t, "core", "//core/..."), "--absolute")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"true"}, server.opened)
+}
+
+func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
+
+	buf, _, err := newDelegatedCommand(t, server, newProject(t, "core", "//core/..."), "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Empty(t, server.opened)
+	assert.NotContains(t, buf.String(), "judged by the quality gate of")
+}
+
+func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	_, _, err := newDelegatedCommand(t, server, newProject(t, "core", "//core/..."), "--require-submit", "--no-baseline-update")
+
+	require.NoError(t, err)
+}
+
+func TestRun_ADelegatedRunNeverComparesAgainstTheLocalBaseline(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	seed := func(dependencies deps) {
+		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, seed, &out, &out)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "no previous baseline")
+	assert.NotContains(t, out.String(), "baseline (local)")
+}
+
+func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigured(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	seed := func(dependencies deps) {
+		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, nil))
+	}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, seed, &out, &out, "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "baseline (local)")
 }

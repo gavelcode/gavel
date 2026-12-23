@@ -10,9 +10,16 @@ type Command struct {
 	key           string
 	name          string
 	targetPattern string
+	defaultBranch string
 }
 
-func NewCommand(tenantID, key, name, targetPattern string) (Command, error) {
+type Option func(*Command)
+
+func WithDefaultBranch(branch string) Option {
+	return func(c *Command) { c.defaultBranch = branch }
+}
+
+func NewCommand(tenantID, key, name, targetPattern string, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
@@ -25,10 +32,15 @@ func NewCommand(tenantID, key, name, targetPattern string) (Command, error) {
 	if strings.TrimSpace(targetPattern) == "" {
 		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
 	}
-	return Command{tenantID: tenantID, key: key, name: name, targetPattern: targetPattern}, nil
+	cmd := Command{tenantID: tenantID, key: key, name: name, targetPattern: targetPattern}
+	for _, opt := range opts {
+		opt(&cmd)
+	}
+	return cmd, nil
 }
 
 func (c Command) TenantID() string      { return c.tenantID }
 func (c Command) Key() string           { return c.key }
 func (c Command) Name() string          { return c.name }
 func (c Command) TargetPattern() string { return c.targetPattern }
+func (c Command) DefaultBranch() string { return c.defaultBranch }

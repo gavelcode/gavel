@@ -105,25 +105,20 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if !ok {
 		return gen.FinalizeCaseFile401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	if req.Body == nil || req.Body.Verdict.Outcome == "" {
-		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("verdict is required")}, nil
+	if req.Body == nil || !validTests(string(req.Body.Tests)) {
+		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(outdatedClientMessage)}, nil
 	}
 
-	var rulingInputs []finalize.RulingInput
-	if req.Body.Verdict.Rulings != nil {
-		for _, r := range *req.Body.Verdict.Rulings {
-			rulingInputs = append(rulingInputs, finalize.RulingInput{
-				Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail,
-			})
-		}
+	reported := finalize.Reported{Tests: string(req.Body.Tests)}
+	if req.Body.CoverageGap != nil {
+		reported.CoverageGap = string(*req.Body.CoverageGap)
 	}
-
+	if req.Body.NewCodeGap != nil {
+		reported.NewCodeGap = *req.Body.NewCodeGap
+	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     string(req.Body.Verdict.Outcome),
-			Rulings:     rulingInputs,
-			EvaluatedAt: req.Body.Verdict.EvaluatedAt,
-		}),
+		finalize.WithReported(reported),
+		finalize.WithSubmittedEvidenceRequired(),
 	)
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
@@ -154,6 +149,17 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 			HasTracking:     res.Counters.HasTracking,
 		},
 	}, nil
+}
+
+const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"
+
+func validTests(tests string) bool {
+	switch tests {
+	case "passed", "failed", "incomplete", "not_run":
+		return true
+	default:
+		return false
+	}
 }
 
 func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
@@ -248,8 +254,20 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 		dto.Architecture = &evidencedto.Architecture{Violations: violations}
 	}
 
-	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil {
-		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture")
+	if input.ToolExecution != nil {
+		failures := make([]evidencedto.ToolFailure, 0, len(input.ToolExecution.Failures))
+		for _, failed := range input.ToolExecution.Failures {
+			failure := evidencedto.ToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded}
+			if failed.Provenance != nil {
+				failure.Provenance = string(*failed.Provenance)
+			}
+			failures = append(failures, failure)
+		}
+		dto.ToolExecution = &evidencedto.ToolExecution{Failures: failures}
+	}
+
+	if dto.Findings == nil && dto.Coverage == nil && dto.NewCodeCoverage == nil && dto.License == nil && dto.Architecture == nil && dto.ToolExecution == nil {
+		return evidencedto.Evidence{}, fmt.Errorf("evidence content missing: populate one of findings, coverage, new_code_coverage, license, architecture, tool_execution")
 	}
 	return dto, nil
 }

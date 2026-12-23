@@ -43,7 +43,12 @@ type BridgeView struct {
 }
 
 type GateRuleView struct {
-	Subtype string
+	Subtype     string
+	Strategy    string
+	Thresholds  map[string]float64
+	Forbidden   []string
+	MinResolved *int
+	MinDelta    *float64
 }
 
 type ArchPolicyView struct {
@@ -79,9 +84,14 @@ func buildView(gavelspace gavelspaceagg.Gavelspace, projects []projectagg.Projec
 		}
 
 		var rules []GateRuleView
-		for _, r := range project.GatePolicy().Rules() {
+		for _, rule := range project.GatePolicy().Rules() {
 			rules = append(rules, GateRuleView{
-				Subtype: r.Subtype(),
+				Subtype:     rule.Subtype(),
+				Strategy:    rule.Strategy(),
+				Thresholds:  rule.Thresholds(),
+				Forbidden:   rule.Forbidden(),
+				MinResolved: rule.MinResolved(),
+				MinDelta:    rule.MinDelta(),
 			})
 		}
 

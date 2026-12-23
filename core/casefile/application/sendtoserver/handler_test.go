@@ -7,269 +7,305 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
-const emptySARIF = `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"gavel","informationUri":"https://gavel.dev","rules":[]}},"results":[]}]}`
-
-var evaluatedAt = time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC)
-
 type fixture struct {
-	server   *fakeServer
-	findings *recordingFindingsParser
-	coverage *recordingCoverageParser
-	logs     *bytes.Buffer
-	handler  *sendtoserver.Handler
+	server  *fakeServer
+	logs    *bytes.Buffer
+	handler *sendtoserver.Handler
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	server := newFakeServer()
-	findings := &recordingFindingsParser{}
-	coverage := &recordingCoverageParser{}
 	logs := &bytes.Buffer{}
-	handler := sendtoserver.NewHandler(
-		server,
-		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findings}),
-		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverage}),
-		directoryReader{},
-		sendtoserver.WithLogger(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))),
-		sendtoserver.WithClock(func() time.Time { return evaluatedAt }),
-	)
-	return fixture{server: server, findings: findings, coverage: coverage, logs: logs, handler: handler}
+	handler := sendtoserver.NewHandler(server, directoryReader{},
+		sendtoserver.WithLogger(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))))
+	return fixture{server: server, logs: logs, handler: handler}
 }
 
-func command(t *testing.T, evidence sendtoserver.Evidence, opts ...sendtoserver.CommandOption) sendtoserver.Command {
+func command(t *testing.T, evidences []evidencedto.Evidence, opts ...sendtoserver.CommandOption) sendtoserver.Command {
 	t.Helper()
-	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", evidence,
-		sendtoserver.Verdict{Outcome: "pass"}, sendtoserver.Counters{}, opts...)
+	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", evidences, sendtoserver.Report{Tests: "passed"}, opts...)
 	require.NoError(t, err)
 	return cmd
 }
 
-func sarifFile(source string) sendtoserver.RawEvidence {
-	return sendtoserver.RawEvidence{Format: "sarif", Source: source, Data: []byte(`{}`)}
+func evidenceOf(subtype, source string) evidencedto.Evidence {
+	return evidencedto.Evidence{Subtype: subtype, Source: source}
 }
 
-func TestExecute_SendsTheRunToTheServerInOrder(t *testing.T) {
+func TestExecute_SendsTheRunToTheServerInOrderAndReturnsItsJudgement(t *testing.T) {
 	setup := newFixture(t)
-	architecture := &evidencedto.Evidence{Subtype: "architecture", Source: "archtest", Architecture: &evidencedto.Architecture{}}
-	cmd := command(t, sendtoserver.Evidence{
-		SARIF:        []sendtoserver.RawEvidence{sarifFile("tool.sarif")},
-		LCOV:         []byte("SF:a.go\nDA:1,1\nend_of_record\n"),
-		Architecture: architecture,
-	})
+	setup.server.judgement = sendtoserver.Judgement{
+		Verdict:  sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Detail: "70% (min 80%)"}}},
+		Counters: sendtoserver.Counters{FindingsCount: 3, NewCount: 1, HasTracking: true},
+	}
+	evidences := []evidencedto.Evidence{evidenceOf("code_quality", "tool.sarif"), evidenceOf("coverage", "coverage.lcov"), evidenceOf("architecture", "archtest")}
 
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	result, err := setup.handler.Execute(context.Background(), command(t, evidences))
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"find", "open", "ingest", "ingest", "ingest", "finalize"}, setup.server.calls)
-	require.Len(t, setup.server.ingested, 3)
-	assert.Equal(t, "tool.sarif", setup.server.ingested[0].Source)
-	assert.Equal(t, "coverage.lcov", setup.server.ingested[1].Source)
-	assert.Equal(t, "architecture", setup.server.ingested[2].Subtype)
-	assert.Equal(t, []string{projectID + "|abc123|main"}, setup.server.opened)
+	assert.Equal(t, []string{projectID + "|abc123|main|false"}, setup.server.opened)
+	assert.Equal(t, setup.server.judgement, result.Judgement)
+	assert.Equal(t, []sendtoserver.Report{{Tests: "passed"}}, setup.server.reported)
 }
 
-func TestExecute_SendsAnEmptyReportWhenNothingWasCollected(t *testing.T) {
+func TestExecute_SendsNoEvidenceWhenNothingWasCollected(t *testing.T) {
 	setup := newFixture(t)
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
 
 	require.NoError(t, err)
-	require.Len(t, setup.server.ingested, 1)
-	assert.Equal(t, "backend.empty.sarif", setup.server.ingested[0].Source)
-	assert.Equal(t, "code_quality", setup.server.ingested[0].Subtype)
-	require.Len(t, setup.findings.data, 1)
-	assert.JSONEq(t, emptySARIF, string(setup.findings.data[0]))
+	assert.Empty(t, setup.server.ingested)
 }
 
-func TestExecute_SendsTheCoverageAloneWithoutTheEmptyReport(t *testing.T) {
+func TestExecute_OpensAFreshEvaluationWhenAbsolute(t *testing.T) {
 	setup := newFixture(t)
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{LCOV: []byte("SF:a.go\nDA:1,1\nend_of_record\n")}))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithAbsolute()))
 
 	require.NoError(t, err)
-	require.Len(t, setup.server.ingested, 1)
-	assert.Equal(t, "coverage.lcov", setup.server.ingested[0].Source)
-	assert.Equal(t, "coverage", setup.server.ingested[0].Subtype)
-	assert.Empty(t, setup.findings.data)
+	assert.Equal(t, []string{projectID + "|abc123|main|true"}, setup.server.opened)
 }
 
-func TestExecute_SkipsEvidenceFilesOfFormatSource(t *testing.T) {
+func TestExecute_ReportsWhatTheClientCouldNotMeasure(t *testing.T) {
 	setup := newFixture(t)
-	evidence := sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{{Format: "source", Source: "x", Data: []byte("x")}, sarifFile("tool.sarif")}}
+	report := sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true}
+	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", nil, report)
+	require.NoError(t, err)
 
-	_, err := setup.handler.Execute(context.Background(), command(t, evidence))
+	_, err = setup.handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	require.Len(t, setup.server.ingested, 1)
-	assert.Equal(t, "tool.sarif", setup.server.ingested[0].Source)
+	assert.Equal(t, []sendtoserver.Report{report}, setup.server.reported)
 }
 
-func TestExecute_KeepsTheBridgeProvenanceOfRawFiles(t *testing.T) {
-	setup := newFixture(t)
-	fingerprint, err := finding.NewFingerprintID("fp")
-	require.NoError(t, err)
-	setup.findings.results = []parsefind.Parsed{{RuleID: "r", Severity: finding.SeverityWarning, FilePath: "a.sh", Line: 1, FingerprintID: fingerprint}}
-	file := sarifFile("shellcheck")
-	file.Provenance = "bridge"
-
-	_, err = setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{file}}))
-
-	require.NoError(t, err)
-	require.Len(t, setup.server.ingested, 1)
-	require.Len(t, setup.server.ingested[0].Findings, 1)
-	assert.Equal(t, "bridge", setup.server.ingested[0].Findings[0].Provenance)
-	assert.Equal(t, "shellcheck", setup.server.ingested[0].Findings[0].Tool)
-}
-
-func TestExecute_RejectsAnUnknownEvidenceFormat(t *testing.T) {
-	setup := newFixture(t)
-	evidence := sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{{Format: "xml", Source: "a.xml", Data: []byte("<a/>")}}}
-
-	_, err := setup.handler.Execute(context.Background(), command(t, evidence))
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `parse xml evidence "a.xml"`)
-	assert.Contains(t, err.Error(), `unknown evidence format "xml"`)
-}
-
-func TestExecute_CreatesTheProjectWhenTheServerDoesNotKnowIt(t *testing.T) {
+func TestExecute_CreatesTheProjectWithItsDefaultBranchWhenTheServerDoesNotKnowIt(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.found = false
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithTargetPattern("//backend/...")))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithTargetPattern("//backend/..."), sendtoserver.WithDefaultBranch("master")))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"find", "create", "open", "ingest", "finalize"}, setup.server.calls)
-	assert.Equal(t, []string{"backend|backend|//backend/..."}, setup.server.created)
+	assert.Equal(t, []string{"backend|backend|//backend/...|master"}, setup.server.created)
+	assert.Equal(t, []string{"find", "create", "open", "finalize"}, setup.server.calls)
 }
 
 func TestExecute_CreatesTheProjectWithTheWholeWorkspaceWhenNoPatternIsGiven(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.found = false
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"backend|backend|//..."}, setup.server.created)
+	assert.Equal(t, []string{"backend|backend|//...|"}, setup.server.created)
 }
 
-func TestExecute_ReportsTheCreationFailureWhenTheProjectCannotBeFetchedNorCreated(t *testing.T) {
+func TestExecute_FailsWithoutCreatingAProjectWhenTheServerCannotBeAsked(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.failAt["find"] = errServer
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.ErrorIs(t, err, errServer)
+	assert.Equal(t, []string{"find"}, setup.server.calls)
+}
+
+func TestExecute_FailsWhenTheProjectCannotBeCreated(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.found = false
 	setup.server.failAt["create"] = errServer
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
 
 	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), "fetch project")
-	assert.Equal(t, []string{"find", "create"}, setup.server.calls)
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_UsesTheProjectAnotherRunCreatedFirst(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.found = false
+	setup.server.failAt["create"] = sendtoserver.ErrProjectAlreadyExists
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"find", "create", "find", "open", "finalize"}, setup.server.calls)
+}
+
+func TestExecute_SaysWhatIsMissingWhenTheTokenMayNotCreateTheProject(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.found = false
+	setup.server.failAt["create"] = sendtoserver.ErrForbidden
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+	assert.Contains(t, err.Error(), "the token may not create the project backend on the server: use an administrator's token with the project_sync scope, or ask an administrator to create it")
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_SaysWhatIsMissingWhenTheTokenMayNotSetTheFirstGate(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.failAt["adopt"] = sendtoserver.ErrForbidden
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gateOf("code_quality"))))
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+	assert.Contains(t, err.Error(), "the project backend has no quality gate on the server and the token may not set it: use an administrator's token with the project_sync scope, or ask an administrator to set it")
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_NamesEachFailingStepOnce(t *testing.T) {
+	steps := map[string]string{"find": "fetch project", "create": "create project", "adopt": "set quality gate", "open": "open case file", "ingest": "ingest coverage evidence", "finalize": "finalize case file"}
+	for failing, text := range steps {
+		setup := newFixture(t)
+		setup.server.found = failing != "create"
+		setup.server.failAt[failing] = errServer
+
+		_, err := setup.handler.Execute(context.Background(), command(t, []evidencedto.Evidence{evidenceOf("coverage", "c")}, sendtoserver.WithGate(gateOf("code_quality"))))
+
+		require.Error(t, err, failing)
+		assert.Equal(t, text+": server unavailable", err.Error(), failing)
+	}
+}
+
+func gateOf(subtype string) sendtoserver.Gate {
+	return sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: subtype, Strategy: "zero_tolerance"}}}
+}
+
+func TestExecute_SetsTheGateOfTheConfigurationWhenTheServerHasNone(t *testing.T) {
+	setup := newFixture(t)
+	gate := gateOf("code_quality")
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gate)))
+
+	require.NoError(t, err)
+	assert.Equal(t, []sendtoserver.Gate{gate}, setup.server.adopted)
+	assert.Equal(t, []string{"find", "adopt", "open", "finalize"}, setup.server.calls)
+}
+
+func TestExecute_ReportsTheGateItSetOnlyWhenItSetOne(t *testing.T) {
+	withoutGate := newFixture(t)
+	withGate := newFixture(t)
+	withGate.server.hasGate = true
+	raced := newFixture(t)
+	raced.server.failAt["adopt"] = sendtoserver.ErrGateAlreadySet
+	gate := sendtoserver.WithGate(gateOf("code_quality"))
+
+	set, err := withoutGate.handler.Execute(context.Background(), command(t, nil, gate))
+	require.NoError(t, err)
+	existing, err := withGate.handler.Execute(context.Background(), command(t, nil, gate))
+	require.NoError(t, err)
+	lost, err := raced.handler.Execute(context.Background(), command(t, nil, gate))
+	require.NoError(t, err)
+
+	assert.True(t, set.GateAdopted)
+	assert.False(t, existing.GateAdopted)
+	assert.False(t, lost.GateAdopted)
+}
+
+func TestExecute_NeverOverwritesAGateTheServerAlreadyHas(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.hasGate = true
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gateOf("code_quality"))))
+
+	require.NoError(t, err)
+	assert.Empty(t, setup.server.adopted)
+}
+
+func TestExecute_SendsNoGateWhenTheConfigurationHasNone(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(sendtoserver.Gate{})))
+
+	require.NoError(t, err)
+	assert.Empty(t, setup.server.adopted)
+	assert.NotContains(t, setup.server.calls, "adopt")
+}
+
+func TestExecute_AcceptsAGateAnotherRunSetFirst(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.failAt["adopt"] = sendtoserver.ErrGateAlreadySet
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gateOf("code_quality"))))
+
+	require.NoError(t, err)
+	assert.Contains(t, setup.server.calls, "finalize")
+}
+
+func TestExecute_FailsWhenTheGateCannotBeSet(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.failAt["adopt"] = errServer
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gateOf("code_quality"))))
+
+	require.ErrorIs(t, err, errServer)
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_SaysWhenTheDefaultBranchOfTheServerDiffers(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.defaultBranch = "master"
+
+	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithDefaultBranch("main")))
+
+	require.NoError(t, err)
+	assert.Equal(t, "master", result.ServerDefaultBranch)
+}
+
+func TestExecute_SaysNothingWhenTheDefaultBranchesAgree(t *testing.T) {
+	setup := newFixture(t)
+
+	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithDefaultBranch("main")))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.ServerDefaultBranch)
 }
 
 func TestExecute_StopsWhenTheCaseFileCannotBeOpened(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.failAt["open"] = errServer
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}))
+	_, err := setup.handler.Execute(context.Background(), command(t, []evidencedto.Evidence{evidenceOf("coverage", "c")}))
 
 	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), "open case file")
-	assert.Equal(t, []string{"find", "open"}, setup.server.calls)
+	assert.NotContains(t, setup.server.calls, "ingest")
 }
 
 func TestExecute_StopsWhenEvidenceCannotBeIngested(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.failAt["ingest"] = errServer
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{sarifFile("a.sarif"), sarifFile("b.sarif")}}))
+	_, err := setup.handler.Execute(context.Background(), command(t, []evidencedto.Evidence{evidenceOf("coverage", "c")}))
 
 	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), "ingest sarif evidence")
-	assert.Equal(t, []string{"find", "open", "ingest"}, setup.server.calls)
+	assert.NotContains(t, setup.server.calls, "finalize")
 }
 
-func TestExecute_StopsWhenArchitectureEvidenceCannotBeIngested(t *testing.T) {
-	setup := newFixture(t)
-	setup.server.failSubtype["architecture"] = errServer
-	architecture := &evidencedto.Evidence{Subtype: "architecture", Source: "archtest", Architecture: &evidencedto.Architecture{}}
-
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{sarifFile("a.sarif")}, Architecture: architecture}))
-
-	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), "ingest architecture evidence")
-	assert.Equal(t, []string{"find", "open", "ingest", "ingest"}, setup.server.calls)
-}
-
-func TestExecute_StopsWhenEvidenceCannotBeParsed(t *testing.T) {
-	setup := newFixture(t)
-	setup.findings.err = errServer
-
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{sarifFile("tool.sarif")}}))
-
-	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), `parse sarif evidence "tool.sarif"`)
-	assert.Equal(t, []string{"find", "open"}, setup.server.calls)
-}
-
-func TestExecute_StopsWhenCoverageCannotBeParsed(t *testing.T) {
-	setup := newFixture(t)
-	setup.coverage.err = errServer
-
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{LCOV: []byte("SF:a.go\n")}))
-
-	require.ErrorIs(t, err, errServer)
-	assert.Contains(t, err.Error(), `parse lcov evidence "coverage.lcov"`)
-}
-
-func TestExecute_StopsWhenTheSarifIsEmptyOfBytes(t *testing.T) {
-	setup := newFixture(t)
-	file := sendtoserver.RawEvidence{Format: "sarif", Source: "tool.sarif"}
-
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{SARIF: []sendtoserver.RawEvidence{file}}))
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `parse sarif evidence "tool.sarif"`)
-}
-
-func TestExecute_FinalizesWithTheVerdictAndTheCounters(t *testing.T) {
-	setup := newFixture(t)
-	verdict := sendtoserver.Verdict{Outcome: "fail", Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "60%"}}}
-	counters := sendtoserver.Counters{FindingsCount: 7, CoveragePercent: 60.5, HasTracking: true, NewCount: 2, ExistingCount: 4, ResolvedCount: 1}
-	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", sendtoserver.Evidence{}, verdict, counters)
-	require.NoError(t, err)
-
-	_, err = setup.handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	require.Len(t, setup.server.finalized, 1)
-	assert.Equal(t, "fail", setup.server.finalized[0].Outcome)
-	assert.Equal(t, verdict.Rulings, setup.server.finalized[0].Rulings)
-	assert.Equal(t, evaluatedAt, setup.server.finalized[0].EvaluatedAt)
-	assert.Equal(t, counters, setup.server.counters[0])
-}
-
-func TestExecute_ReportsAFinalizeFailureWithoutUploadingSources(t *testing.T) {
+func TestExecute_ReturnsNoJudgementWhenTheServerCannotFinalize(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.failAt["finalize"] = errServer
 	workspace := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o600))
-	cmd := command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles(workspace, []evidencedto.Finding{{FilePath: "a.go"}}))
+	pleading := sendtoserver.Pleading{Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b"}
 
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	result, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, []evidencedto.Finding{{FilePath: "a.go"}}), sendtoserver.WithPleading(pleading)))
 
 	require.ErrorIs(t, err, errServer)
+	assert.Equal(t, sendtoserver.Result{}, result)
 	assert.NotContains(t, setup.server.calls, "upload")
+	assert.NotContains(t, setup.server.calls, "pleading")
 }
 
 func TestExecute_UploadsTheFilesOfTheFindingsOnce(t *testing.T) {
@@ -279,7 +315,7 @@ func TestExecute_UploadsTheFilesOfTheFindingsOnce(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "b.go"), []byte("package b"), 0o600))
 	findings := []evidencedto.Finding{{FilePath: "a.go"}, {FilePath: ""}, {FilePath: "a.go"}, {FilePath: "missing.go"}, {FilePath: "b.go"}}
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles(workspace, findings)))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, findings)))
 
 	require.NoError(t, err)
 	require.Len(t, setup.server.uploaded, 1)
@@ -291,19 +327,18 @@ func TestExecute_UploadsNothingWithoutWorkspaceOrFindings(t *testing.T) {
 	setup := newFixture(t)
 	findings := []evidencedto.Finding{{FilePath: "a.go"}}
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles("", findings)))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles("", findings)))
 	require.NoError(t, err)
-	_, err = setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles(t.TempDir(), nil)))
+	_, err = setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(t.TempDir(), nil)))
 	require.NoError(t, err)
 
-	assert.Empty(t, setup.server.uploaded)
 	assert.NotContains(t, setup.server.calls, "upload")
 }
 
 func TestExecute_UploadsNothingWhenNoFindingFileCanBeRead(t *testing.T) {
 	setup := newFixture(t)
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles(t.TempDir(), []evidencedto.Finding{{FilePath: "gone.go"}})))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(t.TempDir(), []evidencedto.Finding{{FilePath: "gone.go"}})))
 
 	require.NoError(t, err)
 	assert.NotContains(t, setup.server.calls, "upload")
@@ -315,28 +350,29 @@ func TestExecute_OnlyWarnsWhenTheSourceUploadFails(t *testing.T) {
 	workspace := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o600))
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithSourceFiles(workspace, []evidencedto.Finding{{FilePath: "a.go"}})))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, []evidencedto.Finding{{FilePath: "a.go"}})))
 
 	require.NoError(t, err)
 	assert.Contains(t, setup.logs.String(), "level=WARN msg=\"source upload failed\"")
 }
 
-func TestExecute_FilesThePleadingAfterTheSubmission(t *testing.T) {
+func TestExecute_FilesThePleadingAfterTheJudgement(t *testing.T) {
 	setup := newFixture(t)
 	pleading := sendtoserver.Pleading{Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b"}
 
-	result, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithPleading(pleading)))
+	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithPleading(pleading)))
 
 	require.NoError(t, err)
 	require.NoError(t, result.PleadingFailure)
-	assert.Equal(t, []sendtoserver.PleadingFiling{{Project: "backend", Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "main", CommitSHA: "abc123"}}, setup.server.filings)
-	assert.Equal(t, "pleading", setup.server.calls[len(setup.server.calls)-1])
+	assert.Equal(t, []sendtoserver.PleadingFiling{{
+		Project: "backend", Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "main", CommitSHA: "abc123",
+	}}, setup.server.filings)
 }
 
 func TestExecute_DoesNotFileAPleadingWithoutOne(t *testing.T) {
 	setup := newFixture(t)
 
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}))
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
 
 	require.NoError(t, err)
 	assert.NotContains(t, setup.server.calls, "pleading")
@@ -346,40 +382,14 @@ func TestExecute_ReturnsAPleadingFailureWithoutFailing(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.failAt["pleading"] = errServer
 
-	result, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 7})))
+	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 7})))
 
 	require.NoError(t, err)
 	require.ErrorIs(t, result.PleadingFailure, errServer)
-}
-
-func TestExecute_FilesThePleadingEvenWhenTheSubmissionFailsIfAskedTo(t *testing.T) {
-	setup := newFixture(t)
-	setup.server.failAt["open"] = errServer
-	cmd := command(t, sendtoserver.Evidence{}, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 7}), sendtoserver.WithPleadingAfterFailure())
-
-	result, err := setup.handler.Execute(context.Background(), cmd)
-
-	require.ErrorIs(t, err, errServer)
-	require.NoError(t, result.PleadingFailure)
-	assert.Len(t, setup.server.filings, 1)
-}
-
-func TestExecute_DoesNotFileThePleadingWhenTheSubmissionFailsByDefault(t *testing.T) {
-	setup := newFixture(t)
-	setup.server.failAt["open"] = errServer
-
-	_, err := setup.handler.Execute(context.Background(), command(t, sendtoserver.Evidence{}, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 7})))
-
-	require.ErrorIs(t, err, errServer)
-	assert.Empty(t, setup.server.filings)
+	assert.Equal(t, "pass", result.Judgement.Verdict.Outcome)
 }
 
 func TestNewHandler_RejectsMissingCollaborators(t *testing.T) {
-	findings := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": &recordingFindingsParser{}})
-	coverage := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": &recordingCoverageParser{}})
-
-	assert.Panics(t, func() { sendtoserver.NewHandler(nil, findings, coverage, directoryReader{}) })
-	assert.Panics(t, func() { sendtoserver.NewHandler(newFakeServer(), nil, coverage, directoryReader{}) })
-	assert.Panics(t, func() { sendtoserver.NewHandler(newFakeServer(), findings, nil, directoryReader{}) })
-	assert.Panics(t, func() { sendtoserver.NewHandler(newFakeServer(), findings, coverage, nil) })
+	assert.Panics(t, func() { sendtoserver.NewHandler(nil, directoryReader{}) })
+	assert.Panics(t, func() { sendtoserver.NewHandler(newFakeServer(), nil) })
 }

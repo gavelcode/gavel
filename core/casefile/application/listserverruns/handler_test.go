@@ -43,7 +43,7 @@ func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 	assert.Equal(t, 7, finder.limit)
 }
 
-func TestHandler_ReturnsTheFinderErrorUnchanged(t *testing.T) {
+func TestHandler_ReturnsTheFinderError(t *testing.T) {
 	failure := errors.New("unreachable")
 	query, err := listserverruns.NewQuery("core", 7)
 	require.NoError(t, err)
@@ -51,7 +51,6 @@ func TestHandler_ReturnsTheFinderErrorUnchanged(t *testing.T) {
 	_, err = listserverruns.NewHandler(&fakeFinder{err: failure}).Execute(context.Background(), query)
 
 	require.ErrorIs(t, err, failure)
-	assert.Equal(t, failure.Error(), err.Error())
 }
 
 func TestNewHandler_RejectsAMissingFinder(t *testing.T) {

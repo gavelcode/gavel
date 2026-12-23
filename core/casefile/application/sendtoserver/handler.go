@@ -99,7 +99,7 @@ func (h *Handler) submit(ctx context.Context, cmd Command) error {
 	verdict := cmd.Verdict()
 	verdict.EvaluatedAt = h.now().UTC()
 	if err := h.server.Finalize(ctx, caseFileID, verdict, cmd.Counters()); err != nil {
-		return fmt.Errorf("%w", err)
+		return fmt.Errorf("finalize case file: %w", err)
 	}
 
 	h.uploadSources(ctx, cmd)

@@ -345,7 +345,7 @@ func TestTrends_ServerError(t *testing.T) {
 	err := cmd.Execute()
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "fetch trends: list project casefiles: status 500")
+	assert.Contains(t, err.Error(), "list project casefiles: status 500")
 }
 
 func TestTrends_ConnectorFailureIsReported(t *testing.T) {

@@ -19,7 +19,7 @@ func NewHandler(finder Finder) *Handler {
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	runs, err := h.finder.ListRuns(ctx, query.Project(), query.Limit())
 	if err != nil {
-		return Result{}, fmt.Errorf("%w", err)
+		return Result{}, fmt.Errorf("list runs: %w", err)
 	}
 	return Result{Runs: runs}, nil
 }

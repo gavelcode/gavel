@@ -22,19 +22,19 @@ func (Reader) ReadSource(workspace, path string) (content []byte, err error) {
 	}
 	defer closeAll(root, &err)
 
-	file, err := root.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("read source %s: %w", path, err)
-	}
-	defer closeAll(file, &err)
-
-	info, err := file.Stat()
+	info, err := root.Stat(path)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("read source %s: %w", path, errNotRegular)
 	}
+
+	file, err := root.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("read source %s: %w", path, err)
+	}
+	defer closeAll(file, &err)
 	content, err = io.ReadAll(file)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s: %w", path, err)

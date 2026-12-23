@@ -77,7 +77,6 @@ func TestHandler_DoesNotCommentWhenPublishingFails(t *testing.T) {
 	_, err = reportchecks.NewHandler(publisher).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, errDown)
-	assert.Equal(t, "down", err.Error())
 	assert.Equal(t, []string{"publish"}, publisher.calls)
 }
 

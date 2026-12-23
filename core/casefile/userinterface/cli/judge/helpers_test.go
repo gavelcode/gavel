@@ -3,20 +3,17 @@ package judge
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
@@ -232,30 +229,20 @@ func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 	assert.False(t, result.Baselines[0].HasPrevious)
 }
 
-func TestPrepareBaselines_WithServerClient(t *testing.T) {
-	baselineCalled := false
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet {
-			baselineCalled = true
-			writer.Header().Set("Content-Type", "application/json")
-			writer.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(writer).Encode(map[string]any{
-				"has_previous":     true,
-				"fingerprints":     []string{"fp1", "fp2"},
-				"architecture_ids": []string{},
-			})
-			return
-		}
-		writer.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
+type fakeRemoteServer struct {
+	sendtoserver.Server
+	fetched []string
+}
 
-	client, err := gavelserver.New(srv.URL, "token")
-	require.NoError(t, err)
+func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
+	f.fetched = append(f.fetched, projectKey+"@"+branch)
+	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: []string{"fp1", "fp2"}}, nil
+}
 
+func TestPrepareBaselines_WithServer(t *testing.T) {
+	server := &fakeRemoteServer{}
 	dependencies := helperDeps()
-	dependencies.serverClient = client
-
+	dependencies.server = server
 	projects := []loadgavelspace.ProjectView{
 		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
@@ -263,7 +250,9 @@ func TestPrepareBaselines_WithServerClient(t *testing.T) {
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)
 
 	require.Len(t, result.Baselines, 1)
-	assert.True(t, baselineCalled)
+	assert.Equal(t, []string{"core@main"}, server.fetched)
+	assert.True(t, result.Baselines[0].HasPrevious)
+	assert.Equal(t, "server", result.Baselines[0].Source)
 }
 
 func TestBridgeSpecsMapsProjectBridgesToCollectSpecs(t *testing.T) {

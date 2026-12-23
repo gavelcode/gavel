@@ -10,7 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
 
@@ -33,6 +32,13 @@ type StructureVerifier interface {
 
 type WorkspaceResolver func() (string, error)
 
+type RemoteServer interface {
+	sendtoserver.Server
+	preparebaseline.BaselineFetcher
+}
+
+type ServerConnector func(serverURL, token string) (RemoteServer, error)
+
 type deps struct {
 	findings         *parsefind.Handler
 	coverage         *parsecov.Handler
@@ -44,7 +50,9 @@ type deps struct {
 	source           SourceContext
 	validate         StructureVerifier
 	log              *slog.Logger
-	serverClient     *gavelserver.Client
+	connect          ServerConnector
+	sources          sendtoserver.SourceReader
+	server           RemoteServer
 	sendToServer     *sendtoserver.Handler
 	targetQuery      TargetQuery
 	targetResolver   TargetResolver

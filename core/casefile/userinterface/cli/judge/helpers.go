@@ -92,8 +92,8 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 
 	var opts []preparebaseline.HandlerOption
 	opts = append(opts, preparebaseline.WithBaselineLogger(deps.log))
-	if deps.serverClient != nil {
-		opts = append(opts, preparebaseline.WithFetcher(deps.serverClient))
+	if deps.server != nil {
+		opts = append(opts, preparebaseline.WithFetcher(deps.server))
 	}
 
 	handler := preparebaseline.NewHandler(deps.baselines, opts...)

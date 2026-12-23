@@ -18,8 +18,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -55,12 +53,20 @@ func NewRunner(
 	logger *slog.Logger,
 	targetQuery TargetQuery,
 	targetResolver TargetResolver,
+	connect ServerConnector,
+	sources sendtoserver.SourceReader,
 ) Runner {
 	if resolveWorkspace == nil {
 		panic("judge: WorkspaceResolver must not be nil")
 	}
 	if verifier == nil {
 		panic("judge: StructureVerifier must not be nil")
+	}
+	if connect == nil {
+		panic("judge: ServerConnector must not be nil")
+	}
+	if sources == nil {
+		panic("judge: SourceReader must not be nil")
 	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -79,6 +85,8 @@ func NewRunner(
 		log:              logger,
 		targetQuery:      targetQuery,
 		targetResolver:   targetResolver,
+		connect:          connect,
+		sources:          sources,
 	}}
 }
 
@@ -139,12 +147,12 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		opts.ServerToken = view.ServerToken
 	}
 	if opts.ServerURL != "" {
-		sc, scErr := gavelserver.New(opts.ServerURL, opts.ServerToken)
+		server, scErr := deps.connect(opts.ServerURL, opts.ServerToken)
 		if scErr != nil {
 			return scErr
 		}
-		deps.serverClient = sc
-		deps.sendToServer = sendtoserver.NewHandler(sc, deps.findings, deps.coverage, sourcefiles.NewReader(), sendtoserver.WithLogger(deps.log))
+		deps.server = server
+		deps.sendToServer = sendtoserver.NewHandler(server, deps.findings, deps.coverage, deps.sources, sendtoserver.WithLogger(deps.log))
 		deps.log.Debug("server mode enabled", "url", opts.ServerURL)
 	}
 

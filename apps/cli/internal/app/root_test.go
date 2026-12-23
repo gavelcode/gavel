@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
 
@@ -88,8 +90,14 @@ func minimalDeps() app.Deps {
 		Verifier:          stubVerifier{},
 		ConfigInstaller:   stubInstaller{},
 		ToolCatalog:       stubCatalog{},
+		ServerConnector:   func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
+		SourceReader:      stubSources{},
 	}
 }
+
+type stubSources struct{}
+
+func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil }
 
 type stubVerifier struct{}
 

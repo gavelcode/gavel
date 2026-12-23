@@ -20,10 +20,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
@@ -40,6 +42,14 @@ import (
 )
 
 var version = "dev"
+
+func connectServer(serverURL, token string) (judge.RemoteServer, error) {
+	client, err := gavelserver.New(serverURL, token)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
 
 func main() {
 	workspace, wsErr := bazel.WorkspaceDir()
@@ -125,6 +135,8 @@ func main() {
 		AnalyzeHandler:      analyzeHandler,
 		JudgeTargetResolver: targetResolver,
 		WatchTargetResolver: targetResolver,
+		ServerConnector:     connectServer,
+		SourceReader:        sourcefiles.NewReader(),
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

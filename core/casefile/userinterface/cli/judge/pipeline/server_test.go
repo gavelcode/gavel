@@ -20,8 +20,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -106,7 +106,7 @@ func writeJSON(t *testing.T, w http.ResponseWriter, status int, v any) {
 func serverDeps(t *testing.T, serverURL string) Deps {
 	t.Helper()
 	deps, _ := newTestDeps(t)
-	client, err := apiclient.New(serverURL, "test-token")
+	client, err := gavelserver.New(serverURL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 	return deps
@@ -117,7 +117,7 @@ func TestRunServer_SubmitsToServer(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -141,7 +141,7 @@ func TestRunServer_ServerFailureNonRequired(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -164,7 +164,7 @@ func TestRunServer_ServerFailureRequired(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -218,7 +218,7 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -241,7 +241,7 @@ func TestRunProject_WithServerDelegatesToServer(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -276,7 +276,7 @@ func runProjectWithServer(t *testing.T, opts Options) (Result, int, error) {
 	t.Helper()
 	srv, count := countingServer(t)
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 	project, pErr := newTestProject(t, projectRepo)
@@ -507,7 +507,7 @@ func TestRunServer_RunLocalError(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, _ := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -554,7 +554,7 @@ func TestRunServer_FilePleadingWarning(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 
@@ -862,7 +862,7 @@ func submitWithRecordedEvidence(t *testing.T, collected collectevidence.Result) 
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	deps, projectRepo := newTestDeps(t)
-	client, err := apiclient.New(srv.URL, "test-token")
+	client, err := gavelserver.New(srv.URL, "test-token")
 	require.NoError(t, err)
 	deps.ServerClient = client
 	project, err := newTestProject(t, projectRepo)

@@ -11,7 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 )
 
 func RunServer(
@@ -80,32 +80,32 @@ func submitToServer(
 		if dto == nil {
 			continue
 		}
-		wire := apiclient.EvidenceToWire(*dto)
+		wire := gavelserver.EvidenceToWire(*dto)
 		if _, err := deps.ServerClient.IngestCaseFileEvidence(ctx, caseFileID, wire); err != nil {
 			return fmt.Errorf("ingest %s evidence: %w", file.Format, err)
 		}
 	}
 
 	if collected.ArchEvidence != nil {
-		wire := apiclient.EvidenceToWire(*collected.ArchEvidence)
+		wire := gavelserver.EvidenceToWire(*collected.ArchEvidence)
 		if _, err := deps.ServerClient.IngestCaseFileEvidence(ctx, caseFileID, wire); err != nil {
 			return fmt.Errorf("ingest architecture evidence: %w", err)
 		}
 	}
 
-	verdict := apiclient.VerdictResult{
+	verdict := gavelserver.VerdictResult{
 		Outcome:     localResult.Verdict,
 		EvaluatedAt: time.Now().UTC(),
 	}
 	for _, r := range localResult.Rulings {
-		verdict.Rulings = append(verdict.Rulings, apiclient.RulingResult{
+		verdict.Rulings = append(verdict.Rulings, gavelserver.RulingResult{
 			Subtype: r.Subtype,
 			Passed:  r.Passed,
 			Detail:  r.Detail,
 		})
 	}
 
-	counters := apiclient.CountersResult{
+	counters := gavelserver.CountersResult{
 		FindingsCount:   localResult.FindingsCount,
 		CoveragePercent: localResult.CoveragePercent,
 		HasTracking:     localResult.Delta.HasPrevious,
@@ -128,7 +128,7 @@ func uploadSourceFiles(ctx context.Context, deps Deps, projectName, commitSHA st
 		return
 	}
 	seen := make(map[string]struct{})
-	var files []apiclient.SourceFile
+	var files []gavelserver.SourceFile
 	for _, finding := range findings {
 		if finding.FilePath == "" {
 			continue
@@ -143,7 +143,7 @@ func uploadSourceFiles(ctx context.Context, deps Deps, projectName, commitSHA st
 			deps.Log.Debug("skip source upload", "file", finding.FilePath, "error", err)
 			continue
 		}
-		files = append(files, apiclient.SourceFile{
+		files = append(files, gavelserver.SourceFile{
 			Path:    finding.FilePath,
 			Content: string(content),
 		})
@@ -156,7 +156,7 @@ func uploadSourceFiles(ctx context.Context, deps Deps, projectName, commitSHA st
 	}
 }
 
-func tryCreateProject(ctx context.Context, deps Deps, projectName, targetPattern string) (*apiclient.ProjectDetail, error) {
+func tryCreateProject(ctx context.Context, deps Deps, projectName, targetPattern string) (*gavelserver.ProjectDetail, error) {
 	if targetPattern == "" {
 		targetPattern = "//..."
 	}

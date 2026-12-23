@@ -9,8 +9,8 @@ import (
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 type SourceContext interface {
@@ -43,7 +43,7 @@ type deps struct {
 	source           SourceContext
 	validate         StructureVerifier
 	log              *slog.Logger
-	serverClient     *apiclient.Client
+	serverClient     *gavelserver.Client
 	targetQuery      TargetQuery
 	targetResolver   TargetResolver
 }

@@ -16,9 +16,9 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
@@ -250,7 +250,7 @@ func TestPrepareBaselines_WithServerClient(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	client, err := apiclient.New(srv.URL, "token")
+	client, err := gavelserver.New(srv.URL, "token")
 	require.NoError(t, err)
 
 	dependencies := helperDeps()
@@ -278,7 +278,7 @@ func TestClientBaselineFetcher_FetchBaseline(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	client, err := apiclient.New(srv.URL, "token")
+	client, err := gavelserver.New(srv.URL, "token")
 	require.NoError(t, err)
 
 	fetcher := &clientBaselineFetcher{client: client}
@@ -302,7 +302,7 @@ func TestClientBaselineFetcher_FetchBaselinePassesOnThatTheViolationsAreKnown(t 
 		}))
 	}))
 	t.Cleanup(srv.Close)
-	client, err := apiclient.New(srv.URL, "token")
+	client, err := gavelserver.New(srv.URL, "token")
 	require.NoError(t, err)
 
 	baseline, err := (&clientBaselineFetcher{client: client}).FetchBaseline(context.Background(), "core", "main")
@@ -318,7 +318,7 @@ func TestClientBaselineFetcher_FetchBaselineError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	client, err := apiclient.New(srv.URL, "token")
+	client, err := gavelserver.New(srv.URL, "token")
 	require.NoError(t, err)
 
 	fetcher := &clientBaselineFetcher{client: client}

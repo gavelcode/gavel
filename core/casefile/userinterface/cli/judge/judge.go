@@ -17,12 +17,12 @@ import (
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -137,7 +137,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		opts.ServerToken = view.ServerToken
 	}
 	if opts.ServerURL != "" {
-		sc, scErr := apiclient.New(opts.ServerURL, opts.ServerToken)
+		sc, scErr := gavelserver.New(opts.ServerURL, opts.ServerToken)
 		if scErr != nil {
 			return scErr
 		}

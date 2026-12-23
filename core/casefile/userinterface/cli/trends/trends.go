@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 )
 
 const (
@@ -47,7 +47,7 @@ func run(cmd *cobra.Command, opts Options) error {
 		return fmt.Errorf("trends require a Gavel server; set GAVEL_SERVER_URL or use --server")
 	}
 
-	client, err := apiclient.New(opts.ServerURL, opts.ServerToken)
+	client, err := gavelserver.New(opts.ServerURL, opts.ServerToken)
 	if err != nil {
 		return err
 	}
@@ -72,8 +72,8 @@ func run(cmd *cobra.Command, opts Options) error {
 	return writeTable(writer, entries, opts.Project, opts.Branch)
 }
 
-func filterByBranch(entries []apiclient.TrendEntry, branch string) []apiclient.TrendEntry {
-	var filtered []apiclient.TrendEntry
+func filterByBranch(entries []gavelserver.TrendEntry, branch string) []gavelserver.TrendEntry {
+	var filtered []gavelserver.TrendEntry
 	for _, entry := range entries {
 		if entry.Branch == branch {
 			filtered = append(filtered, entry)
@@ -82,13 +82,13 @@ func filterByBranch(entries []apiclient.TrendEntry, branch string) []apiclient.T
 	return filtered
 }
 
-func writeJSON(writer io.Writer, entries []apiclient.TrendEntry) error {
+func writeJSON(writer io.Writer, entries []gavelserver.TrendEntry) error {
 	enc := json.NewEncoder(writer)
 	enc.SetIndent("", "  ")
 	return enc.Encode(entries)
 }
 
-func writeTable(writer io.Writer, entries []apiclient.TrendEntry, project, branch string) error {
+func writeTable(writer io.Writer, entries []gavelserver.TrendEntry, project, branch string) error {
 	if len(entries) == 0 {
 		if _, err := fmt.Fprintf(writer, "No analysis history found for project %s.", project); err != nil {
 			return err
@@ -141,7 +141,7 @@ func writeTable(writer io.Writer, entries []apiclient.TrendEntry, project, branc
 	return writeSummary(writer, entries)
 }
 
-func writeSummary(writer io.Writer, entries []apiclient.TrendEntry) error {
+func writeSummary(writer io.Writer, entries []gavelserver.TrendEntry) error {
 	newest := entries[0]
 	oldest := entries[len(entries)-1]
 

@@ -6,7 +6,7 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 )
 
 type Deps struct {
@@ -14,5 +14,5 @@ type Deps struct {
 	Submit       *submit.Handler
 	Findings     *parsefind.Handler
 	Coverage     *parsecov.Handler
-	ServerClient *apiclient.Client
+	ServerClient *gavelserver.Client
 }

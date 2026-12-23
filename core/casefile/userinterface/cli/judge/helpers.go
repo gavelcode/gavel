@@ -9,9 +9,9 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -107,7 +107,7 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 }
 
 type clientBaselineFetcher struct {
-	client *apiclient.Client
+	client *gavelserver.Client
 }
 
 func (f *clientBaselineFetcher) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {

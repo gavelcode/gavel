@@ -23,7 +23,7 @@ go_library(
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
         "//core/casefile/application/submit",
-        "//core/platform/userinterface/api/client",
+        "//core/casefile/infrastructure/gavelserver",
     ],
 )
 
@@ -48,10 +48,10 @@ go_test(
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/infrastructure/gavelserver",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/iam/domain/valueobjects/tenant",
-        "//core/platform/userinterface/api/client",
         "//core/project/application/getpolicy",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",

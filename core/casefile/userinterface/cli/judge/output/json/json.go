@@ -248,8 +248,7 @@ func toViolationDTOs(result pipeline.Result) []violationDTO {
 	for _, violation := range result.Violations {
 		status := ""
 		if result.Delta.HasArchPrevious {
-			id := violation.Rule + ":" + violation.SourcePkg + ":" + violation.TargetPkg
-			if result.Delta.NewViolationIDs[id] {
+			if result.Delta.NewViolationIDs[violation.ID()] {
 				status = "new"
 			} else {
 				status = "existing"

@@ -22,13 +22,12 @@ func Findings(projResult pipeline.Result) string {
 	}
 	vItems := make([]ui.ViolationItem, 0, len(projResult.Violations))
 	for _, verdict := range projResult.Violations {
-		projectID := verdict.Rule + ":" + verdict.SourcePkg + ":" + verdict.TargetPkg
 		vItems = append(vItems, ui.ViolationItem{
 			Rule:      verdict.Rule,
 			SourcePkg: verdict.SourcePkg,
 			TargetPkg: verdict.TargetPkg,
 			Message:   verdict.Message,
-			IsNew:     projResult.Delta.NewViolationIDs[projectID],
+			IsNew:     projResult.Delta.NewViolationIDs[verdict.ID()],
 		})
 	}
 	return ui.FindingsBlock(items) + ui.ToolSummary(items) + ui.ViolationsBlock(vItems)

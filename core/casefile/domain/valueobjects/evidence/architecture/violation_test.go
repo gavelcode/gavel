@@ -84,3 +84,15 @@ func TestNewArchitectureViolation(t *testing.T) {
 		})
 	}
 }
+
+func TestViolationID(t *testing.T) {
+	violation, err := architecture.NewViolation("layer", "api", "domain", "bad import")
+	require.NoError(t, err)
+
+	assert.Equal(t, "layer:api:domain", violation.ID())
+	assert.Equal(t, violation.ID(), architecture.ViolationID("layer", "api", "domain"))
+}
+
+func TestViolationID_EmptyTarget(t *testing.T) {
+	assert.Equal(t, "cycle:a:", architecture.ViolationID("cycle", "a", ""))
+}

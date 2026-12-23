@@ -341,7 +341,7 @@ func extractArchIDStrings(evidences []evidence.Evidence) ([]string, bool) {
 		}
 		ids := make([]string, 0, len(ac.Violations()))
 		for _, v := range ac.Violations() {
-			ids = append(ids, v.Rule()+":"+v.SourcePkg()+":"+v.TargetPkg())
+			ids = append(ids, v.ID())
 		}
 		return ids, true
 	}

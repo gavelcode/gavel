@@ -79,8 +79,7 @@ func FilterNewViolations(evidence *Evidence, newIDs map[string]bool) *Evidence {
 	}
 	var filtered []Violation
 	for _, v := range evidence.Architecture.Violations {
-		id := v.Rule + ":" + v.SourcePkg + ":" + v.TargetPkg
-		if newIDs[id] {
+		if newIDs[v.ID()] {
 			filtered = append(filtered, v)
 		}
 	}

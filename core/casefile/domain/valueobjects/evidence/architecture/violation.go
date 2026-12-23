@@ -35,3 +35,9 @@ func (av Violation) Rule() string      { return av.rule }
 func (av Violation) SourcePkg() string { return av.sourcePkg }
 func (av Violation) TargetPkg() string { return av.targetPkg }
 func (av Violation) Message() string   { return av.message }
+
+func (av Violation) ID() string { return ViolationID(av.rule, av.sourcePkg, av.targetPkg) }
+
+func ViolationID(rule, sourcePkg, targetPkg string) string {
+	return rule + ":" + sourcePkg + ":" + targetPkg
+}

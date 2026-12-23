@@ -210,3 +210,9 @@ func TestReplaceArchEvidence_AppendsWhenNotPresent(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, "architecture", got[1].Subtype)
 }
+
+func TestViolationID(t *testing.T) {
+	violation := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain"}
+
+	assert.Equal(t, "layer:api:domain", violation.ID())
+}

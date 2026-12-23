@@ -36,3 +36,13 @@ func TestScopeUpdatedEvent(t *testing.T) {
 	assert.Equal(t, testTime, evt.OccurredAt())
 	assert.True(t, id.Equal(evt.ProjectID()))
 }
+
+func TestDefaultBranchChangedEvent(t *testing.T) {
+	projectID := valueobjects.NewProjectID(uuid.New())
+	evt := aggregates.NewDefaultBranchChanged(projectID, testTime)
+
+	assert.Equal(t, aggregates.EventNameDefaultBranchChanged, evt.EventName())
+	assert.Equal(t, "project.default_branch_changed", evt.EventName())
+	assert.Equal(t, testTime, evt.OccurredAt())
+	assert.True(t, projectID.Equal(evt.ProjectID()))
+}

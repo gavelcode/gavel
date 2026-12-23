@@ -33,7 +33,7 @@ func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, me
 	if err != nil {
 		return ruling{}, fmt.Errorf("judge: execute judge: %w", err)
 	}
-	return h.save(ctx, &run.caseFile, toVerdictView(result), classified, "judge: save case file")
+	return h.save(ctx, &run.caseFile, result, classified, "judge: save case file")
 }
 
 func (h *Handler) classify(ctx context.Context, run *finalization, cmd Command) (*tracking.Result, error) {
@@ -80,49 +80,39 @@ func judgeOptions(cmd Command) []casefileagg.JudgeOption {
 }
 
 func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (ruling, error) {
-	rulingViews := make([]RulingView, 0, len(precomputed.Rulings))
-	for _, r := range precomputed.Rulings {
-		rulingViews = append(rulingViews, RulingView(r))
-	}
-	view := VerdictView{
-		Outcome:     precomputed.Outcome,
-		Rulings:     rulingViews,
-		EvaluatedAt: precomputed.EvaluatedAt,
-	}
-
-	declared, err := domainVerdict(view)
+	declared, err := domainVerdict(precomputed)
 	if err != nil {
 		return ruling{}, err
 	}
 	if err := caseFile.RecordVerdict(declared); err != nil {
 		return ruling{}, fmt.Errorf("record verdict: %w", err)
 	}
-	return h.save(ctx, caseFile, view, nil, "save case file")
+	return h.save(ctx, caseFile, declared, nil, "save case file")
 }
 
-func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, view VerdictView, classified *tracking.Result, failure string) (ruling, error) {
+func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judged verdict.Result, classified *tracking.Result, failure string) (ruling, error) {
 	events := event.EventsFromDomain(caseFile.Events())
 	caseFile.ClearEvents()
 	if err := h.caseFiles.Save(ctx, *caseFile); err != nil {
 		return ruling{}, fmt.Errorf("%s: %w", failure, err)
 	}
-	return ruling{verdict: view, events: events, tracking: classified}, nil
+	return ruling{verdict: judged, events: events, tracking: classified}, nil
 }
 
-func domainVerdict(view VerdictView) (verdict.Result, error) {
-	outcome, err := verdict.NewOutcome(view.Outcome)
+func domainVerdict(precomputed *PrecomputedVerdict) (verdict.Result, error) {
+	outcome, err := verdict.NewOutcome(precomputed.Outcome)
 	if err != nil {
 		return verdict.Result{}, fmt.Errorf("verdict outcome: %w", err)
 	}
-	rulings := make([]verdict.Ruling, 0, len(view.Rulings))
-	for _, r := range view.Rulings {
+	rulings := make([]verdict.Ruling, 0, len(precomputed.Rulings))
+	for _, r := range precomputed.Rulings {
 		subtype, err := evidence.NewSubtype(r.Subtype)
 		if err != nil {
 			return verdict.Result{}, fmt.Errorf("ruling subtype: %w", err)
 		}
 		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
 	}
-	result, err := verdict.Declare(outcome, rulings, view.EvaluatedAt)
+	result, err := verdict.Declare(outcome, rulings, precomputed.EvaluatedAt)
 	if err != nil {
 		return verdict.Result{}, fmt.Errorf("declare verdict: %w", err)
 	}

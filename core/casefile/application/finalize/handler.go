@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
@@ -79,7 +80,7 @@ type measurements struct {
 }
 
 type ruling struct {
-	verdict  VerdictView
+	verdict  verdict.Result
 	events   []event.Event
 	tracking *tracking.Result
 }
@@ -116,7 +117,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
-		Verdict:    decided.verdict,
+		Verdict:    toVerdictView(decided.verdict),
 		Counters:   counters,
 		Delta:      delta,
 		Events:     decided.events,
@@ -176,16 +177,11 @@ func measure(caseFile casefileagg.CaseFile, cmd Command) (measurements, error) {
 	}, nil
 }
 
-func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, measured measurements, view VerdictView, reference referenceBaseline, delta Delta) bool {
+func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, measured measurements, judged verdict.Result, reference referenceBaseline, delta Delta) bool {
 	if cmd.Absolute() || cmd.NoBaselineUpdate() {
 		return false
 	}
 	current := h.currentStanding(ctx, measured, cmd)
-	judged, err := domainVerdict(view)
-	if err != nil {
-		h.log.WarnContext(ctx, "baseline not updated", "error", err)
-		return false
-	}
 	seeded := h.recordBaseline(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch, judged, current, reference)
 	return seeded && !delta.HasPrevious
 }

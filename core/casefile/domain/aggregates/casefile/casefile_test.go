@@ -1211,3 +1211,35 @@ func TestCaseFileAddEvidenceIgnoresAnEvidenceItAlreadyHolds(t *testing.T) {
 	assert.Len(t, caseF.Evidences(), 1)
 	assert.Empty(t, caseF.Events())
 }
+
+func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	evid, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, testTime)
+	require.NoError(t, err)
+	return evid
+}
+
+func TestCaseFileCoverageMergesEveryCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 100), testTime))
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 0), testTime))
+
+	merged, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.True(t, measured)
+	assert.Equal(t, 200, merged.TotalLines())
+	assert.InDelta(t, 50.0, merged.Percent(), 0.001)
+}
+
+func TestCaseFileCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidence(t, "pmd", testTime), testTime))
+
+	_, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.False(t, measured)
+}

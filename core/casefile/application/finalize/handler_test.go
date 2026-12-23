@@ -570,6 +570,38 @@ func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branc
 	return caseF
 }
 
+func coverageEvidence(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func TestExecuteMergesTheCoverageOfEveryCoverageEvidence(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	deltaWr := &fakeDeltaWriter{}
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, caseF.AddEvidence(coverageEvidence(t, 100, 100), time.Now().UTC()))
+	require.NoError(t, caseF.AddEvidence(coverageEvidence(t, 100, 0), time.Now().UTC()))
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
+	)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.InDelta(t, 50.0, measuredPercent(t, env.loaded(t, project, "main")), 0.001)
+	assert.InDelta(t, 50.0, result.Counters.CoveragePercent, 0.001)
+}
+
 func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()

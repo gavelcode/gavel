@@ -9,6 +9,7 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
@@ -205,6 +206,15 @@ func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
 	cf.verdict = &v
 	cf.emitVerdictEvents(v, v.Rulings(), v.EvaluatedAt())
 	return nil
+}
+
+func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
+	}
+	merged, ok := grouped[evidence.SubtypeCoverage].(coverage.Content)
+	return merged, ok, nil
 }
 
 func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {

@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -316,4 +318,56 @@ func TestCaseFileQueryGetByIDWithCoverage(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, detail.CoveragePercent)
 	assert.InDelta(t, 80.0, *detail.CoveragePercent, 0.01)
+}
+
+func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "two-coverages", "main")
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 100), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 0), time.Now().UTC()))
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1, "the case file is listed once, not once per coverage evidence")
+	require.NotNil(t, items[0].CoveragePercent)
+	assert.InDelta(t, 50.0, *items[0].CoveragePercent, 0.001)
+	require.NotNil(t, detail.CoveragePercent)
+	assert.InDelta(t, 50.0, *detail.CoveragePercent, 0.001)
+}
+
+func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "no-coverage", "main")
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	require.NoError(t, err)
+
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].CoveragePercent)
+	assert.Nil(t, detail.CoveragePercent)
 }

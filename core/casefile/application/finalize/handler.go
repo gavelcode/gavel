@@ -15,7 +15,6 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -122,8 +121,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		archViolations = standing.KnownViolations(archIDs)
 	}
 
-	coveragePercent := extractCoveragePercent(caseFile.Evidences())
-	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence(caseFile.Evidences()) || len(cmd.FileCoverage()) > 0)
+	mergedCoverage, hasCoverageEvidence, err := caseFile.Coverage()
+	if err != nil {
+		return Result{}, fmt.Errorf("merge coverage: %w", err)
+	}
+	coveragePercent := mergedCoverage.Percent()
+	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence || len(cmd.FileCoverage()) > 0)
 
 	var reference referenceBaseline
 	var delta Delta
@@ -199,7 +202,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 	}
 
-	counters := buildCounters(caseFile.Evidences(), fingerprints, trackingPtr, delta)
+	counters := buildCounters(coveragePercent, fingerprints, trackingPtr, delta)
 	h.writeDelta(ctx, caseFile.ID().String(), counters, newFingerprintsOf(trackingPtr, delta))
 
 	return Result{
@@ -313,27 +316,6 @@ func extractFindings(evidences []evidence.Evidence) []finding.Finding {
 	return all
 }
 
-const percentageMultiplier = 100
-
-func hasCoverageEvidence(evidences []evidence.Evidence) bool {
-	for _, ev := range evidences {
-		if _, ok := ev.Content().(coverage.Content); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func extractCoveragePercent(evidences []evidence.Evidence) float64 {
-	for _, ev := range evidences {
-		c, ok := ev.Content().(coverage.Content)
-		if ok && c.TotalLines() > 0 {
-			return float64(c.CoveredLines()) / float64(c.TotalLines()) * percentageMultiplier
-		}
-	}
-	return 0
-}
-
 func extractFingerprintStrings(findings []finding.Finding) []string {
 	if len(findings) == 0 {
 		return nil
@@ -366,10 +348,10 @@ func extractArchIDStrings(evidences []evidence.Evidence) ([]string, bool) {
 	return nil, false
 }
 
-func buildCounters(evidences []evidence.Evidence, fingerprints []string, tracking *evidencedto.Tracking, delta Delta) Counters {
+func buildCounters(coveragePercent float64, fingerprints []string, tracking *evidencedto.Tracking, delta Delta) Counters {
 	out := Counters{
 		FindingsCount:   len(fingerprints),
-		CoveragePercent: extractCoveragePercent(evidences),
+		CoveragePercent: coveragePercent,
 	}
 	if tracking != nil {
 		out.HasTracking = true

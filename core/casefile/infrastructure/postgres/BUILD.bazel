@@ -46,6 +46,7 @@ go_test(
         "error_paths_integration_test.go",
         "evidence_roundtrip_integration_test.go",
         "file_coverage_integration_test.go",
+        "parallel_uploads_integration_test.go",
         "query_finders_integration_test.go",
         "test_helpers_test.go",
     ],

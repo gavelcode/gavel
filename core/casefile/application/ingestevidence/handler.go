@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -26,7 +27,10 @@ func NewHandler(caseFiles repositories.CaseFileRepository) *Handler {
 	return &Handler{caseFiles: caseFiles}
 }
 
-const maxAttempts = 3
+const (
+	maxAttempts   = 20
+	maxRetryPause = 50 * time.Millisecond
+)
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
@@ -59,8 +63,20 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return Result{}, err
 		}
 		lastConflict = err
+		if err := pauseBeforeRetry(ctx); err != nil {
+			return Result{}, err
+		}
 	}
 	return Result{}, lastConflict
+}
+
+func pauseBeforeRetry(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("wait to retry: %w", ctx.Err())
+	case <-time.After(rand.N(maxRetryPause)):
+		return nil
+	}
 }
 
 func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []evidence.Evidence) ([]event.Event, error) {

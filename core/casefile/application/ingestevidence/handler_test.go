@@ -138,8 +138,8 @@ func TestExecuteRetriesWhenTheCaseFileWasChangedConcurrently(t *testing.T) {
 	assert.Equal(t, []string{stored.Evidences()[0].ID().String()}, res.EvidenceIDs, "the ids reported are the ones stored")
 }
 
-func TestExecuteGivesUpAfterThreeConflicts(t *testing.T) {
-	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 10}
+func TestExecuteGivesUpWhenConflictsDoNotStop(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
 	handler := ingestevidence.NewHandler(caseFiles)
@@ -149,7 +149,23 @@ func TestExecuteGivesUpAfterThreeConflicts(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
-	assert.Equal(t, 3, caseFiles.saves)
+	assert.Equal(t, 20, caseFiles.saves)
+}
+
+func TestExecuteStopsRetryingWhenTheRequestIsCancelled(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err = handler.Execute(ctx, cmd)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Less(t, caseFiles.saves, 20)
 }
 
 func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {

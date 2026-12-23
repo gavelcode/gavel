@@ -9,20 +9,20 @@ import (
 )
 
 type Options struct {
-	Absolute         bool
-	Branch           string
-	CommitSHA        string
-	Config           string
-	Gavelspace       string
-	JSONOutput       bool
+	Absolute bool
+	Branch string
+	CommitSHA string
+	Config string
+	Gavelspace string
+	JSONOutput bool
 	NoBaselineUpdate bool
-	OutputSARIF      string
-	Project          string
-	ServerURL        string
-	Summary          bool
-	TargetFile       string
-	Timeout          time.Duration
-	ServerToken      string
+	OutputSARIF string
+	Project string
+	ServerURL string
+	Summary bool
+	TargetFile string
+	Timeout time.Duration
+	ServerToken string
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
@@ -38,7 +38,7 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL to read the shared baseline from. gavel lint never submits results.")
 	cmd.Flags().BoolVar(&opts.Summary, "summary", false, "Print only the verdict, delta, and rulings; omit the per-finding list.")
 	cmd.Flags().StringVar(&opts.TargetFile, "target-file", "", "File path relative to workspace root. Resolves the owning Bazel package and analyzes only that target.")
-	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Minute, "Maximum time for the entire lint run.")
+	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30 * time.Minute, "Maximum time for the entire lint run.")
 	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication.")
 }
 

@@ -80,5 +80,5 @@ func (c Command) CaseFileID() string { return c.caseFileID }
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
 
 func (r Reported) CoverageUnmeasured() bool {
-	return r.CoverageGap == "tests_failed" || r.CoverageGap == "no_data"
+	return r.CoverageGap != ""
 }

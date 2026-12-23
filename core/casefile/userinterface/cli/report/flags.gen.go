@@ -8,14 +8,14 @@ import (
 )
 
 type Options struct {
-	CheckName   string
-	Commit      string
+	CheckName string
+	Commit string
 	GithubToken string
-	NewOnly     bool
-	PR          int
-	Project     string
-	Repo        string
-	To          string
+	NewOnly bool
+	PR int
+	Project string
+	Repo string
+	To string
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {

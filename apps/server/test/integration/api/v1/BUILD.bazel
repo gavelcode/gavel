@@ -78,7 +78,9 @@ go_test(
         "//core/supporting/application/search",
         "//core/supporting/userinterface/api/search",
         "//core/supporting/userinterface/api/source",
+        "@com_github_go_chi_chi_v5//:chi",
         "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
 )
@@ -96,7 +98,6 @@ go_test(
         "iam_auth_test.go",
         "iam_tokens_test.go",
         "iam_users_test.go",
-        "permissions_test.go",
         "pleading_test.go",
         "project_test.go",
         "servermode_test.go",

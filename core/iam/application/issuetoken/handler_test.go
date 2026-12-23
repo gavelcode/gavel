@@ -156,7 +156,7 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 					return
 				}
 				require.Error(t, err)
-				assert.ErrorIs(t, err, apitokenvo.ErrScopeRequiresAdmin)
+				require.ErrorIs(t, err, apitokenvo.ErrScopeRequiresAdmin)
 				assert.Equal(t, apperr.Forbidden, apperr.Of(err))
 				assert.Empty(t, saved, "a refused request must not leave a token behind")
 			})

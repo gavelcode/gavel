@@ -39,6 +39,9 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
+	if projectID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
 	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
 		return CaseFile{}, err
 	}
@@ -58,6 +61,15 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 }
 
 func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
+	if caseFileID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
+	if tenantID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
+	if projectID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
 	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
 		return CaseFile{}, fmt.Errorf("commit sha: %w", err)

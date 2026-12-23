@@ -21,14 +21,14 @@ type Baseline struct {
 }
 
 func Seed(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, first standing.Standing) (Baseline, error) {
-	if err := validateIdentity(tenantID, branch); err != nil {
+	if err := validateIdentity(tenantID, projectID, branch); err != nil {
 		return Baseline{}, err
 	}
 	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: first}, nil
 }
 
 func Reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, stored standing.Standing, version int) (Baseline, error) {
-	if err := validateIdentity(tenantID, branch); err != nil {
+	if err := validateIdentity(tenantID, projectID, branch); err != nil {
 		return Baseline{}, err
 	}
 	if version < 1 {
@@ -37,9 +37,12 @@ func Reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, branc
 	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: stored, version: version}, nil
 }
 
-func validateIdentity(tenantID tenant.TenantID, branch casefilevo.Branch) error {
+func validateIdentity(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) error {
 	if tenantID.IsZero() {
 		return fmt.Errorf("%w: tenantID must not be zero", ErrInvalidBaseline)
+	}
+	if projectID.IsZero() {
+		return fmt.Errorf("%w: projectID must not be zero", ErrInvalidBaseline)
 	}
 	if branch.IsZero() {
 		return fmt.Errorf("%w: branch must not be empty", ErrInvalidBaseline)

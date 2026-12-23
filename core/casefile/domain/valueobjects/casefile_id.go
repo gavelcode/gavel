@@ -25,6 +25,8 @@ func ParseCaseFileID(s string) (CaseFileID, error) {
 	return CaseFileID{value: parsedUUID}, nil
 }
 
+func (id CaseFileID) IsZero() bool { return id.value == uuid.Nil }
+
 func (id CaseFileID) UUID() uuid.UUID { return id.value }
 
 func (id CaseFileID) String() string { return id.value.String() }

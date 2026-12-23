@@ -873,6 +873,34 @@ func TestNewCaseFileRejectsZeroTenant(t *testing.T) {
 	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
 
+func TestNewCaseFileRejectsZeroProject(t *testing.T) {
+	_, err := casefileagg.NewCaseFile(testTenant, projectvo.ProjectID{}, mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
+}
+
+func TestReconstituteCaseFileRejectsAZeroIdentity(t *testing.T) {
+	validID := casefilevo.NewCaseFileID(uuid.New())
+	tests := []struct {
+		name      string
+		id        casefilevo.CaseFileID
+		tenantID  tenant.TenantID
+		projectID projectvo.ProjectID
+	}{
+		{name: "zero case file id", id: casefilevo.CaseFileID{}, tenantID: testTenant, projectID: mustProjectID(t)},
+		{name: "zero tenant", id: validID, tenantID: tenant.TenantID{}, projectID: mustProjectID(t)},
+		{name: "zero project", id: validID, tenantID: testTenant, projectID: projectvo.ProjectID{}},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := casefileagg.ReconstituteCaseFile(tcase.id, tcase.tenantID, tcase.projectID, "abc123", "main", testTime, nil, nil, false, 1)
+
+			require.Error(t, err)
+			assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
+		})
+	}
+}
+
 func TestCaseFileJudgeFailsOnBridgeFailureAndLabelsItAsBridge(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))

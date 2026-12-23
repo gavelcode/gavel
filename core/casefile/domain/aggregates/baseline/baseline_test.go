@@ -92,6 +92,13 @@ func TestSeedRejectsZeroTenantAndZeroBranch(t *testing.T) {
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
+func TestSeedRejectsZeroProject(t *testing.T) {
+	_, err := baseline.Seed(testTenant, projectvo.ProjectID{}, branchOf(t, "main"), standing.Standing{})
+
+	require.ErrorIs(t, err, baseline.ErrInvalidBaseline)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
 func TestReconstituteRestoresEveryField(t *testing.T) {
 	stored := snap([]string{"fp-1"}, []string{"v-1"}, coverageOf(t, 61.5))
 
@@ -125,6 +132,13 @@ func TestReconstituteRejectsInvalidState(t *testing.T) {
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}
+}
+
+func TestReconstituteRejectsZeroProject(t *testing.T) {
+	_, err := baseline.Reconstitute(testTenant, projectvo.ProjectID{}, branchOf(t, "main"), standing.Standing{}, 1)
+
+	require.ErrorIs(t, err, baseline.ErrInvalidBaseline)
+	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
 func TestApplyVerdictPassReplacesTheStanding(t *testing.T) {

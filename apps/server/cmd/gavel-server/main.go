@@ -25,6 +25,7 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -86,6 +87,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
@@ -306,7 +308,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlCaseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
 	sqlFindingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	sqlProjectQuery := projectpostgres.NewProjectFinder(dbConn)
-	sqlLatestAnalysisQuery := casefilepostgres.NewLatestAnalysisFinder(dbConn)
+	sqlLatestAnalysisQuery := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
 	sqlProjectSearch := projectpostgres.NewProjectSearchFinder(dbConn)
 	sqlCaseFileSearch := casefilepostgres.NewCaseFileSearchFinder(dbConn)
 	sqlFindingSearch := casefilepostgres.NewFindingSearchFinder(dbConn)

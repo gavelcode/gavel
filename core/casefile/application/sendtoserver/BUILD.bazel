@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sendtoserver",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+        "server.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/sendtoserver",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/parsecoverage",
+        "//core/casefile/application/parsefindings",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "sendtoserver_test",
+    srcs = [
+        "command_test.go",
+        "fakes_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":sendtoserver",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/parsecoverage",
+        "//core/casefile/application/parsefindings",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
 )
@@ -17,7 +18,7 @@ func TestConclusionIsFailureWhenAnyProjectFails(t *testing.T) {
 		{Name: "core", Verdict: "pass"},
 		{Name: "web", Verdict: "fail"},
 	}, checks.Options{})
-	assert.Equal(t, checks.ConclusionFailure, run.Conclusion)
+	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion)
 }
 
 func TestConclusionIsSuccessWhenEveryProjectPasses(t *testing.T) {
@@ -25,7 +26,7 @@ func TestConclusionIsSuccessWhenEveryProjectPasses(t *testing.T) {
 		{Name: "core", Verdict: "pass"},
 		{Name: "cli", Verdict: "pass"},
 	}, checks.Options{})
-	assert.Equal(t, checks.ConclusionSuccess, run.Conclusion)
+	assert.Equal(t, reportchecks.ConclusionSuccess, run.Conclusion)
 }
 
 func TestConclusionIsFailureForUnknownVerdict(t *testing.T) {
@@ -33,7 +34,7 @@ func TestConclusionIsFailureForUnknownVerdict(t *testing.T) {
 		{Name: "core", Verdict: "pass"},
 		{Name: "weird", Verdict: "error"},
 	}, checks.Options{})
-	assert.Equal(t, checks.ConclusionFailure, run.Conclusion,
+	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion,
 		"a non-pass verdict must fail the check, not silently go green")
 }
 
@@ -45,9 +46,9 @@ func TestSeverityMapsToAnnotationLevel(t *testing.T) {
 	}}
 	run := checks.Build([]outputjson.Verdict{v}, checks.Options{})
 	require.Len(t, run.Annotations, 3)
-	assert.Equal(t, checks.LevelFailure, run.Annotations[0].Level)
-	assert.Equal(t, checks.LevelWarning, run.Annotations[1].Level)
-	assert.Equal(t, checks.LevelNotice, run.Annotations[2].Level)
+	assert.Equal(t, reportchecks.LevelFailure, run.Annotations[0].Level)
+	assert.Equal(t, reportchecks.LevelWarning, run.Annotations[1].Level)
+	assert.Equal(t, reportchecks.LevelNotice, run.Annotations[2].Level)
 }
 
 func TestNewOnlySkipsExistingFindings(t *testing.T) {
@@ -125,25 +126,6 @@ func TestSummaryListsProjectsCoverageAndViolations(t *testing.T) {
 	assert.Contains(t, run.Summary, "94.6%")
 	assert.Contains(t, run.Summary, "Architecture violations")
 	assert.Contains(t, run.Summary, "forbidden import")
-}
-
-func TestBatchAnnotationsChunksByMax(t *testing.T) {
-	assert.Nil(t, checks.BatchAnnotations(nil, checks.MaxAnnotationsPerRequest))
-
-	fifty := make([]checks.Annotation, 50)
-	batches := checks.BatchAnnotations(fifty, checks.MaxAnnotationsPerRequest)
-	require.Len(t, batches, 1)
-	assert.Len(t, batches[0], 50)
-
-	fiftyOne := make([]checks.Annotation, 51)
-	batches = checks.BatchAnnotations(fiftyOne, checks.MaxAnnotationsPerRequest)
-	require.Len(t, batches, 2)
-	assert.Len(t, batches[0], 50)
-	assert.Len(t, batches[1], 1)
-}
-
-func TestMaxAnnotationsPerRequestMatchesGitHubLimit(t *testing.T) {
-	assert.Equal(t, 50, checks.MaxAnnotationsPerRequest)
 }
 
 func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {

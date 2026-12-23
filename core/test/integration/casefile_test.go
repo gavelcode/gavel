@@ -10,12 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -46,7 +44,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 		buildCoverageEvidence(100, 85),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -72,7 +70,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -98,7 +96,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	firstCmd := mustSubmitCommand(t, project.ID().String(), "abc111", "main", firstEvidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	firstResult, err := handler.Execute(context.Background(), firstCmd)
 	require.NoError(t, err)
@@ -108,7 +106,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-2", "fp-3"),
 	}
 	secondCmd := mustSubmitCommand(t, project.ID().String(), "abc222", "main", secondEvidences,
-		[]string{"fp-2", "fp-3"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-2", "fp-3"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	secondResult, err := handler.Execute(context.Background(), secondCmd)
 	require.NoError(t, err)
@@ -182,7 +180,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 		buildFindingEvidence("fp-existing", "fp-new"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-existing", "fp-new"}, nil, finalize.ArchDeltaInput{}, false, true)
+		[]string{"fp-existing", "fp-new"}, nil, evidencedto.ViolationsDelta{}, false, true)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -206,7 +204,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 		buildFindingEvidence("fp-1"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -229,9 +227,7 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectR
 }
 
 func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *finalize.Handler {
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 }
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
@@ -246,7 +242,7 @@ func mustSubmitCommand(
 	projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
 	fingerprints, archIDs []string,
-	archDelta finalize.ArchDeltaInput,
+	archDelta evidencedto.ViolationsDelta,
 	quick, absolute bool,
 ) submit.Command {
 	t.Helper()

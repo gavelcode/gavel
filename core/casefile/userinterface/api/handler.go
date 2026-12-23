@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
@@ -19,10 +18,6 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
-type FileCoverageSaver interface {
-	Save(ctx context.Context, caseFileID string, entries []evidencedto.FileCoverage) error
-}
-
 type Deps struct {
 	ListCaseFiles       *casefilelist.Handler
 	GetCaseFile         *casefileget.Handler
@@ -32,7 +27,6 @@ type Deps struct {
 	IngestEvidence      *ingestevidence.Handler
 	FinalizeCaseFile    *finalize.Handler
 	ResolveProjectByKey *projectgetbykey.Handler
-	FileCoverage        FileCoverageSaver
 	Now                 func() time.Time
 }
 

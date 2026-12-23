@@ -1,6 +1,7 @@
 package baseline_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -257,4 +259,46 @@ func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) 
 	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{"fp2"}, []string{"v1"}, coverageOf(t, 10)))
 
 	assert.Equal(t, first, current.Standing())
+}
+
+func findingOf(t *testing.T, fingerprint string) finding.Finding {
+	t.Helper()
+	id, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	got, err := finding.NewFinding("tool", "rule", finding.SeverityError, "file.go", 1, "message", id)
+	require.NoError(t, err)
+	return got
+}
+
+func TestBaselineClassifySplitsFindingsByWhatItKnows(t *testing.T) {
+	known := strings.Repeat("a", 64)
+	fresh := strings.Repeat("b", 64)
+	gone := strings.Repeat("c", 64)
+	stored := seeded(t, snap([]string{known, gone}, nil, standing.Unmeasured()))
+
+	result := stored.Classify([]finding.Finding{findingOf(t, known), findingOf(t, fresh)})
+
+	require.Len(t, result.NewFindings(), 1)
+	assert.Equal(t, fresh, result.NewFindings()[0].ID().Value())
+	require.Len(t, result.ExistingFindings(), 1)
+	assert.Equal(t, known, result.ExistingFindings()[0].ID().Value())
+	assert.Equal(t, 1, result.ResolvedCount())
+}
+
+func TestBaselineClassifyIgnoresStoredFingerprintsThatAreNotValid(t *testing.T) {
+	fresh := strings.Repeat("b", 64)
+	stored := seeded(t, snap([]string{""}, nil, standing.Unmeasured()))
+
+	result := stored.Classify([]finding.Finding{findingOf(t, fresh)})
+
+	assert.Len(t, result.NewFindings(), 1)
+	assert.Empty(t, result.ExistingFindings())
+}
+
+func TestBaselineWithoutHistoryClassifiesEveryFindingAsNew(t *testing.T) {
+	result := baseline.Baseline{}.Classify([]finding.Finding{findingOf(t, strings.Repeat("a", 64))})
+
+	assert.Len(t, result.NewFindings(), 1)
+	assert.Empty(t, result.ExistingFindings())
+	assert.Zero(t, result.ResolvedCount())
 }

@@ -13,16 +13,16 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -41,8 +41,8 @@ type Runner struct {
 }
 
 func NewRunner(
-	findings *ingestfind.Handler,
-	coverage *ingestcov.Handler,
+	findings *parsefind.Handler,
+	coverage *parsecov.Handler,
 	submitHandler *submit.Handler,
 	collectEvHandler *collectevidence.Handler,
 	loadWsHandler *loadgavelspace.Handler,
@@ -53,12 +53,20 @@ func NewRunner(
 	logger *slog.Logger,
 	targetQuery TargetQuery,
 	targetResolver TargetResolver,
+	connect ServerConnector,
+	sources sendtoserver.SourceReader,
 ) Runner {
 	if resolveWorkspace == nil {
 		panic("judge: WorkspaceResolver must not be nil")
 	}
 	if verifier == nil {
 		panic("judge: StructureVerifier must not be nil")
+	}
+	if connect == nil {
+		panic("judge: ServerConnector must not be nil")
+	}
+	if sources == nil {
+		panic("judge: SourceReader must not be nil")
 	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -77,6 +85,8 @@ func NewRunner(
 		log:              logger,
 		targetQuery:      targetQuery,
 		targetResolver:   targetResolver,
+		connect:          connect,
+		sources:          sources,
 	}}
 }
 
@@ -137,11 +147,12 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		opts.ServerToken = view.ServerToken
 	}
 	if opts.ServerURL != "" {
-		sc, scErr := apiclient.New(opts.ServerURL, opts.ServerToken)
+		server, scErr := deps.connect(opts.ServerURL, opts.ServerToken)
 		if scErr != nil {
 			return scErr
 		}
-		deps.serverClient = sc
+		deps.server = server
+		deps.sendToServer = sendtoserver.NewHandler(server, deps.findings, deps.coverage, deps.sources, sendtoserver.WithLogger(deps.log))
 		deps.log.Debug("server mode enabled", "url", opts.ServerURL)
 	}
 
@@ -465,11 +476,9 @@ func runProject(
 	}
 
 	pipeDeps := pipeline.Deps{
-		Log:          deps.log,
-		Submit:       deps.submitH,
-		Findings:     deps.findings,
-		Coverage:     deps.coverage,
-		ServerClient: deps.serverClient,
+		Log:    deps.log,
+		Submit: deps.submitH,
+		Server: deps.sendToServer,
 	}
 	pipeOpts := pipeline.Options{
 		Quick:            opts.Quick,

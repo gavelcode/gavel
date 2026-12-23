@@ -11,19 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -50,18 +44,14 @@ func newFileFixture(t *testing.T) fileFixture {
 	projRepo := memproject.NewProjectRepository()
 	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projRepo))
 
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 
 	return fileFixture{
 		deps: pipeline.Deps{
-			Log:      slog.Default(),
-			Submit:   submit.NewHandler(createCF, ingestEv, finalizeH),
-			Findings: ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
-			Coverage: ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcov.NewParser()}),
+			Log:    slog.Default(),
+			Submit: submit.NewHandler(createCF, ingestEv, finalizeH),
 		},
 		baselines: baselines,
 		projRepo:  projRepo,

@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gavelserver",
+    srcs = ["client.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listserverruns",
+        "//core/casefile/application/preparebaseline",
+        "//core/casefile/application/sendtoserver",
+        "//core/platform/infrastructure/gavelapi/gen",
+    ],
+)
+
+go_test(
+    name = "gavelserver_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":gavelserver",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listserverruns",
+        "//core/casefile/application/preparebaseline",
+        "//core/casefile/application/sendtoserver",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

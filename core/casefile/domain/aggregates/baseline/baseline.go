@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -63,6 +64,19 @@ func (baseline *Baseline) Adopt(published standing.Standing) {
 
 func (baseline Baseline) Compare(fingerprints []string) tracking.IdentifierResult {
 	return tracking.ClassifyIdentifiers(fingerprints, baseline.standing.Fingerprints())
+}
+
+func (baseline Baseline) Classify(findings []finding.Finding) tracking.Result {
+	known := baseline.standing.Fingerprints()
+	previous := make([]finding.FingerprintID, 0, len(known))
+	for _, value := range known {
+		fingerprint, err := finding.NewFingerprintID(value)
+		if err != nil {
+			continue
+		}
+		previous = append(previous, fingerprint)
+	}
+	return tracking.ClassifyFindings(findings, previous)
 }
 
 func (baseline Baseline) TenantID() tenant.TenantID { return baseline.tenantID }

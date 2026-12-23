@@ -12,9 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -45,7 +44,7 @@ func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
 
 func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.DeltaWriter) *finalize.Handler {
 	policies := judgingPolicies(env.projects)
-	return finalize.NewHandler(cfRepo, policies, env.baselines, classify.NewHandler(env.baselines), judge.NewHandler(cfRepo, policies), cw)
+	return finalize.NewHandler(cfRepo, policies, env.baselines, cw)
 }
 
 func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
@@ -266,7 +265,7 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(finalize.ArchDeltaInput{
+		finalize.WithArchDelta(evidencedto.ViolationsDelta{
 			NewCount:   2,
 			FixedCount: 1,
 			NewIDs:     map[string]bool{"v1": true, "v2": true},
@@ -398,7 +397,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(finalize.ArchDeltaInput{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
+		finalize.WithArchDelta(evidencedto.ViolationsDelta{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
 		finalize.WithQuick(true),
 	)
 	require.NoError(t, err)
@@ -1157,22 +1156,16 @@ func TestNewHandlerPanicsOnNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
 	policies := judgingPolicies(env.projects)
-	classifyH := classify.NewHandler(env.baselines)
-	judgeH := judge.NewHandler(cfRepo, policies)
 
-	assert.Panics(t, func() { finalize.NewHandler(nil, policies, env.baselines, classifyH, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, env.baselines, classifyH, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, nil, classifyH, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, env.baselines, nil, judgeH, nil) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, env.baselines, classifyH, nil, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(nil, policies, env.baselines, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, env.baselines, nil) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, nil, nil) })
 }
 
 func TestNewHandlerWithLoggerOption(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
 	policies := judgingPolicies(env.projects)
-	classifyH := classify.NewHandler(env.baselines)
-	judgeH := judge.NewHandler(cfRepo, policies)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	project := mustProject(t, "test", "test", "//test/...")
@@ -1180,7 +1173,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := finalize.NewHandler(cfRepo, policies, env.baselines, classifyH, judgeH, nil, finalize.WithLogger(logger))
+	handler := finalize.NewHandler(cfRepo, policies, env.baselines, nil, finalize.WithLogger(logger))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 

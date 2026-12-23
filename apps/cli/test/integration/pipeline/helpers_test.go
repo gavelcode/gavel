@@ -9,22 +9,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -55,30 +49,15 @@ func newLocalFixture(t *testing.T) localFixture {
 	projRepo := memproject.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
 
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
-
-	sarifParser := sarif.NewParser()
-	lcovParser := lcov.NewParser()
-
-	findingsH := ingestfind.NewHandler(map[string]ingestfind.Parser{
-		"sarif": sarifParser,
-	})
-	coverageH := ingestcov.NewHandler(map[string]ingestcov.Parser{
-		"lcov": lcovParser,
-	})
 
 	return localFixture{
 		deps: pipeline.Deps{
-			Log:          slog.Default(),
-			Submit:       submitH,
-			Findings:     findingsH,
-			Coverage:     coverageH,
-			ServerClient: nil,
+			Log:    slog.Default(),
+			Submit: submitH,
 		},
 		cfRepo:    cfRepo,
 		projRepo:  projRepo,

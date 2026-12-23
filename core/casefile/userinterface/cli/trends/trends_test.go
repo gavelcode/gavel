@@ -2,29 +2,31 @@ package trends_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"io"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
 )
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 
 	assert.Equal(t, "trends", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
 }
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 
 	f := cmd.Flags().Lookup("project")
 	require.NotNil(t, f)
@@ -32,7 +34,7 @@ func TestNewCommand_HasProjectFlag(t *testing.T) {
 }
 
 func TestNewCommand_HasLimitFlag(t *testing.T) {
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 
 	f := cmd.Flags().Lookup("limit")
 	require.NotNil(t, f)
@@ -40,7 +42,7 @@ func TestNewCommand_HasLimitFlag(t *testing.T) {
 }
 
 func TestNewCommand_RequiresProject(t *testing.T) {
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 	cmd.SetArgs([]string{"--server", "http://localhost:8080", "--token", "tok"})
 
 	err := cmd.Execute()
@@ -50,7 +52,7 @@ func TestNewCommand_RequiresProject(t *testing.T) {
 }
 
 func TestNewCommand_RequiresServer(t *testing.T) {
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 	cmd.SetArgs([]string{"--project", "core"})
 
 	err := cmd.Execute()
@@ -59,34 +61,60 @@ func TestNewCommand_RequiresServer(t *testing.T) {
 	assert.Contains(t, err.Error(), "server")
 }
 
-type caseFileResponse struct {
-	Items []caseFileItem `json:"items"`
-}
-
 type caseFileItem struct {
-	ID               string   `json:"id"`
-	ProjectID        string   `json:"project_id"`
-	CommitSHA        string   `json:"commit_sha"`
-	Branch           string   `json:"branch"`
-	CoveragePercent  *float64 `json:"coverage_percent,omitempty"`
-	TotalFindings    int      `json:"total_findings"`
-	NewFindings      int      `json:"new_findings"`
-	ResolvedFindings int      `json:"resolved_findings"`
-	ExistingFindings int      `json:"existing_findings"`
-	VerdictOutcome   string   `json:"verdict_outcome"`
-	CreatedAt        string   `json:"created_at"`
-	StartedAt        string   `json:"started_at"`
+	CommitSHA        string
+	Branch           string
+	CoveragePercent  *float64
+	TotalFindings    int
+	NewFindings      int
+	ResolvedFindings int
+	VerdictOutcome   string
+	CreatedAt        string
+	ID               string
+	ProjectID        string
+	ExistingFindings int
+	StartedAt        string
 }
 
-func trendServer(t *testing.T, items []caseFileItem) *httptest.Server {
+type fakeFinder struct {
+	runs    []listserverruns.RunView
+	err     error
+	project string
+	limit   int
+}
+
+func (f *fakeFinder) ListRuns(_ context.Context, project string, limit int) ([]listserverruns.RunView, error) {
+	f.project = project
+	f.limit = limit
+	return f.runs, f.err
+}
+
+const serverURL = "http://gavel.test"
+
+func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fakeFinder) {
 	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		resp := caseFileResponse{Items: items}
-		if err := json.NewEncoder(writer).Encode(resp); err != nil {
-			t.Fatalf("encode response: %v", err)
-		}
-	}))
+	runs := make([]listserverruns.RunView, 0, len(items))
+	for _, item := range items {
+		createdAt, err := time.Parse(time.RFC3339, item.CreatedAt)
+		require.NoError(t, err)
+		runs = append(runs, listserverruns.RunView{
+			CommitSHA: item.CommitSHA, Branch: item.Branch, CoveragePercent: item.CoveragePercent,
+			TotalFindings: item.TotalFindings, NewFindings: item.NewFindings, ResolvedFindings: item.ResolvedFindings,
+			VerdictOutcome: item.VerdictOutcome, CreatedAt: createdAt,
+		})
+	}
+	finder := &fakeFinder{runs: runs}
+	return connectorOver(finder), finder
+}
+
+func connectorOver(finder listserverruns.Finder) trends.RunsConnector {
+	return func(string, string) (*listserverruns.Handler, error) {
+		return listserverruns.NewHandler(finder), nil
+	}
+}
+
+func unusedConnector(string, string) (*listserverruns.Handler, error) {
+	return nil, errors.New("the server must not be contacted")
 }
 
 func sampleItems() []caseFileItem {
@@ -112,32 +140,31 @@ func sampleItems() []caseFileItem {
 }
 
 func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	unreachable := srv.URL
-	srv.Close()
+	finder := &fakeFinder{err: fmt.Errorf("list project casefiles: %w", &url.Error{Op: "Get", URL: serverURL, Err: errors.New("connection refused")})}
+	connect := connectorOver(finder)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", unreachable, "--project", "core", "--token", "test-token"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "test-token"})
 
 	err := cmd.Execute()
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "could not reach Gavel server")
-	assert.Contains(t, err.Error(), unreachable)
+	assert.Contains(t, err.Error(), serverURL)
+	assert.Contains(t, err.Error(), "connection refused")
 }
 
 func TestTrends_TableOutput(t *testing.T) {
-	srv := trendServer(t, sampleItems())
-	defer srv.Close()
+	connect, _ := connectorFor(t, sampleItems())
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "test-token"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "test-token"})
 
 	err := cmd.Execute()
 
@@ -155,14 +182,13 @@ func TestTrends_TableOutput(t *testing.T) {
 }
 
 func TestTrends_JSONOutput(t *testing.T) {
-	srv := trendServer(t, sampleItems())
-	defer srv.Close()
+	connect, _ := connectorFor(t, sampleItems())
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "test-token", "--json"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "test-token", "--json"})
 
 	err := cmd.Execute()
 
@@ -174,14 +200,13 @@ func TestTrends_JSONOutput(t *testing.T) {
 }
 
 func TestTrends_EmptyHistory(t *testing.T) {
-	srv := trendServer(t, nil)
-	defer srv.Close()
+	connect, _ := connectorFor(t, nil)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "test-token"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "test-token"})
 
 	err := cmd.Execute()
 
@@ -206,14 +231,13 @@ func TestTrends_BranchFilter(t *testing.T) {
 			CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok", "--branch", "main"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--branch", "main"})
 
 	err := cmd.Execute()
 
@@ -234,14 +258,13 @@ func TestTrends_EmptyAfterBranchFilter(t *testing.T) {
 			CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok", "--branch", "nonexistent"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--branch", "nonexistent"})
 
 	err := cmd.Execute()
 
@@ -268,14 +291,13 @@ func TestTrends_CoverageDirectionArrows(t *testing.T) {
 			CreatedAt: now.Add(-24 * time.Hour).Format(time.RFC3339), StartedAt: now.Add(-24 * time.Hour).Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -295,14 +317,13 @@ func TestTrends_NoCoverage(t *testing.T) {
 			CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -313,21 +334,33 @@ func TestTrends_NoCoverage(t *testing.T) {
 }
 
 func TestTrends_ServerError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		writer.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
+	connect := connectorOver(&fakeFinder{err: errors.New("list project casefiles: status 500")})
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "fetch trends")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "list project casefiles: status 500")
+}
+
+func TestTrends_ConnectorFailureIsReported(t *testing.T) {
+	cmd := trends.NewCommand(func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("bad url") })
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", "::", "--project", "core"})
+
+	err := cmd.Execute()
+
+	require.EqualError(t, err, "bad url")
+}
+
+func TestNewCommand_PanicsWithoutConnector(t *testing.T) {
+	assert.Panics(t, func() { trends.NewCommand(nil) })
 }
 
 func TestTrends_TimeAgoDisplay(t *testing.T) {
@@ -347,14 +380,13 @@ func TestTrends_TimeAgoDisplay(t *testing.T) {
 			CreatedAt: now.Add(-5 * time.Hour).Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -365,18 +397,19 @@ func TestTrends_TimeAgoDisplay(t *testing.T) {
 }
 
 func TestTrends_CustomLimit(t *testing.T) {
-	srv := trendServer(t, nil)
-	defer srv.Close()
+	connect, finder := connectorFor(t, nil)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok", "--limit", "5"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--limit", "5"})
 
 	err := cmd.Execute()
 
 	require.NoError(t, err)
+	assert.Equal(t, 5, finder.limit)
+	assert.Equal(t, "core", finder.project)
 }
 
 type failWriter struct{}
@@ -428,13 +461,12 @@ func TestTrendsDownwardArrow(t *testing.T) {
 			CreatedAt: now.Add(-24 * time.Hour).Format(time.RFC3339), StartedAt: now.Add(-24 * time.Hour).Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -453,13 +485,12 @@ func TestTrendsTimeAgoMinutes(t *testing.T) {
 			CreatedAt: now.Add(-5 * time.Minute).Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
 		},
 	}
-	srv := trendServer(t, items)
-	defer srv.Close()
+	connect, _ := connectorFor(t, items)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -468,12 +499,11 @@ func TestTrendsTimeAgoMinutes(t *testing.T) {
 }
 
 func TestTrendsWriteErrorOnEmptyHistory(t *testing.T) {
-	srv := trendServer(t, nil)
-	defer srv.Close()
+	connect, _ := connectorFor(t, nil)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	cmd.SetOut(failWriter{})
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -482,12 +512,11 @@ func TestTrendsWriteErrorOnEmptyHistory(t *testing.T) {
 }
 
 func TestTrendsWriteErrorOnEmptyHistoryBranch(t *testing.T) {
-	srv := trendServer(t, nil)
-	defer srv.Close()
+	connect, _ := connectorFor(t, nil)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	cmd.SetOut(&failOnNthWriter{n: 2})
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok", "--branch", "main"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--branch", "main"})
 
 	err := cmd.Execute()
 
@@ -496,12 +525,11 @@ func TestTrendsWriteErrorOnEmptyHistoryBranch(t *testing.T) {
 }
 
 func TestTrendsWriteErrorOnEmptyHistoryRunHint(t *testing.T) {
-	srv := trendServer(t, nil)
-	defer srv.Close()
+	connect, _ := connectorFor(t, nil)
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(connect)
 	cmd.SetOut(&failOnNthWriter{n: 2})
-	cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 	err := cmd.Execute()
 
@@ -525,12 +553,11 @@ func TestTrendsWriteErrorOnTableOutput(t *testing.T) {
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
-			srv := trendServer(t, singleItemWithCoverage())
-			defer srv.Close()
+			connect, _ := connectorFor(t, singleItemWithCoverage())
 
-			cmd := trends.NewCommand()
+			cmd := trends.NewCommand(connect)
 			cmd.SetOut(&failOnNthWriter{n: testCase.n})
-			cmd.SetArgs([]string{"--server", srv.URL, "--project", "core", "--token", "tok"})
+			cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
 
 			err := cmd.Execute()
 
@@ -543,7 +570,7 @@ func TestTrendsWriteErrorOnTableOutput(t *testing.T) {
 func TestEnvOrDefaultUsesEnvVar(t *testing.T) {
 	t.Setenv("GAVEL_SERVER_URL", "http://env.example.com")
 
-	cmd := trends.NewCommand()
+	cmd := trends.NewCommand(unusedConnector)
 
 	f := cmd.Flags().Lookup("server")
 	require.NotNil(t, f)

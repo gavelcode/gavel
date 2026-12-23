@@ -6,7 +6,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
@@ -24,12 +23,7 @@ func RunLocal(
 		collected.Evidences,
 		collected.Fingerprints,
 		collected.ArchIDs,
-		finalize.ArchDeltaInput{
-			NewCount:      collected.ArchDelta.NewCount,
-			FixedCount:    collected.ArchDelta.FixedCount,
-			ExistingCount: collected.ArchDelta.ExistingCount,
-			NewIDs:        collected.ArchDelta.NewIDs,
-		},
+		collected.ArchDelta,
 		collected.CoverageByFile,
 		opts.Quick,
 		opts.Absolute,

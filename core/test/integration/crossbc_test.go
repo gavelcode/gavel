@@ -9,12 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
@@ -50,9 +48,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	updateGate := updatequalitygate.NewHandler(projectRepo)
 
 	baselines := casefiletest.NewBaselines()
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEv := ingestevidence.NewHandler(caseFileRepo)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
@@ -105,7 +101,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	submitCmd, err := submit.NewCommand(
 		testTenant, projectID, "abc123", "main",
 		evidences, []string{"fp-gate-1"}, nil,
-		finalize.ArchDeltaInput{}, nil, false, false,
+		evidencedto.ViolationsDelta{}, nil, false, false,
 		time.Now().UTC(),
 	)
 	require.NoError(t, err)
@@ -129,7 +125,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	passCmd, err := submit.NewCommand(
 		testTenant, projectID, "def456", "main",
 		emptyEvidences, nil, nil,
-		finalize.ArchDeltaInput{}, nil, false, false,
+		evidencedto.ViolationsDelta{}, nil, false, false,
 		time.Now().UTC(),
 	)
 	require.NoError(t, err)
@@ -178,7 +174,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	submitCmd, err := submit.NewCommand(
 		testTenant, projectID, "aaa111", "main",
 		evidences, []string{"fp-gs-1"}, nil,
-		finalize.ArchDeltaInput{}, nil, false, false,
+		evidencedto.ViolationsDelta{}, nil, false, false,
 		time.Now().UTC(),
 	)
 	require.NoError(t, err)

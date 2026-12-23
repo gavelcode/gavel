@@ -9,13 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -331,9 +329,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	baselines := memcf.NewBaselineRepository()
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createH,
@@ -771,49 +767,6 @@ func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
 	assert.Equal(t, httpx.ParseUUIDOrZero(clientID), jsonResp.EvidenceId)
 }
 
-func TestIngestCaseFileEvidence_FileCoverageSaverCalled(t *testing.T) {
-	cfRepo := memcf.NewCaseFileRepository()
-	projRepo := memproject.NewProjectRepository()
-
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
-	saver := &fakeFileCoverageSaver{}
-
-	handler := casefile.New(casefile.Deps{
-		CreateCaseFile: createH,
-		IngestEvidence: ingestH,
-		FileCoverage:   saver,
-		Now:            func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
-	})
-
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	byFile := []gen.IngestFileCoverage{
-		{FilePath: "main.go", CoveredLines: []int32{1, 2}, UncoveredLines: []int32{3}},
-	}
-	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.IngestEvidenceRequest{
-			Subtype:     gen.Coverage,
-			Source:      "lcov",
-			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage: &gen.IngestCoverage{
-				TotalLines:   100,
-				CoveredLines: 80,
-				ByFile:       &byFile,
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	_, ok := resp.(gen.IngestCaseFileEvidence201JSONResponse)
-	require.True(t, ok, "expected 201 response, got %T", resp)
-	assert.Equal(t, cfID, saver.savedCaseFileID)
-	require.Len(t, saver.savedEntries, 1)
-	assert.Equal(t, "main.go", saver.savedEntries[0].FilePath)
-}
-
 func TestFinalizeCaseFile_CountersPopulated(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
@@ -1146,11 +1099,10 @@ func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) 
 
 func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
 	baselines := memcf.NewBaselineRepository()
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	return casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
-		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classify.NewHandler(baselines), judgeH, nil),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 }

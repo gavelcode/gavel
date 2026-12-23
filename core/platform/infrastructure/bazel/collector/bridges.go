@@ -8,7 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	coresarif "github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
@@ -75,7 +75,7 @@ func (c *BazelBridgeCollector) judge(ctx context.Context, bridge collectevidence
 		}
 		failures = append(failures, fileFailures...)
 
-		cmd, err := ingestfind.NewCommand(tagged, "sarif", bridge.Name, "code_quality")
+		cmd, err := parsefind.NewQuery(tagged, "sarif", bridge.Name, "code_quality")
 		if err != nil {
 			result.Evidences = append(result.Evidences, bridgeFailure(bridge.Name, fmt.Sprintf("%s: %v", file.Name, err), false))
 			return

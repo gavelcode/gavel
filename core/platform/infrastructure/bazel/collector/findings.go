@@ -6,7 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/moduledeps"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
@@ -17,7 +17,7 @@ type AnalysisRunner interface {
 }
 
 type FindingsParser interface {
-	Execute(ctx context.Context, cmd ingestfind.Command) (ingestfind.Result, error)
+	Execute(ctx context.Context, cmd parsefind.Query) (parsefind.Result, error)
 }
 
 type BazelFindingsCollector struct {
@@ -61,7 +61,7 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 	var evidences []evidencedto.Evidence
 	var rawFiles []collectevidence.RawFile
 	for _, report := range reports {
-		cmd, err := ingestfind.NewCommand(report.Data, "sarif", report.Source, "code_quality")
+		cmd, err := parsefind.NewQuery(report.Data, "sarif", report.Source, "code_quality")
 		if err != nil {
 			return nil, nil, "", nil, err
 		}

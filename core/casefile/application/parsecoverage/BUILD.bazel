@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "parsecoverage",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "parsed.go",
+        "parser.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/parsecoverage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "parsecoverage_test",
+    srcs = [
+        "fakes_test.go",
+        "handler_internal_test.go",
+        "handler_test.go",
+        "query_test.go",
+    ],
+    embed = [":parsecoverage"],
+    deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/project/domain/valueobjects/language",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

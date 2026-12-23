@@ -2,6 +2,7 @@ package ingestevidence_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -239,4 +240,99 @@ func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id
 	found, err := caseFiles.FindByID(context.Background(), testTenantExternal, parsed)
 	require.NoError(t, err)
 	return &found
+}
+
+type fakeFileCoverage struct {
+	saved []savedFileCoverage
+	err   error
+}
+
+type savedFileCoverage struct {
+	caseFileID string
+	entries    []evidencedto.FileCoverage
+}
+
+func (f *fakeFileCoverage) Save(_ context.Context, caseFileID string, entries []evidencedto.FileCoverage) error {
+	f.saved = append(f.saved, savedFileCoverage{caseFileID: caseFileID, entries: entries})
+	return f.err
+}
+
+func newCoverage(byFile ...evidencedto.FileCoverage) evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "lcov",
+		CollectedAt: testTime,
+		Coverage:    &evidencedto.Coverage{TotalLines: 100, CoveredLines: 80, ByFile: byFile},
+	}
+}
+
+func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	entry := evidencedto.FileCoverage{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{3}}
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(entry)})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, store.saved, 1)
+	assert.Equal(t, cfID, store.saved[0].caseFileID)
+	assert.Equal(t, []evidencedto.FileCoverage{entry}, store.saved[0].entries)
+}
+
+func TestExecuteSavesNoFileCoverageWithoutEntries(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t), newCoverage()})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, store.saved)
+}
+
+func TestExecuteWithoutAFileCoverageStoreIgnoresTheEntries(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+}
+
+func TestExecuteSavesTheFileCoverageOnlyAfterTheEvidenceIsStored(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{}
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	assert.Empty(t, store.saved)
+}
+
+func TestExecuteReturnsAFailureToSaveTheFileCoverage(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
+	store := &fakeFileCoverage{err: errors.New("disk full")}
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, store.err)
+	assert.Contains(t, err.Error(), "save file coverage")
 }

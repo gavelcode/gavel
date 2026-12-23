@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
 
@@ -18,7 +17,7 @@ type Command struct {
 	evidences        []evidencedto.Evidence
 	fingerprints     []string
 	archIDs          []string
-	archDelta        finalize.ArchDeltaInput
+	archDelta        evidencedto.ViolationsDelta
 	fileCoverage     []evidencedto.FileCoverage
 	quick            bool
 	absolute         bool
@@ -33,7 +32,7 @@ func NewCommand(
 	tenantID, projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
 	fingerprints, archIDs []string,
-	archDelta finalize.ArchDeltaInput,
+	archDelta evidencedto.ViolationsDelta,
 	fileCoverage []evidencedto.FileCoverage,
 	quick, absolute bool,
 	startedAt time.Time,
@@ -73,7 +72,7 @@ func (c Command) Branch() string                           { return c.branch }
 func (c Command) Evidences() []evidencedto.Evidence        { return c.evidences }
 func (c Command) Fingerprints() []string                   { return c.fingerprints }
 func (c Command) ArchIDs() []string                        { return c.archIDs }
-func (c Command) ArchDelta() finalize.ArchDeltaInput       { return c.archDelta }
+func (c Command) ArchDelta() evidencedto.ViolationsDelta   { return c.archDelta }
 func (c Command) FileCoverage() []evidencedto.FileCoverage { return c.fileCoverage }
 func (c Command) Quick() bool                              { return c.quick }
 func (c Command) Absolute() bool                           { return c.absolute }

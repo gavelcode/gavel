@@ -3,30 +3,32 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
-	"github.com/usegavel/gavel/core/casefile/application/classify"
-	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
@@ -43,6 +45,22 @@ import (
 )
 
 var version = "dev"
+
+func connectServer(serverURL, token string) (judge.RemoteServer, error) {
+	client, err := gavelserver.New(serverURL, token)
+	if err != nil {
+		return nil, fmt.Errorf("connect to Gavel server: %w", err)
+	}
+	return client, nil
+}
+
+func connectRuns(serverURL, token string) (*listserverruns.Handler, error) {
+	client, err := gavelserver.New(serverURL, token)
+	if err != nil {
+		return nil, fmt.Errorf("connect to Gavel server: %w", err)
+	}
+	return listserverruns.NewHandler(client), nil
+}
 
 func main() {
 	workspace, wsErr := bazel.WorkspaceDir()
@@ -64,21 +82,18 @@ func main() {
 	sarifParser := sarif.NewParser(sarifOpts...)
 	lcovParser := lcov.NewParser()
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser})
 
 	logLevel := new(slog.LevelVar)
 	logLevel.Set(slog.LevelWarn)
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
 
-	classifyHandler := classify.NewHandler(baselineRepo)
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
-	nccHandler := ingestncc.NewHandler(lcovParser)
-	classifyArchHandler := classifyarch.NewHandler()
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
+	nccHandler := measurenewcode.NewHandler(lcovParser)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
@@ -92,7 +107,7 @@ func main() {
 	collectEvHandler := collectevidence.NewHandler(
 		findingsCollector, coverageCollector, archCollector,
 		findingsHandler, coverageHandler,
-		classifyArchHandler, nccHandler,
+		nccHandler,
 		collectevidence.WithChangedLinesSource(sourceContext),
 		collectevidence.WithPerLineParser(lcovParser),
 		collectevidence.WithToolExecutionParser(sarifParser),
@@ -131,6 +146,10 @@ func main() {
 		AnalyzeHandler:      analyzeHandler,
 		JudgeTargetResolver: targetResolver,
 		WatchTargetResolver: targetResolver,
+		ServerConnector:     connectServer,
+		SourceReader:        sourcefiles.NewReader(),
+		RunsConnector:       connectRuns,
+		ChecksPublisher:     github.NewChecksPublisher,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

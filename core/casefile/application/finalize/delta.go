@@ -18,10 +18,3 @@ type Delta struct {
 	NewViolationIDs         map[string]bool
 	HasArchPrevious         bool
 }
-
-type ArchDeltaInput struct {
-	NewCount      int
-	FixedCount    int
-	ExistingCount int
-	NewIDs        map[string]bool
-}

@@ -8,9 +8,10 @@ import (
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
@@ -32,8 +33,8 @@ type Deps struct {
 	Logger            *slog.Logger
 	LogLevel          *slog.LevelVar
 
-	FindingsHandler    *ingestfind.Handler
-	CoverageHandler    *ingestcov.Handler
+	FindingsHandler    *parsefind.Handler
+	CoverageHandler    *parsecov.Handler
 	SubmitHandler      *submit.Handler
 	CollectEvHandler   *collectevidence.Handler
 	LoadWsHandler      *loadgavelspace.Handler
@@ -48,6 +49,10 @@ type Deps struct {
 
 	AnalyzeHandler      *analyzetarget.Handler
 	JudgeTargetResolver judge.TargetResolver
+	ServerConnector     judge.ServerConnector
+	SourceReader        sendtoserver.SourceReader
+	RunsConnector       trends.RunsConnector
+	ChecksPublisher     report.PublisherFactory
 	WatchTargetResolver analyzetarget.TargetResolver
 }
 
@@ -82,6 +87,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		deps.LoadWsHandler, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.TargetQuery, deps.JudgeTargetResolver,
+		deps.ServerConnector, deps.SourceReader,
 	)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
@@ -90,8 +96,8 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, NewBaselineSummary(deps.GetBaselineHandler)))
-	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, report.NewGitHubPublisher))
-	root.AddCommand(trends.NewCommand())
+	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))
+	root.AddCommand(trends.NewCommand(deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
 	return root

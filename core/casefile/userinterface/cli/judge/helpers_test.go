@@ -3,22 +3,19 @@ package judge
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
@@ -232,30 +229,20 @@ func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 	assert.False(t, result.Baselines[0].HasPrevious)
 }
 
-func TestPrepareBaselines_WithServerClient(t *testing.T) {
-	baselineCalled := false
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet {
-			baselineCalled = true
-			writer.Header().Set("Content-Type", "application/json")
-			writer.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(writer).Encode(map[string]any{
-				"has_previous":     true,
-				"fingerprints":     []string{"fp1", "fp2"},
-				"architecture_ids": []string{},
-			})
-			return
-		}
-		writer.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
+type fakeRemoteServer struct {
+	sendtoserver.Server
+	fetched []string
+}
 
-	client, err := apiclient.New(srv.URL, "token")
-	require.NoError(t, err)
+func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
+	f.fetched = append(f.fetched, projectKey+"@"+branch)
+	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: []string{"fp1", "fp2"}}, nil
+}
 
+func TestPrepareBaselines_WithServer(t *testing.T) {
+	server := &fakeRemoteServer{}
 	dependencies := helperDeps()
-	dependencies.serverClient = client
-
+	dependencies.server = server
 	projects := []loadgavelspace.ProjectView{
 		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
@@ -263,68 +250,9 @@ func TestPrepareBaselines_WithServerClient(t *testing.T) {
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)
 
 	require.Len(t, result.Baselines, 1)
-	assert.True(t, baselineCalled)
-}
-
-func TestClientBaselineFetcher_FetchBaseline(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"has_previous":     true,
-			"fingerprints":     []string{"fp1", "fp2"},
-			"architecture_ids": []string{"rule:a:b"},
-		})
-	}))
-	t.Cleanup(srv.Close)
-
-	client, err := apiclient.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	fetcher := &clientBaselineFetcher{client: client}
-	baseline, err := fetcher.FetchBaseline(context.Background(), "core", "main")
-
-	require.NoError(t, err)
-	require.NotNil(t, baseline)
-	assert.True(t, baseline.HasPrevious)
-	assert.Equal(t, []string{"fp1", "fp2"}, baseline.Fingerprints)
-	assert.Equal(t, []string{"rule:a:b"}, baseline.ArchViolationIDs)
-}
-
-func TestClientBaselineFetcher_FetchBaselinePassesOnThatTheViolationsAreKnown(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
-			"has_previous":       true,
-			"fingerprints":       []string{"fp1"},
-			"architecture_ids":   []string{},
-			"architecture_known": true,
-		}))
-	}))
-	t.Cleanup(srv.Close)
-	client, err := apiclient.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	baseline, err := (&clientBaselineFetcher{client: client}).FetchBaseline(context.Background(), "core", "main")
-
-	require.NoError(t, err)
-	assert.True(t, baseline.ArchViolationsKnown)
-	assert.Empty(t, baseline.ArchViolationIDs)
-}
-
-func TestClientBaselineFetcher_FetchBaselineError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	t.Cleanup(srv.Close)
-
-	client, err := apiclient.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	fetcher := &clientBaselineFetcher{client: client}
-	_, err = fetcher.FetchBaseline(context.Background(), "core", "main")
-
-	require.Error(t, err)
+	assert.Equal(t, []string{"core@main"}, server.fetched)
+	assert.True(t, result.Baselines[0].HasPrevious)
+	assert.Equal(t, "server", result.Baselines[0].Source)
 }
 
 func TestBridgeSpecsMapsProjectBridgesToCollectSpecs(t *testing.T) {

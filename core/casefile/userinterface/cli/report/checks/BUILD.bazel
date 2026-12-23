@@ -5,6 +5,7 @@ go_test(
     srcs = ["build_test.go"],
     deps = [
         ":checks",
+        "//core/casefile/application/reportchecks",
         "//core/casefile/userinterface/cli/judge/output/json",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
@@ -17,6 +18,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/reportchecks",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/platform/userinterface/cli/ui",
     ],

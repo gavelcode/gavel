@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
@@ -152,9 +152,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 
 func newViolations(t *testing.T, current, previous []string) int {
 	t.Helper()
-	res, err := classifyarch.NewHandler().Execute(context.Background(), classifyarch.NewCommand(current, previous))
-	require.NoError(t, err)
-	return res.NewCount
+	return tracking.ClassifyIdentifiers(current, previous).NewCount()
 }
 
 func TestExecuteAdoptingAServerBaselineWithAListedViolationTakesItAsKnown(t *testing.T) {

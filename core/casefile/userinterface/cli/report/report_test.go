@@ -11,21 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/github"
 )
 
 type fakePublisher struct {
-	received    checks.CheckRun
-	result      github.Result
+	received    reportchecks.CheckRun
+	result      reportchecks.Published
 	err         error
 	commentedPR int
 	commentBody string
 	commentErr  error
 }
 
-func (fake *fakePublisher) Publish(_ context.Context, checkRun checks.CheckRun) (github.Result, error) {
+func (fake *fakePublisher) Publish(_ context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
 	fake.received = checkRun
 	return fake.result, fake.err
 }
@@ -42,10 +41,10 @@ func (failingWriter) Write([]byte) (int, error) {
 	return 0, errors.New("write failed")
 }
 
-func runReport(workspace string, publisher report.ChecksPublisher, arguments ...string) (string, error) {
+func runReport(workspace string, publisher reportchecks.Publisher, arguments ...string) (string, error) {
 	command := report.NewCommand(
 		func() (string, error) { return workspace, nil },
-		func(github.Config) (report.ChecksPublisher, error) { return publisher, nil },
+		func(string, string) (reportchecks.Publisher, error) { return publisher, nil },
 	)
 	var output bytes.Buffer
 	command.SetOut(&output)
@@ -80,11 +79,11 @@ func TestReportDeliversCachedVerdict(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"fail","commit_sha":"abc",
 		"findings":[{"severity":"error","file_path":"a.go","line":3,"message":"boom","status":"new"}]}`)
-	publisher := &fakePublisher{result: github.Result{URL: "https://github.com/o/r/runs/1"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "https://github.com/o/r/runs/1"}}
 
 	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
-	assert.Equal(t, checks.ConclusionFailure, publisher.received.Conclusion)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
 	require.Len(t, publisher.received.Annotations, 1)
 	assert.Equal(t, "a.go", publisher.received.Annotations[0].Path)
 	assert.Contains(t, output, "https://github.com/o/r/runs/1")
@@ -93,7 +92,7 @@ func TestReportDeliversCachedVerdict(t *testing.T) {
 func TestReportUsesCachedCommitWhenFlagUnset(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"cafebabe"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
 
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
@@ -114,11 +113,11 @@ func TestReportReportsOnlyTheLatestRun(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"fail","commit_sha":"c1","started_at":"2026-07-04T10:00:00Z"}`)
 	writeVerdict(t, workspace, "cli", `{"name":"cli","verdict":"pass","commit_sha":"c2","started_at":"2026-07-04T11:00:00Z"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
 
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
-	assert.Equal(t, checks.ConclusionSuccess, publisher.received.Conclusion,
+	assert.Equal(t, reportchecks.ConclusionSuccess, publisher.received.Conclusion,
 		"the stale failing core verdict from an earlier run must be dropped")
 	assert.Equal(t, "c2", publisher.received.HeadSHA)
 }
@@ -127,7 +126,7 @@ func TestReportWarnsAboutSkippedFiles(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
 	writeVerdict(t, workspace, "web", `{ not json`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
 
 	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
@@ -142,8 +141,8 @@ func TestReportPropagatesWarningWriteError(t *testing.T) {
 
 	command := report.NewCommand(
 		func() (string, error) { return workspace, nil },
-		func(github.Config) (report.ChecksPublisher, error) {
-			return &fakePublisher{result: github.Result{URL: "u"}}, nil
+		func(string, string) (reportchecks.Publisher, error) {
+			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
 		},
 	)
 	command.SetOut(failingWriter{})
@@ -159,8 +158,8 @@ func TestReportPropagatesFinalWriteError(t *testing.T) {
 
 	command := report.NewCommand(
 		func() (string, error) { return workspace, nil },
-		func(github.Config) (report.ChecksPublisher, error) {
-			return &fakePublisher{result: github.Result{URL: "u"}}, nil
+		func(string, string) (reportchecks.Publisher, error) {
+			return &fakePublisher{result: reportchecks.Published{URL: "u"}}, nil
 		},
 	)
 	command.SetOut(failingWriter{})
@@ -176,7 +175,7 @@ func TestReportValidatesPublisherBeforeTouchingWorkspace(t *testing.T) {
 			t.Fatal("workspace resolved before the publisher was validated")
 			return "", nil
 		},
-		func(github.Config) (report.ChecksPublisher, error) {
+		func(string, string) (reportchecks.Publisher, error) {
 			return nil, errors.New("bad config")
 		},
 	)
@@ -201,7 +200,7 @@ func TestReportErrorsWhenProjectHasNoVerdict(t *testing.T) {
 func TestReportPropagatesWorkspaceError(t *testing.T) {
 	command := report.NewCommand(
 		func() (string, error) { return "", errors.New("no workspace") },
-		func(github.Config) (report.ChecksPublisher, error) { return &fakePublisher{}, nil },
+		func(string, string) (reportchecks.Publisher, error) { return &fakePublisher{}, nil },
 	)
 	command.SetOut(&bytes.Buffer{})
 	command.SetArgs([]string{"--repo=o/r", "--github-token=tok"})
@@ -233,7 +232,7 @@ func TestReportPropagatesLoadError(t *testing.T) {
 func TestReportPostsStickyCommentWhenPRSet(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
 
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok", "--pr=7")
 	require.NoError(t, err)
@@ -244,7 +243,7 @@ func TestReportPostsStickyCommentWhenPRSet(t *testing.T) {
 func TestReportSkipsCommentWithoutPR(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
 
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
@@ -254,7 +253,7 @@ func TestReportSkipsCommentWithoutPR(t *testing.T) {
 func TestReportPropagatesCommentError(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "u"}, commentErr: errors.New("comment failed")}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}, commentErr: errors.New("comment failed")}
 
 	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok", "--pr=7")
 	require.Error(t, err)
@@ -273,25 +272,24 @@ func TestReportRejectsUnsupportedSink(t *testing.T) {
 	assert.Contains(t, err.Error(), "gitlab")
 }
 
-func TestNewGitHubPublisherBuildsPublisher(t *testing.T) {
-	publisher, err := report.NewGitHubPublisher(github.Config{Token: "tok", Repo: "octo/repo"})
-	require.NoError(t, err)
-	assert.NotNil(t, publisher)
-}
-
-func TestNewGitHubPublisherRejectsBadConfig(t *testing.T) {
-	publisher, err := report.NewGitHubPublisher(github.Config{Token: "tok", Repo: "noslash"})
-	require.Error(t, err)
-	assert.Nil(t, publisher)
-}
-
 func TestReportFiltersByProject(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
 	writeVerdict(t, workspace, "web", `{"name":"web","verdict":"fail","commit_sha":"c1"}`)
-	publisher := &fakePublisher{result: github.Result{URL: "https://example.test/1"}}
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "https://example.test/1"}}
 
 	_, err := runReport(workspace, publisher, "--project=core", "--repo=o/r", "--github-token=tok")
 	require.NoError(t, err)
-	assert.Equal(t, checks.ConclusionSuccess, publisher.received.Conclusion)
+	assert.Equal(t, reportchecks.ConclusionSuccess, publisher.received.Conclusion)
+}
+
+func TestReportTreatsANegativePullRequestAsNone(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok", "--pr=-3")
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, publisher.commentedPR)
 }

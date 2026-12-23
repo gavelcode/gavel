@@ -20,13 +20,11 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -298,12 +296,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
-	classifyH := classify.NewHandler(baselineRepo)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
-	judgeH := corejudge.NewHandler(caseFileRepo, judgingPolicies)
 	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
-	ingestEvH := ingestevidence.NewHandler(caseFileRepo)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyH, judgeH, caseFileRepo, finalize.WithLogger(logger))
+	ingestEvH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.WithFileCoverage(fileCoverageStore))
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, caseFileRepo, finalize.WithLogger(logger))
 	createProjectH := projectcreate.NewHandler(coreProjectRepo)
 	updateQGH := updatequalitygate.NewHandler(coreProjectRepo)
 	updateLangsH := updatelanguages.NewHandler(coreProjectRepo)
@@ -334,7 +330,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			IngestEvidence:      ingestEvH,
 			FinalizeCaseFile:    finalizeH,
 			ResolveProjectByKey: projectGetH,
-			FileCoverage:        fileCoverageStore,
 			Now:                 time.Now,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{

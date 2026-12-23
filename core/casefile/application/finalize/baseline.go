@@ -49,7 +49,7 @@ func (ref referenceBaseline) compare(fingerprints []string) tracking.IdentifierR
 	return ref.baseline.Compare(fingerprints)
 }
 
-func (ref referenceBaseline) deltaOf(fingerprints []string, archDelta ArchDeltaInput) Delta {
+func (ref referenceBaseline) deltaOf(fingerprints []string, archDelta evidencedto.ViolationsDelta) Delta {
 	classified := ref.compare(fingerprints)
 	previous := ref.standing().Coverage()
 
@@ -91,11 +91,12 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 	return out
 }
 
-func (h *Handler) currentStanding(ctx context.Context, fingerprints []string, archViolations standing.Violations, quick, coverageMeasured bool, coveragePercent float64, files []standing.FileCoverage) standing.Standing {
-	if quick || !coverageMeasured {
+func (h *Handler) currentStanding(ctx context.Context, measured measurements, cmd Command) standing.Standing {
+	fingerprints, archViolations := measured.fingerprints, measured.archViolations
+	if cmd.Quick() || !measured.coverageMeasured {
 		return standing.New(fingerprints, archViolations, standing.Unmeasured())
 	}
-	coverage, err := standing.NewCoverage(coveragePercent, files)
+	coverage, err := standing.NewCoverage(measured.coveragePercent, cmd.FileCoverage())
 	if err != nil {
 		h.log.WarnContext(ctx, "coverage not recorded in the baseline", "error", err)
 		return standing.New(fingerprints, archViolations, standing.Unmeasured())
@@ -112,86 +113,29 @@ func (h *Handler) recordBaseline(
 	current standing.Standing,
 	reference referenceBaseline,
 ) bool {
-	if !result.AnalysisCompleted() {
-		return false
-	}
 	for attempt := 0; attempt < maxBaselineAttempts; attempt++ {
-		own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
-		if errors.Is(err, baseline.ErrBaselineNotFound) {
-			seeded, retry := h.seedBaseline(ctx, tenantID, projectID, branch, defaultBranch, current, reference)
-			if retry {
-				continue
-			}
-			return seeded
-		}
-		if err != nil {
-			h.log.WarnContext(ctx, "failed to load baseline", "error", err)
-			return false
-		}
-		own.ApplyVerdict(result, current)
-		err = h.baselines.Save(ctx, own)
+		recording, err := services.RecordBaseline(ctx, h.baselines, tenantID, projectID, branch, defaultBranch, result, current, reference.standing())
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
 			continue
 		}
 		if err != nil {
-			h.log.WarnContext(ctx, "failed to save baseline", "error", err)
+			h.log.WarnContext(ctx, "baseline not recorded", "error", err)
+			return false
 		}
-		return false
+		h.reportDefaultBranch(ctx, recording, branch, defaultBranch)
+		return recording.OwnBranchSeeded()
 	}
 	h.log.WarnContext(ctx, "baseline kept changing concurrently, not updated", "branch", branch.String(), "attempts", maxBaselineAttempts)
 	return false
 }
 
-func (h *Handler) seedBaseline(
-	ctx context.Context,
-	tenantID tenant.TenantID,
-	projectID projectvo.ProjectID,
-	branch, defaultBranch casefilevo.Branch,
-	current standing.Standing,
-	reference referenceBaseline,
-) (seeded, retry bool) {
-	first := current.KeepingViolationsOf(reference.standing()).KeepingCoverageOf(reference.standing())
-	seed, err := baseline.Seed(tenantID, projectID, branch, first)
-	if err != nil {
-		h.log.WarnContext(ctx, "failed to save baseline", "error", err)
-		return false, false
-	}
-	err = h.baselines.Save(ctx, seed)
-	if errors.Is(err, baseline.ErrConcurrentUpdate) {
-		return false, true
-	}
-	if err != nil {
-		h.log.WarnContext(ctx, "failed to save baseline", "error", err)
-		return false, false
-	}
-	if !branch.Equal(defaultBranch) {
-		h.seedDefaultBranch(ctx, tenantID, projectID, defaultBranch, first, branch)
-	}
-	return true, false
-}
-
-func (h *Handler) seedDefaultBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, defaultBranch casefilevo.Branch, first standing.Standing, from casefilevo.Branch) {
-	_, err := h.baselines.FindByBranch(ctx, tenantID, projectID, defaultBranch)
-	if err == nil {
+func (h *Handler) reportDefaultBranch(ctx context.Context, recording casefilevo.BaselineRecording, from, defaultBranch casefilevo.Branch) {
+	if err := recording.DefaultBranchFailure(); err != nil {
+		h.log.WarnContext(ctx, "default branch baseline not seeded", "error", err)
 		return
 	}
-	if !errors.Is(err, baseline.ErrBaselineNotFound) {
-		h.log.WarnContext(ctx, "failed to load default branch baseline", "error", err)
-		return
+	if recording.DefaultBranchSeeded() {
+		h.log.InfoContext(ctx, "seeded default branch baseline from feature branch analysis",
+			"branch", from.String(), "defaultBranch", defaultBranch.String())
 	}
-	seed, err := baseline.Seed(tenantID, projectID, defaultBranch, first)
-	if err != nil {
-		h.log.WarnContext(ctx, "failed to save baseline", "error", err)
-		return
-	}
-	err = h.baselines.Save(ctx, seed)
-	if errors.Is(err, baseline.ErrConcurrentUpdate) {
-		return
-	}
-	if err != nil {
-		h.log.WarnContext(ctx, "failed to save baseline", "error", err)
-		return
-	}
-	h.log.InfoContext(ctx, "seeded default branch baseline from feature branch analysis",
-		"branch", from.String(), "defaultBranch", defaultBranch.String())
 }

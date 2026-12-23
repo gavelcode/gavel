@@ -5,12 +5,12 @@ import (
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
 type SourceContext interface {
@@ -32,9 +32,16 @@ type StructureVerifier interface {
 
 type WorkspaceResolver func() (string, error)
 
+type RemoteServer interface {
+	sendtoserver.Server
+	preparebaseline.BaselineFetcher
+}
+
+type ServerConnector func(serverURL, token string) (RemoteServer, error)
+
 type deps struct {
-	findings         *ingestfind.Handler
-	coverage         *ingestcov.Handler
+	findings         *parsefind.Handler
+	coverage         *parsecov.Handler
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	loadWorkspace    *loadgavelspace.Handler
@@ -43,7 +50,10 @@ type deps struct {
 	source           SourceContext
 	validate         StructureVerifier
 	log              *slog.Logger
-	serverClient     *apiclient.Client
+	connect          ServerConnector
+	sources          sendtoserver.SourceReader
+	server           RemoteServer
+	sendToServer     *sendtoserver.Handler
 	targetQuery      TargetQuery
 	targetResolver   TargetResolver
 }

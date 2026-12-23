@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 )
 
 const (
@@ -20,7 +20,23 @@ const (
 	directionThreshold = 0.01
 )
 
-func NewCommand() *cobra.Command {
+type RunsConnector func(serverURL, token string) (*listserverruns.Handler, error)
+
+type entry struct {
+	CommitSHA        string    `json:"commit_sha"`
+	Branch           string    `json:"branch"`
+	CoveragePercent  *float64  `json:"coverage_percent,omitempty"`
+	TotalFindings    int       `json:"total_findings"`
+	NewFindings      int       `json:"new_findings"`
+	ResolvedFindings int       `json:"resolved_findings"`
+	VerdictOutcome   string    `json:"verdict_outcome"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+func NewCommand(connect RunsConnector) *cobra.Command {
+	if connect == nil {
+		panic("trends: RunsConnector must not be nil")
+	}
 	opts := Options{}
 	cmd := &cobra.Command{
 		Use:   "trends",
@@ -32,14 +48,14 @@ Requires GAVEL_SERVER_URL and GAVEL_TOKEN to be configured.`,
 		Example: `  gavel trends --project=core
   gavel trends --project=core --limit=20 --branch=main`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, opts)
+			return run(cmd, opts, connect)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options) error {
+func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 	if opts.Project == "" {
 		return fmt.Errorf("--project is required")
 	}
@@ -47,12 +63,16 @@ func run(cmd *cobra.Command, opts Options) error {
 		return fmt.Errorf("trends require a Gavel server; set GAVEL_SERVER_URL or use --server")
 	}
 
-	client, err := apiclient.New(opts.ServerURL, opts.ServerToken)
+	handler, err := connect(opts.ServerURL, opts.ServerToken)
+	if err != nil {
+		return err
+	}
+	query, err := listserverruns.NewQuery(opts.Project, opts.Limit)
 	if err != nil {
 		return err
 	}
 
-	entries, err := client.ListProjectCaseFiles(cmd.Context(), opts.Project, opts.Limit)
+	result, err := handler.Execute(cmd.Context(), query)
 	if err != nil {
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
@@ -61,6 +81,7 @@ func run(cmd *cobra.Command, opts Options) error {
 		return fmt.Errorf("fetch trends: %w", err)
 	}
 
+	entries := entriesOf(result.Runs)
 	if opts.Branch != "" {
 		entries = filterByBranch(entries, opts.Branch)
 	}
@@ -72,8 +93,16 @@ func run(cmd *cobra.Command, opts Options) error {
 	return writeTable(writer, entries, opts.Project, opts.Branch)
 }
 
-func filterByBranch(entries []apiclient.TrendEntry, branch string) []apiclient.TrendEntry {
-	var filtered []apiclient.TrendEntry
+func entriesOf(runs []listserverruns.RunView) []entry {
+	entries := make([]entry, 0, len(runs))
+	for _, run := range runs {
+		entries = append(entries, entry(run))
+	}
+	return entries
+}
+
+func filterByBranch(entries []entry, branch string) []entry {
+	var filtered []entry
 	for _, entry := range entries {
 		if entry.Branch == branch {
 			filtered = append(filtered, entry)
@@ -82,13 +111,13 @@ func filterByBranch(entries []apiclient.TrendEntry, branch string) []apiclient.T
 	return filtered
 }
 
-func writeJSON(writer io.Writer, entries []apiclient.TrendEntry) error {
+func writeJSON(writer io.Writer, entries []entry) error {
 	enc := json.NewEncoder(writer)
 	enc.SetIndent("", "  ")
 	return enc.Encode(entries)
 }
 
-func writeTable(writer io.Writer, entries []apiclient.TrendEntry, project, branch string) error {
+func writeTable(writer io.Writer, entries []entry, project, branch string) error {
 	if len(entries) == 0 {
 		if _, err := fmt.Fprintf(writer, "No analysis history found for project %s.", project); err != nil {
 			return err
@@ -141,7 +170,7 @@ func writeTable(writer io.Writer, entries []apiclient.TrendEntry, project, branc
 	return writeSummary(writer, entries)
 }
 
-func writeSummary(writer io.Writer, entries []apiclient.TrendEntry) error {
+func writeSummary(writer io.Writer, entries []entry) error {
 	newest := entries[0]
 	oldest := entries[len(entries)-1]
 

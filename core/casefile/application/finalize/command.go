@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
@@ -26,7 +27,7 @@ type Command struct {
 	caseFileID         string
 	fingerprints       []string
 	archIDs            []string
-	archDelta          ArchDeltaInput
+	archDelta          evidencedto.ViolationsDelta
 	quick              bool
 	absolute           bool
 	noBaselineUpdate   bool
@@ -69,7 +70,7 @@ func WithArchIDs(ids []string) Option {
 	return func(c *Command) { c.archIDs = ids }
 }
 
-func WithArchDelta(d ArchDeltaInput) Option {
+func WithArchDelta(d evidencedto.ViolationsDelta) Option {
 	return func(c *Command) { c.archDelta = d }
 }
 
@@ -109,7 +110,7 @@ func (c Command) TenantID() string                                  { return c.t
 func (c Command) CaseFileID() string                                { return c.caseFileID }
 func (c Command) Fingerprints() []string                            { return c.fingerprints }
 func (c Command) ArchIDs() []string                                 { return c.archIDs }
-func (c Command) ArchDelta() ArchDeltaInput                         { return c.archDelta }
+func (c Command) ArchDelta() evidencedto.ViolationsDelta            { return c.archDelta }
 func (c Command) Quick() bool                                       { return c.quick }
 func (c Command) Absolute() bool                                    { return c.absolute }
 func (c Command) NoBaselineUpdate() bool                            { return c.noBaselineUpdate }

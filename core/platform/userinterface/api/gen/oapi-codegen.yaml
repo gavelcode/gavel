@@ -4,7 +4,7 @@ generate:
   models: true
   chi-server: true
   strict-server: true
-  client: true
+  client: false
   embedded-spec: false
 output-options:
   skip-prune: true

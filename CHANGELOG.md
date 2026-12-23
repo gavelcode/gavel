@@ -2,6 +2,10 @@
 
 ### CLI
 
+- **Fixed: only files inside the workspace are uploaded to the server.** A
+  finding path such as `../../secret`, an absolute path or a symlink leaving
+  the workspace made `gavel judge --server` read that file and send its
+  content; such paths are now skipped.
 - **Added: `default_branch` in `gavel.yaml`.** The default branch was fixed to
   `main`, so on a repository that uses another one the committed baseline was
   never updated and new code was compared against a branch that did not exist.

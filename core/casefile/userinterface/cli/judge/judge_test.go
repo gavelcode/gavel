@@ -17,15 +17,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
@@ -57,34 +56,32 @@ func (s stubSourceContext) CommitSHA(_ context.Context) (string, error) { return
 func (s stubSourceContext) Branch(_ context.Context) (string, error)    { return testDefaultBranch, nil }
 
 type stubFindingsParser struct {
-	results []ingestfind.Parsed
+	results []parsefind.Parsed
 }
 
-func (p stubFindingsParser) Parse(_ context.Context, _ []byte) ([]ingestfind.Parsed, error) {
+func (p stubFindingsParser) Parse(_ context.Context, _ []byte) ([]parsefind.Parsed, error) {
 	return p.results, nil
 }
 
 type stubCoverageParser struct {
-	result ingestcov.Parsed
+	result parsecov.Parsed
 }
 
-func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (ingestcov.Parsed, error) {
+func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed, error) {
 	return p.result, nil
 }
 
-func newTestDeps(findingsParser ingestfind.Parser, coverageParser ingestcov.Parser) deps {
+func newTestDeps(findingsParser parsefind.Parser, coverageParser parsecov.Parser) deps {
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(baselines)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	return deps{
@@ -161,8 +158,8 @@ type stubStructureVerifier struct{}
 func (s stubStructureVerifier) VerifyStructure(_ string) ([]string, error) { return nil, nil }
 
 var _ SourceContext = stubSourceContext{}
-var _ ingestfind.Parser = stubFindingsParser{}
-var _ ingestcov.Parser = stubCoverageParser{}
+var _ parsefind.Parser = stubFindingsParser{}
+var _ parsecov.Parser = stubCoverageParser{}
 
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 
@@ -171,13 +168,13 @@ var _ StructureVerifier = stubStructureVerifier{}
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil))
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, nil, stubServerConnector, stubSourceReader))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -187,7 +184,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
 			dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+			cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -197,7 +194,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -210,7 +207,7 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -221,7 +218,7 @@ func TestIngestFindings_ReturnsEvidence(t *testing.T) {
 	filePath, err := finding.NewFingerprintID("test-fingerprint-001")
 	require.NoError(t, err)
 	parser := stubFindingsParser{
-		results: []ingestfind.Parsed{
+		results: []parsefind.Parsed{
 			{
 				RuleID:        "unused-var",
 				Severity:      finding.SeverityWarning,
@@ -234,7 +231,7 @@ func TestIngestFindings_ReturnsEvidence(t *testing.T) {
 	}
 	dependencies := newTestDeps(parser, stubCoverageParser{})
 
-	cmd, err := ingestfind.NewCommand([]byte(`{"runs":[]}`), "sarif", "test-tool", "code_quality")
+	cmd, err := parsefind.NewQuery([]byte(`{"runs":[]}`), "sarif", "test-tool", "code_quality")
 	require.NoError(t, err)
 
 	result, err := dependencies.findings.Execute(context.Background(), cmd)
@@ -244,7 +241,7 @@ func TestIngestFindings_ReturnsEvidence(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -253,7 +250,7 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -262,7 +259,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -280,7 +277,7 @@ func TestEnvOrDefault_UsesEnvVar(t *testing.T) {
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+		NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 	})
 }
 
@@ -327,6 +324,16 @@ func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	return p
 }
 
+func stubServerConnector(string, string) (RemoteServer, error) {
+	return &fakeRemoteServer{}, nil
+}
+
+type stubSourceReaderImpl struct{}
+
+func (stubSourceReaderImpl) ReadSource(_, _ string) ([]byte, error) { return nil, nil }
+
+var stubSourceReader sendtoserver.SourceReader = stubSourceReaderImpl{}
+
 func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	t.Helper()
 	projectRepo := projectmemory.NewProjectRepository()
@@ -336,19 +343,17 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	findingsParser := stubFindingsParser{}
 	coverageParser := stubCoverageParser{}
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(baselines)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	collectEvH := collectevidence.NewHandler(
 		stubFindingsCollector{}, nil, nil,
-		findingsHandler, coverageHandler, nil, nil,
+		findingsHandler, coverageHandler, nil,
 	)
 
 	loadWsH := loadgavelspace.NewHandler(finder)
@@ -368,6 +373,8 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 		source:           stubSourceContext{},
 		validate:         stubStructureVerifier{},
 		log:              slog.New(slog.NewTextHandler(io.Discard, nil)),
+		connect:          stubServerConnector,
+		sources:          stubSourceReader,
 	}
 }
 
@@ -636,17 +643,17 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
 	findingsParser := stubFindingsParser{
-		results: []ingestfind.Parsed{
+		results: []parsefind.Parsed{
 			{RuleID: "R1", Severity: finding.SeverityError, FilePath: "a.go", Line: 1, Message: "m",
 				FingerprintID: mustFP(t, "fp-err-001")},
 		},
 	}
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
 	dependencies.findings = findingsHandler
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&findingsCollectorWithData{findings: findingsParser.results, parser: findingsHandler},
-		nil, nil, findingsHandler, dependencies.coverage, nil, nil,
+		nil, nil, findingsHandler, dependencies.coverage, nil,
 	)
 
 	cmd := newQuickCommand(dependencies)
@@ -661,12 +668,12 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 }
 
 type findingsCollectorWithData struct {
-	findings []ingestfind.Parsed
-	parser   *ingestfind.Handler
+	findings []parsefind.Parsed
+	parser   *parsefind.Handler
 }
 
 func (f *findingsCollectorWithData) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
-	cmd, err := ingestfind.NewCommand([]byte(`{"runs":[]}`), "sarif", "test.sarif", "code_quality")
+	cmd, err := parsefind.NewQuery([]byte(`{"runs":[]}`), "sarif", "test.sarif", "code_quality")
 	if err != nil {
 		return nil, nil, "", nil, err
 	}
@@ -714,7 +721,7 @@ func TestEmitResults_RulingsWriteError(t *testing.T) {
 		{
 			Name:    "core",
 			Verdict: "pass",
-			Rulings: []corejudge.RulingView{
+			Rulings: []finalize.RulingView{
 				{Subtype: "code_quality", Passed: true, Detail: "ok"},
 			},
 		},
@@ -793,19 +800,17 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 	baselines := casefiletest.NewBaselines()
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": stubFindingsParser{}})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": stubCoverageParser{}})
-	classifyHandler := classify.NewHandler(baselines)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}})
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	proj := newProject(t, "core", "//core/...")
 	require.NoError(t, projectRepo.Save(context.Background(), proj))
 
-	collectEvH := collectevidence.NewHandler(stubFindingsCollector{}, nil, nil, findingsHandler, coverageHandler, nil, nil)
+	collectEvH := collectevidence.NewHandler(stubFindingsCollector{}, nil, nil, findingsHandler, coverageHandler, nil)
 
 	dependencies := deps{
 		findings:   findingsHandler,
@@ -862,7 +867,7 @@ func TestRun_CollectEvidenceError(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&failingCollector{err: errors.New("collect failed")},
-		nil, nil, dependencies.findings, dependencies.coverage, nil, nil,
+		nil, nil, dependencies.findings, dependencies.coverage, nil,
 	)
 
 	workspace := t.TempDir()
@@ -896,7 +901,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&buildWarningCollector{},
-		nil, nil, dependencies.findings, dependencies.coverage, nil, nil,
+		nil, nil, dependencies.findings, dependencies.coverage, nil,
 	)
 
 	workspace := t.TempDir()
@@ -938,6 +943,36 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 	err := cmd.Execute()
 
 	require.NoError(t, err)
+}
+
+func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	gs := newGavelspace(t, "test")
+	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	errConnect := errors.New("cannot connect")
+	dependencies.connect = func(string, string) (RemoteServer, error) { return nil, errConnect }
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(nil)
+
+	err := cmd.Execute()
+
+	require.ErrorIs(t, err, errConnect)
+}
+
+func TestNewRunner_PanicsWithoutConnectorOrSources(t *testing.T) {
+	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
+	assert.Panics(t, func() {
+		NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, nil, stubSourceReader)
+	})
+	assert.Panics(t, func() {
+		NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, nil)
+	})
 }
 
 func TestRun_SummaryTableWriteError(t *testing.T) {
@@ -1111,7 +1146,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
 	writeCmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil))
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil, stubServerConnector, stubSourceReader))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1246,7 +1281,7 @@ func runJudgeWithCoverage(t *testing.T, proj projectagg.Project, coverage collec
 	dependencies := newRunDeps(t, finder)
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, coverage, nil,
-		dependencies.findings, dependencies.coverage, nil, nil,
+		dependencies.findings, dependencies.coverage, nil,
 	)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1387,7 +1422,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 		return newQuickCommand(dependencies), args[1:]
 	}
 	return NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, dependencies.collectEvH, dependencies.loadWorkspace,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil)), args
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, nil, stubServerConnector, stubSourceReader)), args
 }
 
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
@@ -1463,7 +1498,7 @@ func TestEmitLCOV_WriteError(t *testing.T) {
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	dependencies := newTestDeps(stubFindingsParser{}, stubCoverageParser{})
-	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil))
+	cmd := NewCommand(NewRunner(dependencies.findings, dependencies.coverage, dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubServerConnector, stubSourceReader))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)

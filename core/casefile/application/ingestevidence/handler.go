@@ -16,15 +16,30 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-type Handler struct {
-	caseFiles repositories.CaseFileRepository
+type FileCoverageStore interface {
+	Save(ctx context.Context, caseFileID string, entries []evidencedto.FileCoverage) error
 }
 
-func NewHandler(caseFiles repositories.CaseFileRepository) *Handler {
+type Handler struct {
+	caseFiles    repositories.CaseFileRepository
+	fileCoverage FileCoverageStore
+}
+
+type HandlerOption func(*Handler)
+
+func WithFileCoverage(store FileCoverageStore) HandlerOption {
+	return func(h *Handler) { h.fileCoverage = store }
+}
+
+func NewHandler(caseFiles repositories.CaseFileRepository, opts ...HandlerOption) *Handler {
 	if caseFiles == nil {
 		panic("ingestevidence: caseFiles repository must not be nil")
 	}
-	return &Handler{caseFiles: caseFiles}
+	handler := &Handler{caseFiles: caseFiles}
+	for _, opt := range opts {
+		opt(handler)
+	}
+	return handler
 }
 
 const (
@@ -57,6 +72,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		events, err := h.attach(ctx, tenantID, caseFileID, collected)
 		if err == nil {
+			if err := h.saveFileCoverage(ctx, cmd); err != nil {
+				return Result{}, err
+			}
 			return Result{EvidenceIDs: ids, Events: events}, nil
 		}
 		if !errors.Is(err, casefileagg.ErrConcurrentUpdate) {
@@ -68,6 +86,21 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 	}
 	return Result{}, lastConflict
+}
+
+func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command) error {
+	if h.fileCoverage == nil {
+		return nil
+	}
+	for _, e := range cmd.Evidences() {
+		if e.Coverage == nil || len(e.Coverage.ByFile) == 0 {
+			continue
+		}
+		if err := h.fileCoverage.Save(ctx, cmd.CaseFileID(), e.Coverage.ByFile); err != nil {
+			return fmt.Errorf("save file coverage: %w", err)
+		}
+	}
+	return nil
 }
 
 func pauseBeforeRetry(ctx context.Context) error {

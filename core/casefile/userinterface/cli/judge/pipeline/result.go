@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 )
 
 type Result struct {
@@ -20,7 +20,7 @@ type Result struct {
 	NewCodeCoveragePercent float64
 	CoverageByFile         []evidencedto.FileCoverage
 	PreviousCoverageByFile []evidencedto.FileCoverage
-	Rulings                []corejudge.RulingView
+	Rulings                []finalize.RulingView
 	Findings               []evidencedto.Finding
 	Violations             []evidencedto.Violation
 	Delta                  Delta

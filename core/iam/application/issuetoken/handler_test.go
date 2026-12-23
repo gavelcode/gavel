@@ -2,6 +2,7 @@ package issuetoken_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -134,6 +135,11 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 }
 
 func TestExecuteGrantsScopesByRole(t *testing.T) {
+	granted := map[string][]string{
+		"admin":      {"read", "ingest", "project_sync", "admin"},
+		"maintainer": {"read", "ingest"},
+		"viewer":     {"read"},
+	}
 	roles := []uservo.Role{uservo.RoleAdmin, uservo.RoleMaintainer, uservo.RoleViewer}
 	scopes := []apitokenvo.Scope{apitokenvo.ScopeIngest, apitokenvo.ScopeRead, apitokenvo.ScopeProjectSync, apitokenvo.ScopeAdmin}
 
@@ -143,21 +149,22 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 				users := memiam.NewUserRepository()
 				tokens := memiam.NewAPITokenRepository()
 				foundUser := seedUserWithRole(t, users, true, role)
-				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", scope.String()}, testTime, time.Time{})
+				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, time.Time{})
 				require.NoError(t, err)
 
 				_, err = issuetoken.NewHandler(users, tokens, memiam.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
 
 				saved, listErr := tokens.ListByUser(context.Background(), foundUser.ID())
 				require.NoError(t, listErr)
-				if role.IsAdmin() || !scope.RequiresAdmin() {
+				if slices.Contains(granted[role.String()], scope.String()) {
 					require.NoError(t, err)
 					assert.Len(t, saved, 1)
 					return
 				}
-				require.Error(t, err)
-				require.ErrorIs(t, err, apitokenvo.ErrScopeRequiresAdmin)
+				require.ErrorIs(t, err, apitokenvo.ErrScopeNotGrantable)
 				assert.Equal(t, apperr.Forbidden, apperr.Of(err))
+				assert.Contains(t, err.Error(), scope.String())
+				assert.Contains(t, err.Error(), role.String())
 				assert.Empty(t, saved, "a refused request must not leave a token behind")
 			})
 		}

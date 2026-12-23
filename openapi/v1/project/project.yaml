@@ -18,6 +18,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
     post:
       summary: Create a project (admin only)
+      description: |
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: createProject
       tags: [projects]
       requestBody:

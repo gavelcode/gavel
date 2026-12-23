@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
@@ -100,13 +101,14 @@ type serverInstance struct {
 	URL  string
 	cmd  *exec.Cmd
 	port int
+	db   *database.DB
 }
 
 func startRealServer(t *testing.T) *serverInstance {
 	t.Helper()
 
 	dsn := testkit.TestDSN(t)
-	_ = testkit.TestDB(t)
+	db := testkit.TestDB(t)
 
 	bin := serverBinary(t)
 	port := freePort(t)
@@ -147,7 +149,7 @@ func startRealServer(t *testing.T) *serverInstance {
 		time.Sleep(200 * time.Millisecond)
 	}
 
-	return &serverInstance{URL: url, cmd: cmd, port: port}
+	return &serverInstance{URL: url, cmd: cmd, port: port, db: db}
 }
 
 func adminSession(t *testing.T, serverURL string) *http.Cookie {
@@ -470,4 +472,44 @@ func TestServer_IngestTokenOwnedByAdminCannotAdminister(t *testing.T) {
 	status, body = sendJSON(t, http.MethodPost, api+"/casefiles",
 		fmt.Sprintf(`{"project_id":"%s","commit_sha":"abc123","branch":"main"}`, project.ProjectID), nil, ingestOnly)
 	assert.Equal(t, 201, status, "an ingest token still opens a case file: %s", body)
+}
+
+func TestServer_ReadOnlyUsersCannotSubmitResults(t *testing.T) {
+	srv := startRealServer(t)
+	api := srv.URL + "/api/v1"
+	adminCookie := adminSession(t, srv.URL)
+
+	status, body := sendJSON(t, http.MethodPost, api+"/projects", `{"key":"readonly","name":"Read only"}`, adminCookie, "")
+	require.Equal(t, 201, status, string(body))
+	var project struct {
+		ProjectID string `json:"project_id"`
+	}
+	require.NoError(t, json.Unmarshal(body, &project))
+	openCaseFile := fmt.Sprintf(`{"project_id":"%s","commit_sha":"abc123","branch":"main"}`, project.ProjectID)
+
+	for _, email := range []string{"viewer@example.com", "former@example.com"} {
+		role := "viewer"
+		if email == "former@example.com" {
+			role = "admin"
+		}
+		status, body = sendJSON(t, http.MethodPost, api+"/admin/users",
+			fmt.Sprintf(`{"email":"%s","display_name":"User","password":"e2e-user-password-1!","role":"%s"}`, email, role), adminCookie, "")
+		require.Equal(t, 201, status, string(body))
+	}
+
+	viewerCookie := login(t, &http.Client{}, srv.URL, "viewer@example.com", "e2e-user-password-1!")
+	formerCookie := login(t, &http.Client{}, srv.URL, "former@example.com", "e2e-user-password-1!")
+	formerToken := createToken(t, srv.URL, formerCookie, `["ingest"]`)
+
+	status, body = sendJSON(t, http.MethodPost, api+"/casefiles", openCaseFile, nil, formerToken)
+	require.Equal(t, 201, status, "an administrator's ingest token opens a case file: %s", body)
+
+	_, err := srv.db.ExecContext(context.Background(), "UPDATE iam_users SET role = 'viewer' WHERE email = 'former@example.com'")
+	require.NoError(t, err)
+
+	status, body = sendJSON(t, http.MethodPost, api+"/casefiles", openCaseFile, viewerCookie, "")
+	assert.Equal(t, 403, status, "a viewer session must not open a case file: %s", body)
+
+	status, body = sendJSON(t, http.MethodPost, api+"/casefiles", openCaseFile, nil, formerToken)
+	assert.Equal(t, 403, status, "the token of a user who became a viewer must not open a case file: %s", body)
 }

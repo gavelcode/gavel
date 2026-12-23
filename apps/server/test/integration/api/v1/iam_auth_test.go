@@ -214,7 +214,22 @@ type caller struct {
 	scope   string
 }
 
+func (who caller) canWrite() bool { return who.role == "maintainer" || who.role == scopeAdmin }
+
 func (who caller) anonymous() bool { return !who.session && !who.token }
+
+func (who caller) holds(scope string) bool {
+	if !who.token || who.scope != scope {
+		return false
+	}
+	switch scope {
+	case "read":
+		return true
+	case "ingest":
+		return who.canWrite()
+	}
+	return who.role == scopeAdmin
+}
 
 func (l level) allows(who caller) bool {
 	if l == open {
@@ -227,15 +242,15 @@ func (l level) allows(who caller) bool {
 	case authenticated:
 		return true
 	case ingest:
-		return who.session || who.scope == "ingest"
+		return (who.session && who.canWrite()) || who.holds("ingest")
 	case projectSync:
-		return (who.session && who.role == scopeAdmin) || who.scope == "project_sync"
+		return (who.session && who.role == scopeAdmin) || who.holds("project_sync")
 	case pullRequest:
-		return (who.session && who.role == scopeAdmin) || who.scope == "ingest"
+		return (who.session && who.role == scopeAdmin) || who.holds("ingest")
 	case credentials:
-		return who.session || who.scope == scopeAdmin
+		return who.session || who.holds(scopeAdmin)
 	case administrator:
-		return who.role == scopeAdmin && (who.session || who.scope == scopeAdmin)
+		return who.role == scopeAdmin && (who.session || who.holds(scopeAdmin))
 	}
 	return false
 }
@@ -272,6 +287,30 @@ func TestEveryRouteDeclaresItsPermissions(t *testing.T) {
 		"(open, authenticated, ingest, projectSync, pullRequest, credentials or administrator); "+
 		"the permission table then checks it against every kind of caller")
 	assert.Empty(t, stale, "these entries in routePermissions match no route of the mux: remove them")
+}
+
+func TestViewersNeverWrite(t *testing.T) {
+	exempt := map[string]bool{
+		"POST /sessions":           true,
+		"DELETE /sessions/current": true,
+		"POST /me/password":        true,
+		"POST /me/tokens":          true,
+		"DELETE /me/tokens/{id}":   true,
+	}
+	callers := seedCallers(t, newTestFixture(t))
+
+	for key, want := range routePermissions {
+		if strings.HasPrefix(key, http.MethodGet+" ") || exempt[key] {
+			continue
+		}
+		for _, who := range callers.list {
+			if who.role == "viewer" {
+				assert.False(t, want.allows(who),
+					"%s is read-only and must not be allowed to write on %s: no route that writes may accept a viewer, except the caller's own credentials and closing the session",
+					who.name, key)
+			}
+		}
+	}
 }
 
 func TestPermissionTable(t *testing.T) {
@@ -356,6 +395,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	require.NoError(t, err)
 	seedUser(t, ctx, fixture.users, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
 	former := seedUser(t, ctx, fixture.users, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
+	lowered := seedUser(t, ctx, fixture.users, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
 
 	set := callerSet{credentials: map[string]credential{}}
 	add := func(who caller, apply credential) {
@@ -373,6 +413,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	viewerCookie := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	maintainerCookie := fixture.loginCookie(t, "maintainer@example.com", "maintainerpw!")
 	formerCookie := fixture.loginCookie(t, "former@example.com", "formerpw!!")
+	loweredCookie := fixture.loginCookie(t, "lowered@example.com", "loweredpw!")
 
 	add(caller{name: "nobody"}, func(*http.Request) {})
 	add(caller{name: "viewer session", session: true, role: "viewer"}, asCookie(viewerCookie))
@@ -383,15 +424,30 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 		add(caller{name: "administrator token " + scope, token: true, role: scopeAdmin, scope: scope},
 			asBearer(fixture.issueToken(t, adminCookie, scope)))
 	}
-	add(caller{name: "viewer token ingest", token: true, role: "viewer", scope: "ingest"},
-		asBearer(fixture.issueToken(t, viewerCookie, "ingest")))
+	add(caller{name: "maintainer token ingest", token: true, role: "maintainer", scope: "ingest"},
+		asBearer(fixture.issueToken(t, maintainerCookie, "ingest")))
+	add(caller{name: "viewer token read", token: true, role: "viewer", scope: "read"},
+		asBearer(fixture.issueToken(t, viewerCookie, "read")))
 
 	demotedSecret := fixture.issueToken(t, formerCookie, scopeAdmin)
+	demotedIngest := fixture.issueToken(t, formerCookie, "ingest")
+	demotedSync := fixture.issueToken(t, formerCookie, "project_sync")
 	demoted, err := user.ReconstituteUser(former.ID(), former.TenantID(), former.Email(), former.DisplayName(),
 		uservo.RoleViewer, former.PasswordHash(), false, true, former.CreatedAt(), former.LastLoginAt())
 	require.NoError(t, err)
 	require.NoError(t, fixture.users.Save(ctx, demoted))
 	add(caller{name: "demoted administrator token admin", token: true, role: "viewer", scope: scopeAdmin}, asBearer(demotedSecret))
+	add(caller{name: "demoted administrator token ingest", token: true, role: "viewer", scope: "ingest"}, asBearer(demotedIngest))
+	add(caller{name: "demoted administrator token project_sync", token: true, role: "viewer", scope: "project_sync"}, asBearer(demotedSync))
+
+	loweredSync := fixture.issueToken(t, loweredCookie, "project_sync")
+	loweredAdmin := fixture.issueToken(t, loweredCookie, scopeAdmin)
+	maintainer, err := user.ReconstituteUser(lowered.ID(), lowered.TenantID(), lowered.Email(), lowered.DisplayName(),
+		uservo.RoleMaintainer, lowered.PasswordHash(), false, true, lowered.CreatedAt(), lowered.LastLoginAt())
+	require.NoError(t, err)
+	require.NoError(t, fixture.users.Save(ctx, maintainer))
+	add(caller{name: "demoted to maintainer token project_sync", token: true, role: "maintainer", scope: "project_sync"}, asBearer(loweredSync))
+	add(caller{name: "demoted to maintainer token admin", token: true, role: "maintainer", scope: scopeAdmin}, asBearer(loweredAdmin))
 
 	return set
 }

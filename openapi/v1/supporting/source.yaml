@@ -58,6 +58,7 @@ paths:
         findings. Each file is stored keyed by `(project, commit, path)`.
         Duplicate uploads are silently ignored (idempotent).
         Only files referenced by findings need to be uploaded.
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: uploadProjectSource
       tags: [source]
       requestBody:

@@ -96,6 +96,42 @@ func TestExecuteResolvesViaBearer(t *testing.T) {
 	assert.ElementsMatch(t, []string{"ingest", "read"}, p.Scopes)
 }
 
+func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
+	tests := []struct {
+		role uservo.Role
+		want []string
+	}{
+		{role: uservo.RoleAdmin, want: []string{"ingest", "read", "project_sync", "admin"}},
+		{role: uservo.RoleMaintainer, want: []string{"ingest", "read"}},
+		{role: uservo.RoleViewer, want: []string{"read"}},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.role.String(), func(t *testing.T) {
+			setup := newSetup(t)
+			secret, err := apitokenvo.NewSecret(validSecret)
+			require.NoError(t, err)
+			scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead, apitokenvo.ScopeProjectSync, apitokenvo.ScopeAdmin}
+			tok, err := apitoken.NewAPIToken(secret, setup.user.TenantID(), setup.user.ID(), iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+			require.NoError(t, err)
+			tok.ClearEvents()
+			require.NoError(t, setup.tokens.Save(context.Background(), tok))
+
+			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
+				tcase.role, setup.user.PasswordHash(), false, true, setup.user.CreatedAt(), setup.user.LastLoginAt())
+			require.NoError(t, err)
+			require.NoError(t, setup.users.Save(context.Background(), owner))
+
+			query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+			require.NoError(t, err)
+			p, err := setup.handler.Execute(context.Background(), query)
+			require.NoError(t, err)
+			assert.Equal(t, tcase.role.String(), p.Role)
+			assert.ElementsMatch(t, tcase.want, p.Scopes)
+		})
+	}
+}
+
 func TestExecuteRejectsNoCredentials(t *testing.T) {
 	setup := newSetup(t)
 	query, _ := resolveprincipal.NewQuery("", "", testTime.Add(time.Minute))

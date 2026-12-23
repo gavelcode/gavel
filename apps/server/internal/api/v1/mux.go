@@ -65,6 +65,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 
 		authed.Group(func(ingest chi.Router) {
 			ingest.Use(authMiddleware.RequireScope(apitoken.ScopeIngest.String()))
+			ingest.Use(authMiddleware.RequireRole(user.RoleMaintainer.String(), user.RoleAdmin.String()))
 			ingest.Use(httpx.MaxBody(maxIngestBodyBytes))
 			ingest.Post("/casefiles", wrap.CreateCaseFile)
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)

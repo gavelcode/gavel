@@ -52,6 +52,16 @@
 
 ### API
 
+- **Breaking: a token never does more than its owner's current role allows.**
+  A token keeps only the scopes that can be granted to its owner today:
+  `read` to anybody, `ingest` to maintainers and administrators,
+  `project_sync` and `admin` to administrators. Read-only users (`viewer`)
+  can no longer submit results, with a session or with a token, and no
+  route that writes accepts them except their own credentials
+  (`/me/password`, `/me/tokens`) and closing the session. CI tokens that
+  belong to a read-only user, and `project_sync` tokens of non-administrators,
+  stop working at once. **Action required:** create the CI token with a
+  maintainer or an administrator.
 - **Fixed: API token scopes are enforced on administration routes.** A route
   reserved to administrators needs the `admin` role and, for an API token, the
   `admin` scope; `POST /me/tokens`, `DELETE /me/tokens/{id}` and
@@ -59,9 +69,8 @@
   administrators may create tokens with the `admin` or `project_sync` scope.
   An API token files a pleading (`POST /projects/{key}/pleadings`) with the
   `ingest` scope, so a CI job needs only `ingest` and `project_sync`; sessions
-  still need the administrator role. **Action
-  required:** administration scripts that use a token need one with the
-  `admin` scope; review existing tokens, which are not migrated.
+  still need the administrator role. **Action required:** administration
+  scripts that use a token need one with the `admin` scope.
 - **Fixed: the stored quality gate keeps `min_resolved` and `min_delta`.**
   `PUT /projects/{key}/quality-gate` accepted them and dropped them.
   **Action required:** send the gate again if it uses either.

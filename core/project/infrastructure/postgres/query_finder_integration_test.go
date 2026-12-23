@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestProjectQueryList(t *testing.T) {
@@ -87,8 +88,9 @@ func TestProjectQueryGetByKeyNotFound(t *testing.T) {
 	query := projectpostgres.NewProjectFinder(db)
 
 	_, err := query.GetByKey(context.Background(), testTenantID, "nonexistent-key")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestProjectQueryListReturnsErrorOnCancelledContext(t *testing.T) {

@@ -136,21 +136,21 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 
 	languages, err := r.loadLanguages(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("load languages: %w", err)
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("load languages: %w", err))
 	}
 
 	gatePolicy, err := r.loadGatePolicy(ctx, idVal)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("load quality gate: %w", err)
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("load quality gate: %w", err))
 	}
 
 	pattern, err := valueobjects.NewTargetPattern(targetPattern)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("target pattern: %w", err))
 	}
 	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, key, name, branch, pattern, languages, gatePolicy, version)
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
 	return project, nil
 }

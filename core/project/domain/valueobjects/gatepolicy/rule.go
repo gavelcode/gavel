@@ -117,11 +117,14 @@ func (rule Rule) Equal(other Rule) bool {
 
 func cleanForbidden(values []string) []string {
 	cleaned := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
-		if trimmed != "" && !slices.Contains(cleaned, trimmed) {
-			cleaned = append(cleaned, trimmed)
+		if _, repeated := seen[trimmed]; trimmed == "" || repeated {
+			continue
 		}
+		seen[trimmed] = struct{}{}
+		cleaned = append(cleaned, trimmed)
 	}
 	return cleaned
 }

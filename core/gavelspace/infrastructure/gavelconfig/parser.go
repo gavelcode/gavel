@@ -68,12 +68,17 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	now := time.Now().UTC()
 	projects := make([]projectagg.Project, 0, len(dto.Projects))
 	plans := make(map[projectvo.ProjectID]analysisplan.Plan, len(dto.Projects))
+	declaredAt := make(map[string]int, len(dto.Projects))
 
 	for index, pdto := range dto.Projects {
 		project, plan, err := buildProject(pdto, defaultBranch, now)
 		if err != nil {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
+		if first, repeated := declaredAt[project.Key()]; repeated {
+			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: gives the key %q already given by projects[%d] %q", index, pdto.Name, project.Key(), first, dto.Projects[first].Name)
+		}
+		declaredAt[project.Key()] = index
 
 		pattern, err := projectvo.NewTargetPattern(pdto.Pattern)
 		if err != nil {

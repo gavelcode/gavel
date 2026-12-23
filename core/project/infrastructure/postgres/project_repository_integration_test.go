@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -42,8 +43,55 @@ func TestCoreProjectRepoFindByIDNotFound(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 
 	_, err := repo.FindByID(context.Background(), testTenantID, mustGenerateProjectID(t))
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestCoreProjectRepoFindByIDOfAStoredProjectThatCannotBeBuiltIsAFaultOfTheData(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	storedID := uuid.New()
+	_, err := testDB.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+		VALUES (?, 'broken', 'Broken', 'not-a-pattern', 'main', ?, 1)
+	`, storedID, testTenantID.UUID())
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(storedID.String())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(ctx, testTenantID, projectID)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
+}
+
+func TestCoreProjectRepoFindByIDOfAStoredRuleThatIsNoLongerValidIsAFaultOfTheData(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	storedID := uuid.New()
+	_, err := testDB.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+		VALUES (?, 'old-rule', 'Old rule', '//...', 'main', ?, 1)
+	`, storedID, testTenantID.UUID())
+	require.NoError(t, err)
+	_, err = testDB.ExecContext(ctx, `
+		INSERT INTO project_quality_gate_rules (project_id, subtype, strategy_type, strategy_params, sort_order, min_resolved)
+		VALUES (?, 'coverage', 'min_percentage', '{"min": 80}', 0, 5)
+	`, storedID)
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(storedID.String())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(ctx, testTenantID, projectID)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
 }
 
 func TestCoreProjectRepoSaveWithLanguages(t *testing.T) {

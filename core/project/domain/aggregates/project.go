@@ -208,8 +208,10 @@ func (p *Project) ClearEvents() {
 
 func distinctLanguages(languages []language.Language) []language.Language {
 	distinct := make([]language.Language, 0, len(languages))
+	seen := make(map[language.Language]struct{}, len(languages))
 	for _, candidate := range languages {
-		if !slices.ContainsFunc(distinct, candidate.Equal) {
+		if _, repeated := seen[candidate]; !repeated {
+			seen[candidate] = struct{}{}
 			distinct = append(distinct, candidate)
 		}
 	}
@@ -220,8 +222,12 @@ func sameLanguages(current, adopted []language.Language) bool {
 	if len(current) != len(adopted) {
 		return false
 	}
+	known := make(map[language.Language]struct{}, len(current))
+	for _, candidate := range current {
+		known[candidate] = struct{}{}
+	}
 	for _, candidate := range adopted {
-		if !slices.ContainsFunc(current, candidate.Equal) {
+		if _, found := known[candidate]; !found {
 			return false
 		}
 	}

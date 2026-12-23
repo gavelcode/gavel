@@ -576,6 +576,24 @@ projects:
 	assert.Error(t, err)
 }
 
+func TestParseShouldRejectTwoProjectsWhoseNamesGiveTheSameKey(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: Back End
+    pattern: //backend/...
+  - name: back_end
+    pattern: //other/...
+`)
+
+	_, err := gavelconfig.Parse(data)
+
+	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	assert.Contains(t, err.Error(), `projects[1] "back_end"`)
+	assert.Contains(t, err.Error(), `projects[0] "Back End"`)
+	assert.Contains(t, err.Error(), "back-end")
+}
+
 func TestParseShouldProduceQualityGateWithMinNewCodeCoverage(t *testing.T) {
 	data := []byte(`
 name: my-monorepo

@@ -39,6 +39,7 @@ go_test(
         "//core/project/application/adoptinitialgate",
         "//core/project/application/create",
         "//core/project/application/getbykey",
+        "//core/project/application/latestanalysis",
         "//core/project/application/list",
         "//core/project/application/updatedefaultbranch",
         "//core/project/application/updatelanguages",

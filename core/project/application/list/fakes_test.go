@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"
 )
 
@@ -26,4 +27,25 @@ func (f *fakeProjectLister) List(_ context.Context, _ tenant.TenantID, _, _ int)
 		return nil, 0, f.err
 	}
 	return f.items, f.total, nil
+}
+
+type fakeAnalyses struct {
+	mu        sync.Mutex
+	byProject map[string]latestanalysis.Analysis
+	err       error
+	calls     int
+	tenantID  tenant.TenantID
+	asked     []string
+}
+
+func (f *fakeAnalyses) OfProjects(_ context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.tenantID = tenantID
+	f.asked = projectIDs
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.byProject, nil
 }

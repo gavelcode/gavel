@@ -9,8 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
-	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -20,7 +18,6 @@ import (
 func TestProjectQueryList(t *testing.T) {
 	db := setupDB(t)
 	projRepo := projectpostgres.NewRepository(db)
-	cfRepo := casefilepostgres.NewRepository(db)
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
@@ -31,26 +28,17 @@ func TestProjectQueryList(t *testing.T) {
 	require.NoError(t, projRepo.Save(ctx, projectAlpha))
 	require.NoError(t, projRepo.Save(ctx, p2))
 
-	caseFile := newTestCaseFile(t, projectAlpha.ID(), "abc", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-
-	verdict := newTestVerdict(t)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false, 1)
-	require.NoError(t, err)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
 	items, total, err := query.List(ctx, testTenantID, 10, 0)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, total, 2)
-	assert.GreaterOrEqual(t, len(items), 2)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
 
 	found := false
 	for _, item := range items {
 		if item.Key == "alpha" {
-			assert.Equal(t, "pass", item.LatestVerdict)
-			assert.Equal(t, 2, item.TotalFindings)
+			assert.Equal(t, projectAlpha.ID().String(), item.ID)
+			assert.Equal(t, "Alpha", item.Name)
+			assert.Equal(t, "main", item.DefaultBranch)
 			found = true
 		}
 	}
@@ -157,7 +145,6 @@ func TestProjectQueryListPagination(t *testing.T) {
 func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	db := setupDB(t)
 	projRepo := projectpostgres.NewRepository(db)
-	cfRepo := casefilepostgres.NewRepository(db)
 	query := projectpostgres.NewProjectFinder(db)
 	ctx := context.Background()
 
@@ -172,85 +159,12 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
-	caseFile := newTestCaseFile(t, project.ID(), "qgkey123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-
-	verdict := newTestVerdict(t)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false, 1)
-	require.NoError(t, err)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
 	detail, err := query.GetByKey(ctx, testTenantID, "qg-key")
 	require.NoError(t, err)
 	assert.Equal(t, "QG Key Project", detail.Name)
 	require.Len(t, detail.QualityGateRules, 1)
 	assert.Equal(t, "code_quality", detail.QualityGateRules[0].Subtype)
 	assert.Equal(t, "zero_tolerance", detail.QualityGateRules[0].StrategyType)
-	assert.Equal(t, 1, detail.SeverityCounts["error"])
-	assert.Equal(t, "pass", detail.LatestVerdict)
-}
-
-func TestProjectQueryGetByKeyWithoutCasefiles(t *testing.T) {
-	db := setupDB(t)
-	projRepo := projectpostgres.NewRepository(db)
-	query := projectpostgres.NewProjectFinder(db)
-	ctx := context.Background()
-
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "no-cases-key"), projecttest.Name(t, "No CaseFiles Key"), projecttest.TargetPattern(t, "//nocase/..."))
-	require.NoError(t, err)
-	require.NoError(t, projRepo.Save(ctx, project))
-
-	detail, err := query.GetByKey(ctx, testTenantID, "no-cases-key")
-	require.NoError(t, err)
-	assert.Equal(t, "", detail.LatestVerdict)
-	assert.Equal(t, 0, detail.TotalFindings)
-	assert.Empty(t, detail.SeverityCounts)
-}
-
-func TestProjectQueryListWithCasefilesAndWithout(t *testing.T) {
-	db := setupDB(t)
-	projRepo := projectpostgres.NewRepository(db)
-	cfRepo := casefilepostgres.NewRepository(db)
-	query := projectpostgres.NewProjectFinder(db)
-	ctx := context.Background()
-
-	withCF, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "with-cf"), projecttest.Name(t, "With CaseFile"), projecttest.TargetPattern(t, "//with/..."))
-	require.NoError(t, err)
-	withoutCF, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "without-cf"), projecttest.Name(t, "Without CaseFile"), projecttest.TargetPattern(t, "//without/..."))
-	require.NoError(t, err)
-	require.NoError(t, projRepo.Save(ctx, withCF))
-	require.NoError(t, projRepo.Save(ctx, withoutCF))
-
-	caseFile := newTestCaseFile(t, withCF.ID(), "listcf123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	verdict := newTestVerdict(t)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false, 1)
-	require.NoError(t, err)
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
-	items, total, err := query.List(ctx, testTenantID, 10, 0)
-	require.NoError(t, err)
-	assert.GreaterOrEqual(t, total, 2)
-
-	var foundWith, foundWithout bool
-	for _, item := range items {
-		if item.Key == "with-cf" {
-			assert.Equal(t, "pass", item.LatestVerdict)
-			assert.Equal(t, 2, item.TotalFindings)
-			foundWith = true
-		}
-		if item.Key == "without-cf" {
-			assert.Equal(t, "", item.LatestVerdict)
-			assert.Equal(t, 0, item.TotalFindings)
-			foundWithout = true
-		}
-	}
-	assert.True(t, foundWith)
-	assert.True(t, foundWithout)
 }
 
 func TestProjectQueryGetByKeyReturnsErrorOnCorruptedCreatedAt(t *testing.T) {

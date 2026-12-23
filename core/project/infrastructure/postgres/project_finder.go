@@ -26,11 +26,7 @@ func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limi
 	}
 
 	rows, err := q.db.QueryContext(ctx, `
-		SELECT p.id, p.key, p.name, p.default_branch, p.created_at,
-		       (SELECT verdict_outcome FROM casefiles
-		        WHERE project_id = p.id ORDER BY started_at DESC LIMIT 1) as latest_verdict,
-		       (SELECT total_findings FROM casefiles
-		        WHERE project_id = p.id ORDER BY started_at DESC LIMIT 1) as total_findings
+		SELECT p.id, p.key, p.name, p.default_branch, p.created_at
 		FROM projects p
 		WHERE p.tenant_id = ?
 		ORDER BY p.created_at DESC, p.id
@@ -45,18 +41,13 @@ func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limi
 	for rows.Next() {
 		var summary projectlist.ProjectSummary
 		var createdAtStr string
-		var latestVerdict sql.NullString
-		var totalFindings sql.NullInt64
-		if err := rows.Scan(&summary.ID, &summary.Key, &summary.Name, &summary.DefaultBranch, &createdAtStr,
-			&latestVerdict, &totalFindings); err != nil {
+		if err := rows.Scan(&summary.ID, &summary.Key, &summary.Name, &summary.DefaultBranch, &createdAtStr); err != nil {
 			return nil, 0, err
 		}
 		summary.CreatedAt, err = database.ParseTime(createdAtStr)
 		if err != nil {
 			return nil, 0, fmt.Errorf("project %s created_at: %w", summary.ID, err)
 		}
-		summary.LatestVerdict = latestVerdict.String
-		summary.TotalFindings = int(totalFindings.Int64)
 		items = append(items, summary)
 	}
 	return items, total, rows.Err()
@@ -73,12 +64,9 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 		Name:             raw.name,
 		TargetPattern:    raw.targetPattern,
 		DefaultBranch:    raw.defaultBranch,
-		LatestVerdict:    raw.latestVerdict,
-		TotalFindings:    raw.totalFindings,
 		CreatedAt:        raw.createdAt,
 		Languages:        raw.languages,
 		QualityGateRules: toQualityGateRules(raw.qgRules),
-		SeverityCounts:   raw.severityCounts,
 	}, nil
 }
 
@@ -109,19 +97,6 @@ func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID t
 		return nil, err
 	}
 	detail.qgRules = qgRules
-
-	severityCounts, err := q.loadLatestSeverityCounts(ctx, detail.id)
-	if err != nil {
-		return nil, err
-	}
-	detail.severityCounts = severityCounts
-
-	latestVerdict, totalFindings, err := q.loadLatestCaseFileSummary(ctx, detail.id)
-	if err != nil {
-		return nil, err
-	}
-	detail.latestVerdict = latestVerdict
-	detail.totalFindings = totalFindings
 
 	return &detail, nil
 }
@@ -164,47 +139,6 @@ func (q *ProjectFinder) loadQGRuleRows(ctx context.Context, projectID string) ([
 		rules = append(rules, rv)
 	}
 	return rules, rows.Err()
-}
-
-func (q *ProjectFinder) loadLatestSeverityCounts(ctx context.Context, projectID string) (map[string]int, error) {
-	rows, err := q.db.QueryContext(ctx, `
-		SELECT severity, COUNT(*) FROM findings
-		WHERE casefile_id = (
-		    SELECT id FROM casefiles WHERE project_id = ? ORDER BY started_at DESC LIMIT 1
-		)
-		GROUP BY severity
-	`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	counts := make(map[string]int)
-	for rows.Next() {
-		var sev string
-		var cnt int
-		if err := rows.Scan(&sev, &cnt); err != nil {
-			return nil, err
-		}
-		counts[sev] = cnt
-	}
-	return counts, rows.Err()
-}
-
-func (q *ProjectFinder) loadLatestCaseFileSummary(ctx context.Context, projectID string) (string, int, error) {
-	var verdict sql.NullString
-	var total sql.NullInt64
-	err := q.db.QueryRowContext(ctx, `
-		SELECT verdict_outcome, total_findings FROM casefiles
-		WHERE project_id = ? ORDER BY started_at DESC LIMIT 1
-	`, projectID).Scan(&verdict, &total)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return "", 0, nil
-		}
-		return "", 0, err
-	}
-	return verdict.String, int(total.Int64), nil
 }
 
 func toQualityGateRules(rows []qgRuleRow) []projectgetbykey.QualityGateRuleView {

@@ -27,8 +27,8 @@ import (
 func newTestHandler(listFinder *fakeListFinder, getByKeyFinder *fakeGetByKeyFinder) *project.Handler {
 	repo := memproject.NewProjectRepository()
 	return project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(listFinder),
-		GetProject:               projectgetbykey.NewHandler(getByKeyFinder),
+		ListProjects:             projectlist.NewHandler(listFinder, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(getByKeyFinder, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -121,8 +121,8 @@ func TestGetProject_NotFound(t *testing.T) {
 func TestCreateProject_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	handler := project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -166,8 +166,8 @@ func TestCreateProject_InvalidKey(t *testing.T) {
 func TestCreateProject_ConflictOnDuplicate(t *testing.T) {
 	repo := newConflictRepo()
 	handler := project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -231,8 +231,8 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	require.NoError(t, repo.Save(context.Background(), proj))
 
 	handler := project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -315,8 +315,8 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	require.NoError(t, repo.Save(context.Background(), proj))
 
 	handler := project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -344,8 +344,8 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	require.NoError(t, inner.Save(context.Background(), proj))
 	repo := &staleRepo{ProjectRepository: inner}
 	return project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -390,8 +390,8 @@ func TestListProjects_FinderError(t *testing.T) {
 func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	handler := project.New(project.Deps{
-		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}),
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -433,8 +433,8 @@ func storedCore(t *testing.T) (*memproject.ProjectRepository, aggregates.Project
 
 func handlerOver(repo *memproject.ProjectRepository, detail *projectgetbykey.ProjectDetail) *project.Handler {
 	return project.New(project.Deps{
-		ListProjects:               projectlist.NewHandler(&fakeListFinder{}),
-		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}),
+		ListProjects:               projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
+		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}, projectgetbykey.WithLatestAnalysis(uniformAnalyses{})),
 		CreateProject:              projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),

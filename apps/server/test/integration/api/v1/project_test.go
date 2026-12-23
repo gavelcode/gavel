@@ -22,13 +22,10 @@ func seedProject(f *testFixture, key, name string) string {
 		Key:              key,
 		Name:             name,
 		DefaultBranch:    "main",
-		LatestVerdict:    "pending",
-		TotalFindings:    0,
 		CreatedAt:        time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC),
 		TargetPattern:    "//...",
 		Languages:        []string{"go"},
 		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
-		SeverityCounts:   map[string]int{},
 	})
 	return projectID
 }
@@ -170,7 +167,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	fixture.projects.put(&projectgetbykey.ProjectDetail{
 		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",
 		TargetPattern: "//core/...", Languages: []string{"go"},
-		QualityGateRules: []projectgetbykey.QualityGateRuleView{}, SeverityCounts: map[string]int{},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
 	})
 
 	res := fixture.do(t, http.MethodGet, "/projects/core/baseline", nil, cookie)
@@ -199,7 +196,7 @@ func createProjectViaAPI(t *testing.T, fixture *testFixture, cookie *http.Cookie
 	fixture.projects.put(&projectgetbykey.ProjectDetail{
 		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",
 		TargetPattern: "//core/...", Languages: []string{"go"},
-		QualityGateRules: []projectgetbykey.QualityGateRuleView{}, SeverityCounts: map[string]int{},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
 	})
 }
 

@@ -36,12 +36,6 @@ go_test(
     ],
     embed = [":postgres"],
     deps = [
-        "//core/casefile/domain/aggregates/casefile",
-        "//core/casefile/domain/valueobjects",
-        "//core/casefile/domain/valueobjects/evidence",
-        "//core/casefile/domain/valueobjects/evidence/finding",
-        "//core/casefile/domain/valueobjects/verdict",
-        "//core/casefile/infrastructure/postgres",
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",

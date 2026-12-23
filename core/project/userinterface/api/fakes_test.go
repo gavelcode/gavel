@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -39,21 +40,32 @@ func (f *fakeGetByKeyFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ st
 	return f.detail, f.err
 }
 
+type uniformAnalyses struct{}
+
+func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
+	analyses := make(map[string]latestanalysis.Analysis, len(projectIDs))
+	for _, projectID := range projectIDs {
+		analyses[projectID] = latestanalysis.Analysis{
+			Verdict:        "pass",
+			TotalFindings:  42,
+			SeverityCounts: map[string]int{"error": 10, "warning": 32},
+		}
+	}
+	return analyses, nil
+}
+
 func testProjectDetail() *projectgetbykey.ProjectDetail {
 	return &projectgetbykey.ProjectDetail{
 		ID:            "00000000-0000-0000-0000-000000000001",
 		Key:           "core",
 		Name:          "Core Module",
 		DefaultBranch: "main",
-		LatestVerdict: "pass",
-		TotalFindings: 42,
 		CreatedAt:     time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		TargetPattern: "//core/...",
 		Languages:     []string{"go"},
 		QualityGateRules: []projectgetbykey.QualityGateRuleView{
 			{Subtype: "code_quality", StrategyType: "zero_tolerance"},
 		},
-		SeverityCounts: map[string]int{"error": 10, "warning": 32},
 	}
 }
 
@@ -63,8 +75,6 @@ func testProjectSummary() projectlist.ProjectSummary {
 		Key:           "core",
 		Name:          "Core Module",
 		DefaultBranch: "main",
-		LatestVerdict: "pass",
-		TotalFindings: 42,
 		CreatedAt:     time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
 }

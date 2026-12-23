@@ -176,8 +176,8 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 	projRepo := newKeyIndexedProjects()
 	projFinder := &repoBackedProjectFinder{repo: projRepo}
-	projListH := projectlist.NewHandler(projFinder)
-	projGetH := projectgetbykey.NewHandler(projFinder)
+	projListH := projectlist.NewHandler(projFinder, noAnalyses{})
+	projGetH := projectgetbykey.NewHandler(projFinder, projectgetbykey.WithLatestAnalysis(noAnalyses{}))
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdGateH := updatequalitygate.NewHandler(projRepo)

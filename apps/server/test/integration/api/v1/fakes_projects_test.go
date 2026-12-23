@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -32,6 +33,12 @@ func (r *keyIndexedProjects) Save(ctx context.Context, project aggregates.Projec
 	defer r.mu.Unlock()
 	r.idsByKey[project.Key()] = project.ID()
 	return nil
+}
+
+type noAnalyses struct{}
+
+func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+	return map[string]latestanalysis.Analysis{}, nil
 }
 
 func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {

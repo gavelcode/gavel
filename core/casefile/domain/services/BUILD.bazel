@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "services",
     srcs = [
-        "default_branch_baseline.go",
+        "baseline_of.go",
         "judging_policies.go",
         "record_baseline.go",
     ],
@@ -24,7 +24,7 @@ go_library(
 go_test(
     name = "services_test",
     srcs = [
-        "default_branch_baseline_test.go",
+        "baseline_of_test.go",
         "record_baseline_test.go",
     ],
     deps = [

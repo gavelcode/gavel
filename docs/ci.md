@@ -68,8 +68,11 @@ cannot judge the run; `--require-submit` is accepted but changes nothing.
 ```
 
 This is the recommended approach for teams and CI, as the baseline is
-always up to date regardless of local developer runs. Use a token of a
-non-administrator user with the `ingest` and `project_sync` scopes.
+always up to date regardless of local developer runs. A token
+never does more than its owner's current role allows. A maintainer's token with
+`ingest` is enough for projects that already exist on the server and have a
+gate; the run that creates the project or sets its first gate needs an
+administrator's token with `ingest` and `project_sync`.
 
 ## PR gating
 

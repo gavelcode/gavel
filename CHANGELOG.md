@@ -32,8 +32,6 @@
 - **Added: the first run against a server without a gate sets it from
   `gavel.yaml`** and says so; `--json` prints the notice on stderr.
 - **Added: `judged_by` (`local` or `server`) per project in `--json`.**
-### CLI
-
 - **Fixed: only files inside the workspace are uploaded to the server.** A
   finding path such as `../../secret`, an absolute path or a symlink leaving
   the workspace made `gavel judge --server` read that file and send its

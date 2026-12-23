@@ -56,13 +56,13 @@ func storedOn(t *testing.T, branch, fingerprint string) baseline.Baseline {
 	return seeded
 }
 
-func TestDefaultBranchBaselineIgnoresTheBaselineOfOtherBranches(t *testing.T) {
+func TestBaselineOfIgnoresTheBaselineOfOtherBranches(t *testing.T) {
 	repository := &fakeBaselines{stored: map[string]baseline.Baseline{
 		"feature": storedOn(t, "feature", "own"),
 		"main":    storedOn(t, "main", "default"),
 	}}
 
-	got, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
+	got, found, err := services.BaselineOf(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
 
 	require.NoError(t, err)
 	assert.True(t, found)
@@ -70,20 +70,20 @@ func TestDefaultBranchBaselineIgnoresTheBaselineOfOtherBranches(t *testing.T) {
 	assert.Equal(t, []string{"main"}, repository.asked)
 }
 
-func TestDefaultBranchBaselineIsNotFoundWhenTheDefaultBranchHasNone(t *testing.T) {
+func TestBaselineOfIsNotFoundWhenTheDefaultBranchHasNone(t *testing.T) {
 	repository := &fakeBaselines{stored: map[string]baseline.Baseline{"feature": storedOn(t, "feature", "own")}}
 
-	_, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
+	_, found, err := services.BaselineOf(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
 
 	require.NoError(t, err)
 	assert.False(t, found)
 }
 
-func TestDefaultBranchBaselineReportsRepositoryFailures(t *testing.T) {
+func TestBaselineOfReportsRepositoryFailures(t *testing.T) {
 	boom := errors.New("boom")
 	repository := &fakeBaselines{err: boom}
 
-	_, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
+	_, found, err := services.BaselineOf(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
 
 	require.ErrorIs(t, err, boom)
 	assert.False(t, found)

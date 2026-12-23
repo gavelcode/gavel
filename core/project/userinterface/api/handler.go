@@ -19,13 +19,12 @@ import (
 )
 
 type Deps struct {
-	ListProjects             *projectlist.Handler
-	CreateProject            *projectcreate.Handler
-	GetProject               *projectgetbykey.Handler
-	UpdateProjectLanguages   *updatelanguages.Handler
-	UpdateProjectQualityGate *updatequalitygate.Handler
-	AdoptProjectQualityGate  *adoptinitialgate.Handler
-
+	ListProjects               *projectlist.Handler
+	CreateProject              *projectcreate.Handler
+	GetProject                 *projectgetbykey.Handler
+	UpdateProjectLanguages     *updatelanguages.Handler
+	UpdateProjectQualityGate   *updatequalitygate.Handler
+	AdoptProjectQualityGate    *adoptinitialgate.Handler
 	UpdateProjectDefaultBranch *updatedefaultbranch.Handler
 }
 

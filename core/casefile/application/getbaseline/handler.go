@@ -50,12 +50,12 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 
-	reference, found, err := services.DefaultBranchBaseline(ctx, h.baselines, tenantID, projectID, branch)
+	reference, found, err := services.BaselineOf(ctx, h.baselines, tenantID, projectID, branch)
 	if err != nil {
 		return Result{}, fmt.Errorf("find baseline: %w", err)
 	}
 	if !found && branch != policy.DefaultBranch() {
-		reference, found, err = services.DefaultBranchBaseline(ctx, h.baselines, tenantID, projectID, policy.DefaultBranch())
+		reference, found, err = services.BaselineOf(ctx, h.baselines, tenantID, projectID, policy.DefaultBranch())
 		if err != nil {
 			return Result{}, fmt.Errorf("find default branch baseline: %w", err)
 		}

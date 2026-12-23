@@ -200,8 +200,8 @@ paths:
 
         The body reports only what the server cannot see in the evidence:
         the outcome of the test run and why coverage or new-code coverage
-        could not be measured. A rule that needs `coverage` or `license`
-        evidence fails when none was submitted.
+        could not be measured. Any rule of the gate fails when no
+        evidence of its subject was submitted.
 
         A case file is judged once; finalizing it again returns 409. A body
         without a valid `tests` value comes from a CLI that predates

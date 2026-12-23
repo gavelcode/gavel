@@ -115,7 +115,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	baselineCreated := h.recordBaselineOf(ctx, run, cmd, absolute, measured, decided.verdict, reference, delta)
 
-	counters := buildCounters(measured.coveragePercent, measured.fingerprints, decided.tracking, delta)
+	counters := buildCounters(measured.coveragePercent, measured.fingerprints, decided.tracking)
 	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(decided.tracking))
 
 	return Result{
@@ -211,7 +211,7 @@ func newFingerprintsOf(result *tracking.Result) map[string]bool {
 	return nil
 }
 
-func buildCounters(coveragePercent float64, fingerprints []string, result *tracking.Result, delta Delta) Counters {
+func buildCounters(coveragePercent float64, fingerprints []string, result *tracking.Result) Counters {
 	out := Counters{
 		FindingsCount:   len(fingerprints),
 		CoveragePercent: coveragePercent,

@@ -25,7 +25,7 @@ type referenceBaseline struct {
 }
 
 func (h *Handler) loadReference(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, defaultBranch casefilevo.Branch) (referenceBaseline, error) {
-	found, ok, err := services.DefaultBranchBaseline(ctx, h.baselines, tenantID, projectID, defaultBranch)
+	found, ok, err := services.BaselineOf(ctx, h.baselines, tenantID, projectID, defaultBranch)
 	if err != nil {
 		return referenceBaseline{}, fmt.Errorf("load reference baseline: %w", err)
 	}

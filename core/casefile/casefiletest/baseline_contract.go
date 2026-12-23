@@ -24,7 +24,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline with no violations is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(nil, standing.KnownViolations(nil), standing.Unmeasured()))
+			standing.New(standing.KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -35,12 +35,33 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline that never measured the violations does not know them", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New([]string{"fp1"}, standing.UnknownViolations(), standing.Unmeasured()))
+			standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
 		assert.False(t, found.Standing().Violations().IsKnown())
 		assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
+	})
+
+	t.Run("a baseline with no findings is known to have none", func(t *testing.T) {
+		subject := newSubject(t)
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+			standing.New(standing.KnownFindings(nil), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.True(t, found.Standing().Findings().IsKnown())
+		assert.Empty(t, found.Standing().Fingerprints())
+	})
+
+	t.Run("a baseline that never observed the findings does not know them", func(t *testing.T) {
+		subject := newSubject(t)
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+			standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.False(t, found.Standing().Findings().IsKnown())
 	})
 
 	t.Run("a baseline that was never stored is not found", func(t *testing.T) {

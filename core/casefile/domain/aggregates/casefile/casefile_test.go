@@ -1231,7 +1231,7 @@ func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, mustMaxViolations(t, 0)))
 
-	reference := standing.New([]string{"fp-existing"}, standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
+	reference := standing.New(standing.KnownFindings([]string{"fp-existing"}), standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
 
 	v, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
@@ -1436,18 +1436,18 @@ func comparedWith(reference standing.Standing) circumstances.Circumstances {
 }
 
 func fingerprintStanding(fingerprints ...string) standing.Standing {
-	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }
 
 func violationStanding(ids ...string) standing.Standing {
-	return standing.New(nil, standing.KnownViolations(ids), standing.Unmeasured())
+	return standing.New(standing.UnknownFindings(), standing.KnownViolations(ids), standing.Unmeasured())
 }
 
 func coverageStanding(t *testing.T, percent float64) standing.Standing {
 	t.Helper()
 	coverage, err := standing.NewCoverage(percent, nil)
 	require.NoError(t, err)
-	return standing.New(nil, standing.UnknownViolations(), coverage)
+	return standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverage)
 }
 
 func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t *testing.T) {
@@ -1458,7 +1458,7 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{kept, added}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, violation), testTime))
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
-	reference := standing.New([]string{"fp-kept", "fp-gone"}, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+	reference := standing.New(standing.KnownFindings([]string{"fp-kept", "fp-gone"}), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
 	compared, err := caseF.ComparedWith(reference)
 
@@ -1476,7 +1476,7 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 func TestCaseFileComparedWithEvidenceWithoutArchitectureOrCoverageComparesNeither(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
-	reference := standing.New(nil, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+	reference := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
 	compared, err := caseF.ComparedWith(reference)
 
@@ -1514,6 +1514,27 @@ func TestCaseFileObservedClaimsNothingItDidNotMeasure(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, observed.Violations().IsKnown())
 	assert.False(t, observed.Coverage().IsMeasured())
+}
+
+func TestCaseFileObservedKnowsTheFindingsOfAnEvidenceWithNoFindings(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.True(t, observed.Findings().IsKnown())
+	assert.Empty(t, observed.Fingerprints())
+}
+
+func TestCaseFileObservedDoesNotKnowTheFindingsWhenNoFindingEvidenceWasSubmitted(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.False(t, observed.Findings().IsKnown())
 }
 
 func mustMeasured(t *testing.T, percent float64) standing.Coverage {

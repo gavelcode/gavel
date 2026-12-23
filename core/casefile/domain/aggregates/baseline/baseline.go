@@ -53,14 +53,14 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 		return
 	}
 	if result.Outcome().ShouldRecordAsBaseline() {
-		baseline.standing = current.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+		baseline.standing = current.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
 		return
 	}
 	baseline.standing = baseline.standing.RetainingOnly(current)
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+	baseline.standing = published.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
 }
 
 func (baseline *Baseline) Forget() {

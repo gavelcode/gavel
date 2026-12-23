@@ -201,7 +201,16 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	return standing.New(fingerprintsOf(cf.findings()), violations, observed), nil
+	return standing.New(cf.observedFindings(), violations, observed), nil
+}
+
+func (cf *CaseFile) observedFindings() standing.Findings {
+	for _, held := range cf.evidences {
+		if _, submitted := held.Content().(finding.Content); submitted {
+			return standing.KnownFindings(fingerprintsOf(cf.findings()))
+		}
+	}
+	return standing.UnknownFindings()
 }
 
 func (cf *CaseFile) findings() []finding.Finding {

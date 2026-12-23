@@ -26,7 +26,7 @@ func TestNewSaysNothingAboutTheRun(t *testing.T) {
 
 func TestComparedWithKeepsTheStandingAndLeavesTheOriginalAlone(t *testing.T) {
 	original := circumstances.New()
-	reference := standing.New([]string{"fp"}, standing.UnknownViolations(), standing.Unmeasured())
+	reference := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	compared := original.ComparedWith(reference)
 

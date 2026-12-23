@@ -89,7 +89,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 }
 
 func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input ProjectInput, remote *RemoteBaseline) ProjectBaseline {
-	published := standing.New(remote.Fingerprints, remote.archViolations(), standing.Unmeasured())
+	published := standing.New(standing.KnownFindings(remote.Fingerprints), remote.archViolations(), standing.Unmeasured())
 	adopted, err := h.adopt(ctx, tenantID, projectID, branch, published)
 	if err != nil {
 		h.log.WarnContext(ctx, "failed to stage server baseline", "error", err)

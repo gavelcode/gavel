@@ -62,7 +62,7 @@ func TestBaselineRepositoryRoundTrip(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	first := standing.New([]string{"fp-2", "fp-1"}, standing.KnownViolations([]string{"arch-b", "arch-a"}), coverageOf(t, 85.5,
+	first := standing.New(standing.KnownFindings([]string{"fp-2", "fp-1"}), standing.KnownViolations([]string{"arch-b", "arch-a"}), coverageOf(t, 85.5,
 		fileOf(t, "pkg/a.go", []int{1, 2}, []int{3}),
 		fileOf(t, "pkg/b.go", nil, nil),
 	))
@@ -92,7 +92,7 @@ func TestBaselineRepositoryRoundTripOfAnUnmeasuredBaselineWithoutViolations(t *t
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
 
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1", "fp-2"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.UnknownViolations(), standing.Unmeasured()))
 	found := loadBaseline(t, repo, project, "main")
 
 	assert.Equal(t, []string{"fp-1", "fp-2"}, found.Standing().Fingerprints())
@@ -105,7 +105,7 @@ func TestBaselineRepositoryKeepsTheColumnFormat(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-b", "fp-a"}, standing.KnownViolations([]string{"v-1"}), coverageOf(t, 50, fileOf(t, "pkg/a.go", []int{1}, nil))))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-b", "fp-a"}), standing.KnownViolations([]string{"v-1"}), coverageOf(t, 50, fileOf(t, "pkg/a.go", []int{1}, nil))))
 
 	var fingerprints, archIDs, byFile string
 	var percent float64
@@ -125,7 +125,7 @@ func TestBaselineRepositoryStoresNoCoverageColumnsWhenUnmeasured(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	var percent *float64
 	var byFile *string
@@ -150,7 +150,7 @@ func TestBaselineRepositoryReadsAreScopedByTenant(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	_, err := repo.FindByBranch(context.Background(), tenant.NewTenantID(uuid.New()), project.ID(), branchOf(t, "main"))
 
@@ -161,8 +161,8 @@ func TestBaselineRepositorySeedingAnExistingBranchConflicts(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"first"}, standing.UnknownViolations(), standing.Unmeasured()))
-	second, err := baseline.Seed(testTenantID, project.ID(), branchOf(t, "main"), standing.New([]string{"second"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"first"}), standing.UnknownViolations(), standing.Unmeasured()))
+	second, err := baseline.Seed(testTenantID, project.ID(), branchOf(t, "main"), standing.New(standing.KnownFindings([]string{"second"}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), second)
@@ -175,10 +175,10 @@ func TestBaselineRepositoryUpdateBumpsTheVersion(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
 	loaded := loadBaseline(t, repo, project, "main")
 
-	loaded.Adopt(standing.New([]string{"fp-2"}, standing.KnownViolations([]string{"v-2"}), coverageOf(t, 70)))
+	loaded.Adopt(standing.New(standing.KnownFindings([]string{"fp-2"}), standing.KnownViolations([]string{"v-2"}), coverageOf(t, 70)))
 	require.NoError(t, repo.Save(context.Background(), loaded))
 
 	reloaded := loadBaseline(t, repo, project, "main")
@@ -191,10 +191,10 @@ func TestBaselineRepositoryUpdateClearsCoverageWhenTheNewStandingHasNone(t *test
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), coverageOf(t, 70, fileOf(t, "a.go", []int{1}, nil))))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 70, fileOf(t, "a.go", []int{1}, nil))))
 	loaded := loadBaseline(t, repo, project, "main")
 
-	cleared, err := baseline.Reconstitute(loaded.TenantID(), loaded.ProjectID(), loaded.Branch(), standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()), loaded.Version())
+	cleared, err := baseline.Reconstitute(loaded.TenantID(), loaded.ProjectID(), loaded.Branch(), standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()), loaded.Version())
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), cleared))
 
@@ -207,12 +207,12 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
 	first := loadBaseline(t, repo, project, "main")
 	second := loadBaseline(t, repo, project, "main")
 
-	first.Adopt(standing.New([]string{"from-first"}, standing.UnknownViolations(), standing.Unmeasured()))
-	second.Adopt(standing.New([]string{"from-second"}, standing.UnknownViolations(), standing.Unmeasured()))
+	first.Adopt(standing.New(standing.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()))
+	second.Adopt(standing.New(standing.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(context.Background(), first))
 	err := repo.Save(context.Background(), second)
 
@@ -224,8 +224,8 @@ func TestBaselineRepositoryRejectsAnUpdateFromAnotherTenant(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
-	foreign, err := baseline.Reconstitute(tenant.NewTenantID(uuid.New()), project.ID(), branchOf(t, "main"), standing.New([]string{"hijack"}, standing.UnknownViolations(), standing.Unmeasured()), 1)
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
+	foreign, err := baseline.Reconstitute(tenant.NewTenantID(uuid.New()), project.ID(), branchOf(t, "main"), standing.New(standing.KnownFindings([]string{"hijack"}), standing.UnknownViolations(), standing.Unmeasured()), 1)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), foreign)
@@ -238,13 +238,13 @@ func TestBaselineRepositoryLetsOnlyOneOfManyConcurrentUpdatesWin(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-0"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-0"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	const writers = 8
 	copies := make([]baseline.Baseline, writers)
 	for index := range copies {
 		copies[index] = loadBaseline(t, repo, project, "main")
-		copies[index].Adopt(standing.New([]string{"writer-" + string(rune('a'+index))}, standing.UnknownViolations(), standing.Unmeasured()))
+		copies[index].Adopt(standing.New(standing.KnownFindings([]string{"writer-" + string(rune('a'+index))}), standing.UnknownViolations(), standing.Unmeasured()))
 	}
 	results := make([]error, writers)
 	var group sync.WaitGroup
@@ -274,8 +274,8 @@ func TestBaselinesOfDifferentBranchesSavedFromTwoCopiesBothSurvive(t *testing.T)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
 
-	seedBaseline(t, repo, project, "branch-a", standing.New([]string{"fp-a"}, standing.UnknownViolations(), standing.Unmeasured()))
-	seedBaseline(t, repo, project, "branch-b", standing.New([]string{"fp-b"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "branch-a", standing.New(standing.KnownFindings([]string{"fp-a"}), standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "branch-b", standing.New(standing.KnownFindings([]string{"fp-b"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.Equal(t, []string{"fp-a"}, loadBaseline(t, repo, project, "branch-a").Standing().Fingerprints())
 	assert.Equal(t, []string{"fp-b"}, loadBaseline(t, repo, project, "branch-b").Standing().Fingerprints())
@@ -296,7 +296,7 @@ func TestSavingABaselineKeepsTheGatePolicyChangedMeanwhile(t *testing.T) {
 	editor.EnforceGate(policy, time.Now())
 	require.NoError(t, projects.Save(ctx, editor))
 
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	reloaded, err := projects.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
@@ -309,8 +309,8 @@ func TestSavingAProjectKeepsItsBaselines(t *testing.T) {
 	repo := casefilepostgres.NewBaselineRepository(testDB)
 	ctx := context.Background()
 	project := insertTestProject(t, testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
-	seedBaseline(t, repo, project, "feature", standing.New([]string{"fp-2"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "feature", standing.New(standing.KnownFindings([]string{"fp-2"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	stored, err := projects.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
@@ -328,7 +328,7 @@ func TestBaselineRepositoryFindFailsOnCorruptedFingerprints(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
 	corrupt(t, testDB, project, "fingerprints = '{\"bad\": true}'")
 
 	_, err := repo.FindByBranch(context.Background(), testTenantID, project.ID(), branchOf(t, "main"))
@@ -341,7 +341,7 @@ func TestBaselineRepositoryFindFailsOnCorruptedViolations(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
 	corrupt(t, testDB, project, "arch_ids = '{\"bad\": true}'")
 
 	_, err := repo.FindByBranch(context.Background(), testTenantID, project.ID(), branchOf(t, "main"))
@@ -354,7 +354,7 @@ func TestBaselineRepositoryFindFailsOnCorruptedFileCoverage(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), coverageOf(t, 50, fileOf(t, "a.go", []int{1}, nil))))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50, fileOf(t, "a.go", []int{1}, nil))))
 
 	for _, broken := range []string{"'42'", `'[{"file_path":"","covered":[],"uncovered":[]}]'`} {
 		corrupt(t, testDB, project, "coverage_by_file = "+broken)
@@ -370,7 +370,7 @@ func TestBaselineRepositoryFindFailsOnOutOfRangeCoverage(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, standing.UnknownViolations(), coverageOf(t, 50)))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 50)))
 	corrupt(t, testDB, project, "coverage_percent = 250")
 
 	_, err := repo.FindByBranch(context.Background(), testTenantID, project.ID(), branchOf(t, "main"))
@@ -434,7 +434,7 @@ func TestBaselineRepositoryFindFailsWhenTheTableIsMissing(t *testing.T) {
 }
 
 func plain(fingerprints []string) standing.Standing {
-	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }
 
 func corrupt(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, assignment string) {
@@ -456,7 +456,7 @@ func TestBaselineRepositoryRoundTripKeepsUnknownViolationsUnknown(t *testing.T) 
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	found := loadBaseline(t, repo, project, "main")
 
@@ -468,7 +468,7 @@ func TestBaselineRepositoryRoundTripKeepsAnEmptyListOfViolationsKnown(t *testing
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.KnownViolations([]string{}), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{}), standing.Unmeasured()))
 
 	found := loadBaseline(t, repo, project, "main")
 
@@ -481,7 +481,7 @@ func TestBaselineRepositoryReadsARawNullRowAsUnknownViolations(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
 	corrupt(t, testDB, project, "arch_ids = 'null'")
 
 	found := loadBaseline(t, repo, project, "main")
@@ -493,7 +493,7 @@ func TestBaselineRepositoryReadsARawEmptyArrayRowAsKnownViolations(t *testing.T)
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
-	seedBaseline(t, repo, project, "main", standing.New([]string{"fp"}, standing.UnknownViolations(), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
 	corrupt(t, testDB, project, "arch_ids = '[]'")
 
 	found := loadBaseline(t, repo, project, "main")

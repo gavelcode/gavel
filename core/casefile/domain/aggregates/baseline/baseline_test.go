@@ -39,9 +39,9 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 
 func snap(fingerprints, violations []string, coverage standing.Coverage) standing.Standing {
 	if violations == nil {
-		return standing.New(fingerprints, standing.UnknownViolations(), coverage)
+		return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
 	}
-	return standing.New(fingerprints, standing.KnownViolations(violations), coverage)
+	return standing.New(standing.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
 }
 
 func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
@@ -269,4 +269,37 @@ func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) 
 	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{"fp2"}, []string{"v1"}, coverageOf(t, 10)))
 
 	assert.Equal(t, first, current.Standing())
+}
+
+func TestApplyVerdictPassKeepsTheFindingsWhenTheRunSubmittedNoFindingEvidence(t *testing.T) {
+	current := seeded(t, snap([]string{"a", "b"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverageOf(t, 90)))
+
+	assert.Equal(t, []string{"a", "b"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictFailKeepsTheFindingsWhenTheRunSubmittedNoFindingEvidence(t *testing.T) {
+	current := seeded(t, snap([]string{"a", "b"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverageOf(t, 90)))
+
+	assert.Equal(t, []string{"a", "b"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictPassRecordsAnObservedEmptyListOfFindings(t *testing.T) {
+	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()))
+
+	assert.True(t, current.Standing().Findings().IsKnown())
+	assert.Empty(t, current.Standing().Fingerprints())
+}
+
+func TestAdoptKeepsTheOwnFindingsWhenThePublishedStandingHasNone(t *testing.T) {
+	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
+
+	current.Adopt(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+
+	assert.Equal(t, []string{"a"}, current.Standing().Fingerprints())
 }

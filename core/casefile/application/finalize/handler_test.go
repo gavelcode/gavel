@@ -1622,3 +1622,73 @@ func TestExecuteADegradedToolFailureStillRecordsTheBaseline(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
 }
+
+func coverageOnlyGate(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	return gate
+}
+
+func TestExecuteARunWithoutFindingsEvidenceDoesNotEmptyTheFindingsOfTheBaseline(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		percent float64
+	}{
+		{name: "passing", percent: 95},
+		{name: "failing", percent: 10},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			cfRepo := newFakeCaseFileRepo()
+			env := newEnvironment()
+			project := mustProject(t, "test", "test", "//test/...")
+			env.baseline(t, project, "main", []string{"a", "b", "c"}, nil, nil, nil)
+			project.EnforceGate(coverageOnlyGate(t), time.Now())
+			env.seed(t, project)
+			caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, testCase.percent)
+			require.NoError(t, cfRepo.Save(context.Background(), caseF))
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+			require.NoError(t, err)
+
+			result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"a", "b", "c"}, env.loaded(t, project, "main").Standing().Fingerprints())
+			assert.Zero(t, result.Delta.FixedCount)
+			assert.Zero(t, result.Counters.ResolvedCount)
+		})
+	}
+}
+
+func TestExecuteARunWithFindingsEvidenceAndNoFindingsResolvesTheBaseline(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"a", "b"}, nil, nil, nil)
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	addEmptyFindingsEvidence(t, &caseF)
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Delta.FixedCount)
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Findings().IsKnown())
+	assert.Empty(t, stored.Fingerprints())
+}
+
+func addEmptyFindingsEvidence(t *testing.T, caseF *casefileagg.CaseFile) {
+	t.Helper()
+	now := time.Now().UTC()
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "test", content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(ev, now))
+}

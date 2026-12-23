@@ -78,7 +78,7 @@ func incomplete(t *testing.T) verdict.Result {
 }
 
 func measuring(fingerprints ...string) standing.Standing {
-	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }
 
 func record(t *testing.T, repository *scriptedBaselines, branch string, judged verdict.Result, current, reference standing.Standing) (casefilevo.BaselineRecording, error) {
@@ -141,7 +141,7 @@ func TestRecordBaselineSeedsABranchWithoutOneWhateverTheVerdict(t *testing.T) {
 
 func TestRecordBaselineSeedKeepsFromTheReferenceWhatTheRunDidNotMeasure(t *testing.T) {
 	repository := newScriptedBaselines()
-	reference := standing.New([]string{"fp-ref"}, casefiletest.Violations([]string{"arch-ref"}), casefiletest.Measured(t, 80))
+	reference := standing.New(standing.KnownFindings([]string{"fp-ref"}), casefiletest.Violations([]string{"arch-ref"}), casefiletest.Measured(t, 80))
 
 	_, err := record(t, repository, "main", passed(t), measuring("fp-1"), reference)
 

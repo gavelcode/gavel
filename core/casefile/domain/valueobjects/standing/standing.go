@@ -6,20 +6,22 @@ import (
 )
 
 type Standing struct {
-	fingerprints []string
-	violations   Violations
-	coverage     Coverage
+	findings   Findings
+	violations Violations
+	coverage   Coverage
 }
 
-func New(fingerprints []string, violations Violations, coverage Coverage) Standing {
+func New(findings Findings, violations Violations, coverage Coverage) Standing {
 	return Standing{
-		fingerprints: sortedUnique(fingerprints),
-		violations:   violations,
-		coverage:     coverage,
+		findings:   findings,
+		violations: violations,
+		coverage:   coverage,
 	}
 }
 
-func (standing Standing) Fingerprints() []string { return copyStrings(standing.fingerprints) }
+func (standing Standing) Findings() Findings { return standing.findings }
+
+func (standing Standing) Fingerprints() []string { return standing.findings.Fingerprints() }
 
 func (standing Standing) ViolationIDs() []string { return standing.violations.IDs() }
 
@@ -28,7 +30,18 @@ func (standing Standing) Violations() Violations { return standing.violations }
 func (standing Standing) Coverage() Coverage { return standing.coverage }
 
 func (standing Standing) IsEmpty() bool {
-	return len(standing.fingerprints) == 0 && !standing.violations.IsKnown() && !standing.coverage.IsMeasured()
+	return !standing.findings.IsKnown() && !standing.violations.IsKnown() && !standing.coverage.IsMeasured()
+}
+
+func (standing Standing) WithCoverage(coverage Coverage) Standing {
+	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage}
+}
+
+func (standing Standing) KeepingFindingsOf(previous Standing) Standing {
+	if standing.findings.IsKnown() {
+		return standing
+	}
+	return Standing{findings: previous.findings, violations: standing.violations, coverage: standing.coverage}
 }
 
 func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
@@ -36,9 +49,9 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 		return standing
 	}
 	return Standing{
-		fingerprints: standing.fingerprints,
-		violations:   standing.violations,
-		coverage:     previous.coverage,
+		findings:   standing.findings,
+		violations: standing.violations,
+		coverage:   previous.coverage,
 	}
 }
 
@@ -47,17 +60,17 @@ func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
 		return standing
 	}
 	return Standing{
-		fingerprints: standing.fingerprints,
-		violations:   previous.violations,
-		coverage:     standing.coverage,
+		findings:   standing.findings,
+		violations: previous.violations,
+		coverage:   standing.coverage,
 	}
 }
 
 func (standing Standing) RetainingOnly(current Standing) Standing {
 	return Standing{
-		fingerprints: intersection(standing.fingerprints, current.fingerprints),
-		violations:   standing.violations.retainingOnly(current.violations),
-		coverage:     standing.coverage,
+		findings:   standing.findings.retainingOnly(current.findings),
+		violations: standing.violations.retainingOnly(current.violations),
+		coverage:   standing.coverage,
 	}
 }
 

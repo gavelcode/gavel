@@ -33,7 +33,7 @@ type fileCoverageDTO struct {
 }
 
 func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline) error {
-	fingerprints, err := json.Marshal(toSave.Standing().Fingerprints())
+	fingerprints, err := findingsColumn(toSave.Standing().Findings())
 	if err != nil {
 		return fmt.Errorf("marshal fingerprints: %w", err)
 	}
@@ -53,13 +53,13 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (project_id, branch) DO NOTHING
 		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
-			string(fingerprints), violations, percent, byFile)
+			fingerprints, violations, percent, byFile)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE project_baselines
 			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, version = version + 1
 			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
-		`, string(fingerprints), violations, percent, byFile,
+		`, fingerprints, violations, percent, byFile,
 			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
 	}
 	if err != nil {
@@ -92,9 +92,9 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 		return baseline.Baseline{}, fmt.Errorf("query baseline: %w", err)
 	}
 
-	var fingerprints []string
-	if err := json.Unmarshal([]byte(fingerprintsJSON), &fingerprints); err != nil {
-		return baseline.Baseline{}, fmt.Errorf("unmarshal fingerprints: %w", err)
+	findings, err := findingsFrom(fingerprintsJSON)
+	if err != nil {
+		return baseline.Baseline{}, err
 	}
 	violations, err := violationsFrom(violationsJSON)
 	if err != nil {
@@ -104,11 +104,37 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("coverage: %w", err)
 	}
-	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(fingerprints, violations, coverage), version)
+	stored, err := baseline.Reconstitute(tenantID, projectID, branch, standing.New(findings, violations, coverage), version)
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("reconstitute baseline: %w", err)
 	}
 	return stored, nil
+}
+
+func findingsColumn(findings standing.Findings) (string, error) {
+	if !findings.IsKnown() {
+		return "null", nil
+	}
+	fingerprints := findings.Fingerprints()
+	if fingerprints == nil {
+		fingerprints = []string{}
+	}
+	encoded, err := json.Marshal(fingerprints)
+	if err != nil {
+		return "", fmt.Errorf("marshal fingerprints: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func findingsFrom(column string) (standing.Findings, error) {
+	var fingerprints []string
+	if err := json.Unmarshal([]byte(column), &fingerprints); err != nil {
+		return standing.Findings{}, fmt.Errorf("unmarshal fingerprints: %w", err)
+	}
+	if fingerprints == nil {
+		return standing.UnknownFindings(), nil
+	}
+	return standing.KnownFindings(fingerprints), nil
 }
 
 func violationsColumn(violations standing.Violations) (string, error) {

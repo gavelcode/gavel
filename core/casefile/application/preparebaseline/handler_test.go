@@ -143,7 +143,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
-	stored.ApplyVerdict(failed, standing.New([]string{"fp"}, standing.KnownViolations(currentRun), standing.Unmeasured()))
+	stored.ApplyVerdict(failed, standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations(currentRun), standing.Unmeasured()))
 	require.NoError(t, baselines.Save(context.Background(), stored))
 
 	after, err := handler.Execute(context.Background(), command(t, "core"))
@@ -211,7 +211,7 @@ func TestExecuteAdoptingAServerBaselineWithViolationsReplacesTheOwnOnes(t *testi
 
 func TestExecuteAdoptingAServerBaselineKeepsTheOwnCoverage(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
-	own := standing.New([]string{"fp-local"}, standing.UnknownViolations(), casefiletest.Measured(t, 70))
+	own := standing.New(standing.KnownFindings([]string{"fp-local"}), standing.UnknownViolations(), casefiletest.Measured(t, 70))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", own)
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{

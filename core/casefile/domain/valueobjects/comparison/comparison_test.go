@@ -29,7 +29,7 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 }
 
 func standingOf(fingerprints []string, violations standing.Violations, coverage standing.Coverage) standing.Standing {
-	return standing.New(fingerprints, violations, coverage)
+	return standing.New(standing.KnownFindings(fingerprints), violations, coverage)
 }
 
 func TestBetweenClassifiesTheFindingsAgainstTheReference(t *testing.T) {
@@ -143,4 +143,25 @@ func TestCoverageChangeNeedsBothCoveragesMeasured(t *testing.T) {
 	assert.False(t, comparable)
 	_, comparable = comparison.Between(measured(60), unmeasured, nil).CoverageChange()
 	assert.False(t, comparable)
+}
+
+func TestFindingsThatWereNotObservedResolveNothing(t *testing.T) {
+	reference := standingOf([]string{"a", "b"}, standing.UnknownViolations(), standing.Unmeasured())
+	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+
+	compared := comparison.Between(reference, current, nil)
+
+	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
+	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+}
+
+func TestAnObservedEmptyListOfFindingsResolvesEverythingTheReferenceKnew(t *testing.T) {
+	reference := standingOf([]string{"a", "b"}, standing.UnknownViolations(), standing.Unmeasured())
+	current := standingOf(nil, standing.UnknownViolations(), standing.Unmeasured())
+
+	compared := comparison.Between(reference, current, nil)
+
+	assert.Equal(t, 2, compared.Fingerprints().ResolvedCount())
+	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeCodeQuality))
 }

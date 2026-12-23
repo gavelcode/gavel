@@ -16,11 +16,17 @@ type Comparison struct {
 }
 
 func Between(reference, current standing.Standing, findings []finding.Finding) Comparison {
+	var classified tracking.Result
+	var fingerprints tracking.IdentifierResult
+	if current.Findings().IsKnown() {
+		classified = tracking.ClassifyFindings(findings, validFingerprints(reference.Fingerprints()))
+		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), reference.Fingerprints())
+	}
 	return Comparison{
 		reference:    reference,
 		current:      current,
-		findings:     tracking.ClassifyFindings(findings, validFingerprints(reference.Fingerprints())),
-		fingerprints: tracking.ClassifyIdentifiers(current.Fingerprints(), reference.Fingerprints()),
+		findings:     classified,
+		fingerprints: fingerprints,
 		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), reference.Violations().IDs()),
 	}
 }

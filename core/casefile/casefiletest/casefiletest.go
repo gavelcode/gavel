@@ -44,8 +44,15 @@ func Violations(ids []string) standing.Violations {
 	return standing.KnownViolations(ids)
 }
 
+func Findings(fingerprints []string) standing.Findings {
+	if fingerprints == nil {
+		return standing.UnknownFindings()
+	}
+	return standing.KnownFindings(fingerprints)
+}
+
 func Standing(fingerprints, violationIDs []string) standing.Standing {
-	return standing.New(fingerprints, Violations(violationIDs), standing.Unmeasured())
+	return standing.New(Findings(fingerprints), Violations(violationIDs), standing.Unmeasured())
 }
 
 func SeedBaseline(tb testing.TB, repo repositories.BaselineRepository, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch string, first standing.Standing) {

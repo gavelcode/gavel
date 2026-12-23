@@ -53,7 +53,11 @@ func readFiles(workspace, projectName string) (standing.Standing, bool) {
 			coverage = measured
 		}
 	}
-	return standing.New(fingerprints, violations, coverage), true
+	findings := standing.UnknownFindings()
+	if hasFindings {
+		findings = standing.KnownFindings(fingerprints)
+	}
+	return standing.New(findings, violations, coverage), true
 }
 
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {
@@ -61,11 +65,7 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}
-	if toWrite.IsEmpty() {
-		if err := removeIfExists(filepath.Join(dir, "findings")); err != nil {
-			return fmt.Errorf("write findings: %w", err)
-		}
-	} else if err := writeLines(filepath.Join(dir, "findings"), toWrite.Fingerprints()); err != nil {
+	if err := writeKnownLines(filepath.Join(dir, "findings"), toWrite.Fingerprints(), toWrite.Findings().IsKnown()); err != nil {
 		return fmt.Errorf("write findings: %w", err)
 	}
 	if err := writeKnownLines(filepath.Join(dir, "architecture"), toWrite.ViolationIDs(), toWrite.Violations().IsKnown()); err != nil {

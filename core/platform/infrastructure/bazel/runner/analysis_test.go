@@ -870,3 +870,129 @@ func TestCollectCoverage_AnUnreadableStreamMeansNoCoverageAndSaysWhy(t *testing.
 		})
 	}
 }
+
+func runWithTestResults(t *testing.T, workspace string, results ...testResultSpec) *AnalysisResult {
+	t.Helper()
+	stream := bepStream{dir: t.TempDir(), testResults: results}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	require.NoError(t, err)
+	return result
+}
+
+func TestRunAnalysis_EveryShardOfATestCounts(t *testing.T) {
+	outDir := t.TempDir()
+	first := lcovFile(t, outDir, "s1/coverage.dat", "SF:a.go\nend_of_record\n")
+	second := lcovFile(t, outDir, "s2/coverage.dat", "SF:b.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 2, attempt: 1, lcov: second},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: first})
+
+	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_ThePassedAttemptReplacesTheFailedOneOfTheSameShard(t *testing.T) {
+	outDir := t.TempDir()
+	failed := lcovFile(t, outDir, "attempt1/coverage.dat", "SF:failed.go\nend_of_record\n")
+	passed := lcovFile(t, outDir, "coverage.dat", "SF:passed.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: failed},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 2, lcov: passed})
+
+	assert.Equal(t, "SF:passed.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_ASameFileReportedTwiceCountsOnce(t *testing.T) {
+	outDir := t.TempDir()
+	file := lcovFile(t, outDir, "coverage.dat", "SF:a.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: file},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: file})
+
+	assert.Equal(t, "SF:a.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_RemoteLCOVsLiveInTheFolderOfTheirRunAndShard(t *testing.T) {
+	cases := map[string]struct {
+		runs, shards int
+		folders      []string
+	}{
+		"plain":           {1, 1, []string{""}},
+		"shards":          {1, 2, []string{"shard_1_of_2", "shard_2_of_2"}},
+		"runs":            {2, 1, []string{"run_1_of_2", "run_2_of_2"}},
+		"runs and shards": {2, 2, []string{"shard_1_of_2_run_1_of_2", "shard_2_of_2_run_1_of_2", "shard_1_of_2_run_2_of_2", "shard_2_of_2_run_2_of_2"}},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			testlogs := filepath.Join(workspace, "bazel-testlogs")
+			var results []testResultSpec
+			var want string
+			for run := 1; run <= scenario.runs; run++ {
+				for shard := 1; shard <= scenario.shards; shard++ {
+					folder := scenario.folders[(run-1)*scenario.shards+shard-1]
+					content := fmt.Sprintf("SF:r%ds%d.go\nend_of_record\n", run, shard)
+					createCoverageFile(t, testlogs, filepath.Join("app", "app_test", folder), content)
+					results = append(results, testResultSpec{label: "//app:app_test", run: run, shard: shard, attempt: 1, remote: true})
+					want += content
+				}
+			}
+
+			result := runWithTestResults(t, workspace, results...)
+
+			assert.Len(t, strings.Split(strings.TrimSpace(string(result.CoverageData)), "\n"), 2*len(results))
+			for _, line := range strings.Split(want, "\n") {
+				assert.Contains(t, string(result.CoverageData), line)
+			}
+			assert.NoError(t, result.CoverageWarning)
+		})
+	}
+}
+
+func TestRunAnalysis_ARemoteShardThatIsNotOnDiskMeansNoCoverageAtAll(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test/shard_1_of_2", "SF:a.go\nend_of_record\n")
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:merged.go\nend_of_record\n")
+
+	result := runWithTestResults(t, workspace,
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, remote: true},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 2, attempt: 1, remote: true})
+
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.Contains(t, result.CoverageWarning.Error(), "//app:app_test")
+}
+
+func TestRunAnalysis_CanonicalLabelsOfTheMainRepositoryAreReadFromItsFolder(t *testing.T) {
+	for _, label := range []string{"//app:app_test", "@//app:app_test", "@@//app:app_test"} {
+		t.Run(label, func(t *testing.T) {
+			workspace := t.TempDir()
+			createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:a.go\nend_of_record\n")
+
+			result := runWithTestResults(t, workspace, testResultSpec{label: label, run: 1, shard: 1, attempt: 1, remote: true})
+
+			assert.Equal(t, "SF:a.go\nend_of_record\n", string(result.CoverageData))
+		})
+	}
+}
+
+func TestRunAnalysis_ATestOfAnExternalRepositoryIsNeverReadFromTheMainRepositoryFolders(t *testing.T) {
+	for _, label := range []string{"@@repo//pkg:t", "@repo//pkg:t", "@@repo+//pkg:t"} {
+		t.Run(label, func(t *testing.T) {
+			workspace := t.TempDir()
+			testlogs := filepath.Join(workspace, "bazel-testlogs")
+			createCoverageFile(t, testlogs, "pkg/t", "SF:wrong.go\nend_of_record\n")
+			createCoverageFile(t, testlogs, "repo/pkg/t", "SF:wrong.go\nend_of_record\n")
+			createCoverageFile(t, testlogs, "@repo/pkg/t", "SF:wrong.go\nend_of_record\n")
+
+			result := runWithTestResults(t, workspace, testResultSpec{label: label, run: 1, shard: 1, attempt: 1, remote: true})
+
+			assert.Nil(t, result.CoverageData)
+			require.Error(t, result.CoverageWarning)
+			assert.Contains(t, result.CoverageWarning.Error(), label)
+		})
+	}
+}

@@ -3,6 +3,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -46,7 +47,10 @@ type bepEvent struct {
 			Aspect string `json:"aspect"`
 		} `json:"targetCompleted"`
 		TestResult *struct {
-			Label string `json:"label"`
+			Label   string `json:"label"`
+			Run     int    `json:"run"`
+			Shard   int    `json:"shard"`
+			Attempt int    `json:"attempt"`
 		} `json:"testResult"`
 	} `json:"id"`
 	NamedSetOfFiles *struct {
@@ -164,8 +168,18 @@ func localPath(uri string) (string, error) {
 }
 
 type reportedTest struct {
+	label  string
+	run    int
+	shard  int
+	runs   int
+	shards int
+	uri    string
+}
+
+type testSlot struct {
 	label string
-	uri   string
+	run   int
+	shard int
 }
 
 func reportedTestCoverage(bepPath string) ([]reportedTest, error) {
@@ -173,7 +187,13 @@ func reportedTestCoverage(bepPath string) ([]reportedTest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
-	byLabel := make(map[string]string)
+	type attemptOutput struct {
+		attempt int
+		uri     string
+	}
+	finalAttempt := make(map[testSlot]attemptOutput)
+	runs := make(map[string]int)
+	shards := make(map[string]int)
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, initialBuildEventBuffer), maxBuildEventBytes)
 	for scanner.Scan() {
@@ -184,19 +204,28 @@ func reportedTestCoverage(bepPath string) ([]reportedTest, error) {
 		if event.TestResult == nil || event.ID.TestResult == nil {
 			continue
 		}
+		result := event.ID.TestResult
+		runs[result.Label] = max(runs[result.Label], result.Run)
+		shards[result.Label] = max(shards[result.Label], result.Shard)
 		for _, output := range event.TestResult.TestActionOutput {
-			if output.Name == "test.lcov" {
-				byLabel[event.ID.TestResult.Label] = output.URI
+			if output.Name != "test.lcov" {
+				continue
+			}
+			slot := testSlot{label: result.Label, run: result.Run, shard: result.Shard}
+			if known, seen := finalAttempt[slot]; !seen || result.Attempt >= known.attempt {
+				finalAttempt[slot] = attemptOutput{attempt: result.Attempt, uri: output.URI}
 			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
-	tests := make([]reportedTest, 0, len(byLabel))
-	for label, uri := range byLabel {
-		tests = append(tests, reportedTest{label: label, uri: uri})
+	tests := make([]reportedTest, 0, len(finalAttempt))
+	for slot, output := range finalAttempt {
+		tests = append(tests, reportedTest{label: slot.label, run: slot.run, shard: slot.shard, runs: runs[slot.label], shards: shards[slot.label], uri: output.uri})
 	}
-	slices.SortFunc(tests, func(a, b reportedTest) int { return strings.Compare(a.label, b.label) })
+	slices.SortFunc(tests, func(a, b reportedTest) int {
+		return cmp.Or(strings.Compare(a.label, b.label), cmp.Compare(a.run, b.run), cmp.Compare(a.shard, b.shard))
+	})
 	return tests, nil
 }

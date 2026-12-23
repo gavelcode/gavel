@@ -22,6 +22,7 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 	var count int
 	var testlogs string
 	var missing []string
+	seen := make(map[string]bool)
 	for _, test := range tests {
 		path, err := localPath(test.uri)
 		if err != nil {
@@ -31,11 +32,16 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 					return nil, 0, fmt.Errorf("resolve testlogs dir: %w", err)
 				}
 			}
-			path, err = testlogCoveragePath(testlogs, test.label)
+			path, err = testlogCoveragePath(testlogs, test)
 			if err != nil {
-				return nil, 0, err
+				missing = append(missing, test.label)
+				continue
 			}
 		}
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
 		data, err := os.ReadFile(path)
 		if err != nil {
 			missing = append(missing, test.label)
@@ -51,7 +57,7 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 		count++
 	}
 	if len(missing) > 0 {
-		return nil, 0, fmt.Errorf("coverage of %d of %d tests is not on disk, so coverage was not measured completely: %s", len(missing), len(tests), strings.Join(missing, ", "))
+		return nil, 0, fmt.Errorf("coverage of %d of %d tests is not available on disk, so coverage was not measured completely: %s", len(missing), len(tests), strings.Join(missing, ", "))
 	}
 	if count == 0 {
 		return nil, 0, nil
@@ -59,13 +65,34 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 	return merged.Bytes(), count, nil
 }
 
-func testlogCoveragePath(testlogsDir, label string) (string, error) {
-	pkg, name, found := strings.Cut(strings.TrimPrefix(label, "@"), ":")
-	pkg = strings.TrimPrefix(pkg, "//")
-	if !found || name == "" || strings.Contains(label, "..") {
-		return "", fmt.Errorf("build reported a test with an unusable label %q", label)
+func testlogCoveragePath(testlogsDir string, test reportedTest) (string, error) {
+	label := test.label
+	switch {
+	case strings.HasPrefix(label, "@@//"):
+		label = label[len("@@"):]
+	case strings.HasPrefix(label, "@//"):
+		label = label[len("@"):]
 	}
-	return filepath.Join(testlogsDir, filepath.FromSlash(pkg), filepath.FromSlash(name), "coverage.dat"), nil
+	pkg, name, found := strings.Cut(label, ":")
+	if !strings.HasPrefix(pkg, "//") || !found || name == "" || strings.Contains(label, "..") {
+		return "", fmt.Errorf("label %q is not a test of the main repository", test.label)
+	}
+	dir := filepath.Join(testlogsDir, filepath.FromSlash(strings.TrimPrefix(pkg, "//")), filepath.FromSlash(name))
+	return filepath.Join(dir, runShardFolder(test), "coverage.dat"), nil
+}
+
+func runShardFolder(test reportedTest) string {
+	var folder string
+	if test.shards > 1 {
+		folder = fmt.Sprintf("shard_%d_of_%d", test.shard, test.shards)
+	}
+	if test.runs > 1 {
+		if folder != "" {
+			folder += "_"
+		}
+		folder += fmt.Sprintf("run_%d_of_%d", test.run, test.runs)
+	}
+	return folder
 }
 
 func resolveTestlogsDirWith(ctx context.Context, cmd CommandRunner, workspace string) (string, error) {

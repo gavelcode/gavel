@@ -15,6 +15,7 @@ go_library(
 go_test(
     name = "git_test",
     srcs = [
+        "changedlines_repo_test.go",
         "difflines_test.go",
         "sourcecontext_integration_test.go",
     ],

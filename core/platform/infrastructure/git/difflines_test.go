@@ -126,3 +126,39 @@ func TestParseDiffOutputReturnsErrorOnOverflowCount(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse hunk count")
 }
+
+func TestParseDiffOutputTrimsTabAfterFileName(t *testing.T) {
+	diff := "--- a/my file.go\t\n+++ b/my file.go\t\n@@ -1,0 +2 @@\n+x\n"
+
+	got, err := parseDiffOutput(diff)
+	require.NoError(t, err)
+
+	assert.Equal(t, []int{2}, got["my file.go"])
+}
+
+func TestParseDiffOutputDecodesQuotedFileName(t *testing.T) {
+	diff := "--- a/we\"ird.go\n+++ \"b/we\\\"ird.go\"\n@@ -1,0 +2 @@\n+x\n"
+
+	got, err := parseDiffOutput(diff)
+	require.NoError(t, err)
+
+	assert.Equal(t, []int{2}, got[`we"ird.go`])
+}
+
+func TestParseDiffOutputDeletedFileClearsCurrentFile(t *testing.T) {
+	diff := "+++ b/a.go\n@@ -0,0 +1 @@\n+x\n--- a/gone.go\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+
+	got, err := parseDiffOutput(diff)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string][]int{"a.go": {1}}, got)
+}
+
+func TestParseDiffOutputAddedLineLookingLikeFileHeaderIsContent(t *testing.T) {
+	diff := "+++ b/a.go\n@@ -1,0 +2,2 @@\n+++ b/evil.go\n+y\n@@ -9,0 +12 @@\n+z\n"
+
+	got, err := parseDiffOutput(diff)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string][]int{"a.go": {2, 3, 12}}, got)
+}

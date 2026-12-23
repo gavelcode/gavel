@@ -7,7 +7,6 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectget "github.com/usegavel/gavel/core/project/application/get"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 )
@@ -63,26 +62,6 @@ func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limi
 	return items, total, rows.Err()
 }
 
-func (q *ProjectFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (*projectget.ProjectDetail, error) {
-	raw, err := q.getProject(ctx, "SELECT p.id, p.key, p.name, p.target_pattern, p.default_branch, p.created_at FROM projects p WHERE p.id = ? AND p.tenant_id = ?", tenantID, id)
-	if err != nil {
-		return nil, err
-	}
-	return &projectget.ProjectDetail{
-		ID:               raw.id,
-		Key:              raw.key,
-		Name:             raw.name,
-		TargetPattern:    raw.targetPattern,
-		DefaultBranch:    raw.defaultBranch,
-		LatestVerdict:    raw.latestVerdict,
-		TotalFindings:    raw.totalFindings,
-		CreatedAt:        raw.createdAt,
-		Languages:        raw.languages,
-		QualityGateRules: toGetQGRules(raw.qgRules),
-		SeverityCounts:   raw.severityCounts,
-	}, nil
-}
-
 func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
 	raw, err := q.getProject(ctx, "SELECT p.id, p.key, p.name, p.target_pattern, p.default_branch, p.created_at FROM projects p WHERE p.key = ? AND p.tenant_id = ?", tenantID, key)
 	if err != nil {
@@ -98,7 +77,7 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 		TotalFindings:    raw.totalFindings,
 		CreatedAt:        raw.createdAt,
 		Languages:        raw.languages,
-		QualityGateRules: toGetByKeyQGRules(raw.qgRules),
+		QualityGateRules: toQualityGateRules(raw.qgRules),
 		SeverityCounts:   raw.severityCounts,
 	}, nil
 }
@@ -228,18 +207,7 @@ func (q *ProjectFinder) loadLatestCaseFileSummary(ctx context.Context, projectID
 	return verdict.String, int(total.Int64), nil
 }
 
-func toGetQGRules(rows []qgRuleRow) []projectget.QualityGateRuleView {
-	rules := make([]projectget.QualityGateRuleView, len(rows))
-	for i, r := range rows {
-		rules[i] = projectget.QualityGateRuleView{
-			Subtype:      r.subtype,
-			StrategyType: r.strategyType,
-		}
-	}
-	return rules
-}
-
-func toGetByKeyQGRules(rows []qgRuleRow) []projectgetbykey.QualityGateRuleView {
+func toQualityGateRules(rows []qgRuleRow) []projectgetbykey.QualityGateRuleView {
 	rules := make([]projectgetbykey.QualityGateRuleView, len(rows))
 	for i, r := range rows {
 		rules[i] = projectgetbykey.QualityGateRuleView{

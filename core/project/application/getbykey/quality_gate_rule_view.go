@@ -1,4 +1,4 @@
-package projectview
+package getbykey
 
 type QualityGateRuleView struct {
 	Subtype      string

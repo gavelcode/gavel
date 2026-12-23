@@ -6,13 +6,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/usegavel/gavel/core/project/application/projectview"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
 func TestProjectDetailFromView_NilLanguagesSerializesAsEmptyArray(t *testing.T) {
-	view := &projectview.ProjectDetail{
+	view := &projectgetbykey.ProjectDetail{
 		ID:            "00000000-0000-0000-0000-000000000001",
 		Key:           "core",
 		Name:          "Core",

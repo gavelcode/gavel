@@ -29,7 +29,6 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -249,7 +248,7 @@ func TestListProjectCaseFiles_ReturnsItems(t *testing.T) {
 		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{detail: &projectview.ProjectDetail{
+		&fakeGetByKeyFinder{detail: &projectgetbykey.ProjectDetail{
 			ID:  "11111111-1111-1111-1111-111111111111",
 			Key: "core",
 		}},
@@ -797,7 +796,7 @@ func TestListProjectCaseFiles_FinderErrorReturnsError(t *testing.T) {
 func TestGetProjectBaseline_Success(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
@@ -827,7 +826,7 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            project.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
@@ -863,7 +862,7 @@ func TestGetProjectBaseline_ReportsTheUnknownViolationsAsNotKnown(t *testing.T) 
 func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
@@ -889,7 +888,7 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",

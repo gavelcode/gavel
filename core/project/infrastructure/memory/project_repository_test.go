@@ -36,55 +36,11 @@ func TestProjectRepositorySaveAndFindByID(t *testing.T) {
 	assert.Equal(t, "backend", found.Name())
 }
 
-func TestProjectRepositorySaveAndFindByName(t *testing.T) {
-	repo := memory.NewProjectRepository()
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
-	require.NoError(t, err)
-
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByName(ctx, testTenantID, "backend")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
 func TestProjectRepositoryFindByIDNotFound(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 	id := valueobjects.NewProjectID(uuid.New())
 	_, err := repo.FindByID(ctx, testTenantID, id)
-	assert.ErrorIs(t, err, memory.ErrProjectNotFound)
-}
-
-func TestProjectRepositorySaveAndFindByKey(t *testing.T) {
-	repo := memory.NewProjectRepository()
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
-	require.NoError(t, err)
-
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByKey(ctx, testTenantID, "backend")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
-func TestProjectRepositoryFindByKeyNotFound(t *testing.T) {
-	repo := memory.NewProjectRepository()
-	ctx := context.Background()
-
-	_, err := repo.FindByKey(ctx, testTenantID, "nonexistent")
-	assert.ErrorIs(t, err, memory.ErrProjectNotFound)
-}
-
-func TestProjectRepositoryFindByNameNotFound(t *testing.T) {
-	repo := memory.NewProjectRepository()
-	ctx := context.Background()
-
-	_, err := repo.FindByName(ctx, testTenantID, "nonexistent")
 	assert.ErrorIs(t, err, memory.ErrProjectNotFound)
 }
 
@@ -105,8 +61,9 @@ func TestProjectRepositorySaveStoresANewProjectAtVersionOne(t *testing.T) {
 func TestProjectRepositorySaveAdvancesTheVersionOfAChangedProject(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	require.NoError(t, repo.Save(ctx, newProject(t)))
-	stored, err := repo.FindByKey(ctx, testTenantID, "backend")
+	created := newProject(t)
+	require.NoError(t, repo.Save(ctx, created))
+	stored, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
 
 	gate := mustGate(t)
@@ -122,10 +79,11 @@ func TestProjectRepositorySaveAdvancesTheVersionOfAChangedProject(t *testing.T) 
 func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	require.NoError(t, repo.Save(ctx, newProject(t)))
-	gateEditor, err := repo.FindByKey(ctx, testTenantID, "backend")
+	created := newProject(t)
+	require.NoError(t, repo.Save(ctx, created))
+	gateEditor, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
-	languageEditor, err := repo.FindByKey(ctx, testTenantID, "backend")
+	languageEditor, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
 
 	gate := mustGate(t)
@@ -138,7 +96,7 @@ func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
 	assert.Equal(t, failure.Conflict, failure.Of(err))
-	found, err := repo.FindByKey(ctx, testTenantID, "backend")
+	found, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
 	assert.True(t, gate.Equal(found.GatePolicy()), "the first change survives")
 	assert.Empty(t, found.Languages())

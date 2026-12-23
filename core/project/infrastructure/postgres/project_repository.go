@@ -124,25 +124,15 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 }
 
 func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?", tenantID, id.UUID(), id.String())
-}
-
-func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE name = ? AND tenant_id = ?", tenantID, name, name)
-}
-
-func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE key = ? AND tenant_id = ?", tenantID, key, key)
-}
-
-func (r *Repository) findProject(ctx context.Context, query string, tenantID tenant.TenantID, param any, label string) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
 	var version int
-	err := r.db.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
+	err := r.db.QueryRowContext(ctx,
+		"SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?",
+		id.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, label)
+			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, id.String())
 		}
 		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
 	}

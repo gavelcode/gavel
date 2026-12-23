@@ -8,7 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -86,13 +85,13 @@ type fakeProjectFinder struct {
 	id string
 }
 
-func (f *fakeProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectview.ProjectDetail, error) {
-	return &projectview.ProjectDetail{ID: f.id, Key: "core", Name: "core"}, nil
+func (f *fakeProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
+	return &projectgetbykey.ProjectDetail{ID: f.id, Key: "core", Name: "core"}, nil
 }
 
 type notFoundProjectFinder struct{}
 
-func (n *notFoundProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectview.ProjectDetail, error) {
+func (n *notFoundProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
 	return nil, failure.New("not found", failure.NotFound)
 }
 

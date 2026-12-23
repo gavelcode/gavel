@@ -37,48 +37,11 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, "main", found.DefaultBranch())
 }
 
-func TestCoreProjectRepoFindByKey(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "frontend"), projecttest.Name(t, "Frontend App"), projecttest.TargetPattern(t, "//web/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByKey(ctx, testTenantID, "frontend")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
-func TestCoreProjectRepoFindByName(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "api"), projecttest.Name(t, "API Gateway"), projecttest.TargetPattern(t, "//api/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByName(ctx, testTenantID, "API Gateway")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
 func TestCoreProjectRepoFindByIDNotFound(t *testing.T) {
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
 
 	_, err := repo.FindByID(context.Background(), testTenantID, mustGenerateProjectID(t))
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
-}
-
-func TestCoreProjectRepoFindByKeyNotFound(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-
-	_, err := repo.FindByKey(context.Background(), testTenantID, "nonexistent")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 }
@@ -218,49 +181,6 @@ func TestCoreProjectRepoFindByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	_, err = repo.FindByID(cancelledCtx, testTenantID, project.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByKeyReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-key"), projecttest.Name(t, "Ctx Key"), projecttest.TargetPattern(t, "//ctx/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	cancelledCtx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err = repo.FindByKey(cancelledCtx, testTenantID, "ctx-key")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByNameReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-name"), projecttest.Name(t, "Ctx Name"), projecttest.TargetPattern(t, "//ctx/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	cancelledCtx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err = repo.FindByName(cancelledCtx, testTenantID, "Ctx Name")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByNameNotFound(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-
-	_, err := repo.FindByName(context.Background(), testTenantID, "nonexistent-name")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
 }
 
 func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {

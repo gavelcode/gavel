@@ -64,14 +64,6 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 	return nil
 }
 
-func (r *versionedRepo) FindByName(context.Context, tenant.TenantID, string) (aggregates.Project, error) {
-	return aggregates.Project{}, errors.New("unused")
-}
-
-func (r *versionedRepo) FindByKey(context.Context, tenant.TenantID, string) (aggregates.Project, error) {
-	return aggregates.Project{}, errors.New("unused")
-}
-
 func seeded(t *testing.T) *versionedRepo {
 	t.Helper()
 	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))

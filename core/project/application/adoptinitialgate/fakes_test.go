@@ -56,11 +56,3 @@ func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) er
 	r.store[project.ID().String()] = project
 	return nil
 }
-
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
-}

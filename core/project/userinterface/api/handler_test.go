@@ -14,11 +14,11 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
@@ -401,12 +401,9 @@ func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T
 	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
 
 	require.NoError(t, err)
-	_, ok := resp.(gen.CreateProject201JSONResponse)
+	created, ok := resp.(gen.CreateProject201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
-	tid, err := tenant.ParseTenantID(testTenant)
-	require.NoError(t, err)
-	stored, err := repo.FindByKey(context.Background(), tid, "whole")
-	require.NoError(t, err)
+	stored := storedProject(t, repo, created.ProjectId.String())
 	assert.Equal(t, "//...", stored.TargetPattern())
 }
 
@@ -434,7 +431,7 @@ func storedCore(t *testing.T) (*memproject.ProjectRepository, aggregates.Project
 	return repo, proj
 }
 
-func handlerOver(repo *memproject.ProjectRepository, detail *projectview.ProjectDetail) *project.Handler {
+func handlerOver(repo *memproject.ProjectRepository, detail *projectgetbykey.ProjectDetail) *project.Handler {
 	return project.New(project.Deps{
 		ListProjects:               projectlist.NewHandler(&fakeListFinder{}),
 		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}),
@@ -575,12 +572,9 @@ func TestCreateProject_WithADefaultBranch(t *testing.T) {
 	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
 
 	require.NoError(t, err)
-	_, ok := resp.(gen.CreateProject201JSONResponse)
+	created, ok := resp.(gen.CreateProject201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
-	tid, err := tenant.ParseTenantID(testTenant)
-	require.NoError(t, err)
-	stored, err := repo.FindByKey(context.Background(), tid, "svc")
-	require.NoError(t, err)
+	stored := storedProject(t, repo, created.ProjectId.String())
 	assert.Equal(t, "master", stored.DefaultBranch())
 }
 
@@ -595,4 +589,15 @@ func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.CreateProject400JSONResponse)
 	assert.True(t, ok, "expected 400 response, got %T", resp)
+}
+
+func storedProject(t *testing.T, repo *memproject.ProjectRepository, id string) aggregates.Project {
+	t.Helper()
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(id)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, projectID)
+	require.NoError(t, err)
+	return stored
 }

@@ -40,7 +40,6 @@ go_test(
         "//core/project/application/create",
         "//core/project/application/getbykey",
         "//core/project/application/list",
-        "//core/project/application/projectview",
         "//core/project/application/updatedefaultbranch",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",

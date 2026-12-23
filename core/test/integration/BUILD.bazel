@@ -46,7 +46,6 @@ go_test(
         "//core/project/application/getpolicy",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",
-        "//core/project/application/updatetargetpattern",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",

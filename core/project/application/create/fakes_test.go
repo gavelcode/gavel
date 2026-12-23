@@ -47,14 +47,6 @@ func (r *fakeProjectRepo) FindByID(_ context.Context, _ tenant.TenantID, id valu
 	return project, nil
 }
 
-func (r *fakeProjectRepo) FindByName(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
-}
-
-func (r *fakeProjectRepo) FindByKey(_ context.Context, _ tenant.TenantID, _ string) (aggregates.Project, error) {
-	return aggregates.Project{}, errNotFound
-}
-
 func (r *fakeProjectRepo) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()

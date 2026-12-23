@@ -14,7 +14,6 @@ go_library(
     deps = [
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
-        "//core/project/application/get",
         "//core/project/application/getbykey",
         "//core/project/application/list",
         "//core/project/domain/aggregates",

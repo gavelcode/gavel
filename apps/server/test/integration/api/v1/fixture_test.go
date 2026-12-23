@@ -59,7 +59,6 @@ import (
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
-	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
@@ -87,7 +86,7 @@ type testFixture struct {
 	secrets     *memiam.FakeSecretGenerator
 	gavelspaces *gavelspaceStore
 	projects    *projectStore
-	projRepo    *memproject.ProjectRepository
+	projRepo    *keyIndexedProjects
 	baselines   *memcasefile.BaselineRepository
 	cfRepo      *memcasefile.CaseFileRepository
 	casefiles   *casefileStore
@@ -138,7 +137,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsGetH := gsget.NewHandler(gsStore)
 
 	projStore := newProjectStore(clock)
-	projRepo := memproject.NewProjectRepository()
+	projRepo := newKeyIndexedProjects()
 	projListH := projectlist.NewHandler(projStore)
 	projGetH := projectgetbykey.NewHandler(projStore)
 	projCreateH := projectcreate.NewHandler(projRepo)

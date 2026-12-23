@@ -6,14 +6,15 @@ go_library(
         "errors.go",
         "finder.go",
         "handler.go",
-        "projectview_aliases.go",
+        "project_detail.go",
+        "quality_gate_rule_view.go",
         "query.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/application/getbykey",
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/domain/valueobjects/tenant",
-        "//core/project/application/projectview",
+        "//core/project/application/latestanalysis",
         "//core/shared/domain/failure",
     ],
 )
@@ -27,6 +28,7 @@ go_test(
     deps = [
         ":getbykey",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/latestanalysis",
         "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

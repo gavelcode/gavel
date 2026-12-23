@@ -33,7 +33,7 @@ go_test(
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/project/application/getbykey",
-        "//core/project/application/projectview",
+        "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

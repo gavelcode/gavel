@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -49,7 +49,9 @@ func TestProjectLifecycle_CreateAndRetrieve(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, result.ProjectID)
 
-	found, err := repo.FindByKey(ctx, testTenantID, "mylib")
+	projectID, err := valueobjects.ParseProjectID(result.ProjectID)
+	require.NoError(t, err)
+	found, err := repo.FindByID(ctx, testTenantID, projectID)
 	require.NoError(t, err)
 
 	assert.Equal(t, result.ProjectID, found.ID().String())
@@ -66,12 +68,12 @@ func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
 	project := mustCreateAndFindProject(t, repo, "gate-proj")
 
 	handler := updatequalitygate.NewHandler(repo)
-	input := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	input := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "code_quality",
-				Strategy: updatequalitygate.StrategyInput{
-					Type: updatequalitygate.StrategyTypeZeroTolerance,
+				Strategy: gateinput.StrategyInput{
+					Type: gateinput.StrategyTypeZeroTolerance,
 				},
 			},
 		},
@@ -113,25 +115,6 @@ func TestProjectLifecycle_UpdateLanguages(t *testing.T) {
 	assert.Equal(t, "java", languages[1].String())
 }
 
-func TestProjectLifecycle_UpdateTargetPattern(t *testing.T) {
-	ctx := context.Background()
-	repo := memproject.NewProjectRepository()
-
-	project := mustCreateAndFindProject(t, repo, "target-proj")
-
-	handler := updatetargetpattern.NewHandler(repo)
-	cmd, err := updatetargetpattern.NewCommand(testTenant, project.ID().String(), "//newpkg/...")
-	require.NoError(t, err)
-
-	_, err = handler.Execute(ctx, cmd)
-	require.NoError(t, err)
-
-	updated, err := repo.FindByID(ctx, testTenantID, project.ID())
-	require.NoError(t, err)
-
-	assert.Equal(t, "//newpkg/...", updated.TargetPattern())
-}
-
 func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	ctx := context.Background()
 	repo := memproject.NewProjectRepository()
@@ -140,20 +123,20 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	projectID := project.ID().String()
 
 	gateHandler := updatequalitygate.NewHandler(repo)
-	gateInput := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	gateInput := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "code_quality",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:            updatequalitygate.StrategyTypeCountBySeverity,
-					CountBySeverity: &updatequalitygate.CountBySeverity{MaxError: 0, MaxWarning: 5, MaxNote: 10},
+				Strategy: gateinput.StrategyInput{
+					Type:            gateinput.StrategyTypeCountBySeverity,
+					CountBySeverity: &gateinput.CountBySeverity{MaxError: 0, MaxWarning: 5, MaxNote: 10},
 				},
 			},
 			{
 				Subtype: "coverage",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:          updatequalitygate.StrategyTypeMinPercentage,
-					MinPercentage: &updatequalitygate.MinPercentage{Min: 80},
+				Strategy: gateinput.StrategyInput{
+					Type:          gateinput.StrategyTypeMinPercentage,
+					MinPercentage: &gateinput.MinPercentage{Min: 80},
 				},
 			},
 		},
@@ -169,17 +152,11 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	_, err = langHandler.Execute(ctx, langCmd)
 	require.NoError(t, err)
 
-	targetHandler := updatetargetpattern.NewHandler(repo)
-	targetCmd, err := updatetargetpattern.NewCommand(testTenant, projectID, "//services/...")
-	require.NoError(t, err)
-	_, err = targetHandler.Execute(ctx, targetCmd)
-	require.NoError(t, err)
-
 	final, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 
 	assert.Equal(t, "full-proj", final.Key())
-	assert.Equal(t, "//services/...", final.TargetPattern())
+	assert.Equal(t, "//full-proj/...", final.TargetPattern())
 
 	languages := final.Languages()
 	require.Len(t, languages, 2)

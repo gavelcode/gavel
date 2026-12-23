@@ -98,6 +98,25 @@ func TestHandlerExecuteDrainsEvent(t *testing.T) {
 	assert.Empty(t, persisted.Events(), "events drained before persistence; not retained")
 }
 
+func TestHandlerExecuteWritesNothingWhenTheLanguagesAreTheSame(t *testing.T) {
+	projects := newFakeProjectRepo()
+	project := mustProject(t)
+	projects.seed(project)
+	handler := updatelanguages.NewHandler(projects)
+
+	first, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), []string{"java", "go"}, testTenant.String()))
+	require.NoError(t, err)
+	assert.True(t, first.Changed)
+	savesAfterTheChange := projects.saves
+
+	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), []string{"go", "java", "go"}, testTenant.String()))
+
+	require.NoError(t, err)
+	assert.False(t, result.Changed)
+	assert.Empty(t, result.Events)
+	assert.Equal(t, savesAfterTheChange, projects.saves)
+}
+
 func TestNewHandlerRejectsNilRepo(t *testing.T) {
 	assert.Panics(t, func() { updatelanguages.NewHandler(nil) })
 }

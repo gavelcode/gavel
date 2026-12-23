@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -35,48 +37,11 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, "main", found.DefaultBranch())
 }
 
-func TestCoreProjectRepoFindByKey(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "frontend"), projecttest.Name(t, "Frontend App"), projecttest.TargetPattern(t, "//web/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByKey(ctx, testTenantID, "frontend")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
-func TestCoreProjectRepoFindByName(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "api"), projecttest.Name(t, "API Gateway"), projecttest.TargetPattern(t, "//api/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	found, err := repo.FindByName(ctx, testTenantID, "API Gateway")
-	require.NoError(t, err)
-	assert.Equal(t, project.ID(), found.ID())
-}
-
 func TestCoreProjectRepoFindByIDNotFound(t *testing.T) {
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
 
 	_, err := repo.FindByID(context.Background(), testTenantID, mustGenerateProjectID(t))
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
-}
-
-func TestCoreProjectRepoFindByKeyNotFound(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-
-	_, err := repo.FindByKey(context.Background(), testTenantID, "nonexistent")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 }
@@ -148,6 +113,37 @@ func TestCoreProjectRepoSaveWithQualityGate(t *testing.T) {
 	assert.Equal(t, []string{"eval", "exec"}, rules[3].Forbidden())
 }
 
+func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "whole"), projecttest.Name(t, "Whole"),
+		projecttest.TargetPattern(t, "//whole/..."), aggregates.FollowingBranch(mustBranch(t, "trunk")))
+	require.NoError(t, err)
+	java, err := language.NewLanguage("java")
+	require.NoError(t, err)
+	golang, err := language.NewLanguage("go")
+	require.NoError(t, err)
+	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	gate := zeroToleranceCodeQualityPolicy(t)
+	project.EnforceGate(gate, time.Now().UTC())
+	require.NoError(t, repo.Save(ctx, project))
+
+	found, err := repo.FindByID(ctx, testTenantID, project.ID())
+
+	require.NoError(t, err)
+	assert.True(t, project.ID().Equal(found.ID()))
+	assert.True(t, testTenantID.Equal(found.TenantID()))
+	assert.Equal(t, "whole", found.Key())
+	assert.Equal(t, "Whole", found.Name())
+	assert.Equal(t, "//whole/...", found.TargetPattern())
+	assert.Equal(t, "trunk", found.DefaultBranch())
+	assert.ElementsMatch(t, project.Languages(), found.Languages())
+	assert.True(t, gate.Equal(found.GatePolicy()))
+	assert.Equal(t, 1, found.Version())
+	assert.Empty(t, found.Events())
+}
+
 func TestCoreProjectRepoSaveUpdatesExisting(t *testing.T) {
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
@@ -159,13 +155,15 @@ func TestCoreProjectRepoSaveUpdatesExisting(t *testing.T) {
 
 	stored, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	require.NoError(t, stored.Retarget(projecttest.TargetPattern(t, "//svc/v2/..."), time.Now().UTC()))
+	changed, err := stored.FollowDefaultBranch(mustBranch(t, "develop"), time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, changed)
 	require.NoError(t, repo.Save(ctx, stored))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 	assert.Equal(t, "Service V1", found.Name())
-	assert.Equal(t, "//svc/v2/...", found.TargetPattern())
+	assert.Equal(t, "develop", found.DefaultBranch())
 	assert.Equal(t, 2, found.Version())
 }
 
@@ -216,49 +214,6 @@ func TestCoreProjectRepoFindByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	_, err = repo.FindByID(cancelledCtx, testTenantID, project.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByKeyReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-key"), projecttest.Name(t, "Ctx Key"), projecttest.TargetPattern(t, "//ctx/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	cancelledCtx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err = repo.FindByKey(cancelledCtx, testTenantID, "ctx-key")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByNameReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-name"), projecttest.Name(t, "Ctx Name"), projecttest.TargetPattern(t, "//ctx/..."))
-	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, project))
-
-	cancelledCtx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err = repo.FindByName(cancelledCtx, testTenantID, "Ctx Name")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "query project")
-}
-
-func TestCoreProjectRepoFindByNameNotFound(t *testing.T) {
-	testDB := setupDB(t)
-	repo := projectpostgres.NewRepository(testDB)
-
-	_, err := repo.FindByName(context.Background(), testTenantID, "nonexistent-name")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
 }
 
 func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {
@@ -625,7 +580,7 @@ func TestCoreProjectRepoSaveRejectsUpdatingAProjectThatWasNeverStored(t *testing
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ghost"), projecttest.Name(t, "Ghost"), projecttest.TargetPattern(t, "//ghost/..."))
 	require.NoError(t, err)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Scope(), project.Tooling(), project.GatePolicy(), nil, 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), 1)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), stored)
@@ -737,16 +692,16 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 
 	minResolved := 2
 	minDelta := 0.0
-	command, err := updatequalitygate.NewCommand(testTenantID.String(), project.ID().String(), updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	command, err := updatequalitygate.NewCommand(testTenantID.String(), project.ID().String(), gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype:  "coverage",
-				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeMinPercentage, MinPercentage: &updatequalitygate.MinPercentage{Min: 80}},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: 80}},
 				MinDelta: &minDelta,
 			},
 			{
 				Subtype:     "code_quality",
-				Strategy:    updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				Strategy:    gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 				MinResolved: &minResolved,
 			},
 		},
@@ -760,4 +715,11 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 
 	assert.True(t, first.Changed)
 	assert.False(t, second.Changed)
+}
+
+func mustBranch(t *testing.T, name string) valueobjects.Branch {
+	t.Helper()
+	branch, err := valueobjects.NewBranch(name)
+	require.NoError(t, err)
+	return branch
 }

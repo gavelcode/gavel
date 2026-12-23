@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 
 	"github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 )
 
 func TestNewQuery(t *testing.T) {
@@ -40,7 +41,7 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { getbykey.NewHandler(nil) })
+	assert.Panics(t, func() { getbykey.NewHandler(nil, &fakeAnalyses{}) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -50,18 +51,15 @@ func TestExecuteReturnsResult(t *testing.T) {
 		Key:           "my-project",
 		Name:          "My Project",
 		DefaultBranch: "main",
-		LatestVerdict: "pass",
-		TotalFindings: 10,
 		CreatedAt:     now,
 		TargetPattern: "//...",
 		Languages:     []string{"java", "go"},
 		QualityGateRules: []getbykey.QualityGateRuleView{
 			{Subtype: "bug", StrategyType: "absolute"},
 		},
-		SeverityCounts: map[string]int{"error": 5, "warning": 3},
 	}
 	fake := &fakeProjectKeyGetter{result: expected}
-	h := getbykey.NewHandler(fake)
+	h := getbykey.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)
@@ -74,13 +72,65 @@ func TestExecuteReturnsResult(t *testing.T) {
 	assert.Equal(t, expected.Name, result.Name)
 	assert.Equal(t, expected.Languages, result.Languages)
 	assert.Equal(t, expected.QualityGateRules, result.QualityGateRules)
-	assert.Equal(t, expected.SeverityCounts, result.SeverityCounts)
+}
+
+func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		"proj-1": {Verdict: "fail", TotalFindings: 8, SeverityCounts: map[string]int{"error": 5, "warning": 3}},
+	}}
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.LatestVerdict)
+	assert.Equal(t, 8, result.TotalFindings)
+	assert.Equal(t, map[string]int{"error": 5, "warning": 3}, result.SeverityCounts)
+	assert.Equal(t, 1, analyses.calls)
+	assert.Equal(t, []string{"proj-1"}, analyses.asked)
+	assert.True(t, testTenant.Equal(analyses.tenantID))
+	assert.Empty(t, found.LatestVerdict, "the finder's own result is not modified")
+}
+
+func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{}}
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.LatestVerdict)
+	assert.Zero(t, result.TotalFindings)
+	assert.NotNil(t, result.SeverityCounts)
+	assert.Empty(t, result.SeverityCounts)
+}
+
+func TestExecutePropagatesTheAnalysisError(t *testing.T) {
+	analysisErr := errors.New("analysis unavailable")
+	analyses := &fakeAnalyses{err: analysisErr}
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1"}}, analyses)
+	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
+	require.NoError(t, err)
+
+	_, err = h.Execute(context.Background(), query)
+
+	assert.ErrorIs(t, err, analysisErr)
+}
+
+func TestNewHandlerPanicsOnNilAnalyses(t *testing.T) {
+	assert.Panics(t, func() { getbykey.NewHandler(&fakeProjectKeyGetter{}, nil) })
 }
 
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeProjectKeyGetter{err: queryErr}
-	h := getbykey.NewHandler(fake)
+	h := getbykey.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"
 )
 
@@ -44,7 +45,8 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeAnalyses{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakeProjectLister{}, nil) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -55,13 +57,11 @@ func TestExecuteReturnsResult(t *testing.T) {
 			Key:           "my-project",
 			Name:          "My Project",
 			DefaultBranch: "main",
-			LatestVerdict: "pass",
-			TotalFindings: 10,
 			CreatedAt:     now,
 		},
 	}
 	fake := &fakeProjectLister{items: expected, total: 42}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := list.NewQuery(testTenant.String(), 10, 0)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeProjectLister{err: queryErr}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := list.NewQuery(testTenant.String(), 10, 0)
 	require.NoError(t, err)
@@ -90,4 +90,52 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	_, err := list.NewQuery(testTenant.String(), 0, 0)
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestExecuteCompletesEveryProjectWithOneQueryForTheWholePage(t *testing.T) {
+	fake := &fakeProjectLister{items: []list.ProjectSummary{{ID: "proj-1"}, {ID: "proj-2"}, {ID: "proj-3"}}, total: 3}
+	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
+		"proj-1": {Verdict: "pass", TotalFindings: 10},
+		"proj-3": {Verdict: "fail", TotalFindings: 2},
+	}}
+	h := list.NewHandler(fake, analyses)
+	query, err := list.NewQuery(testTenant.String(), 10, 0)
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.Len(t, result.Items, 3)
+	assert.Equal(t, "pass", result.Items[0].LatestVerdict)
+	assert.Equal(t, 10, result.Items[0].TotalFindings)
+	assert.Empty(t, result.Items[1].LatestVerdict)
+	assert.Zero(t, result.Items[1].TotalFindings)
+	assert.Equal(t, "fail", result.Items[2].LatestVerdict)
+	assert.Equal(t, 1, analyses.calls)
+	assert.Equal(t, []string{"proj-1", "proj-2", "proj-3"}, analyses.asked)
+	assert.True(t, testTenant.Equal(analyses.tenantID))
+}
+
+func TestExecuteAsksNothingForAnEmptyPage(t *testing.T) {
+	analyses := &fakeAnalyses{}
+	h := list.NewHandler(&fakeProjectLister{}, analyses)
+	query, err := list.NewQuery(testTenant.String(), 10, 0)
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Items)
+	assert.Zero(t, analyses.calls)
+}
+
+func TestExecutePropagatesTheAnalysisError(t *testing.T) {
+	analysisErr := errors.New("analysis unavailable")
+	h := list.NewHandler(&fakeProjectLister{items: []list.ProjectSummary{{ID: "proj-1"}}, total: 1}, &fakeAnalyses{err: analysisErr})
+	query, err := list.NewQuery(testTenant.String(), 10, 0)
+	require.NoError(t, err)
+
+	_, err = h.Execute(context.Background(), query)
+
+	assert.ErrorIs(t, err, analysisErr)
 }

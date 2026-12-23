@@ -87,7 +87,7 @@ projects:
 	assert.Len(t, backend.Languages(), 2)
 	assert.Equal(t, "java", backend.Languages()[0].String())
 	assert.Equal(t, "kotlin", backend.Languages()[1].String())
-	assert.Equal(t, map[string][]string{"java": {"pmd"}, "kotlin": {"spotbugs"}}, backend.ToolSelection())
+	assert.Equal(t, map[string][]string{"java": {"pmd"}, "kotlin": {"spotbugs"}}, planOf(t, config, backend).Selection())
 
 	frontend := config.Projects()[1]
 	assert.Equal(t, "frontend", frontend.Name())
@@ -111,7 +111,7 @@ projects:
 	backend := config.Projects()[0]
 	require.Len(t, backend.Languages(), 1)
 	assert.Equal(t, "go", backend.Languages()[0].String())
-	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}}, backend.ToolSelection())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}}, planOf(t, config, backend).Selection())
 }
 
 func TestParseShouldKeepAProjectWithOnlyCommonToolsSelected(t *testing.T) {
@@ -128,7 +128,7 @@ projects:
 
 	backend := config.Projects()[0]
 	assert.Empty(t, backend.Languages())
-	assert.Equal(t, map[string][]string{"common": {"nocomments"}}, backend.ToolSelection())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}}, planOf(t, config, backend).Selection())
 }
 
 func TestParseShouldRejectCommonWithNoTools(t *testing.T) {
@@ -160,7 +160,7 @@ projects:
 	require.NoError(t, err)
 
 	backend := config.Projects()[0]
-	assert.Equal(t, []string{"//backend/gen/..."}, backend.ExcludePatterns())
+	assert.Equal(t, []string{"//backend/gen/..."}, excludesOf(planOf(t, config, backend)))
 }
 
 func TestParseShouldRejectExcludeOutsideProjectScope(t *testing.T) {
@@ -480,9 +480,9 @@ server:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	assert.Equal(t, "https://gavel.example.com", config.Server().URL())
-	assert.Equal(t, "gav_xxx", config.Server().Token())
-	assert.False(t, config.Server().IsZero())
+	assert.Equal(t, "https://gavel.example.com", config.Workspace().Server().URL())
+	assert.Equal(t, "gav_xxx", config.Workspace().Server().Token())
+	assert.True(t, config.Workspace().Server().IsConfigured())
 }
 
 func TestParseShouldAcceptConfigWithoutServer(t *testing.T) {
@@ -496,7 +496,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	assert.True(t, config.Server().IsZero())
+	assert.False(t, config.Workspace().Server().IsConfigured())
 }
 
 func TestParseShouldAcceptConfigWithoutQualityGate(t *testing.T) {
@@ -751,7 +751,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"remote"}, config.BazelConfigs())
+	assert.Equal(t, []string{"remote"}, config.Workspace().BazelConfigs())
 }
 
 func TestParseShouldAcceptMultipleBazelConfigs(t *testing.T) {
@@ -766,7 +766,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"remote", "ci"}, config.BazelConfigs())
+	assert.Equal(t, []string{"remote", "ci"}, config.Workspace().BazelConfigs())
 }
 
 func TestParseShouldDefaultBazelConfigToEmpty(t *testing.T) {
@@ -780,7 +780,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 
 	require.NoError(t, err)
-	assert.Empty(t, config.BazelConfigs())
+	assert.Empty(t, config.Workspace().BazelConfigs())
 }
 
 func TestParseShouldRejectInvalidBazelConfigName(t *testing.T) {

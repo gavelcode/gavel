@@ -16,7 +16,11 @@ import (
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 )
@@ -306,4 +310,47 @@ func (b *blobStore) Fetch(_ context.Context, projectID, commit, path string) ([]
 		return nil, "", fmt.Errorf("%w: %s@%s/%s", failure.New("blob not found", failure.NotFound), projectID, commit, path)
 	}
 	return content, "", nil
+}
+
+type keyIndexedProjects struct {
+	*memproject.ProjectRepository
+	mu       sync.Mutex
+	idsByKey map[string]projectvo.ProjectID
+}
+
+func newKeyIndexedProjects() *keyIndexedProjects {
+	return &keyIndexedProjects{
+		ProjectRepository: memproject.NewProjectRepository(),
+		idsByKey:          make(map[string]projectvo.ProjectID),
+	}
+}
+
+func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Project) error {
+	if err := r.ProjectRepository.Save(ctx, project); err != nil {
+		return fmt.Errorf("save project: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.idsByKey[project.Key()] = project.ID()
+	return nil
+}
+
+type noAnalyses struct{}
+
+func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+	return map[string]latestanalysis.Analysis{}, nil
+}
+
+func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (projectagg.Project, error) {
+	r.mu.Lock()
+	id, ok := r.idsByKey[key]
+	r.mu.Unlock()
+	if !ok {
+		return projectagg.Project{}, fmt.Errorf("%w: %s", memproject.ErrProjectNotFound, key)
+	}
+	found, err := r.FindByID(ctx, tenantID, id)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("find project: %w", err)
+	}
+	return found, nil
 }

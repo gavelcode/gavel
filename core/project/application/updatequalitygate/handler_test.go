@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -33,7 +34,7 @@ func TestHandlerExecuteInvalidProjectID(t *testing.T) {
 	projects := newFakeProjectRepo()
 
 	handler := updatequalitygate.NewHandler(projects)
-	cmd := mustCommand(t, "missing", updatequalitygate.Input{})
+	cmd := mustCommand(t, "missing", gateinput.Input{})
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -43,7 +44,7 @@ func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	projects := newFakeProjectRepo()
 
 	handler := updatequalitygate.NewHandler(projects)
-	cmd, err := updatequalitygate.NewCommand(testTenant.String(), "11111111-1111-1111-1111-111111111111", updatequalitygate.Input{})
+	cmd, err := updatequalitygate.NewCommand(testTenant.String(), "11111111-1111-1111-1111-111111111111", gateinput.Input{})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -68,7 +69,7 @@ func TestHandlerExecuteEmptyQualityGateAccepted(t *testing.T) {
 	projects.seed(project)
 
 	handler := updatequalitygate.NewHandler(projects)
-	cmd := mustCommand(t, project.ID().String(), updatequalitygate.Input{})
+	cmd := mustCommand(t, project.ID().String(), gateinput.Input{})
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err, "empty quality gate is a valid configuration (no rules)")
@@ -122,7 +123,7 @@ func TestNewHandlerRejectsNilRepo(t *testing.T) {
 	assert.Panics(t, func() { updatequalitygate.NewHandler(nil) })
 }
 
-func mustCommand(t *testing.T, projectID string, input updatequalitygate.Input) updatequalitygate.Command {
+func mustCommand(t *testing.T, projectID string, input gateinput.Input) updatequalitygate.Command {
 	t.Helper()
 	cmd, err := updatequalitygate.NewCommand(testTenant.String(), projectID, input)
 	require.NoError(t, err)
@@ -142,13 +143,13 @@ func TestHandlerExecuteMaxViolationsStrategy(t *testing.T) {
 	projects.seed(project)
 
 	handler := updatequalitygate.NewHandler(projects)
-	input := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	input := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "architecture",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:          updatequalitygate.StrategyTypeMaxViolations,
-					MaxViolations: &updatequalitygate.MaxViolations{Max: 5},
+				Strategy: gateinput.StrategyInput{
+					Type:          gateinput.StrategyTypeMaxViolations,
+					MaxViolations: &gateinput.MaxViolations{Max: 5},
 				},
 			},
 		},
@@ -168,13 +169,13 @@ func TestHandlerExecuteMinNewCodeCoverageStrategy(t *testing.T) {
 	projects.seed(project)
 
 	handler := updatequalitygate.NewHandler(projects)
-	input := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	input := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "new_code_coverage",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:               updatequalitygate.StrategyTypeMinNewCodeCoverage,
-					MinNewCodeCoverage: &updatequalitygate.MinNewCodeCoverage{Min: 80},
+				Strategy: gateinput.StrategyInput{
+					Type:               gateinput.StrategyTypeMinNewCodeCoverage,
+					MinNewCodeCoverage: &gateinput.MinNewCodeCoverage{Min: 80},
 				},
 			},
 		},
@@ -188,12 +189,12 @@ func TestHandlerExecuteMinNewCodeCoverageStrategy(t *testing.T) {
 	assert.Equal(t, 1, len(persisted.GatePolicy().Rules()))
 }
 
-func strictGateInput() updatequalitygate.Input {
-	return updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+func strictGateInput() gateinput.Input {
+	return gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype:  "code_quality",
-				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 			},
 		},
 	}

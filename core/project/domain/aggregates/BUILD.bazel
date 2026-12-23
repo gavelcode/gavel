@@ -12,7 +12,6 @@ go_library(
     deps = [
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/shared/domain/event",
@@ -31,7 +30,6 @@ go_test(
         ":aggregates",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/project/projecttest",

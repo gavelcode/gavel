@@ -1,0 +1,85 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
+)
+
+type LatestAnalysisFinder struct {
+	db *database.DB
+}
+
+func NewLatestAnalysisFinder(db *database.DB) *LatestAnalysisFinder {
+	return &LatestAnalysisFinder{db: db}
+}
+
+func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (analyses map[string]latestanalysis.Analysis, err error) {
+	analyses = make(map[string]latestanalysis.Analysis, len(projectIDs))
+	if len(projectIDs) == 0 {
+		return analyses, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(projectIDs)), ", ")
+	args := make([]any, 0, len(projectIDs)+1)
+	args = append(args, tenantID.UUID())
+	for _, projectID := range projectIDs {
+		args = append(args, projectID)
+	}
+
+	rows, err := f.db.QueryContext(ctx, `
+		WITH latest AS (
+		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings,
+		           ROW_NUMBER() OVER (
+		               PARTITION BY c.project_id
+		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
+		           ) AS recency
+		    FROM casefiles c
+		    WHERE c.tenant_id = ? AND c.project_id IN (`+placeholders+`)
+		)
+		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
+		FROM latest l
+		LEFT JOIN findings f ON f.casefile_id = l.id
+		WHERE l.recency = 1
+		GROUP BY l.project_id, l.verdict_outcome, l.total_findings, f.severity
+	`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query latest analyses: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			analyses, err = nil, fmt.Errorf("close latest analyses: %w", closeErr)
+		}
+	}()
+
+	for rows.Next() {
+		var projectID string
+		var verdict, severity sql.NullString
+		var total sql.NullInt64
+		var count int
+		if err := rows.Scan(&projectID, &verdict, &total, &severity, &count); err != nil {
+			return nil, fmt.Errorf("scan latest analysis: %w", err)
+		}
+		analysis, seen := analyses[projectID]
+		if !seen {
+			analysis = latestanalysis.Analysis{
+				Verdict:        verdict.String,
+				TotalFindings:  int(total.Int64),
+				SeverityCounts: make(map[string]int),
+			}
+		}
+		if severity.Valid {
+			analysis.SeverityCounts[severity.String] = count
+		}
+		analyses[projectID] = analysis
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read latest analyses: %w", err)
+	}
+	return analyses, nil
+}

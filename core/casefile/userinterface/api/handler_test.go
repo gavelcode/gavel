@@ -29,7 +29,6 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -46,7 +45,7 @@ func newQueryHandler(
 		ListCaseFiles:       casefilelist.NewHandler(listFinder),
 		GetCaseFile:         casefileget.NewHandler(getFinder),
 		ListFindings:        findinglist.NewHandler(findingFinder),
-		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
 	})
 }
 
@@ -249,7 +248,7 @@ func TestListProjectCaseFiles_ReturnsItems(t *testing.T) {
 		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{detail: &projectview.ProjectDetail{
+		&fakeGetByKeyFinder{detail: &projectgetbykey.ProjectDetail{
 			ID:  "11111111-1111-1111-1111-111111111111",
 			Key: "core",
 		}},
@@ -797,14 +796,14 @@ func TestListProjectCaseFiles_FinderErrorReturnsError(t *testing.T) {
 func TestGetProjectBaseline_Success(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -827,14 +826,14 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            project.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselines),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -863,14 +862,14 @@ func TestGetProjectBaseline_ReportsTheUnknownViolationsAsNotKnown(t *testing.T) 
 func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -889,14 +888,14 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
 		ID:            p.ID().String(),
 		Key:           "core",
 		DefaultBranch: "main",
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -916,7 +915,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	byKeyFinder := &fakeBaselineFinder{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 

@@ -4,6 +4,7 @@ go_library(
     name = "adoptinitialgate",
     srcs = [
         "command.go",
+        "errors.go",
         "handler.go",
         "result.go",
     ],
@@ -11,13 +12,14 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/gateinput",
         "//core/project/application/reviseproject",
-        "//core/project/application/updatequalitygate",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/shared/application/event",
+        "//core/shared/domain/failure",
     ],
 )
 
@@ -30,7 +32,7 @@ go_test(
     deps = [
         ":adoptinitialgate",
         "//core/iam/domain/valueobjects/tenant",
-        "//core/project/application/updatequalitygate",
+        "//core/project/application/gateinput",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",

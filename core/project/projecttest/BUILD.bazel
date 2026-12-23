@@ -2,10 +2,15 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "projecttest",
-    srcs = ["projecttest.go"],
+    srcs = [
+        "no_analyses.go",
+        "projecttest.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/project/projecttest",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/latestanalysis",
         "//core/project/domain/valueobjects",
         "@com_github_stretchr_testify//require",
     ],

@@ -11,11 +11,14 @@ type ProjectRef struct {
 	targetPattern valueobjects.TargetPattern
 }
 
-func NewProjectRef(id valueobjects.ProjectID, targetPattern valueobjects.TargetPattern) (ProjectRef, error) {
+func NewProjectRef(projectID valueobjects.ProjectID, targetPattern valueobjects.TargetPattern) (ProjectRef, error) {
+	if projectID.IsZero() {
+		return ProjectRef{}, fmt.Errorf("%w: project id must not be zero", ErrInvalidGavelspace)
+	}
 	if targetPattern.IsZero() {
 		return ProjectRef{}, fmt.Errorf("%w: target pattern must not be empty", ErrInvalidGavelspace)
 	}
-	return ProjectRef{id: id, targetPattern: targetPattern}, nil
+	return ProjectRef{id: projectID, targetPattern: targetPattern}, nil
 }
 
 func (r ProjectRef) ID() valueobjects.ProjectID          { return r.id }

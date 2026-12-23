@@ -188,6 +188,16 @@ func TestReconstituteGavelspace(t *testing.T) {
 		assert.True(t, projID.Equal(gspace.Projects()[0].ID()))
 	})
 
+	t.Run("zero id rejected", func(t *testing.T) {
+		_, err := gavelspaceagg.ReconstituteGavelspace(gavelspacevo.GavelspaceID{}, testTenant, nil)
+		require.ErrorIs(t, err, gavelspacevo.ErrInvalidGavelspace)
+	})
+
+	t.Run("zero tenant rejected", func(t *testing.T) {
+		_, err := gavelspaceagg.ReconstituteGavelspace(name, tenant.TenantID{}, nil)
+		require.ErrorIs(t, err, gavelspacevo.ErrInvalidGavelspace)
+	})
+
 	t.Run("duplicate target pattern rejected", func(t *testing.T) {
 		ref1, err := gavelspacevo.NewProjectRef(projectvo.NewProjectID(uuid.New()), projecttest.TargetPattern(t, "//src/..."))
 		require.NoError(t, err)

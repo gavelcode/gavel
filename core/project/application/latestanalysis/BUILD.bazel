@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "latestanalysis",
+    srcs = [
+        "analysis.go",
+        "finder.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/latestanalysis",
+    visibility = ["//visibility:public"],
+    deps = ["//core/iam/domain/valueobjects/tenant"],
+)

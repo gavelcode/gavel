@@ -52,10 +52,8 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
-	"github.com/usegavel/gavel/core/project/application/projectview"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -117,19 +115,19 @@ func (finder *repoBackedCaseFileFinder) List(_ context.Context, _ tenantvo.Tenan
 }
 
 type repoBackedProjectFinder struct {
-	repo *memproject.ProjectRepository
+	repo *keyIndexedProjects
 }
 
-func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectview.ProjectDetail, error) {
+func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
 	project, err := finder.repo.FindByKey(ctx, tenantID, key)
 	if err != nil {
 		return nil, err
 	}
-	rules := make([]projectview.QualityGateRuleView, 0, len(project.GatePolicy().Rules()))
+	rules := make([]projectgetbykey.QualityGateRuleView, 0, len(project.GatePolicy().Rules()))
 	for _, rule := range project.GatePolicy().Rules() {
-		rules = append(rules, projectview.QualityGateRuleView{Subtype: rule.Subtype(), StrategyType: rule.Strategy()})
+		rules = append(rules, projectgetbykey.QualityGateRuleView{Subtype: rule.Subtype(), StrategyType: rule.Strategy()})
 	}
-	return &projectview.ProjectDetail{
+	return &projectgetbykey.ProjectDetail{
 		ID:               project.ID().String(),
 		Key:              project.Key(),
 		Name:             project.Name(),
@@ -176,10 +174,10 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 	clock := func() time.Time { return testNow }
 
-	projRepo := memproject.NewProjectRepository()
+	projRepo := newKeyIndexedProjects()
 	projFinder := &repoBackedProjectFinder{repo: projRepo}
-	projListH := projectlist.NewHandler(projFinder)
-	projGetH := projectgetbykey.NewHandler(projFinder)
+	projListH := projectlist.NewHandler(projFinder, noAnalyses{})
+	projGetH := projectgetbykey.NewHandler(projFinder, noAnalyses{})
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdGateH := updatequalitygate.NewHandler(projRepo)

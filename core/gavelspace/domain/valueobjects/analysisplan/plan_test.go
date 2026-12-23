@@ -1,0 +1,97 @@
+package analysisplan_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+func planBridge(t *testing.T, name string) analysisplan.Bridge {
+	t.Helper()
+	bridge, err := analysisplan.NewBridge(name, "//tools/lint:"+name+".bzl%"+name, "."+name+".sarif", nil)
+	require.NoError(t, err)
+	return bridge
+}
+
+func coreScope(t *testing.T) analysisplan.Scope {
+	t.Helper()
+	scope, err := analysisplan.NewScope(pattern(t, "//core/..."), []valueobjects.TargetPattern{pattern(t, "//core/gen/...")})
+	require.NoError(t, err)
+	return scope
+}
+
+func TestNewPlanKeepsEveryPart(t *testing.T) {
+	selection := map[string][]string{"go": {"golangci-lint"}}
+
+	plan, err := analysisplan.NewPlan(coreScope(t), selection, []analysisplan.Bridge{planBridge(t, "shellcheck")})
+
+	require.NoError(t, err)
+	assert.Equal(t, "//core/...", plan.Scope().Pattern().String())
+	require.Len(t, plan.Scope().Excludes(), 1)
+	assert.Equal(t, selection, plan.Selection())
+	require.Len(t, plan.Bridges(), 1)
+	assert.Equal(t, "shellcheck", plan.Bridges()[0].Name())
+}
+
+func TestZeroPlanIsEmpty(t *testing.T) {
+	plan := analysisplan.Plan{}
+
+	assert.Empty(t, plan.Selection())
+	assert.Empty(t, plan.Bridges())
+	assert.True(t, plan.Scope().Pattern().IsZero())
+}
+
+func TestPlanWithoutSelectionAnswersNilAndWithAnEmptyOneAnswersEmpty(t *testing.T) {
+	without, err := analysisplan.NewPlan(coreScope(t), nil, nil)
+	require.NoError(t, err)
+	empty, err := analysisplan.NewPlan(coreScope(t), map[string][]string{}, nil)
+	require.NoError(t, err)
+
+	assert.Nil(t, without.Selection())
+	assert.NotNil(t, empty.Selection())
+}
+
+func TestNewPlanRejectsDuplicateBridgeNames(t *testing.T) {
+	_, err := analysisplan.NewPlan(coreScope(t), nil, []analysisplan.Bridge{planBridge(t, "shellcheck"), planBridge(t, "shellcheck")})
+
+	require.Error(t, err)
+	require.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
+	assert.Contains(t, err.Error(), `duplicate bridge name "shellcheck"`)
+}
+
+func TestNewPlanRejectsBridgeClashingWithSelectedTool(t *testing.T) {
+	_, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "golangci-lint")})
+
+	require.Error(t, err)
+	require.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
+	assert.Contains(t, err.Error(), `bridge name "golangci-lint" clashes with the catalog tool of the same name in this project's tooling`)
+}
+
+func TestPlanCopiesInputsOnTheWayIn(t *testing.T) {
+	selection := map[string][]string{"go": {"golangci-lint"}}
+	bridges := []analysisplan.Bridge{planBridge(t, "shellcheck")}
+	plan, err := analysisplan.NewPlan(coreScope(t), selection, bridges)
+	require.NoError(t, err)
+
+	selection["go"][0] = "tampered"
+	selection["java"] = []string{"pmd"}
+	bridges[0] = planBridge(t, "tampered")
+
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, plan.Selection())
+	assert.Equal(t, "shellcheck", plan.Bridges()[0].Name())
+}
+
+func TestPlanCopiesOutputsOnTheWayOut(t *testing.T) {
+	plan, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "shellcheck")})
+	require.NoError(t, err)
+
+	plan.Selection()["go"][0] = "tampered"
+	plan.Bridges()[0] = planBridge(t, "tampered")
+
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, plan.Selection())
+	assert.Equal(t, "shellcheck", plan.Bridges()[0].Name())
+}

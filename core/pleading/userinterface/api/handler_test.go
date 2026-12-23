@@ -15,6 +15,7 @@ import (
 	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder, getByKeyFinder *fakeGetByKeyFinder) *pleading.Handler {
@@ -24,7 +25,7 @@ func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder, getByK
 		GetPleading:         pleadingget.NewHandler(getFinder),
 		FilePleading:        pleadingfile.NewHandler(repo),
 		ResolvePleading:     pleadingresolve.NewHandler(repo),
-		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
 	})
 }
 

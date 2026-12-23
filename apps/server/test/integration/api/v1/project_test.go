@@ -11,24 +11,21 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectview "github.com/usegavel/gavel/core/project/application/projectview"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 func seedProject(f *testFixture, key, name string) string {
 	projectID := uuid.NewString()
-	f.projects.put(&projectview.ProjectDetail{
+	f.projects.put(&projectgetbykey.ProjectDetail{
 		ID:               projectID,
 		Key:              key,
 		Name:             name,
 		DefaultBranch:    "main",
-		LatestVerdict:    "pending",
-		TotalFindings:    0,
 		CreatedAt:        time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC),
 		TargetPattern:    "//...",
 		Languages:        []string{"go"},
-		QualityGateRules: []projectview.QualityGateRuleView{},
-		SeverityCounts:   map[string]int{},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
 	})
 	return projectID
 }
@@ -163,14 +160,14 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 
 	tenantID, err := tenant.ParseTenantID(fixture.defTenantID)
 	require.NoError(t, err)
-	p, err := fixture.projRepo.FindByName(context.Background(), tenantID, "Core")
+	p, err := fixture.projRepo.FindByKey(context.Background(), tenantID, "core")
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, fixture.baselines, tenantID, p.ID(), "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
 
-	fixture.projects.put(&projectview.ProjectDetail{
+	fixture.projects.put(&projectgetbykey.ProjectDetail{
 		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",
 		TargetPattern: "//core/...", Languages: []string{"go"},
-		QualityGateRules: []projectview.QualityGateRuleView{}, SeverityCounts: map[string]int{},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
 	})
 
 	res := fixture.do(t, http.MethodGet, "/projects/core/baseline", nil, cookie)
@@ -196,10 +193,10 @@ func createProjectViaAPI(t *testing.T, fixture *testFixture, cookie *http.Cookie
 		ProjectID string `json:"project_id"`
 	}
 	mustDecode(t, res.Body.Bytes(), &created)
-	fixture.projects.put(&projectview.ProjectDetail{
+	fixture.projects.put(&projectgetbykey.ProjectDetail{
 		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",
 		TargetPattern: "//core/...", Languages: []string{"go"},
-		QualityGateRules: []projectview.QualityGateRuleView{}, SeverityCounts: map[string]int{},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
 	})
 }
 

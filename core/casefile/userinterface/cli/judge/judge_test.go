@@ -37,6 +37,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -256,11 +257,16 @@ func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 type fakeFinder struct {
 	gavelspace gavelspaceagg.Gavelspace
 	projects   []projectagg.Project
+	server     gavelspacevo.ServerConfig
 	err        error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
-	return f.gavelspace, f.projects, f.err
+func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
+	declared, err := workspace.New(f.server, nil, nil)
+	if err != nil {
+		return loadgavelspace.Declaration{}, fmt.Errorf("fake workspace: %w", err)
+	}
+	return loadgavelspace.Declaration{Gavelspace: f.gavelspace, Projects: f.projects, Workspace: declared}, f.err
 }
 
 type stubFindingsCollector struct{}
@@ -892,9 +898,8 @@ func TestRun_BuildWarning(t *testing.T) {
 func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
 
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -915,8 +920,7 @@ func TestRun_ServerURLFromConfig(t *testing.T) {
 func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
-	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
 	dependencies.connect = func(string, string) (RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
@@ -1550,8 +1554,7 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
 	gs := newGavelspace(t, "test")
-	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
 		seed(dependencies)
 	}

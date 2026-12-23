@@ -53,7 +53,6 @@ go_test(
         "//core/platform/userinterface/api/httpx/auth",
         "//core/project/application/getbykey",
         "//core/project/application/getpolicy",
-        "//core/project/application/projectview",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/infrastructure/memory",

@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "analysisplan",
+    srcs = [
+        "bridge.go",
+        "errors.go",
+        "plan.go",
+        "scope.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "analysisplan_test",
+    srcs = [
+        "bridge_test.go",
+        "plan_test.go",
+        "scope_test.go",
+    ],
+    deps = [
+        ":analysisplan",
+        "//core/project/domain/valueobjects",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

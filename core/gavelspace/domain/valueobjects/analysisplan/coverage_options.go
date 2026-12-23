@@ -47,5 +47,3 @@ func validateTestSizeFilters(filters string) error {
 func (options CoverageOptions) TestSizeFilters() string       { return options.testSizeFilters }
 func (options CoverageOptions) TestTagFilters() string        { return options.testTagFilters }
 func (options CoverageOptions) InstrumentationFilter() string { return options.instrumentationFilter }
-
-func (options CoverageOptions) IsDefault() bool { return options == CoverageOptions{} }

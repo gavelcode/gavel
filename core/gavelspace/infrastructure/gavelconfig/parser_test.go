@@ -694,7 +694,7 @@ projects:
 	assert.Equal(t, "small,medium,large", opts.TestSizeFilters())
 	assert.Equal(t, "-integration,-manual", opts.TestTagFilters())
 	assert.Equal(t, "//backend/...", opts.InstrumentationFilter())
-	assert.False(t, opts.IsDefault())
+	assert.NotEqual(t, analysisplan.CoverageOptions{}, opts)
 }
 
 func TestParseShouldLeaveTheDefaultOptionsWhenNoneAreDeclared(t *testing.T) {
@@ -708,7 +708,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	assert.True(t, coverageOptionsOf(t, config).IsDefault())
+	assert.Equal(t, analysisplan.CoverageOptions{}, coverageOptionsOf(t, config))
 }
 
 func TestParseShouldAcceptPartialCoverageOptions(t *testing.T) {

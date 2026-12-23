@@ -16,18 +16,17 @@ func TestNewCoverageOptionsKeepsEveryOption(t *testing.T) {
 	assert.Equal(t, "small,medium,-large", options.TestSizeFilters())
 	assert.Equal(t, "-integration,-manual", options.TestTagFilters())
 	assert.Equal(t, "//backend/...", options.InstrumentationFilter())
-	assert.False(t, options.IsDefault())
+	assert.NotEqual(t, analysisplan.CoverageOptions{}, options)
 }
 
 func TestEmptyOptionsMeanTheDefault(t *testing.T) {
 	options, err := analysisplan.NewCoverageOptions("", "", "")
 
 	require.NoError(t, err)
-	assert.True(t, options.IsDefault())
+	assert.Equal(t, analysisplan.CoverageOptions{}, options)
 	assert.Empty(t, options.TestSizeFilters())
 	assert.Empty(t, options.TestTagFilters())
 	assert.Empty(t, options.InstrumentationFilter())
-	assert.True(t, analysisplan.CoverageOptions{}.IsDefault())
 }
 
 func TestNewCoverageOptionsAcceptsEveryTestSize(t *testing.T) {
@@ -78,5 +77,5 @@ func TestNewPlanKeepsItsCoverageOptions(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, options, plan.CoverageOptions())
-	assert.True(t, analysisplan.Plan{}.CoverageOptions().IsDefault())
+	assert.Equal(t, analysisplan.CoverageOptions{}, analysisplan.Plan{}.CoverageOptions())
 }

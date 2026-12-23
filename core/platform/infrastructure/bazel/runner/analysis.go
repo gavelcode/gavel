@@ -30,14 +30,13 @@ const coverageRAMBudget = "memory=HOST_RAM*0.67"
 const coveragePlatformSuffix = "gavel-coverage"
 
 type AnalysisConfig struct {
-	Workspace       string
-	Targets         []string
-	Aspects         []catalog.Aspect
-	IncludeCoverage bool
-	TestSizeFilters string
-	TestTagFilters  string
-	BazelConfigs    []string
-
+	Workspace             string
+	Targets               []string
+	Aspects               []catalog.Aspect
+	IncludeCoverage       bool
+	TestSizeFilters       string
+	TestTagFilters        string
+	BazelConfigs          []string
 	InstrumentationFilter string
 }
 

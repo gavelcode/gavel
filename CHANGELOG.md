@@ -20,6 +20,9 @@
 - **Changed: finalize takes `tests`, `coverage_gap` and `new_code_gap`**
   instead of a verdict and counters, and the `tool_execution` evidence
   subtype is accepted on ingest.
+- **Changed: on the server a rule without evidence fails.** Every rule of the
+  gate needs the evidence of its subject (`no <subject> evidence was
+  submitted`); a local run keeps passing such a rule.
 - **Fixed: the server judges against the default branch baseline.**
   `min_resolved` and `min_delta` gave different results on a second push of
   the same branch, and architecture violations already in the baseline counted.

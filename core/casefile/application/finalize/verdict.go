@@ -7,7 +7,6 @@ import (
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/shared/application/event"
@@ -59,7 +58,7 @@ func judgeOptions(cmd Command, reference referenceBaseline, measured measurement
 		options = append(options, casefileagg.WithViolationTracking(reference.compareViolations(measured.archIDs)))
 	}
 	if cmd.SubmittedEvidenceRequired() {
-		options = append(options, casefileagg.WithRequiredEvidence(evidence.SubtypeLicense, evidence.SubtypeCoverage))
+		options = append(options, casefileagg.WithEvidenceRequiredForEveryRule())
 	}
 	return options
 }

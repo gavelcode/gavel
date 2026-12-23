@@ -192,6 +192,12 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 		return newCodeOutcome{unmeasured: true}, nil
 	}
 	if len(changed) == 0 {
+		*evidences = append(*evidences, evidencedto.Evidence{
+			Subtype:         evidence.SubtypeNewCodeCoverage.String(),
+			Source:          "gavel",
+			CollectedAt:     time.Now().UTC(),
+			NewCodeCoverage: &evidencedto.NewCodeCoverage{},
+		})
 		return newCodeOutcome{}, nil
 	}
 	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed)

@@ -233,18 +233,18 @@ func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Cont
 }
 
 func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result, violations *tracking.IdentifierResult) error {
-	var newFPs map[string]bool
+	var existingFPs map[string]bool
 	if tracking != nil {
-		newFPs = buildNewFingerprintSet(tracking)
+		existingFPs = buildExistingFingerprintSet(tracking)
 	}
 
 	for sub, content := range grouped {
 		switch typed := content.(type) {
 		case finding.Content:
-			if newFPs == nil {
+			if existingFPs == nil {
 				continue
 			}
-			filtered, err := filterToNewFindings(sub, typed, newFPs)
+			filtered, err := filterToNewFindings(sub, typed, existingFPs)
 			if err != nil {
 				return err
 			}
@@ -253,7 +253,7 @@ func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Co
 			if violations == nil {
 				continue
 			}
-			filtered, err := filterToNewViolations(typed, violations.NewIdentifiers())
+			filtered, err := filterToNewViolations(typed, violations)
 			if err != nil {
 				return err
 			}
@@ -263,10 +263,10 @@ func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Co
 	return nil
 }
 
-func filterToNewViolations(content architecture.Content, newIDs map[string]bool) (evidence.Content, error) {
+func filterToNewViolations(content architecture.Content, classified *tracking.IdentifierResult) (evidence.Content, error) {
 	var filtered []architecture.Violation
 	for _, violation := range content.Violations() {
-		if newIDs[violation.ID()] {
+		if !classified.WasAlreadyThere(violation.ID()) {
 			filtered = append(filtered, violation)
 		}
 	}
@@ -277,19 +277,19 @@ func filterToNewViolations(content architecture.Content, newIDs map[string]bool)
 	return narrowed, nil
 }
 
-func buildNewFingerprintSet(tracking *tracking.Result) map[string]bool {
-	newFindings := tracking.NewFindings()
-	set := make(map[string]bool, len(newFindings))
-	for _, f := range newFindings {
+func buildExistingFingerprintSet(tracking *tracking.Result) map[string]bool {
+	existing := tracking.ExistingFindings()
+	set := make(map[string]bool, len(existing))
+	for _, f := range existing {
 		set[f.ID().Value()] = true
 	}
 	return set
 }
 
-func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[string]bool) (evidence.Content, error) {
+func filterToNewFindings(sub evidence.Subtype, fc finding.Content, existingFPs map[string]bool) (evidence.Content, error) {
 	var filtered []finding.Finding
 	for _, f := range fc.Findings() {
-		if newFPs[f.ID().Value()] {
+		if !existingFPs[f.ID().Value()] {
 			filtered = append(filtered, f)
 		}
 	}
@@ -310,7 +310,7 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
-		if _, required := judged.requiredEvidence[rule.Subtype()]; required && !hasEvidence {
+		if judged.evidenceRequired && !hasEvidence {
 			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
 			continue
 		}

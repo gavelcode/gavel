@@ -528,6 +528,29 @@ func TestServerMode_AFreshEvaluationJudgesEverythingAndLeavesTheBaselineAlone(t 
 	assert.Equal(t, "pass", relative.Verdict.Outcome)
 }
 
+func TestServerMode_ARuleWhoseEvidenceWasNotSentFailsAndAnEmptyEvidenceCounts(t *testing.T) {
+	_, _, cli := serverUp(t)
+	rule := sendtoserver.GateRule{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 0}}
+	project := newProject(t, cli, "unevidenced", "", rule, maxErrors(0))
+
+	missing := submitRun(t, cli, project, runSpec{evidences: []evidencedto.Evidence{findings("note")}})
+	clean := submitRun(t, cli, project, runSpec{commit: "c2", evidences: []evidencedto.Evidence{findings("note"), architecture()}})
+
+	assert.Equal(t, "fail", missing.Verdict.Outcome)
+	assert.Equal(t, "no architecture evidence was submitted", rulingOf(t, missing, "architecture").Detail)
+	assert.Equal(t, "pass", clean.Verdict.Outcome)
+}
+
+func TestServerMode_ViolationsOfEveryArchitectureEvidenceCount(t *testing.T) {
+	_, _, cli := serverUp(t)
+	rule := sendtoserver.GateRule{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 0}}
+	project := newProject(t, cli, "twoarch", "", rule)
+
+	run := submitRun(t, cli, project, runSpec{evidences: []evidencedto.Evidence{architecture(), architecture(violation("api"))}})
+
+	assert.Equal(t, "fail", run.Verdict.Outcome)
+}
+
 func TestServerMode_ALicenseRuleWithoutLicenseEvidenceFails(t *testing.T) {
 	_, _, cli := serverUp(t)
 	rule := sendtoserver.GateRule{Subtype: "license", Strategy: "forbidden_list", Forbidden: []string{"GPL-3.0"}}

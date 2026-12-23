@@ -233,7 +233,9 @@ With `server.url` (or `--server`, `GAVEL_SERVER_URL`) the run is judged by the
 quality gate stored on the server, not by the rules in this file, and the
 command fails if the server cannot answer. The first run against a server
 without a gate for the project sets it from `gavel.yaml`, whatever the branch,
-and from then on only an administrator changes it. The CLI prints a line when
+and from then on only an administrator changes it. On the server, a rule whose
+evidence was not submitted fails with `no <subject> evidence was submitted`, for
+example `architecture` when `archtest` is not in `tooling`. The CLI prints a line when
 it does, and also creates the project (with this file's `default_branch`) if the
 server has none. `gavel judge` without a server uses only the rules in this file.
 

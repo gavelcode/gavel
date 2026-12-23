@@ -36,16 +36,22 @@ func extractFingerprintStrings(findings []finding.Finding) []string {
 }
 
 func extractArchIDStrings(evidences []evidence.Evidence) ([]string, bool) {
+	var ids []string
+	seen := make(map[string]struct{})
+	evaluated := false
 	for _, ev := range evidences {
 		ac, ok := ev.Content().(architecture.Content)
 		if !ok {
 			continue
 		}
-		ids := make([]string, 0, len(ac.Violations()))
+		evaluated = true
 		for _, v := range ac.Violations() {
+			if _, dup := seen[v.ID()]; dup {
+				continue
+			}
+			seen[v.ID()] = struct{}{}
 			ids = append(ids, v.ID())
 		}
-		return ids, true
 	}
-	return nil, false
+	return ids, evaluated
 }

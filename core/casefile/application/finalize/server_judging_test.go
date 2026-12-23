@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
@@ -305,4 +306,43 @@ func TestExecuteAddsNoTestsRulingWhenTheClientRanNoTests(t *testing.T) {
 	for _, candidate := range result.Verdict.Rulings {
 		assert.NotEqual(t, "tests", candidate.Subtype)
 	}
+}
+
+func TestExecuteCountsTheViolationsOfEveryArchitectureEvidence(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithGate(t, env, maxViolationsGate(t, 0))
+	known := mustViolation(t, "layer", "api", "domain", "forbidden import")
+	added := mustViolation(t, "layer", "web", "domain", "forbidden import")
+	env.baseline(t, project, "main", nil, []string{known.ID()}, nil, nil)
+	caseF := caseFileWithArchitectureEvidence(t, project, known)
+	addArchitectureEvidence(t, &caseF, known, added)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+	assert.Equal(t, 1, result.Delta.NewViolationsCount)
+	assert.Equal(t, 1, result.Delta.ExistingViolationsCount)
+}
+
+func TestExecuteEvaluatesArchitectureWhenOnlyTheSecondEvidenceHasViolations(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithGate(t, env, maxViolationsGate(t, 0))
+	added := mustViolation(t, "layer", "web", "domain", "forbidden import")
+	caseF := caseFileWithArchitectureEvidence(t, project)
+	addArchitectureEvidence(t, &caseF, added)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+	assert.Equal(t, 1, result.Delta.NewViolationsCount)
+}
+
+func addArchitectureEvidence(t *testing.T, caseF *casefileagg.CaseFile, violations ...architecture.Violation) {
+	t.Helper()
+	now := time.Now().UTC()
+	content, err := architecture.NewContent(violations)
+	require.NoError(t, err)
+	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(archEv, now))
 }

@@ -20,6 +20,7 @@ go_test(
         "servermode_test.go",
         "supporting_test.go",
     ],
+    data = ["//openapi/v1:specs"],
     deps = [
         "//apps/server/internal/api/v1",
         "//core/casefile/application/createcasefile",
@@ -95,5 +96,7 @@ go_test(
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
+        "@in_gopkg_yaml_v3//:yaml_v3",
+        "@rules_go//go/runfiles",
     ],
 )

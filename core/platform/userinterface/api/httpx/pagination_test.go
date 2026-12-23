@@ -90,3 +90,36 @@ func TestCursorRoundTrip(t *testing.T) {
 
 	assert.Equal(t, 25, offset)
 }
+
+func TestPageFromCursorCapsTheLimitAtWhatTheContractSays(t *testing.T) {
+	lim := 5000
+	limit, _ := httpx.PageFromCursor(&lim, nil)
+
+	assert.Equal(t, 200, limit)
+}
+
+func TestPageFromCursorKeepsTheMaximumItself(t *testing.T) {
+	lim := 200
+	limit, _ := httpx.PageFromCursor(&lim, nil)
+
+	assert.Equal(t, 200, limit)
+}
+
+func TestPageLimitUsesTheFallbackWhenNoneIsAsked(t *testing.T) {
+	assert.Equal(t, 10, httpx.PageLimit(nil, 10))
+}
+
+func TestPageLimitUsesTheFallbackForANonPositiveLimit(t *testing.T) {
+	lim := 0
+	assert.Equal(t, 10, httpx.PageLimit(&lim, 10))
+}
+
+func TestPageLimitCapsABiggerLimit(t *testing.T) {
+	lim := 201
+	assert.Equal(t, 200, httpx.PageLimit(&lim, 10))
+}
+
+func TestPageLimitKeepsASmallerLimit(t *testing.T) {
+	lim := 7
+	assert.Equal(t, 7, httpx.PageLimit(&lim, 10))
+}

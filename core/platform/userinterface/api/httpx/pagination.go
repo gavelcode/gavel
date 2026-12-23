@@ -5,11 +5,23 @@ import (
 	"strconv"
 )
 
-func PageFromCursor(limit *int, cursor *string) (int, int) {
-	lim := 50
-	if limit != nil && *limit > 0 {
-		lim = *limit
+const (
+	DefaultPageLimit = 50
+	MaxPageLimit     = 200
+)
+
+func PageLimit(limit *int, fallback int) int {
+	if limit == nil || *limit <= 0 {
+		return fallback
 	}
+	if *limit > MaxPageLimit {
+		return MaxPageLimit
+	}
+	return *limit
+}
+
+func PageFromCursor(limit *int, cursor *string) (int, int) {
+	lim := PageLimit(limit, DefaultPageLimit)
 	offset := 0
 	if cursor != nil && *cursor != "" {
 		if v := decodeOffset(*cursor); v >= 0 {

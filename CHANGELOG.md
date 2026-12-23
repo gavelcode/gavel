@@ -19,6 +19,9 @@
 
 ### Server
 
+- **Fixed: `limit` is capped at 200 on every list and on `GET /search`**, as
+  the contract says. A bigger number answers 200 items and a `next_cursor`
+  to go on, not an error.
 - **Fixed: an unexpected server error no longer shows its text.** The answer
   is `500` with `internal error, reference <id>` and the server logs the
   whole error under the same reference; errors with a known kind answer

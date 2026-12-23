@@ -95,6 +95,7 @@ type testFixture struct {
 	pleadings   *pleadingStore
 	searches    *searchStore
 	blobs       *blobStore
+	limits      *limitRecorder
 	admin       user.User
 	viewer      user.User
 	defTenantID string
@@ -131,7 +132,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	resolveH := iamresolveprincipal.NewHandler(users, sessions, tokens)
 
 	clock := func() time.Time { return testNow }
+	limits := &limitRecorder{}
 	gsStore := newGavelspaceStore(clock)
+	gsStore.limits = limits
 	gsCreateH := gscreate.NewHandler(gsStore)
 	gsRegisterH := gsregisterproject.NewHandler(gsStore)
 	gsRemoveH := gsremoveproject.NewHandler(gsStore)
@@ -139,6 +142,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsGetH := gsget.NewHandler(gsStore, gsStore)
 
 	projStore := newProjectStore(clock)
+	projStore.limits = limits
 	projRepo := newKeyIndexedProjects()
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
@@ -149,6 +153,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	projUpdLangsH := updatelanguages.NewHandler(projRepo)
 
 	cfStore := newCaseFileStore()
+	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfListH := casefilelist.NewHandler(cfStore, noGavelspaceProjects{})
 	cfGetH := casefileget.NewHandler(cfStore)
@@ -159,6 +164,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
 
 	plStore := newPleadingStore()
+	plStore.limits = limits
 	plListH := pleadinglist.NewHandler(plStore, noGavelspaceProjects{}, plStore)
 	plGetH := pleadingget.NewHandler(plStore, plStore)
 	plMemRepo := newPleadingMemRepo()
@@ -166,6 +172,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	plResolveH := pleadingresolve.NewHandler(plMemRepo)
 
 	srStore := newSearchStore()
+	srStore.limits = limits
 	srH := searchquery.NewHandler(srStore)
 
 	blobs := newBlobStore()
@@ -246,6 +253,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		pleadings:   plStore,
 		searches:    srStore,
 		blobs:       blobs,
+		limits:      limits,
 		admin:       admin,
 		viewer:      viewer,
 		defTenantID: defaultTenant.ID().String(),

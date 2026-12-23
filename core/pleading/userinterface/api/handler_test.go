@@ -21,8 +21,8 @@ import (
 func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder, getByKeyFinder *fakeGetByKeyFinder) *pleading.Handler {
 	repo := mempleading.NewPleadingRepository()
 	return pleading.New(pleading.Deps{
-		ListPleadings:       pleadinglist.NewHandler(listFinder),
-		GetPleading:         pleadingget.NewHandler(getFinder),
+		ListPleadings:       pleadinglist.NewHandler(listFinder, listFinder, listFinder),
+		GetPleading:         pleadingget.NewHandler(getFinder, getFinder),
 		FilePleading:        pleadingfile.NewHandler(repo),
 		ResolvePleading:     pleadingresolve.NewHandler(repo),
 		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
@@ -334,8 +334,8 @@ func TestListProjectPleadings_FinderErrorReturnsError(t *testing.T) {
 }
 
 func TestListPleadings_WithGateResult(t *testing.T) {
-	summary := testPleadingSummaryWithGate()
-	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1}
+	summary := testPleadingSummary()
+	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1, gate: &pleadinglist.GateResult{Passed: true}}
 	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
@@ -349,13 +349,11 @@ func TestListPleadings_WithGateResult(t *testing.T) {
 	require.Len(t, jsonResp.Items, 1)
 	require.NotNil(t, jsonResp.Items[0].GateResult)
 	assert.True(t, jsonResp.Items[0].GateResult.Passed)
-	require.NotNil(t, jsonResp.Items[0].GateResult.Conditions)
-	assert.Len(t, *jsonResp.Items[0].GateResult.Conditions, 1)
+	assert.Nil(t, jsonResp.Items[0].GateResult.Conditions)
 }
 
 func TestGetPleading_WithGateResult(t *testing.T) {
-	detail := testPleadingDetailWithGate()
-	getFinder := &fakeGetFinder{detail: detail}
+	getFinder := &fakeGetFinder{detail: testPleadingDetail(), gate: testGate()}
 	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeGetByKeyFinder{})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{

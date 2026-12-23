@@ -22,3 +22,15 @@ func (f *fakePleadingGetter) GetByID(_ context.Context, _ tenant.TenantID, _ str
 	}
 	return f.result, nil
 }
+
+type fakeVerdicts struct {
+	result    *get.GateResult
+	err       error
+	projectID string
+	commitSHA string
+}
+
+func (f *fakeVerdicts) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA string) (*get.GateResult, error) {
+	f.projectID, f.commitSHA = projectID, commitSHA
+	return f.result, f.err
+}

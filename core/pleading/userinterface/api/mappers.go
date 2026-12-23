@@ -45,17 +45,7 @@ func gateResultFromList(gateResult *pleadinglist.GateResult) *gen.GateResult {
 	if gateResult == nil {
 		return nil
 	}
-	out := gen.GateResult{Passed: gateResult.Passed}
-	conds := make([]gen.GateCondition, 0, len(gateResult.Conditions))
-	for _, cond := range gateResult.Conditions {
-		conds = append(conds, gen.GateCondition{
-			Label: cond.Label, Operator: cond.Operator, Value: cond.Value, Threshold: cond.Threshold, Passed: cond.Passed,
-		})
-	}
-	if len(conds) > 0 {
-		out.Conditions = &conds
-	}
-	return &out
+	return &gen.GateResult{Passed: gateResult.Passed}
 }
 
 func gateResultFromGet(gateResult *pleadingget.GateResult) *gen.GateResult {

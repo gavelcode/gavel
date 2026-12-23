@@ -5,7 +5,7 @@ go_library(
     srcs = [
         "errors.go",
         "finder.go",
-        "gateview_aliases.go",
+        "gate_result.go",
         "handler.go",
         "pleading_detail.go",
         "query.go",
@@ -14,7 +14,6 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/domain/valueobjects/tenant",
-        "//core/pleading/application/gateview",
         "//core/shared/domain/failure",
     ],
 )

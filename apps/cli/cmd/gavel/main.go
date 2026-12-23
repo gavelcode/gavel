@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -49,6 +50,14 @@ func connectServer(serverURL, token string) (judge.RemoteServer, error) {
 		return nil, err
 	}
 	return client, nil
+}
+
+func connectRuns(serverURL, token string) (*listserverruns.Handler, error) {
+	client, err := gavelserver.New(serverURL, token)
+	if err != nil {
+		return nil, err
+	}
+	return listserverruns.NewHandler(client), nil
 }
 
 func main() {
@@ -137,6 +146,7 @@ func main() {
 		WatchTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		SourceReader:        sourcefiles.NewReader(),
+		RunsConnector:       connectRuns,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

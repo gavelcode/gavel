@@ -12,6 +12,7 @@ go_library(
         "//core/casefile/application/finalize",
         "//core/casefile/application/getbaseline",
         "//core/casefile/application/ingestevidence",
+        "//core/casefile/application/listserverruns",
         "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",

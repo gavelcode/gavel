@@ -7,6 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
         "//core/platform/infrastructure/gavelapi/gen",
@@ -19,6 +20,7 @@ go_test(
     deps = [
         ":gavelserver",
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
         "@com_github_stretchr_testify//assert",

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
@@ -235,18 +235,7 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	return out
 }
 
-type TrendEntry struct {
-	CommitSHA        string    `json:"commit_sha"`
-	Branch           string    `json:"branch"`
-	CoveragePercent  *float64  `json:"coverage_percent,omitempty"`
-	TotalFindings    int       `json:"total_findings"`
-	NewFindings      int       `json:"new_findings"`
-	ResolvedFindings int       `json:"resolved_findings"`
-	VerdictOutcome   string    `json:"verdict_outcome"`
-	CreatedAt        time.Time `json:"created_at"`
-}
-
-func (c *Client) ListProjectCaseFiles(ctx context.Context, projectKey string, limit int) ([]TrendEntry, error) {
+func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]listserverruns.RunView, error) {
 	lim := gavelapi.Limit(limit)
 	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim}
 	resp, err := c.api.ListProjectCaseFilesWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
@@ -256,9 +245,9 @@ func (c *Client) ListProjectCaseFiles(ctx context.Context, projectKey string, li
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("list project casefiles: status %d", resp.StatusCode())
 	}
-	entries := make([]TrendEntry, 0, len(resp.JSON200.Items))
+	runs := make([]listserverruns.RunView, 0, len(resp.JSON200.Items))
 	for _, caseF := range resp.JSON200.Items {
-		entries = append(entries, TrendEntry{
+		runs = append(runs, listserverruns.RunView{
 			CommitSHA:        caseF.CommitSha,
 			Branch:           caseF.Branch,
 			CoveragePercent:  caseF.CoveragePercent,
@@ -269,7 +258,7 @@ func (c *Client) ListProjectCaseFiles(ctx context.Context, projectKey string, li
 			CreatedAt:        caseF.CreatedAt,
 		})
 	}
-	return entries, nil
+	return runs, nil
 }
 
 func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string, files []sendtoserver.SourceFile) error {

@@ -51,6 +51,7 @@ type Deps struct {
 	JudgeTargetResolver judge.TargetResolver
 	ServerConnector     judge.ServerConnector
 	SourceReader        sendtoserver.SourceReader
+	RunsConnector       trends.RunsConnector
 	WatchTargetResolver analyzetarget.TargetResolver
 }
 
@@ -95,7 +96,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, NewBaselineSummary(deps.GetBaselineHandler)))
 	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, report.NewGitHubPublisher))
-	root.AddCommand(trends.NewCommand())
+	root.AddCommand(trends.NewCommand(deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))
 
 	return root

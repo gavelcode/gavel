@@ -41,6 +41,7 @@ go_test(
     deps = [
         ":app",
         "//core/casefile/application/getbaseline",
+        "//core/casefile/application/listserverruns",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",

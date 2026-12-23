@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
@@ -20,6 +22,7 @@ import (
 var (
 	_ sendtoserver.Server             = (*gavelserver.Client)(nil)
 	_ preparebaseline.BaselineFetcher = (*gavelserver.Client)(nil)
+	_ listserverruns.Finder           = (*gavelserver.Client)(nil)
 )
 
 func TestNew_SetsAuthorizationHeader(t *testing.T) {
@@ -565,7 +568,7 @@ func TestEvidenceToWire_MinimalEvidence(t *testing.T) {
 	assert.Nil(t, wire.NewCodeCoverage)
 }
 
-func TestListProjectCaseFiles_ReturnsHistory(t *testing.T) {
+func TestListRuns_ReturnsHistory(t *testing.T) {
 	cov := 92.3
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/api/v1/projects/core/casefiles", req.URL.Path)
@@ -611,7 +614,7 @@ func TestListProjectCaseFiles_ReturnsHistory(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	entries, err := apiClient.ListProjectCaseFiles(context.Background(), "core", 10)
+	entries, err := apiClient.ListRuns(context.Background(), "core", 10)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -630,7 +633,7 @@ func TestListProjectCaseFiles_ReturnsHistory(t *testing.T) {
 	assert.Equal(t, "fail", entries[1].VerdictOutcome)
 }
 
-func TestListProjectCaseFiles_EmptyList(t *testing.T) {
+func TestListRuns_EmptyList(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		resp := map[string]any{"items": []any{}, "next_cursor": nil}
 		writer.Header().Set("Content-Type", "application/json")
@@ -641,13 +644,13 @@ func TestListProjectCaseFiles_EmptyList(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	entries, err := apiClient.ListProjectCaseFiles(context.Background(), "core", 10)
+	entries, err := apiClient.ListRuns(context.Background(), "core", 10)
 
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
 
-func TestListProjectCaseFiles_NotFound(t *testing.T) {
+func TestListRuns_NotFound(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)
 		require.NoError(t, json.NewEncoder(writer).Encode(map[string]string{"detail": "not found"}))
@@ -657,7 +660,51 @@ func TestListProjectCaseFiles_NotFound(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListProjectCaseFiles(context.Background(), "nonexistent", 10)
+	_, err = apiClient.ListRuns(context.Background(), "nonexistent", 10)
 
 	assert.Error(t, err)
+}
+
+func TestListRuns_SendsTheLimit(t *testing.T) {
+	var gotLimit string
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		gotLimit = req.URL.Query().Get("limit")
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": nil}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", 5)
+
+	require.NoError(t, err)
+	assert.Equal(t, "5", gotLimit)
+}
+
+func TestListRuns_ServerError(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "list project casefiles: status 500")
+}
+
+func TestListRuns_AnUnreachableServerKeepsTheURLError(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	address := testSrv.URL
+	testSrv.Close()
+	apiClient, err := gavelserver.New(address, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+
+	var urlErr *url.Error
+	require.ErrorAs(t, err, &urlErr)
 }

@@ -106,7 +106,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _, _ string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ string, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 
@@ -188,8 +188,8 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	cfGetH := casefileget.NewHandler(cfFinder)
-	cfListH := casefilelist.NewHandler(cfFinder)
-	findListH := findinglist.NewHandler(cfFinder)
+	cfListH := casefilelist.NewHandler(cfFinder, noGavelspaceProjects{})
+	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{})
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
 

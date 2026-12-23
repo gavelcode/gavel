@@ -48,7 +48,8 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakeCaseFileLister{}, nil) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -71,7 +72,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeCaseFileLister{items: expected, total: 42}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeGavelspaces{})
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
 	require.NoError(t, err)
@@ -86,7 +87,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeCaseFileLister{err: queryErr}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeGavelspaces{})
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
 	require.NoError(t, err)
@@ -100,4 +101,54 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "", 10, 0)
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
+	fake := &fakeCaseFileLister{total: 1}
+	gavelspaces := &fakeGavelspaces{ids: map[string][]string{"gavel": {"p-1", "p-2"}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "gavel", 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, gavelspaces).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gavel"}, gavelspaces.asked)
+	assert.Equal(t, []string{"p-1", "p-2"}, fake.inProjects)
+}
+
+func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(t *testing.T) {
+	fake := &fakeCaseFileLister{items: []list.CaseFileSummary{{ID: "cf-1"}}, total: 1}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "unknown", 10, 0)
+	require.NoError(t, err)
+
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Items)
+	assert.Zero(t, result.Total)
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecuteDoesNotAskForGavelspaceProjectsWithoutAGavelspace(t *testing.T) {
+	fake := &fakeCaseFileLister{}
+	gavelspaces := &fakeGavelspaces{}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, gavelspaces).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, gavelspaces.asked)
+	assert.Equal(t, "proj-1", fake.projectID)
+	assert.Nil(t, fake.inProjects)
+}
+
+func TestExecutePropagatesAGavelspaceFailure(t *testing.T) {
+	boom := errors.New("gavelspace down")
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "gavel", 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(&fakeCaseFileLister{}, &fakeGavelspaces{err: boom}).Execute(context.Background(), query)
+
+	assert.ErrorIs(t, err, boom)
 }

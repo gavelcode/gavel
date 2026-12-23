@@ -53,7 +53,12 @@ func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 
 func insertTestProject(t *testing.T, db *dbpkg.DB) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "test-project"), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."))
+	return insertProjectKeyed(t, db, "test-project")
+}
+
+func insertProjectKeyed(t *testing.T, db *dbpkg.DB, key string) projectagg.Project {
+	t.Helper()
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."))
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))
@@ -141,19 +146,6 @@ func newToolExecutionEvidence(t *testing.T) evidence.Evidence {
 	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "sarif", tec, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
-}
-
-func insertGavelspaceProject(t *testing.T, database *dbpkg.DB, gavelspaceName, projectID string) {
-	t.Helper()
-	ctx := context.Background()
-	_, err := database.ExecContext(ctx,
-		"INSERT INTO gavelspaces (name, tenant_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
-		gavelspaceName, testTenantID.UUID())
-	require.NoError(t, err)
-	_, err = database.ExecContext(ctx,
-		"INSERT INTO gavelspace_projects (gavelspace_name, project_id, tenant_id) VALUES (?, ?, ?)",
-		gavelspaceName, projectID, testTenantID.UUID())
-	require.NoError(t, err)
 }
 
 func newTestVerdict(t *testing.T) verdict.Result {

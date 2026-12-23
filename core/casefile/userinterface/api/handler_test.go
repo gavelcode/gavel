@@ -42,9 +42,9 @@ func newQueryHandler(
 	getByKeyFinder *fakeGetByKeyFinder,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles:       casefilelist.NewHandler(listFinder),
+		ListCaseFiles:       casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
 		GetCaseFile:         casefileget.NewHandler(getFinder),
-		ListFindings:        findinglist.NewHandler(findingFinder),
+		ListFindings:        findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}),
 		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
 	})
 }

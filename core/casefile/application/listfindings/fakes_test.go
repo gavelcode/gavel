@@ -9,17 +9,43 @@ import (
 )
 
 type fakeFindingLister struct {
-	mu    sync.Mutex
-	items []list.FindingView
-	total int
-	err   error
+	mu      sync.Mutex
+	items   []list.FindingView
+	total   int
+	err     error
+	calls   int
+	filters list.Filters
 }
 
-func (f *fakeFindingLister) List(_ context.Context, _ tenant.TenantID, _ list.Filters, _, _ int) ([]list.FindingView, int, error) {
+func (f *fakeFindingLister) List(_ context.Context, _ tenant.TenantID, filters list.Filters, _, _ int) ([]list.FindingView, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
+	f.filters = filters
 	if f.err != nil {
 		return nil, 0, f.err
 	}
 	return f.items, f.total, nil
+}
+
+type fakeGavelspaces struct {
+	ids   map[string][]string
+	err   error
+	asked []string
+}
+
+func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]string, error) {
+	f.asked = append(f.asked, gavelspace)
+	return f.ids[gavelspace], f.err
+}
+
+type fakeKeys struct {
+	keys  map[string]string
+	err   error
+	calls [][]string
+}
+
+func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]string, error) {
+	f.calls = append(f.calls, projectIDs)
+	return f.keys, f.err
 }

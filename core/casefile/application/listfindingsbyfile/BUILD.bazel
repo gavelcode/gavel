@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "listfindingsbyfile",
+    srcs = ["handler.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/listfindings",
+        "//core/iam/domain/valueobjects/tenant",
+    ],
+)
+
+go_test(
+    name = "listfindingsbyfile_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":listfindingsbyfile",
+        "//core/casefile/application/listfindings",
+        "//core/iam/domain/valueobjects/tenant",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

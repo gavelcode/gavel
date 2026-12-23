@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
@@ -26,12 +27,12 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 	return &CaseFileFinder{db: db}
 }
 
-func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID, gavelspace string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
-	join, where, args := buildCaseFileFilter(tenantID, projectID, gavelspace)
+func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID string, inProjects []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	where, args := buildCaseFileFilter(tenantID, projectID, inProjects)
 
 	var total int
 	if err := q.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM casefiles c"+join+where, args...).Scan(&total); err != nil {
+		"SELECT COUNT(*) FROM casefiles c"+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count casefiles: %w", err)
 	}
 
@@ -43,7 +44,7 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
 		       c.created_at
-		FROM casefiles c`+join+`
+		FROM casefiles c
 		`+coverageJoin+where+`
 		ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		LIMIT ? OFFSET ?
@@ -64,23 +65,20 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, rows.Err()
 }
 
-func buildCaseFileFilter(tenantID tenant.TenantID, projectID, gavelspace string) (join, where string, args []any) {
+func buildCaseFileFilter(tenantID tenant.TenantID, projectID string, inProjects []string) (where string, args []any) {
 	conditions := []string{"c.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
-	if gavelspace != "" {
-		join = " INNER JOIN gavelspace_projects gp ON gp.project_id = c.project_id"
-		conditions = append(conditions, "gp.gavelspace_name = ?")
-		args = append(args, gavelspace)
+	if len(inProjects) > 0 {
+		conditions = append(conditions, "c.project_id IN ("+placeholders(len(inProjects))+")")
+		for _, id := range inProjects {
+			args = append(args, id)
+		}
 	}
 	if projectID != "" {
 		conditions = append(conditions, "c.project_id = ?")
 		args = append(args, projectID)
 	}
-	where = " WHERE " + conditions[0]
-	for _, cond := range conditions[1:] {
-		where += " AND " + cond
-	}
-	return join, where, args
+	return " WHERE " + strings.Join(conditions, " AND "), args
 }
 
 func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID string) (*casefileget.CaseFileDetail, error) {

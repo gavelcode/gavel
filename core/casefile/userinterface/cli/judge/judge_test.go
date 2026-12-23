@@ -1660,7 +1660,7 @@ func TestRun_SaysItSetTheGateOfTheServerOnTheFirstRunOnly(t *testing.T) {
 
 func TestRun_ADelegatedRunAsksTheServerForTheKeyOfAProjectWhoseNameIsNotItsKey(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
-	proj, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, "//core/..."))
+	proj, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	_, err = runDelegated(t, server, proj, &bytes.Buffer{}, &bytes.Buffer{})

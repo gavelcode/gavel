@@ -2,15 +2,15 @@ package gavelconfig
 
 import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 type WorkspaceConfig struct {
 	gavelspace      gavelspaceagg.Gavelspace
 	projects        []projectagg.Project
+	workspace       workspace.Workspace
 	coverageOptions map[string]CoverageOptions
-	server          ServerConfig
-	bazelConfigs    []string
 }
 
 func (w WorkspaceConfig) Gavelspace() gavelspaceagg.Gavelspace { return w.gavelspace }
@@ -21,14 +21,8 @@ func (w WorkspaceConfig) Projects() []projectagg.Project {
 	return copied
 }
 
+func (w WorkspaceConfig) Workspace() workspace.Workspace { return w.workspace }
+
 func (w WorkspaceConfig) CoverageOptionsForProject(name string) CoverageOptions {
 	return w.coverageOptions[name]
-}
-
-func (w WorkspaceConfig) Server() ServerConfig { return w.server }
-
-func (w WorkspaceConfig) BazelConfigs() []string {
-	copied := make([]string, len(w.bazelConfigs))
-	copy(copied, w.bazelConfigs)
-	return copied
 }

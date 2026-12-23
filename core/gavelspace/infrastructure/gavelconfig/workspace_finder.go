@@ -1,9 +1,6 @@
 package gavelconfig
 
-import (
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-)
+import "github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 
 type WorkspaceFinder struct{}
 
@@ -11,10 +8,14 @@ func NewWorkspaceFinder() *WorkspaceFinder {
 	return &WorkspaceFinder{}
 }
 
-func (f *WorkspaceFinder) LoadFromConfig(configPath string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
+func (f *WorkspaceFinder) LoadFromConfig(configPath string) (loadgavelspace.Declaration, error) {
 	cfg, err := ParseFile(configPath)
 	if err != nil {
-		return gavelspaceagg.Gavelspace{}, nil, err
+		return loadgavelspace.Declaration{}, err
 	}
-	return cfg.Gavelspace(), cfg.Projects(), nil
+	return loadgavelspace.Declaration{
+		Gavelspace: cfg.Gavelspace(),
+		Projects:   cfg.Projects(),
+		Workspace:  cfg.Workspace(),
+	}, nil
 }

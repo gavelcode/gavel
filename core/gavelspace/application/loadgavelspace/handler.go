@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"time"
 
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
@@ -43,20 +42,19 @@ func WithLogger(log *slog.Logger) HandlerOption {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	gavelspace, projects, err := h.finder.LoadFromConfig(query.ConfigPath())
+	declaration, err := h.finder.LoadFromConfig(query.ConfigPath())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
 	}
+	projects := declaration.Projects
+	declared := declaration.Workspace
 
 	if h.archLoader != nil && query.Workspace() != "" {
 		policy, err := h.archLoader.LoadPolicy(query.Workspace())
 		if err != nil {
 			h.log.Debug("no architecture policy loaded", "reason", err)
 		} else {
-			now := time.Now().UTC()
-			for i := range projects {
-				projects[i].EnforceArchitecture(policy, now)
-			}
+			declared = declared.GovernedBy(policy)
 			h.log.Debug("architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
 		}
 	}
@@ -77,7 +75,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 
-	return Result{Gavelspace: gavelspace, Projects: projects, View: buildView(gavelspace, projects)}, nil
+	return Result{View: buildView(declaration.Gavelspace, declared, projects)}, nil
 }
 
 func filterByName(projects []aggregates.Project, name string) []aggregates.Project {

@@ -122,22 +122,23 @@ func TestProjectRepositorySaveRejectsUpdatingAProjectThatWasNeverStored(t *testi
 	assert.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
 }
 
-func TestProjectRepositoryKeepsWhatTheProjectCarriesBeyondTheDatabase(t *testing.T) {
+func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 	project := newProject(t)
-	scope, err := valueobjects.NewScope(projecttest.TargetPattern(t, "//backend/..."), []valueobjects.TargetPattern{projecttest.TargetPattern(t, "//backend/gen/...")})
-	require.NoError(t, err)
-	require.NoError(t, project.Rescope(scope, time.Now().UTC()))
+	project.AdoptLanguages([]language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, time.Now().UTC())
+	gate := mustGate(t)
+	project.EnforceGate(gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"//backend/gen/..."}, found.ExcludePatterns())
+	assert.Equal(t, "//backend/...", found.TargetPattern())
+	assert.Equal(t, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, found.Languages())
+	assert.True(t, gate.Equal(found.GatePolicy()))
 	assert.Empty(t, found.Events(), "a stored project carries no pending events")
 }
-
 func newProject(t *testing.T) aggregates.Project {
 	t.Helper()
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
@@ -148,7 +149,7 @@ func newProject(t *testing.T) aggregates.Project {
 func storedProject(t *testing.T) aggregates.Project {
 	t.Helper()
 	project := newProject(t)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Scope(), project.Tooling(), project.GatePolicy(), nil, 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), 1)
 	require.NoError(t, err)
 	return stored
 }

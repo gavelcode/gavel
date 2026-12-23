@@ -17,9 +17,9 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func branchOf(t *testing.T, name string) casefilevo.Branch {
@@ -313,7 +313,10 @@ func TestSavingAProjectKeepsItsBaselines(t *testing.T) {
 
 	stored, err := projects.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	require.NoError(t, stored.Retarget(projecttest.TargetPattern(t, "//moved/..."), time.Now()))
+	moved, err := projectvo.NewBranch("develop")
+	require.NoError(t, err)
+	_, err = stored.FollowDefaultBranch(moved, time.Now())
+	require.NoError(t, err)
 	require.NoError(t, projects.Save(ctx, stored))
 
 	assert.Equal(t, []string{"fp-1"}, loadBaseline(t, repo, project, "main").Standing().Fingerprints())

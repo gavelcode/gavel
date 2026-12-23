@@ -56,7 +56,7 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 	if project.Version() != r.stored.Version() {
 		return aggregates.ErrConcurrentUpdate
 	}
-	next, err := aggregates.ReconstituteProject(project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(), project.Scope(), project.Tooling(), project.GatePolicy(), project.Policy(), project.Version()+1)
+	next, err := aggregates.ReconstituteProject(project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), project.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance version: %w", err)
 	}
@@ -68,7 +68,7 @@ func seeded(t *testing.T) *versionedRepo {
 	t.Helper()
 	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.NoError(t, err)
-	stored, err := aggregates.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Scope(), created.Tooling(), created.GatePolicy(), nil, 1)
+	stored, err := aggregates.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Pattern(), created.Languages(), created.GatePolicy(), 1)
 	require.NoError(t, err)
 	return &versionedRepo{stored: stored}
 }
@@ -81,7 +81,7 @@ func rivalAdoptsGo(t *testing.T) func(int, aggregates.Project) aggregates.Projec
 		rival := stored
 		rival.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
 		rival.ClearEvents()
-		next, err := aggregates.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Scope(), rival.Tooling(), rival.GatePolicy(), nil, rival.Version()+1)
+		next, err := aggregates.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.Version()+1)
 		require.NoError(t, err)
 		return next
 	}

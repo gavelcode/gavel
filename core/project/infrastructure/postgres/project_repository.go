@@ -153,15 +153,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id 
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}
-	scope, err := valueobjects.NewScope(pattern, nil)
-	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
-	}
-	tooling, err := valueobjects.NewTooling(languages, nil, nil)
-	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
-	}
-	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, branch, scope, tooling, gatePolicy, nil, version)
+	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, branch, pattern, languages, gatePolicy, version)
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}

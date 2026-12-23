@@ -112,7 +112,7 @@ func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
 }
 
 func TestExecutePropagatesTheAnalysisError(t *testing.T) {
-	analysisErr := errors.New("casefiles unavailable")
+	analysisErr := errors.New("analysis unavailable")
 	analyses := &fakeAnalyses{err: analysisErr}
 	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1"}}, getbykey.WithLatestAnalysis(analyses))
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")

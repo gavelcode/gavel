@@ -13,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -65,17 +67,13 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 
 	now := time.Now().UTC()
 	projects := make([]projectagg.Project, 0, len(dto.Projects))
+	plans := make(map[projectvo.ProjectID]analysisplan.Plan, len(dto.Projects))
 	covOptions := make(map[string]CoverageOptions, len(dto.Projects))
 
 	for index, pdto := range dto.Projects {
-		project, err := buildProject(pdto, now)
+		project, plan, err := buildProject(pdto, defaultBranch, now)
 		if err != nil {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
-		}
-		if defaultBranch != nil {
-			if _, err := project.FollowDefaultBranch(*defaultBranch, now); err != nil {
-				return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: default_branch: %w", index, pdto.Name, err)
-			}
 		}
 
 		pattern, err := projectvo.NewTargetPattern(pdto.Pattern)
@@ -98,6 +96,7 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 			}
 		}
 
+		plans[project.ID()] = plan
 		projects = append(projects, project)
 	}
 
@@ -105,19 +104,16 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, errFindingsSourceRemoved
 	}
 
-	if err := validateBazelConfigs(dto.BazelConfig); err != nil {
+	declared, err := workspace.New(gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token), dto.BazelConfig, plans)
+	if err != nil {
 		return WorkspaceConfig{}, err
 	}
-
-	gavelspace.SetServerConfig(gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token))
-	gavelspace.SetBazelConfigs(dto.BazelConfig)
 
 	return WorkspaceConfig{
 		gavelspace:      gavelspace,
 		projects:        projects,
+		workspace:       declared,
 		coverageOptions: covOptions,
-		server:          ServerConfig{url: dto.Server.URL, token: dto.Server.Token},
-		bazelConfigs:    dto.BazelConfig,
 	}, nil
 }
 
@@ -132,61 +128,66 @@ func buildDefaultBranch(value *string) (*projectvo.Branch, error) {
 	return &branch, nil
 }
 
-func buildProject(dto projectDTO, now time.Time) (projectagg.Project, error) {
+func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time) (projectagg.Project, analysisplan.Plan, error) {
 	key, err := projectvo.NewKey(slugify(dto.Name))
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 	name, err := projectvo.NewName(dto.Name)
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 	pattern, err := projectvo.NewTargetPattern(dto.Pattern)
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
-	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern)
+	var opts []projectagg.Option
+	if defaultBranch != nil {
+		opts = append(opts, projectagg.FollowingBranch(*defaultBranch))
+	}
+	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern, opts...)
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 
 	languages, selection, err := buildTooling(dto.Tooling)
 	if err != nil {
-		return projectagg.Project{}, fmt.Errorf("tooling: %w", err)
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("tooling: %w", err)
 	}
 	bridges, err := buildBridges(dto.Bridges)
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
-	tooling, err := projectvo.NewTooling(languages, selection, bridges)
-	if err != nil {
-		return projectagg.Project{}, fmt.Errorf("bridges[]: %w", err)
+	if len(languages) > 0 {
+		project.AdoptLanguages(languages, now)
 	}
-	if len(languages) > 0 || len(selection) > 0 || len(bridges) > 0 {
-		project.Equip(tooling, now)
+	if len(languages) == 0 && len(selection) == 0 && len(bridges) == 0 {
+		selection = nil
 	}
 
 	policy, err := buildGatePolicy(dto.Gate)
 	if err != nil {
-		return projectagg.Project{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 	project.EnforceGate(policy, now)
 
+	var excludes []projectvo.TargetPattern
 	if len(dto.Exclude) > 0 {
-		excludes, err := buildExcludes(dto.Exclude)
+		excludes, err = buildExcludes(dto.Exclude)
 		if err != nil {
-			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
-		}
-		scope, err := projectvo.NewScope(pattern, excludes)
-		if err != nil {
-			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
-		}
-		if err := project.Rescope(scope, now); err != nil {
-			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
+			return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("exclude: %w", err)
 		}
 	}
+	scope, err := analysisplan.NewScope(pattern, excludes)
+	if err != nil {
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("exclude: %w", err)
+	}
+	plan, err := analysisplan.NewPlan(scope, selection, bridges)
+	if err != nil {
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("bridges[]: %w", err)
+	}
 
-	return project, nil
+	return project, plan, nil
 }
 
 func buildExcludes(exclude []string) ([]projectvo.TargetPattern, error) {
@@ -201,10 +202,10 @@ func buildExcludes(exclude []string) ([]projectvo.TargetPattern, error) {
 	return excludes, nil
 }
 
-func buildBridges(dtos []bridgeDTO) ([]projectvo.Bridge, error) {
-	bridges := make([]projectvo.Bridge, 0, len(dtos))
+func buildBridges(dtos []bridgeDTO) ([]analysisplan.Bridge, error) {
+	bridges := make([]analysisplan.Bridge, 0, len(dtos))
 	for index, dto := range dtos {
-		bridge, err := projectvo.NewBridge(dto.Name, dto.Aspect, dto.SARIFSuffix, dto.BuildFlags)
+		bridge, err := analysisplan.NewBridge(dto.Name, dto.Aspect, dto.SARIFSuffix, dto.BuildFlags)
 		if err != nil {
 			return nil, fmt.Errorf("bridges[%d]: %w", index, err)
 		}
@@ -365,25 +366,3 @@ func valueOrZero(p *int) int {
 }
 
 var errFindingsSourceRemoved = errors.New("findings_source was removed: gavel always runs its own aspects (see docs/configuration.md#bridges)")
-
-func validateBazelConfigs(names []string) error {
-	for _, name := range names {
-		if err := validateBazelConfigName(name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func validateBazelConfigName(name string) error {
-	if name == "" {
-		return fmt.Errorf("bazel_config: config name must not be empty")
-	}
-	if strings.ContainsAny(name, " \t\n=") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not contain whitespace or '='", name)
-	}
-	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("bazel_config: invalid config name %q: must not start with '-'", name)
-	}
-	return nil
-}

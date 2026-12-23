@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "workspace",
+    srcs = [
+        "errors.go",
+        "workspace.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/gavelspace/domain/valueobjects",
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/gavelspace/domain/valueobjects/archpolicy",
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "workspace_test",
+    srcs = ["workspace_test.go"],
+    deps = [
+        ":workspace",
+        "//core/gavelspace/domain/valueobjects",
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/gavelspace/domain/valueobjects/archpolicy",
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

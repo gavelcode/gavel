@@ -46,7 +46,7 @@ func (r *ProjectRepository) Save(_ context.Context, project aggregates.Project) 
 	}
 	next, err := aggregates.ReconstituteProject(
 		project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(),
-		project.Scope(), project.Tooling(), project.GatePolicy(), project.Policy(), project.Version()+1,
+		project.Pattern(), project.Languages(), project.GatePolicy(), project.Version()+1,
 	)
 	if err != nil {
 		return fmt.Errorf("advance project version: %w", err)

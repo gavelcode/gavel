@@ -55,6 +55,7 @@ go_test(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
+        "//core/gavelspace/domain/valueobjects/workspace",
         "//core/gavelspace/gavelspacetest",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/getpolicy",

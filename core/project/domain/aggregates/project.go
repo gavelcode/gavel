@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
@@ -18,20 +17,31 @@ import (
 const initialDefaultBranch = "main"
 
 type Project struct {
-	id                 valueobjects.ProjectID
-	tenantID           tenant.TenantID
-	key                valueobjects.Key
-	name               valueobjects.Name
-	scope              valueobjects.Scope
-	tooling            valueobjects.Tooling
-	defaultBranch      valueobjects.Branch
-	gatePolicy         gatepolicy.Policy
-	architecturePolicy *archpolicy.Policy
-	version            int
-	events             []event.DomainEvent
+	id            valueobjects.ProjectID
+	tenantID      tenant.TenantID
+	key           valueobjects.Key
+	name          valueobjects.Name
+	targetPattern valueobjects.TargetPattern
+	defaultBranch valueobjects.Branch
+	languages     []language.Language
+	gatePolicy    gatepolicy.Policy
+	version       int
+	events        []event.DomainEvent
 }
 
-func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern) (Project, error) {
+type Option func(*Project) error
+
+func FollowingBranch(branch valueobjects.Branch) Option {
+	return func(p *Project) error {
+		if branch.IsZero() {
+			return fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)
+		}
+		p.defaultBranch = branch
+		return nil
+	}
+}
+
+func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern, opts ...Option) (Project, error) {
 	if tenantID.IsZero() {
 		return Project{}, fmt.Errorf("%w: tenantID must not be zero", valueobjects.ErrInvalidProject)
 	}
@@ -41,29 +51,33 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 	if name.IsZero() {
 		return Project{}, fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
 	}
-	scope, err := valueobjects.NewScope(targetPattern, nil)
-	if err != nil {
-		return Project{}, err
+	if targetPattern.IsZero() {
+		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
 	}
 	branch, err := valueobjects.NewBranch(initialDefaultBranch)
 	if err != nil {
 		return Project{}, fmt.Errorf("default branch: %w", err)
 	}
-	return Project{
+	project := Project{
 		id:            valueobjects.NewProjectID(uuid.New()),
 		tenantID:      tenantID,
 		key:           key,
 		name:          name,
-		scope:         scope,
+		targetPattern: targetPattern,
 		defaultBranch: branch,
-	}, nil
+	}
+	for _, opt := range opts {
+		if err := opt(&project); err != nil {
+			return Project{}, err
+		}
+	}
+	return project, nil
 }
 
 func ReconstituteProject(
 	projectID valueobjects.ProjectID, tenantID tenant.TenantID, key, name, branch string,
-	scope valueobjects.Scope, tooling valueobjects.Tooling,
+	targetPattern valueobjects.TargetPattern, languages []language.Language,
 	gatePolicy gatepolicy.Policy,
-	architecturePolicy *archpolicy.Policy,
 	version int,
 ) (Project, error) {
 	if projectID.IsZero() {
@@ -80,8 +94,8 @@ func ReconstituteProject(
 	if err != nil {
 		return Project{}, err
 	}
-	if scope.Pattern().IsZero() {
-		return Project{}, fmt.Errorf("%w: scope must have a target pattern", valueobjects.ErrInvalidProject)
+	if targetPattern.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must have a target pattern", valueobjects.ErrInvalidProject)
 	}
 	branchVO, err := valueobjects.NewBranch(branch)
 	if err != nil {
@@ -91,62 +105,25 @@ func ReconstituteProject(
 		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
 	}
 	return Project{
-		id:                 projectID,
-		tenantID:           tenantID,
-		key:                keyVO,
-		name:               nameVO,
-		scope:              scope,
-		tooling:            tooling,
-		defaultBranch:      branchVO,
-		gatePolicy:         gatePolicy,
-		architecturePolicy: architecturePolicy,
-		version:            version,
+		id:            projectID,
+		tenantID:      tenantID,
+		key:           keyVO,
+		name:          nameVO,
+		targetPattern: targetPattern,
+		defaultBranch: branchVO,
+		languages:     distinctLanguages(languages),
+		gatePolicy:    gatePolicy,
+		version:       version,
 	}, nil
 }
 
-func (p *Project) Retarget(pattern valueobjects.TargetPattern, occurredAt time.Time) error {
-	retargeted, err := p.scope.Retarget(pattern)
-	if err != nil {
-		return err
-	}
-	p.scope = retargeted
-	p.events = append(p.events, NewTargetPatternUpdated(p.id, occurredAt))
-	return nil
-}
-
-func (p *Project) Rescope(scope valueobjects.Scope, occurredAt time.Time) error {
-	if scope.Pattern().IsZero() {
-		return fmt.Errorf("%w: scope must have a target pattern", valueobjects.ErrInvalidProject)
-	}
-	p.scope = scope
-	p.events = append(p.events, NewScopeUpdated(p.id, occurredAt))
-	return nil
-}
-
-func (p *Project) Equip(tooling valueobjects.Tooling, occurredAt time.Time) {
-	p.tooling = tooling
-	p.events = append(p.events, NewToolingUpdated(p.id, occurredAt))
-}
-
 func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) bool {
-	adopted := p.tooling.ForLanguages(languages)
-	if sameLanguages(p.tooling.Languages(), adopted.Languages()) {
+	adopted := distinctLanguages(languages)
+	if sameLanguages(p.languages, adopted) {
 		return false
 	}
-	p.tooling = adopted
+	p.languages = adopted
 	p.events = append(p.events, NewLanguagesUpdated(p.id, occurredAt))
-	return true
-}
-
-func sameLanguages(current, adopted []language.Language) bool {
-	if len(current) != len(adopted) {
-		return false
-	}
-	for _, candidate := range adopted {
-		if !slices.ContainsFunc(current, candidate.Equal) {
-			return false
-		}
-	}
 	return true
 }
 
@@ -179,31 +156,15 @@ func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt tim
 	return true, nil
 }
 
-func (p *Project) EnforceArchitecture(policy archpolicy.Policy, occurredAt time.Time) {
-	p.architecturePolicy = &policy
-	p.events = append(p.events, NewArchitecturePolicyUpdated(p.id, occurredAt))
+func (p Project) Languages() []language.Language {
+	copied := make([]language.Language, len(p.languages))
+	copy(copied, p.languages)
+	return copied
 }
 
-func (p Project) Scope() valueobjects.Scope { return p.scope }
+func (p Project) Pattern() valueobjects.TargetPattern { return p.targetPattern }
 
-func (p Project) Tooling() valueobjects.Tooling { return p.tooling }
-
-func (p Project) ToolSelection() map[string][]string { return p.tooling.Selection() }
-
-func (p Project) Bridges() []valueobjects.Bridge { return p.tooling.Bridges() }
-
-func (p Project) Languages() []language.Language { return p.tooling.Languages() }
-
-func (p Project) TargetPattern() string { return p.scope.Pattern().String() }
-
-func (p Project) ExcludePatterns() []string {
-	excludes := p.scope.Excludes()
-	patterns := make([]string, len(excludes))
-	for index, exclude := range excludes {
-		patterns[index] = exclude.String()
-	}
-	return patterns
-}
+func (p Project) TargetPattern() string { return p.targetPattern.String() }
 
 func (p Project) Version() int { return p.version }
 
@@ -231,14 +192,6 @@ func (p Project) GatePolicy() gatepolicy.Policy {
 	return p.gatePolicy
 }
 
-func (p Project) Policy() *archpolicy.Policy {
-	if p.architecturePolicy == nil {
-		return nil
-	}
-	cp := *p.architecturePolicy
-	return &cp
-}
-
 func (p Project) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(p.events))
 	copy(copied, p.events)
@@ -247,4 +200,26 @@ func (p Project) Events() []event.DomainEvent {
 
 func (p *Project) ClearEvents() {
 	p.events = nil
+}
+
+func distinctLanguages(languages []language.Language) []language.Language {
+	distinct := make([]language.Language, 0, len(languages))
+	for _, candidate := range languages {
+		if !slices.ContainsFunc(distinct, candidate.Equal) {
+			distinct = append(distinct, candidate)
+		}
+	}
+	return distinct
+}
+
+func sameLanguages(current, adopted []language.Language) bool {
+	if len(current) != len(adopted) {
+		return false
+	}
+	for _, candidate := range adopted {
+		if !slices.ContainsFunc(current, candidate.Equal) {
+			return false
+		}
+	}
+	return true
 }

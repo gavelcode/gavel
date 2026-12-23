@@ -22,19 +22,21 @@ projects:
 `), 0644))
 
 	finder := gavelconfig.NewWorkspaceFinder()
-	gs, projects, err := finder.LoadFromConfig(configPath)
+	declaration, err := finder.LoadFromConfig(configPath)
 
 	require.NoError(t, err)
-	assert.Equal(t, "test-mono", gs.ID().String())
-	require.Len(t, projects, 1)
-	assert.Equal(t, "api", projects[0].Name())
-	assert.Equal(t, "//api/...", projects[0].TargetPattern())
+	assert.Equal(t, "test-mono", declaration.Gavelspace.ID().String())
+	require.Len(t, declaration.Projects, 1)
+	assert.Equal(t, "api", declaration.Projects[0].Name())
+	assert.Equal(t, "//api/...", declaration.Projects[0].TargetPattern())
+	_, planned := declaration.Workspace.PlanOf(declaration.Projects[0].ID())
+	assert.True(t, planned)
 }
 
 func TestWorkspaceFinderLoadFromConfigReturnsErrorForMissingFile(t *testing.T) {
 	finder := gavelconfig.NewWorkspaceFinder()
 
-	_, _, err := finder.LoadFromConfig("/nonexistent/gavel.yaml")
+	_, err := finder.LoadFromConfig("/nonexistent/gavel.yaml")
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, gavelconfig.ErrReadConfig)

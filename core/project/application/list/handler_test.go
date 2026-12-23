@@ -130,7 +130,7 @@ func TestExecuteAsksNothingForAnEmptyPage(t *testing.T) {
 }
 
 func TestExecutePropagatesTheAnalysisError(t *testing.T) {
-	analysisErr := errors.New("casefiles unavailable")
+	analysisErr := errors.New("analysis unavailable")
 	h := list.NewHandler(&fakeProjectLister{items: []list.ProjectSummary{{ID: "proj-1"}}, total: 1}, &fakeAnalyses{err: analysisErr})
 	query, err := list.NewQuery(testTenant.String(), 10, 0)
 	require.NoError(t, err)

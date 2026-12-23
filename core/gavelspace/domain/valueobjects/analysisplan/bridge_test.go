@@ -1,4 +1,4 @@
-package valueobjects_test
+package analysisplan_test
 
 import (
 	"testing"
@@ -6,11 +6,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 )
 
 func TestNewBridge(t *testing.T) {
-	bridge, err := valueobjects.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--some=flag"})
+	bridge, err := analysisplan.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--some=flag"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "shellcheck", bridge.Name())
@@ -43,10 +43,10 @@ func TestNewBridgeValidation(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := valueobjects.NewBridge(tcase.bridge, tcase.aspect, tcase.suffix, tcase.flags)
+			_, err := analysisplan.NewBridge(tcase.bridge, tcase.aspect, tcase.suffix, tcase.flags)
 
 			require.Error(t, err)
-			assert.ErrorIs(t, err, valueobjects.ErrInvalidBridge)
+			assert.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
 			assert.Contains(t, err.Error(), tcase.message)
 		})
 	}
@@ -54,7 +54,7 @@ func TestNewBridgeValidation(t *testing.T) {
 
 func TestNewBridgeCopiesBuildFlags(t *testing.T) {
 	flags := []string{"--a"}
-	bridge, err := valueobjects.NewBridge("a", "//t:a.bzl%a", ".a.sarif", flags)
+	bridge, err := analysisplan.NewBridge("a", "//t:a.bzl%a", ".a.sarif", flags)
 	require.NoError(t, err)
 
 	flags[0] = "--tampered"

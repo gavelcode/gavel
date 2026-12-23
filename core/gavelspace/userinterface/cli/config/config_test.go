@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -28,13 +29,12 @@ import (
 var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
 type fakeFinder struct {
-	gavelspace gavelspaceagg.Gavelspace
-	projects   []projectagg.Project
-	err        error
+	declaration loadgavelspace.Declaration
+	err         error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (gavelspaceagg.Gavelspace, []projectagg.Project, error) {
-	return f.gavelspace, f.projects, f.err
+func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
+	return f.declaration, f.err
 }
 
 func workspaceOK() (string, error)   { return "/tmp/ws", nil }
@@ -63,13 +63,11 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
-	require.NoError(t, err)
 	project, err := projectagg.ReconstituteProject(
 		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
 		name+"-key", name, "main",
-		scope, projectvo.Tooling{}, gate, nil, 1,
+		projecttest.TargetPattern(t, pattern), nil, gate, 1,
 	)
 	require.NoError(t, err)
 	return project
@@ -78,7 +76,7 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 func TestConfigOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
 	proj := newProjectWithGate(t, "core", "//core/...")
-	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: []projectagg.Project{proj}}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	cmd := config.NewCommand(workspaceOK, handler)
@@ -140,7 +138,7 @@ func TestConfigResolvesConfigPathFromGavelDir(t *testing.T) {
 	require.NoError(t, os.WriteFile(configFile, []byte("name: test"), 0o644))
 
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	resolver := func() (string, error) { return dir, nil }
@@ -163,7 +161,7 @@ func TestConfigResolvesConfigPathFromRoot(t *testing.T) {
 	require.NoError(t, os.WriteFile(configFile, []byte("name: test"), 0o644))
 
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{gavelspace: gs}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	resolver := func() (string, error) { return dir, nil }
@@ -220,9 +218,10 @@ func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 
 func TestConfigIncludesServerURL(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	gs.SetServerConfig(gavelspacevo.NewServerConfig("https://gavel.example.com", "tok"))
+	declared, err := workspace.New(gavelspacevo.NewServerConfig("https://gavel.example.com", "tok"), nil, nil)
+	require.NoError(t, err)
 
-	finder := fakeFinder{gavelspace: gs, projects: []projectagg.Project{newProject(t, "core", "//core/...")}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: []projectagg.Project{newProject(t, "core", "//core/...")}, Workspace: declared}}
 	handler := loadgavelspace.NewHandler(finder)
 
 	cmd := config.NewCommand(workspaceOK, handler)
@@ -230,7 +229,7 @@ func TestConfigIncludesServerURL(t *testing.T) {
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
 
-	err := cmd.Execute()
+	err = cmd.Execute()
 
 	require.NoError(t, err)
 	var out map[string]any

@@ -2,14 +2,13 @@ package loadgavelspace
 
 import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Result struct {
-	Gavelspace gavelspaceagg.Gavelspace
-	Projects   []projectagg.Project
-	View       WorkspaceView
+	View WorkspaceView
 }
 
 type WorkspaceView struct {
@@ -18,6 +17,7 @@ type WorkspaceView struct {
 	ServerURL      string
 	ServerToken    string
 	BazelConfigs   []string
+	ArchPolicy     *ArchPolicyView
 	Projects       []ProjectView
 }
 
@@ -30,7 +30,6 @@ type ProjectView struct {
 	Languages       []string
 	ToolSelection   map[string][]string
 	GateRules       []GateRuleView
-	ArchPolicy      *ArchPolicyView
 	BazelConfigs    []string
 	Bridges         []BridgeView
 }
@@ -67,64 +66,77 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(gavelspace gavelspaceagg.Gavelspace, projects []projectagg.Project) WorkspaceView {
+func buildView(gavelspace gavelspaceagg.Gavelspace, declared workspace.Workspace, projects []projectagg.Project) WorkspaceView {
 	view := WorkspaceView{
 		TenantID:       gavelspace.TenantID().String(),
 		GavelspaceName: gavelspace.ID().String(),
-		BazelConfigs:   gavelspace.BazelConfigs(),
+		BazelConfigs:   declared.BazelConfigs(),
+		ArchPolicy:     archPolicyView(declared),
 	}
-	if gavelspace.ServerConfig().IsConfigured() {
-		view.ServerURL = gavelspace.ServerConfig().URL()
-		view.ServerToken = gavelspace.ServerConfig().Token()
+	if server := declared.Server(); server.IsConfigured() {
+		view.ServerURL = server.URL()
+		view.ServerToken = server.Token()
 	}
 	for _, project := range projects {
-		langs := make([]string, 0, len(project.Languages()))
-		for _, l := range project.Languages() {
-			langs = append(langs, l.String())
-		}
-
-		var rules []GateRuleView
-		for _, rule := range project.GatePolicy().Rules() {
-			rules = append(rules, GateRuleView{
-				Subtype:     rule.Subtype(),
-				Strategy:    rule.Strategy(),
-				Thresholds:  rule.Thresholds(),
-				Forbidden:   rule.Forbidden(),
-				MinResolved: rule.MinResolved(),
-				MinDelta:    rule.MinDelta(),
-			})
-		}
-
-		var archPolicyView *ArchPolicyView
-		if pol := project.Policy(); pol != nil {
-			policyView := ArchPolicyView{}
-			for _, l := range pol.Layers() {
-				policyView.Layers = append(policyView.Layers, ArchLayerView{Name: l.Name(), Patterns: l.Patterns()})
-			}
-			for _, r := range pol.DenyRules() {
-				policyView.Rules = append(policyView.Rules, ArchDenyRuleView{Name: r.Name(), Source: r.Source(), Deny: r.Deny()})
-			}
-			archPolicyView = &policyView
-		}
-
-		view.Projects = append(view.Projects, ProjectView{
-			ID:              project.ID().String(),
-			Name:            project.Name(),
-			TargetPattern:   project.TargetPattern(),
-			ExcludePatterns: project.ExcludePatterns(),
-			DefaultBranch:   project.DefaultBranch(),
-			Languages:       langs,
-			ToolSelection:   project.ToolSelection(),
-			GateRules:       rules,
-			ArchPolicy:      archPolicyView,
-			BazelConfigs:    view.BazelConfigs,
-			Bridges:         bridgeViews(project.Bridges()),
-		})
+		view.Projects = append(view.Projects, projectView(project, declared, view.BazelConfigs))
 	}
 	return view
 }
 
-func bridgeViews(bridges []projectvo.Bridge) []BridgeView {
+func projectView(project projectagg.Project, declared workspace.Workspace, bazelConfigs []string) ProjectView {
+	langs := make([]string, 0, len(project.Languages()))
+	for _, l := range project.Languages() {
+		langs = append(langs, l.String())
+	}
+
+	var rules []GateRuleView
+	for _, rule := range project.GatePolicy().Rules() {
+		rules = append(rules, GateRuleView{
+			Subtype:     rule.Subtype(),
+			Strategy:    rule.Strategy(),
+			Thresholds:  rule.Thresholds(),
+			Forbidden:   rule.Forbidden(),
+			MinResolved: rule.MinResolved(),
+			MinDelta:    rule.MinDelta(),
+		})
+	}
+
+	plan, _ := declared.PlanOf(project.ID())
+	excludes := make([]string, 0, len(plan.Scope().Excludes()))
+	for _, exclude := range plan.Scope().Excludes() {
+		excludes = append(excludes, exclude.String())
+	}
+
+	return ProjectView{
+		ID:              project.ID().String(),
+		Name:            project.Name(),
+		TargetPattern:   project.TargetPattern(),
+		ExcludePatterns: excludes,
+		DefaultBranch:   project.DefaultBranch(),
+		Languages:       langs,
+		ToolSelection:   plan.Selection(),
+		GateRules:       rules,
+		BazelConfigs:    bazelConfigs,
+		Bridges:         bridgeViews(plan.Bridges()),
+	}
+}
+
+func archPolicyView(declared workspace.Workspace) *ArchPolicyView {
+	policy, governed := declared.Architecture()
+	if !governed {
+		return nil
+	}
+	policyView := ArchPolicyView{}
+	for _, l := range policy.Layers() {
+		policyView.Layers = append(policyView.Layers, ArchLayerView{Name: l.Name(), Patterns: l.Patterns()})
+	}
+	for _, r := range policy.DenyRules() {
+		policyView.Rules = append(policyView.Rules, ArchDenyRuleView{Name: r.Name(), Source: r.Source(), Deny: r.Deny()})
+	}
+	return &policyView
+}
+
+func bridgeViews(bridges []analysisplan.Bridge) []BridgeView {
 	views := make([]BridgeView, 0, len(bridges))
 	for _, bridge := range bridges {
 		views = append(views, BridgeView{

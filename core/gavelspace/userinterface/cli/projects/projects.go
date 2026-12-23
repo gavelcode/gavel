@@ -116,8 +116,8 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	}
 
 	out := outputDTO{Projects: projects}
-	if len(view.Projects) > 0 && view.Projects[0].ArchPolicy != nil {
-		activeProj := view.Projects[0].ArchPolicy
+	if len(view.Projects) > 0 && view.ArchPolicy != nil {
+		activeProj := view.ArchPolicy
 		var layers []layerDTO
 		for _, l := range activeProj.Layers {
 			layers = append(layers, layerDTO{Name: l.Name, Patterns: l.Patterns})

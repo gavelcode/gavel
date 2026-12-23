@@ -80,6 +80,7 @@ func TestHandlerExecuteFollowsTheRequestedDefaultBranch(t *testing.T) {
 	stored, err := projects.FindByID(context.Background(), testTenant, projectID)
 	require.NoError(t, err)
 	assert.Equal(t, "master", stored.DefaultBranch())
+	assert.Empty(t, result.Events, "the branch a project is born with is not a change")
 }
 
 func TestHandlerExecuteKeepsMainWhenNoDefaultBranchIsRequested(t *testing.T) {

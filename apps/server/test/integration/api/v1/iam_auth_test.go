@@ -182,28 +182,30 @@ var routePermissions = map[string]level{
 	"POST /gavelspaces":                 administrator,
 	"POST /gavelspaces/{name}/projects": administrator,
 	"DELETE /gavelspaces/{name}/projects/{project_id}": administrator,
-	"GET /projects":                    authenticated,
-	"POST /projects":                   projectSync,
-	"GET /projects/{key}":              authenticated,
-	"GET /projects/{key}/casefiles":    authenticated,
-	"GET /projects/{key}/pleadings":    authenticated,
-	"GET /projects/{key}/baseline":     authenticated,
-	"GET /projects/{key}/source":       authenticated,
-	"POST /projects/{key}/source":      ingest,
-	"PUT /projects/{key}/quality-gate": administrator,
-	"PUT /projects/{key}/languages":    administrator,
-	"POST /projects/{key}/pleadings":   pullRequest,
-	"GET /pleadings":                   authenticated,
-	"GET /pleadings/{id}":              authenticated,
-	"PATCH /pleadings/{id}":            administrator,
-	"GET /casefiles":                   authenticated,
-	"POST /casefiles":                  ingest,
-	"GET /casefiles/{id}":              authenticated,
-	"POST /casefiles/{id}/evidence":    ingest,
-	"POST /casefiles/{id}/finalize":    ingest,
-	"GET /findings":                    authenticated,
-	"GET /search":                      authenticated,
-	"POST /admin/users":                administrator,
+	"GET /projects":                      authenticated,
+	"POST /projects":                     projectSync,
+	"GET /projects/{key}":                authenticated,
+	"GET /projects/{key}/casefiles":      authenticated,
+	"GET /projects/{key}/pleadings":      authenticated,
+	"GET /projects/{key}/baseline":       authenticated,
+	"GET /projects/{key}/source":         authenticated,
+	"POST /projects/{key}/source":        ingest,
+	"PUT /projects/{key}/quality-gate":   administrator,
+	"POST /projects/{key}/quality-gate":  projectSync,
+	"PUT /projects/{key}/default-branch": administrator,
+	"PUT /projects/{key}/languages":      administrator,
+	"POST /projects/{key}/pleadings":     pullRequest,
+	"GET /pleadings":                     authenticated,
+	"GET /pleadings/{id}":                authenticated,
+	"PATCH /pleadings/{id}":              administrator,
+	"GET /casefiles":                     authenticated,
+	"POST /casefiles":                    ingest,
+	"GET /casefiles/{id}":                authenticated,
+	"POST /casefiles/{id}/evidence":      ingest,
+	"POST /casefiles/{id}/finalize":      ingest,
+	"GET /findings":                      authenticated,
+	"GET /search":                        authenticated,
+	"POST /admin/users":                  administrator,
 }
 
 type caller struct {
@@ -450,16 +452,4 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	add(caller{name: "demoted to maintainer token admin", token: true, role: "maintainer", scope: scopeAdmin}, asBearer(loweredAdmin))
 
 	return set
-}
-
-func (f *testFixture) issueToken(t *testing.T, cookie *http.Cookie, scope string) string {
-	t.Helper()
-	res := f.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": "t-" + scope, "scopes": []string{scope}}, cookie)
-	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
-	var body struct {
-		Token string `json:"token"`
-	}
-	mustDecode(t, res.Body.Bytes(), &body)
-	require.NotEmpty(t, body.Token)
-	return body.Token
 }

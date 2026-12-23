@@ -37,6 +37,14 @@
   After upgrading gavel it added a second `bazel_dep` below the old one, and
   Bazel rejected the duplicate. A `MODULE.bazel` that already has both lines
   needs the older one deleted by hand.
+- **Fixed: `gavel lint` and `gavel judge` fail when some targets do not
+  build.** They used to analyse what built and pass. An incomplete analysis
+  never changes the baseline. **Action required:** none, but a repository with
+  targets that never build now fails the gate.
+- **Fixed: `new_code_coverage` fails when the changed lines cannot be
+  determined** instead of passing. It also works when only `origin/<branch>`
+  exists, in a workspace that is a subfolder of the repository, and whatever
+  the git configuration.
 
 ### API
 
@@ -49,6 +57,26 @@
 - **Fixed: repeating a language** in `PUT /projects/{key}/languages` no longer
   fails.
 - **Fixed: paging through projects** no longer repeats or skips any.
+- **Fixed: `POST /casefiles/{id}/finalize` rejects a verdict that contradicts
+  its rulings** with 400 (a `pass` with a failed ruling, a `fail` with none). It
+  was stored and updated the baseline as declared.
+- **Fixed: concurrent changes to a case file** no longer overwrite each other.
+  Two verdicts recorded at once, or evidence uploaded in parallel, answer 409 or
+  are retried; the total findings no longer lose an upload. A late request can
+  no longer delete the newer case file of the same commit.
+- **Fixed: license evidence is stored.** `POST /casefiles/{id}/evidence` answered
+  201 and dropped it.
+- **Fixed: an evidence `id` belonging to another case file** answers 409 instead
+  of moving its findings. Repeating the same `id` in the same case file changes
+  nothing.
+- **Fixed: findings already in the baseline are `existing`.** They were all
+  stored as `new`. Case files stored before this change keep their status.
+- **Fixed: ordering.** Paging findings returned some twice and skipped others;
+  case files are listed by `started_at`, newest first, and a case file with
+  several coverage evidences is listed once, with their merged coverage.
+- **Fixed: `POST /casefiles` and `POST /casefiles/{id}/evidence` answer 409** for
+  a conflict, where evidence after the verdict answered 500; finalize reports
+  the actual cause.
 
 ### MCP
 

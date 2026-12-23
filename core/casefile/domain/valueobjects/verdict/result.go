@@ -3,6 +3,8 @@ package verdict
 import (
 	"fmt"
 	"time"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 type Result struct {
@@ -23,6 +25,17 @@ func Compose(rulings []Ruling, evaluatedAt time.Time) (Result, error) {
 		rulings:     copied,
 		evaluatedAt: evaluatedAt,
 	}, nil
+}
+
+func Declare(outcome Outcome, rulings []Ruling, evaluatedAt time.Time) (Result, error) {
+	composed, err := Compose(rulings, evaluatedAt)
+	if err != nil {
+		return Result{}, err
+	}
+	if !composed.outcome.Equal(outcome) {
+		return Result{}, fmt.Errorf("%w: declared %s but the rulings amount to %s", ErrInvalidVerdict, outcome, composed.outcome)
+	}
+	return composed, nil
 }
 
 func determineOutcome(rulings []Ruling) Outcome {
@@ -60,3 +73,12 @@ func (v Result) Rulings() []Ruling {
 }
 
 func (v Result) EvaluatedAt() time.Time { return v.evaluatedAt }
+
+func (v Result) AnalysisCompleted() bool {
+	for _, ruling := range v.rulings {
+		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.Passed() {
+			return false
+		}
+	}
+	return true
+}

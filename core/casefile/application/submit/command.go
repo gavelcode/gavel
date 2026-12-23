@@ -24,6 +24,7 @@ type Command struct {
 	absolute         bool
 	noBaselineUpdate bool
 	unmeasured       *valueobjects.CoverageGapReason
+	unmeasuredNew    *valueobjects.CoverageGapReason
 	testResult       *valueobjects.TestResult
 	startedAt        time.Time
 }
@@ -87,6 +88,11 @@ func (c Command) WithUnmeasuredCoverage(reason valueobjects.CoverageGapReason) C
 	return c
 }
 
+func (c Command) WithUnmeasuredNewCode(reason valueobjects.CoverageGapReason) Command {
+	c.unmeasuredNew = &reason
+	return c
+}
+
 func (c Command) WithTestResult(result valueobjects.TestResult) Command {
 	c.testResult = &result
 	return c
@@ -95,5 +101,7 @@ func (c Command) WithTestResult(result valueobjects.TestResult) Command {
 func (c Command) TestResult() *valueobjects.TestResult { return c.testResult }
 
 func (c Command) UnmeasuredCoverage() *valueobjects.CoverageGapReason { return c.unmeasured }
+
+func (c Command) UnmeasuredNewCode() *valueobjects.CoverageGapReason { return c.unmeasuredNew }
 
 func (c Command) StartedAt() time.Time { return c.startedAt }

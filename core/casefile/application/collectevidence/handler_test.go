@@ -3,6 +3,7 @@ package collectevidence_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,13 +46,14 @@ func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ [
 }
 
 type fakeArchCollector struct {
-	evidence *evidencedto.Evidence
-	docs     [][]byte
-	err      error
+	evidence     *evidencedto.Evidence
+	docs         [][]byte
+	buildWarning string
+	err          error
 }
 
-func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (*evidencedto.Evidence, [][]byte, error) {
-	return f.evidence, f.docs, f.err
+func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
+	return f.evidence, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning}, f.err
 }
 
 type fakeChangedLinesSource struct {
@@ -749,4 +751,128 @@ func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
 	_, known := collectevidence.Result{}.TestResult()
 
 	assert.False(t, known)
+}
+
+const nccLCOV = "TN:\nSF:main.go\nDA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\nend_of_record\n"
+
+type failingPerLineParser struct{}
+
+func (failingPerLineParser) ParsePerLine([]byte) (map[string]map[int]int, error) {
+	return nil, errors.New("boom")
+}
+
+func executeWithChangedLines(t *testing.T, cls *fakeChangedLinesSource) (collectevidence.Result, error) {
+	t.Helper()
+	lcovParser := lcov.NewParser()
+	handler := collectevidence.NewHandler(
+		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
+		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
+		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
+		classifyarch.NewHandler(), ingestncc.NewHandler(lcovParser),
+		collectevidence.WithChangedLinesSource(cls),
+	)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	require.NoError(t, err)
+	result, err := handler.Execute(context.Background(), cmd)
+	if err != nil {
+		return collectevidence.Result{}, fmt.Errorf("execute: %w", err)
+	}
+	return result, nil
+}
+
+func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("no base")})
+
+	require.NoError(t, err)
+	reason, unmeasured := result.UnmeasuredNewCode()
+	assert.True(t, unmeasured)
+	assert.Equal(t, valueobjects.CoverageNewCodeUndetermined, reason)
+	assert.Zero(t, result.NCCPercent)
+}
+
+func TestExecute_NewCodeIsMeasuredWhenChangedLinesAreKnown(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{"main.go": {1, 2, 3}}})
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}
+
+func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{}})
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}
+
+func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
+	handler := collectevidence.NewHandler(
+		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
+		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
+		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcov.NewParser()}),
+		classifyarch.NewHandler(), ingestncc.NewHandler(failingPerLineParser{}),
+		collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{lines: map[string][]int{"main.go": {1}}}),
+	)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "new code coverage")
+}
+
+func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
+	handler := newHandlerWith(&fakeFindingsCollector{}, collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{err: errors.New("no base")}))
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}
+
+const failedBuildReason = "some targets failed to build, so they were not analyzed"
+
+func executeCatalogRun(t *testing.T, findings *fakeFindingsCollector, arch *fakeArchCollector) collectevidence.Result {
+	t.Helper()
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	require.NoError(t, err)
+	result, err := newHandler(findings, &fakeCoverageCollector{}, arch).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_AFailedBuildOfTheFindingsRunIsAHardToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{buildWarning: "bazel build had failures"}, &fakeArchCollector{})
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	assert.Equal(t, []evidencedto.ToolFailure{{Tool: "bazel", Reason: failedBuildReason, Degraded: false, Provenance: "catalog"}}, failures)
+	assert.Equal(t, "bazel build had failures", result.BuildWarning)
+}
+
+func TestExecute_AFailedBuildOfTheArchitectureRunIsAHardToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{}, &fakeArchCollector{buildWarning: "bazel build had failures"})
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "bazel", failures[0].Tool)
+	assert.Equal(t, failedBuildReason, failures[0].Reason)
+	assert.False(t, failures[0].Degraded)
+	assert.Equal(t, "bazel build had failures", result.BuildWarning)
+}
+
+func TestExecute_ABuildFailureReportedByBothRunsIsRecordedOnce(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{buildWarning: "failed"}, &fakeArchCollector{buildWarning: "failed"})
+
+	assert.Len(t, evidencedto.ExtractToolFailures(result.Evidences), 1)
+}
+
+func TestExecute_ACleanBuildRecordsNoToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{}, &fakeArchCollector{})
+
+	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
 }

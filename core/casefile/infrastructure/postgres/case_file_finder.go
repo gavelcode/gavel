@@ -11,6 +11,13 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
+const coverageJoin = `LEFT JOIN LATERAL (
+			SELECT SUM(cd.total_lines) AS total_lines, SUM(cd.covered_lines) AS covered_lines
+			FROM evidences e
+			JOIN coverage_data cd ON cd.evidence_id = e.id
+			WHERE e.casefile_id = c.id AND e.subtype = 'coverage'
+		) cov ON true`
+
 type CaseFileFinder struct {
 	db *database.DB
 }
@@ -32,14 +39,13 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       CASE WHEN cd.total_lines > 0
-		            THEN (cd.covered_lines * 100.0) / cd.total_lines
+		       CASE WHEN cov.total_lines > 0
+		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
 		       c.created_at
 		FROM casefiles c`+join+`
-		LEFT JOIN evidences e ON e.casefile_id = c.id AND e.subtype = 'coverage'
-		LEFT JOIN coverage_data cd ON cd.evidence_id = e.id`+where+`
-		ORDER BY c.created_at DESC
+		`+coverageJoin+where+`
+		ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
 	if err != nil {
@@ -87,13 +93,12 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
-		       CASE WHEN cd.total_lines > 0
-		            THEN (cd.covered_lines * 100.0) / cd.total_lines
+		       CASE WHEN cov.total_lines > 0
+		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
 		       c.created_at
 		FROM casefiles c
-		LEFT JOIN evidences e ON e.casefile_id = c.id AND e.subtype = 'coverage'
-		LEFT JOIN coverage_data cd ON cd.evidence_id = e.id
+		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID, tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
@@ -137,6 +142,7 @@ func (q *CaseFileFinder) loadEvidenceSummaries(ctx context.Context, caseFileID s
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
+		ORDER BY collected_at, id
 	`, caseFileID)
 	if err != nil {
 		return nil, err

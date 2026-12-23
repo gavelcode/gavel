@@ -3667,6 +3667,7 @@ type CreateCaseFileResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *Problem
+	JSON409      *Problem
 }
 
 func (r CreateCaseFileResponse) Status() string {
@@ -3727,6 +3728,7 @@ type IngestCaseFileEvidenceResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *NotFound
+	JSON409      *Problem
 }
 
 func (r IngestCaseFileEvidenceResponse) Status() string {
@@ -5168,6 +5170,13 @@ func ParseCreateCaseFileResponse(rsp *http.Response) (*CreateCaseFileResponse, e
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5259,6 +5268,13 @@ func ParseIngestCaseFileEvidenceResponse(rsp *http.Response) (*IngestCaseFileEvi
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -8521,6 +8537,20 @@ func (response CreateCaseFile404JSONResponse) VisitCreateCaseFileResponse(w http
 	return err
 }
 
+type CreateCaseFile409JSONResponse Problem
+
+func (response CreateCaseFile409JSONResponse) VisitCreateCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseFileRequestObject struct {
 	Id CaseFileID `json:"id"`
 }
@@ -8646,6 +8676,20 @@ func (response IngestCaseFileEvidence404JSONResponse) VisitIngestCaseFileEvidenc
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestCaseFileEvidence409JSONResponse Problem
+
+func (response IngestCaseFileEvidence409JSONResponse) VisitIngestCaseFileEvidenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

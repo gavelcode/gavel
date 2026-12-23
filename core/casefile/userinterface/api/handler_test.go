@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -1102,4 +1105,148 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+func TestFinalizeCaseFile_ContradictoryVerdictReturns400(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	rulings := []gen.Ruling{{Subtype: "code_quality", Passed: false, Detail: "5 errors"}}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{
+			Verdict: gen.Verdict{
+				Outcome:     gen.Pass,
+				Rulings:     &rulings,
+				EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}
+
+type failingSaves struct {
+	*memcf.CaseFileRepository
+	failing bool
+}
+
+func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	if r.failing {
+		return casefileagg.ErrConcurrentUpdate
+	}
+	if err := r.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
+}
+
+func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
+	baselines := memcf.NewBaselineRepository()
+	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
+	return casefile.New(casefile.Deps{
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classify.NewHandler(baselines), judgeH, nil),
+		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+}
+
+func evidenceBody(evidenceID *string) *gen.IngestEvidenceRequest {
+	findings := []gen.IngestFinding{{
+		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
+		Line: 1, Message: "unchecked", Fingerprint: "fp-conflict",
+	}}
+	return &gen.IngestEvidenceRequest{
+		Id: evidenceID, Subtype: gen.CodeQuality, Source: "lint",
+		CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Findings: &findings,
+	}
+}
+
+func TestIngestCaseFileEvidence_AfterTheVerdictReturns409(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	finalized, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Verdict: gen.Verdict{Outcome: gen.Pass, EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}},
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.FinalizeCaseFile200JSONResponse{}, finalized)
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: evidenceBody(nil),
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.IngestCaseFileEvidence409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "already judged")
+}
+
+func TestIngestCaseFileEvidence_IdOfAnotherCaseFileReturns409(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	first := createCaseFileViaHandler(t, handler, p.ID().String())
+	secondResp, err := handler.CreateCaseFile(authContext(), gen.CreateCaseFileRequestObject{
+		Body: &gen.CreateCaseFileRequest{ProjectId: httpx.ParseUUIDOrZero(p.ID().String()), CommitSha: "def456", Branch: "main"},
+	})
+	require.NoError(t, err)
+	second := secondResp.(gen.CreateCaseFile201JSONResponse).CaseFileId.String()
+	shared := "33333333-3333-3333-3333-333333333333"
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(first), Body: evidenceBody(&shared),
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+
+	resp, err = handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(second), Body: evidenceBody(&shared),
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.IngestCaseFileEvidence409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "belongs to another case file")
+}
+
+func TestCreateCaseFile_ConcurrentCreationReturns409(t *testing.T) {
+	cfRepo := &failingSaves{CaseFileRepository: memcf.NewCaseFileRepository(), failing: true}
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+
+	resp, err := handler.CreateCaseFile(authContext(), gen.CreateCaseFileRequestObject{
+		Body: &gen.CreateCaseFileRequest{ProjectId: httpx.ParseUUIDOrZero(p.ID().String()), CommitSha: "abc123", Branch: "main"},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.CreateCaseFile409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "changed concurrently")
+}
+
+func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T) {
+	cfRepo := &failingSaves{CaseFileRepository: memcf.NewCaseFileRepository()}
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	cfRepo.failing = true
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Verdict: gen.Verdict{Outcome: gen.Pass, EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.FinalizeCaseFile409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "changed concurrently")
+	assert.NotContains(t, conflict.Title, "already judged")
 }

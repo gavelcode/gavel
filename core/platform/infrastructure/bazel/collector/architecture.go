@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	coresarif "github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -20,10 +21,10 @@ func NewBazelArchitectureCollector(r AnalysisRunner) *BazelArchitectureCollector
 	return &BazelArchitectureCollector{runner: r}
 }
 
-func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, [][]byte, error) {
+func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
 	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
 	if err != nil {
-		return nil, nil, err
+		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
 	}
 	archAspects := make([]catalog.Aspect, 0, len(selected))
 	for _, aspect := range selected {
@@ -32,7 +33,7 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		}
 	}
 	if len(archAspects) == 0 {
-		return nil, nil, nil
+		return nil, collectevidence.ArchitectureRun{}, nil
 	}
 
 	config := runner.AnalysisConfig{
@@ -44,7 +45,12 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 
 	result, err := c.runner.RunAnalysis(ctx, config)
 	if err != nil {
-		return nil, nil, fmt.Errorf("run archtest: %w", err)
+		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("run archtest: %w", err)
+	}
+
+	var buildWarning string
+	if result.BuildWarning != nil {
+		buildWarning = result.BuildWarning.Error()
 	}
 
 	var allViolations []evidencedto.Violation
@@ -58,7 +64,7 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		for _, file := range files {
 			violations, err := coresarif.ParseArchitectureViolations(file.Data)
 			if err != nil {
-				return nil, nil, fmt.Errorf("parse archtest SARIF: %w", err)
+				return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("parse archtest SARIF: %w", err)
 			}
 			for _, violation := range violations {
 				if _, duplicate := seen[violation]; duplicate {
@@ -71,8 +77,9 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		}
 	}
 
+	run := collectevidence.ArchitectureRun{SARIFDocs: sarifDocs, BuildWarning: buildWarning}
 	if len(sarifDocs) == 0 {
-		return nil, nil, nil
+		return nil, run, nil
 	}
 
 	evidence := evidencedto.Evidence{
@@ -81,5 +88,5 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		CollectedAt:  time.Now().UTC(),
 		Architecture: &evidencedto.Architecture{Violations: allViolations},
 	}
-	return &evidence, sarifDocs, nil
+	return &evidence, run, nil
 }

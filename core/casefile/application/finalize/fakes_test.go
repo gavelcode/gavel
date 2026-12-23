@@ -16,7 +16,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -27,6 +26,8 @@ type fakeCaseFileRepo struct {
 	store   map[string]casefileagg.CaseFile
 	findErr error
 	saveErr error
+
+	saveCalls int
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
@@ -38,6 +39,7 @@ func newFakeCaseFileRepo() *fakeCaseFileRepo {
 func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.saveCalls++
 	if r.saveErr != nil {
 		return r.saveErr
 	}
@@ -58,24 +60,20 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFi
 	return caseFile, nil
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, errNotFound
+type fakeDeltaWriter struct {
+	lastCaseFileID  string
+	lastWritten     *finalize.Counters
+	lastFingerprint map[string]bool
+	calls           int
+	err             error
 }
 
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
-}
-
-type fakeCounterWriter struct {
-	lastCaseFileID string
-	lastWritten    *finalize.Counters
-	err            error
-}
-
-func (w *fakeCounterWriter) WriteCounters(_ context.Context, caseFileID string, counters finalize.Counters) error {
+func (w *fakeDeltaWriter) WriteDelta(_ context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
+	w.calls++
 	w.lastCaseFileID = caseFileID
 	c := counters
 	w.lastWritten = &c
+	w.lastFingerprint = newFingerprints
 	return w.err
 }
 

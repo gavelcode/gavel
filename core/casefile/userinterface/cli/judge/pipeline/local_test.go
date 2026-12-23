@@ -21,6 +21,7 @@ import (
 	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -596,4 +597,47 @@ func TestRunLocal_AnIncompleteTestRunFailsTheTestsRuling(t *testing.T) {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+func projectWithNewCodeCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRepository) aggregates.Project {
+	t.Helper()
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."))
+	require.NoError(t, err)
+	rule, err := gatepolicy.NewRule("new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 100))
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	project.EnforceGate(gate, time.Now())
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	return project
+}
+
+func TestRunLocal_UnmeasuredNewCodeFailsAProjectWithANewCodeCoverageRule(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := projectWithNewCodeCoverageGate(t, projectRepo)
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NewCodeUnmeasured: true}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.Verdict)
+	var detail string
+	for _, ruling := range result.Rulings {
+		if ruling.Subtype == "new_code_coverage" {
+			detail = ruling.Detail
+		}
+	}
+	assert.Equal(t, "coverage was not measured: "+string(valueobjects.CoverageNewCodeUndetermined), detail)
+}
+
+func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatRule(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := projectWithCoverageGate(t, projectRepo)
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NewCodeUnmeasured: true}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
 }

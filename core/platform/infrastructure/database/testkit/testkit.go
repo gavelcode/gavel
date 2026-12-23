@@ -62,7 +62,7 @@ const truncateSQL = `
 	TRUNCATE gavelspace_projects, gavelspaces,
 	         pleadings,
 	         rulings,
-	         architecture_violations, tool_execution_failures, new_code_coverage_data,
+	         architecture_violations, tool_execution_failures, license_dependencies, new_code_coverage_data,
 	         coverage_by_language, coverage_data,
 	         findings, evidences, casefile_file_coverage, casefiles,
 	         project_baselines, project_quality_gate_rules, project_languages, projects,

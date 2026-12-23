@@ -53,6 +53,8 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 			return gen.CreateCaseFile404JSONResponse(httpx.NewProblem(http.StatusNotFound, "project not found")), nil
 		case apperr.Validation:
 			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}
@@ -85,6 +87,8 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 			return gen.IngestCaseFileEvidence404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 		case apperr.Validation:
 			return gen.IngestCaseFileEvidence400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.IngestCaseFileEvidence409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}
@@ -163,7 +167,7 @@ func mapFinalizeError(err error) (gen.FinalizeCaseFileResponseObject, error) {
 	case apperr.NotFound:
 		return gen.FinalizeCaseFile404JSONResponse{NotFoundJSONResponse: httpx.NotFound("case file not found")}, nil
 	case apperr.Conflict:
-		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, "case file already judged")), nil
+		return gen.FinalizeCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 	case apperr.Validation:
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	default:

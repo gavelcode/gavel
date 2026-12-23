@@ -141,48 +141,82 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
+	if buildWarning == "" {
+		buildWarning = architecture.buildWarning
+	}
+	if buildWarning != "" {
+		evidences = append(evidences, failedBuildEvidence())
+	}
+
 	coverageByFile, err := h.coverageByFile(rawLCOV)
 	if err != nil {
 		return Result{}, err
 	}
 
-	var nccPercent float64
-	if !cmd.Quick() && rawLCOV != nil && h.ingestNCC != nil && h.changedLines != nil {
-		cl, clErr := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
-		if clErr == nil && len(cl) > 0 {
-			nccCmd, cmdErr := ingestncc.NewCommand(rawLCOV, cl)
-			if cmdErr == nil {
-				nccRes, nccErr := h.ingestNCC.Execute(ctx, nccCmd)
-				if nccErr == nil {
-					nccPercent = nccRes.Percent
-					evidences = append(evidences, nccRes.Evidence)
-				}
-			}
-		}
+	newCode, err := h.collectNewCode(ctx, cmd, rawLCOV, &evidences)
+	if err != nil {
+		return Result{}, err
 	}
 
 	return Result{
-		Evidences:       evidences,
-		FindingsCount:   findingsCount,
-		ViolationsCount: architecture.newCount,
-		CovPercent:      covPercent,
-		NCCPercent:      nccPercent,
-		CoverageByFile:  coverageByFile,
-		RawSARIF:        rawSARIF,
-		RawLCOV:         rawLCOV,
-		SARIFDocs:       sarifDocs,
-		Findings:        allFindings,
-		Fingerprints:    evidencedto.ExtractFingerprints(allFindings),
-		Violations:      evidencedto.ExtractViolations(architecture.newOnly),
-		ArchIDs:         architecture.ids,
-		ArchEvidence:    architecture.full,
-		ArchDelta:       architecture.delta,
-		BuildWarning:    buildWarning,
-		CoverageWarning: coverageWarning,
-		NoCoverageData:  !cmd.Quick() && rawLCOV == nil,
-		Tests:           tests,
-		UnanalyzedTools: unanalyzedTools,
+		Evidences:         evidences,
+		FindingsCount:     findingsCount,
+		ViolationsCount:   architecture.newCount,
+		CovPercent:        covPercent,
+		NCCPercent:        newCode.percent,
+		NewCodeUnmeasured: newCode.unmeasured,
+		CoverageByFile:    coverageByFile,
+		RawSARIF:          rawSARIF,
+		RawLCOV:           rawLCOV,
+		SARIFDocs:         sarifDocs,
+		Findings:          allFindings,
+		Fingerprints:      evidencedto.ExtractFingerprints(allFindings),
+		Violations:        evidencedto.ExtractViolations(architecture.newOnly),
+		ArchIDs:           architecture.ids,
+		ArchEvidence:      architecture.full,
+		ArchDelta:         architecture.delta,
+		BuildWarning:      buildWarning,
+		CoverageWarning:   coverageWarning,
+		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
+		Tests:             tests,
+		UnanalyzedTools:   unanalyzedTools,
 	}, nil
+}
+
+type newCodeOutcome struct {
+	percent    float64
+	unmeasured bool
+}
+
+func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
+	if cmd.Quick() || rawLCOV == nil || h.ingestNCC == nil || h.changedLines == nil {
+		return newCodeOutcome{}, nil
+	}
+	changed, known := h.knownChangedLines(ctx, cmd)
+	if !known {
+		return newCodeOutcome{unmeasured: true}, nil
+	}
+	if len(changed) == 0 {
+		return newCodeOutcome{}, nil
+	}
+	nccCmd, err := ingestncc.NewCommand(rawLCOV, changed)
+	if err != nil {
+		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
+	}
+	nccRes, err := h.ingestNCC.Execute(ctx, nccCmd)
+	if err != nil {
+		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
+	}
+	*evidences = append(*evidences, nccRes.Evidence)
+	return newCodeOutcome{percent: nccRes.Percent}, nil
+}
+
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
+	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
+	if err != nil {
+		return nil, false
+	}
+	return changed, true
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) []evidencedto.Evidence {
@@ -268,32 +302,47 @@ func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, er
 	return evidencedto.FileCoverageFromPerLine(perLine), nil
 }
 
+func failedBuildEvidence() evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     evidence.SubtypeToolExecution.String(),
+		Source:      "bazel",
+		CollectedAt: time.Now(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
+			Tool:       "bazel",
+			Reason:     "some targets failed to build, so they were not analyzed",
+			Provenance: evidence.ProvenanceCatalog.String(),
+		}}},
+	}
+}
+
 type architectureOutcome struct {
-	newOnly  *evidencedto.Evidence
-	full     *evidencedto.Evidence
-	newCount int
-	ids      []string
-	delta    classifyarch.Result
+	buildWarning string
+	newOnly      *evidencedto.Evidence
+	full         *evidencedto.Evidence
+	newCount     int
+	ids          []string
+	delta        classifyarch.Result
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
 	if h.architecture == nil {
 		return architectureOutcome{}, nil
 	}
-	archEv, _, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
+	archEv, run, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 	if err != nil {
 		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
 	if archEv == nil {
-		return architectureOutcome{}, nil
+		return architectureOutcome{buildWarning: run.BuildWarning}, nil
 	}
 
 	violations := evidencedto.ExtractViolations(archEv)
 	outcome := architectureOutcome{
-		newOnly:  archEv,
-		full:     archEv,
-		newCount: len(violations),
-		ids:      evidencedto.ExtractArchIDs(violations),
+		buildWarning: run.BuildWarning,
+		newOnly:      archEv,
+		full:         archEv,
+		newCount:     len(violations),
+		ids:          evidencedto.ExtractArchIDs(violations),
 	}
 
 	if !cmd.Absolute() {

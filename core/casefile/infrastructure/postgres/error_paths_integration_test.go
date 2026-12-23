@@ -10,7 +10,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -189,10 +188,7 @@ func TestRepoSaveReturnsErrorOnRulingsInsertFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "ruling-fail", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), nil, &verdictRes, false,
-	)
+	caseFile, err := judgedCaseFile(t, repo, caseFile, verdictRes)
 	require.NoError(t, err)
 
 	_, err = testDB.ExecContext(ctx,
@@ -317,10 +313,7 @@ func TestRepoFindByIDReturnsErrorOnCorruptedVerdictTime(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "verdict-corrupt", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), nil, &verdictRes, false,
-	)
+	caseFile, err := judgedCaseFile(t, repo, caseFile, verdictRes)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, caseFile))
 
@@ -342,10 +335,7 @@ func TestRepoFindByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "rulings-fail", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), nil, &verdictRes, false,
-	)
+	caseFile, err := judgedCaseFile(t, repo, caseFile, verdictRes)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, caseFile))
 
@@ -447,51 +437,6 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 	})
 
 	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
-	assert.Error(t, err)
-}
-
-func TestRepoFindByProjectReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-
-	caseFile := newTestCaseFile(t, project.ID(), "proj-cancel", "main")
-	require.NoError(t, repo.Save(context.Background(), caseFile))
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := repo.FindByProject(ctx, project.ID())
-	assert.Error(t, err)
-}
-
-func TestRepoFindByProjectReturnsErrorOnCorruptedStartedAt(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "started-corrupt", "main")
-	require.NoError(t, repo.Save(ctx, caseFile))
-
-	_, err := testDB.ExecContext(ctx,
-		"UPDATE casefiles SET started_at = 'not-a-date' WHERE id = ?",
-		caseFile.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = repo.FindByProject(ctx, project.ID())
-	assert.Error(t, err)
-}
-
-func TestRepoFindLatestByBranchReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := repo.FindLatestByBranch(ctx, project.ID(), "main")
 	assert.Error(t, err)
 }
 
@@ -739,10 +684,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 
 	caseFile := newTestCaseFile(t, project.ID(), "get-rulings", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), nil, &verdictRes, false,
-	)
+	caseFile, err := judgedCaseFile(t, cfRepo, caseFile, verdictRes)
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
@@ -848,10 +790,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsScanCorruption(t *testing.T) 
 
 	caseFile := newTestCaseFile(t, project.ID(), "rul-scan", "main")
 	verdictRes := newTestVerdict(t)
-	caseFile, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), nil, &verdictRes, false,
-	)
+	caseFile, err := judgedCaseFile(t, cfRepo, caseFile, verdictRes)
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 

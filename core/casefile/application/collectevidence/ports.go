@@ -38,8 +38,13 @@ type CoverageCollector interface {
 	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) (CoverageResult, error)
 }
 
+type ArchitectureRun struct {
+	SARIFDocs    [][]byte
+	BuildWarning string
+}
+
 type ArchitectureCollector interface {
-	CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, [][]byte, error)
+	CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, ArchitectureRun, error)
 }
 
 type ChangedLinesSource interface {

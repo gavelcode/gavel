@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
@@ -161,4 +163,17 @@ func newTestVerdict(t *testing.T) verdict.Result {
 	verdictRes, err := verdict.Compose([]verdict.Ruling{r1, r2}, time.Now().UTC())
 	require.NoError(t, err)
 	return verdictRes
+}
+
+func judgedCaseFile(t *testing.T, repo *casefilepostgres.Repository, caseFile casefileagg.CaseFile, judgment verdict.Result) (casefileagg.CaseFile, error) {
+	t.Helper()
+	require.NoError(t, repo.Save(context.Background(), caseFile))
+	reconstituted, err := casefileagg.ReconstituteCaseFile(
+		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1,
+	)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+	}
+	return reconstituted, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,7 +140,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 	assert.Equal(t, 1, newViolations(t, currentRun, before.Baselines[0].ArchIDs))
 
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
-	failed, err := verdict.NewOutcome("fail")
+	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
 	stored.ApplyVerdict(failed, standing.New([]string{"fp"}, standing.KnownViolations(currentRun), standing.Unmeasured()))
 	require.NoError(t, baselines.Save(context.Background(), stored))

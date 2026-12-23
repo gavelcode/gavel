@@ -9,6 +9,7 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
@@ -29,6 +30,7 @@ type CaseFile struct {
 	evidences         []evidence.Evidence
 	verdict           *verdict.Result
 	isFreshEvaluation bool
+	version           int
 	events            []event.DomainEvent
 }
 
@@ -54,7 +56,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	}, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
 	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
 		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
@@ -66,6 +68,9 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
 		return CaseFile{}, err
 	}
+	if version < 1 {
+		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
+	}
 	return CaseFile{
 		id:                caseFileID,
 		tenantID:          tenantID,
@@ -76,6 +81,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		evidences:         copyEvidences(evidences),
 		verdict:           verdict,
 		isFreshEvaluation: isFreshEvaluation,
+		version:           version,
 	}, nil
 }
 
@@ -92,12 +98,17 @@ func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Br
 	return nil
 }
 
-func (cf *CaseFile) AddEvidence(ev evidence.Evidence, occurredAt time.Time) error {
+func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time) error {
 	if cf.verdict != nil {
 		return fmt.Errorf("%w: cannot add evidence after judgment", ErrAlreadyJudged)
 	}
-	cf.evidences = append(cf.evidences, ev)
-	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, ev.Subtype(), ev.Origin(), occurredAt))
+	for _, held := range cf.evidences {
+		if held.ID().Equal(received.ID()) {
+			return nil
+		}
+	}
+	cf.evidences = append(cf.evidences, received)
+	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Origin(), occurredAt))
 	return nil
 }
 
@@ -118,7 +129,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	if err := cf.applyTrackingFilter(grouped, tracking); err != nil {
 		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
 	}
-	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged.unmeasuredCoverage)
+	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
 	if judged.testResult != nil {
 		rulings = append(rulings, testsRuling(*judged.testResult))
@@ -193,8 +204,17 @@ func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
 		return fmt.Errorf("%w: cannot record verdict after judgment", ErrAlreadyJudged)
 	}
 	cf.verdict = &v
-	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, v.Outcome(), v.EvaluatedAt()))
+	cf.emitVerdictEvents(v, v.Rulings(), v.EvaluatedAt())
 	return nil
+}
+
+func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
+	}
+	merged, ok := grouped[evidence.SubtypeCoverage].(coverage.Content)
+	return merged, ok, nil
 }
 
 func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {
@@ -259,13 +279,13 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[st
 	return content, nil
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, unmeasured *casefilevo.CoverageGapReason) []verdict.Ruling {
+func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, judged judgement) []verdict.Ruling {
 	rules := qg.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
 	for _, rule := range rules {
-		if unmeasured != nil && isCoverageSubtype(rule.Subtype()) {
-			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*unmeasured)))
+		if reason := judged.unmeasuredReasonFor(rule.Subtype()); reason != nil {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*reason)))
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
@@ -288,8 +308,14 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 	return rulings
 }
 
-func isCoverageSubtype(subtype evidence.Subtype) bool {
-	return subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage
+func (j judgement) unmeasuredReasonFor(subtype evidence.Subtype) *casefilevo.CoverageGapReason {
+	if j.unmeasuredCoverage != nil && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
+		return j.unmeasuredCoverage
+	}
+	if subtype == evidence.SubtypeNewCodeCoverage {
+		return j.unmeasuredNewCode
+	}
+	return nil
 }
 
 func evaluateDeltaCondition(rule qualitygate.Rule, delta *casefilevo.BaselineDelta) (bool, string) {
@@ -373,6 +399,8 @@ func (cf *CaseFile) Verdict() (verdict.Result, bool) {
 	}
 	return *cf.verdict, true
 }
+
+func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsJudged() bool { return cf.verdict != nil }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -194,7 +195,7 @@ func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithoutArchitectureFile
 	repo := env.repository()
 	stored, err := env.find(t, repo, "main")
 	require.NoError(t, err)
-	failed, err := verdict.NewOutcome("fail")
+	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
 
 	stored.ApplyVerdict(failed, standing.New([]string{"fp1"}, standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()))

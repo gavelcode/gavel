@@ -8,8 +8,8 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -18,37 +18,77 @@ var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
 var ErrCaseFileNotFound = failure.New("case file not found", failure.NotFound)
 
 type CaseFileRepository struct {
-	mu       sync.RWMutex
-	byID     map[string]casefileagg.CaseFile
-	byBranch map[branchKey][]casefileagg.CaseFile
+	mu   sync.RWMutex
+	byID map[string]casefileagg.CaseFile
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
-		byID:     make(map[string]casefileagg.CaseFile),
-		byBranch: make(map[branchKey][]casefileagg.CaseFile),
+		byID: make(map[string]casefileagg.CaseFile),
 	}
 }
 
-func (r *CaseFileRepository) Save(_ context.Context, caseFile casefileagg.CaseFile) error {
+func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	id := caseFile.ID().String()
-	r.byID[id] = caseFile
+	key := toSave.ID().String()
+	current, exists := r.byID[key]
+	if toSave.Version() == 0 && exists {
+		return casefileagg.ErrConcurrentUpdate
+	}
+	if toSave.Version() > 0 && (!exists || current.Version() != toSave.Version()) {
+		return casefileagg.ErrConcurrentUpdate
+	}
+	if err := r.rejectTakenEvidence(toSave); err != nil {
+		return err
+	}
+	next, err := advance(toSave)
+	if err != nil {
+		return fmt.Errorf("advance case file version: %w", err)
+	}
+	if toSave.Version() == 0 {
+		r.dropReplacedBy(toSave)
+	}
+	r.byID[key] = next
+	return nil
+}
 
-	key := branchKey{projectID: caseFile.ProjectID().String(), branch: caseFile.Branch()}
-	caseFiles := r.byBranch[key]
-
-	for i, cf := range caseFiles {
-		if cf.ID().Equal(caseFile.ID()) {
-			caseFiles[i] = caseFile
-			r.byBranch[key] = caseFiles
-			return nil
+func (r *CaseFileRepository) rejectTakenEvidence(toSave casefileagg.CaseFile) error {
+	for _, stored := range r.byID {
+		if stored.ID().Equal(toSave.ID()) {
+			continue
+		}
+		for _, held := range stored.Evidences() {
+			for _, wanted := range toSave.Evidences() {
+				if held.ID().Equal(wanted.ID()) {
+					return fmt.Errorf("%w: %s", casefileagg.ErrEvidenceTaken, wanted.ID())
+				}
+			}
 		}
 	}
-	r.byBranch[key] = append(caseFiles, caseFile)
 	return nil
+}
+
+func (r *CaseFileRepository) dropReplacedBy(toSave casefileagg.CaseFile) {
+	for id, stored := range r.byID {
+		if stored.ProjectID().Equal(toSave.ProjectID()) && stored.CommitSHA() == toSave.CommitSHA() {
+			delete(r.byID, id)
+		}
+	}
+}
+
+func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
+	var judged *verdict.Result
+	if v, ok := toSave.Verdict(); ok {
+		judged = &v
+	}
+	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
+		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsFreshEvaluation(), toSave.Version()+1)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+	}
+	return next, nil
 }
 
 func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
@@ -60,40 +100,4 @@ func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantI
 		return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", ErrCaseFileNotFound, caseFileID)
 	}
 	return cf, nil
-}
-
-func (r *CaseFileRepository) FindByProject(_ context.Context, projectID projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	var result []casefileagg.CaseFile
-	for _, cf := range r.byID {
-		if cf.ProjectID().Equal(projectID) {
-			result = append(result, cf)
-		}
-	}
-	return result, nil
-}
-
-func (r *CaseFileRepository) FindLatestByBranch(_ context.Context, projectID projectvo.ProjectID, branch string) (casefileagg.CaseFile, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	key := branchKey{projectID: projectID.String(), branch: branch}
-	caseFiles := r.byBranch[key]
-	if len(caseFiles) == 0 {
-		return casefileagg.CaseFile{}, fmt.Errorf("%w: project %s branch %s", ErrCaseFileNotFound, projectID, branch)
-	}
-
-	return latestByStartedAt(caseFiles), nil
-}
-
-func latestByStartedAt(caseFiles []casefileagg.CaseFile) casefileagg.CaseFile {
-	latest := caseFiles[0]
-	for _, cf := range caseFiles[1:] {
-		if cf.StartedAt().After(latest.StartedAt()) {
-			latest = cf
-		}
-	}
-	return latest
 }

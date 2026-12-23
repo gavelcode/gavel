@@ -42,59 +42,83 @@ func TestCaseFileRepositoryFindByIDNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
 }
 
-func TestCaseFileRepositoryFindByProject(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	projectID := mustGenerateProjectID(t)
-	cf1 := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
-	cf2 := newCaseFileWithProject(t, projectID, "def456", "main", time.Now().UTC())
-	require.NoError(t, repo.Save(ctx, cf1))
-	require.NoError(t, repo.Save(ctx, cf2))
-
-	results, err := repo.FindByProject(ctx, projectID)
-	require.NoError(t, err)
-	assert.Len(t, results, 2)
-}
-
-func TestCaseFileRepositoryFindLatestByBranch(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	projectID := mustGenerateProjectID(t)
-	earlier := newCaseFileWithProject(t, projectID, "aaa", "main", time.Now().Add(-time.Hour))
-	later := newCaseFileWithProject(t, projectID, "bbb", "main", time.Now())
-
-	require.NoError(t, repo.Save(ctx, earlier))
-	require.NoError(t, repo.Save(ctx, later))
-
-	found, err := repo.FindLatestByBranch(ctx, projectID, "main")
-	require.NoError(t, err)
-	assert.Equal(t, later.ID(), found.ID())
-}
-
-func TestCaseFileRepositoryFindLatestByBranchNotFound(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	_, err := repo.FindLatestByBranch(ctx, mustGenerateProjectID(t), "main")
-	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
-}
-
 func TestCaseFileRepositorySaveUpdatesExisting(t *testing.T) {
 	repo := memory.NewCaseFileRepository()
 	ctx := context.Background()
 
-	caseFile := newTestCaseFile(t, "abc123", "main")
-	require.NoError(t, repo.Save(ctx, caseFile))
+	created := newTestCaseFile(t, "abc123", "main")
+	require.NoError(t, repo.Save(ctx, created))
 
-	ev := newTestEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
+	caseFile, err := repo.FindByID(ctx, testTenantID, created.ID())
+	require.NoError(t, err)
+	assert.Equal(t, 1, caseFile.Version())
+	require.NoError(t, caseFile.AddEvidence(newTestEvidence(t), time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, caseFile))
 
 	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	assert.Len(t, found.Evidences(), 1)
+	assert.Equal(t, 2, found.Version())
+}
+
+func TestCaseFileRepositorySaveRejectsANewCaseFileThatAlreadyExists(t *testing.T) {
+	repo := memory.NewCaseFileRepository()
+	ctx := context.Background()
+	created := newTestCaseFile(t, "abc123", "main")
+	require.NoError(t, repo.Save(ctx, created))
+
+	err := repo.Save(ctx, created)
+
+	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+}
+
+func TestCaseFileRepositorySaveRejectsAStaleCopy(t *testing.T) {
+	repo := memory.NewCaseFileRepository()
+	ctx := context.Background()
+	created := newTestCaseFile(t, "abc123", "main")
+	require.NoError(t, repo.Save(ctx, created))
+	first, err := repo.FindByID(ctx, testTenantID, created.ID())
+	require.NoError(t, err)
+	second, err := repo.FindByID(ctx, testTenantID, created.ID())
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, first))
+
+	err = repo.Save(ctx, second)
+
+	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+}
+
+func TestCaseFileRepositoryReplacesTheCaseFileOfTheSameCommit(t *testing.T) {
+	repo := memory.NewCaseFileRepository()
+	ctx := context.Background()
+	projectID := mustGenerateProjectID(t)
+	older := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
+	require.NoError(t, repo.Save(ctx, older))
+	olderLoaded, err := repo.FindByID(ctx, testTenantID, older.ID())
+	require.NoError(t, err)
+	newer := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
+	require.NoError(t, repo.Save(ctx, newer))
+
+	_, err = repo.FindByID(ctx, testTenantID, older.ID())
+	require.ErrorIs(t, err, memory.ErrCaseFileNotFound)
+	require.ErrorIs(t, repo.Save(ctx, olderLoaded), casefileagg.ErrConcurrentUpdate)
+	_, err = repo.FindByID(ctx, testTenantID, newer.ID())
+	assert.NoError(t, err)
+}
+
+func TestCaseFileRepositoryRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {
+	repo := memory.NewCaseFileRepository()
+	ctx := context.Background()
+	shared := newTestEvidence(t)
+	owner := newTestCaseFile(t, "aaa", "main")
+	require.NoError(t, owner.AddEvidence(shared, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, owner))
+	other := newTestCaseFile(t, "bbb", "main")
+	require.NoError(t, other.AddEvidence(shared, time.Now().UTC()))
+
+	err := repo.Save(ctx, other)
+
+	assert.ErrorIs(t, err, casefileagg.ErrEvidenceTaken)
 }
 
 func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {

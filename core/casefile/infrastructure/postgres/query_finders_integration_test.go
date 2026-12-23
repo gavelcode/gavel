@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,6 +11,9 @@ import (
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -49,7 +53,7 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 
 	var err error
 	verdict := newTestVerdict(t)
-	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &verdict, false)
+	caseFile, err = judgedCaseFile(t, cfRepo, caseFile, verdict)
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
@@ -317,4 +321,150 @@ func TestCaseFileQueryGetByIDWithCoverage(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, detail.CoveragePercent)
 	assert.InDelta(t, 80.0, *detail.CoveragePercent, 0.01)
+}
+
+func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "two-coverages", "main")
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 100), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 0), time.Now().UTC()))
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1, "the case file is listed once, not once per coverage evidence")
+	require.NotNil(t, items[0].CoveragePercent)
+	assert.InDelta(t, 50.0, *items[0].CoveragePercent, 0.001)
+	require.NotNil(t, detail.CoveragePercent)
+	assert.InDelta(t, 50.0, *detail.CoveragePercent, 0.001)
+}
+
+func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "no-coverage", "main")
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	require.NoError(t, err)
+
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].CoveragePercent)
+	assert.Nil(t, detail.CoveragePercent)
+}
+
+func manyFindingsEvidence(t *testing.T, count int) evidence.Evidence {
+	t.Helper()
+	items := make([]finding.Finding, 0, count)
+	for i := range count {
+		fp, err := finding.NewFingerprintID(fmt.Sprintf("fp-%04d", i))
+		require.NoError(t, err)
+		item, err := finding.NewFinding("pmd", "rule", finding.SeverityWarning, "src/Foo.java", i+1, "msg", fp)
+		require.NoError(t, err)
+		items = append(items, item)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, items)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func TestFindingFinderPagesEveryFindingExactlyOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewFindingFinder(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "paging", "main")
+	require.NoError(t, caseFile.AddEvidence(manyFindingsEvidence(t, 500), time.Now().UTC()))
+	require.NoError(t, cfRepo.Save(ctx, caseFile))
+
+	seen := map[string]int{}
+	for offset := 0; offset < 500; offset += 50 {
+		items, total, err := query.List(ctx, testTenantID, findinglist.Filters{}, 50, offset)
+		require.NoError(t, err)
+		require.Equal(t, 500, total)
+		for _, item := range items {
+			seen[item.FingerprintID]++
+		}
+	}
+
+	assert.Len(t, seen, 500)
+}
+
+func TestCaseFileFinderListsTheNewestStartedFirst(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	january := newCaseFileAt(t, project.ID(), "jan", "main", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+	march := newCaseFileAt(t, project.ID(), "mar", "main", time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC))
+	february := newCaseFileAt(t, project.ID(), "feb", "main", time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC))
+	for _, caseFile := range []casefileagg.CaseFile{january, march, february} {
+		require.NoError(t, cfRepo.Save(ctx, caseFile))
+	}
+
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+	assert.Equal(t, []string{"mar", "feb", "jan"}, []string{items[0].CommitSHA, items[1].CommitSHA, items[2].CommitSHA})
+}
+
+func TestCaseFileRepoLoadsEvidencesInCollectionOrder(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	earlier := evidenceCollectedAt(t, newCoverageEvidence(t), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+	later := evidenceCollectedAt(t, newArchitectureEvidence(t), time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC))
+	caseFile := newTestCaseFile(t, project.ID(), "evidence-order", "main")
+	require.NoError(t, caseFile.AddEvidence(later, time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(earlier, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	require.NoError(t, err)
+
+	loaded := found.Evidences()
+	require.Len(t, loaded, 2)
+	assert.Equal(t, earlier.ID(), loaded[0].ID())
+	assert.Equal(t, later.ID(), loaded[1].ID())
+	require.Len(t, detail.Evidences, 2)
+	assert.Equal(t, earlier.ID().String(), detail.Evidences[0].ID)
+	assert.Equal(t, later.ID().String(), detail.Evidences[1].ID)
+}
+
+func evidenceCollectedAt(t *testing.T, original evidence.Evidence, collectedAt time.Time) evidence.Evidence {
+	t.Helper()
+	ev, err := evidence.ReconstituteEvidence(original.ID(), original.Subtype(), original.Source(), original.Content(), collectedAt)
+	require.NoError(t, err)
+	return ev
 }

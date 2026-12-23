@@ -308,9 +308,9 @@ func seedCaseFileWithFindings(t *testing.T, database *database.DB, projectID pro
 	r1 := verdict.NewRuling(evidence.SubtypeCodeQuality, true, "0 errors")
 	v, err := verdict.Compose([]verdict.Ruling{r1}, now)
 	require.NoError(t, err)
-	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &v, false)
-	require.NoError(t, err)
-
 	repo := casefilepostgres.NewRepository(database)
+	require.NoError(t, repo.Save(context.Background(), caseFile))
+	caseFile, err = casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(), caseFile.StartedAt(), caseFile.Evidences(), &v, false, 1)
+	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 }

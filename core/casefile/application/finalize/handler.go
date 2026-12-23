@@ -15,7 +15,6 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -23,18 +22,18 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-type CounterWriter interface {
-	WriteCounters(ctx context.Context, caseFileID string, counters Counters) error
+type DeltaWriter interface {
+	WriteDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) error
 }
 
 type Handler struct {
-	caseFiles     casefilerepo.CaseFileRepository
-	policies      services.JudgingPolicies
-	baselines     casefilerepo.BaselineRepository
-	classify      *classify.Handler
-	judge         *judge.Handler
-	counterWriter CounterWriter
-	log           *slog.Logger
+	caseFiles   casefilerepo.CaseFileRepository
+	policies    services.JudgingPolicies
+	baselines   casefilerepo.BaselineRepository
+	classify    *classify.Handler
+	judge       *judge.Handler
+	deltaWriter DeltaWriter
+	log         *slog.Logger
 }
 
 type HandlerOption func(*Handler)
@@ -49,7 +48,7 @@ func NewHandler(
 	baselines casefilerepo.BaselineRepository,
 	classifyH *classify.Handler,
 	judgeH *judge.Handler,
-	counterWriter CounterWriter,
+	deltaWriter DeltaWriter,
 	opts ...HandlerOption,
 ) *Handler {
 	if caseFiles == nil {
@@ -68,13 +67,13 @@ func NewHandler(
 		panic("finalize: judge handler must not be nil")
 	}
 	handler := &Handler{
-		caseFiles:     caseFiles,
-		policies:      policies,
-		baselines:     baselines,
-		classify:      classifyH,
-		judge:         judgeH,
-		counterWriter: counterWriter,
-		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
+		caseFiles:   caseFiles,
+		policies:    policies,
+		baselines:   baselines,
+		classify:    classifyH,
+		judge:       judgeH,
+		deltaWriter: deltaWriter,
+		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	for _, opt := range opts {
 		opt(handler)
@@ -122,8 +121,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		archViolations = standing.KnownViolations(archIDs)
 	}
 
-	coveragePercent := extractCoveragePercent(caseFile.Evidences())
-	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence(caseFile.Evidences()) || len(cmd.FileCoverage()) > 0)
+	mergedCoverage, hasCoverageEvidence, err := caseFile.Coverage()
+	if err != nil {
+		return Result{}, fmt.Errorf("merge coverage: %w", err)
+	}
+	coveragePercent := mergedCoverage.Percent()
+	coverageMeasured := cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence || len(cmd.FileCoverage()) > 0)
 
 	var reference referenceBaseline
 	var delta Delta
@@ -164,6 +167,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		if reason := cmd.UnmeasuredCoverage(); reason != nil {
 			judgeOpts = append(judgeOpts, judge.WithUnmeasuredCoverage(*reason))
 		}
+		if reason := cmd.UnmeasuredNewCode(); reason != nil {
+			judgeOpts = append(judgeOpts, judge.WithUnmeasuredNewCode(*reason))
+		}
 		if result := cmd.TestResult(); result != nil {
 			judgeOpts = append(judgeOpts, judge.WithTestResult(*result))
 		}
@@ -187,12 +193,17 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	baselineCreated := false
 	if !cmd.Absolute() && !cmd.NoBaselineUpdate() {
 		current := h.currentStanding(ctx, fingerprints, archViolations, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage())
-		seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, verdictView.Outcome, current, reference)
-		baselineCreated = seeded && !delta.HasPrevious
+		judged, err := domainVerdict(verdictView)
+		if err != nil {
+			h.log.WarnContext(ctx, "baseline not updated", "error", err)
+		} else {
+			seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, judged, current, reference)
+			baselineCreated = seeded && !delta.HasPrevious
+		}
 	}
 
-	counters := buildCounters(caseFile.Evidences(), fingerprints, trackingPtr, delta)
-	h.writeCounters(ctx, caseFile.ID().String(), counters)
+	counters := buildCounters(coveragePercent, fingerprints, trackingPtr, delta)
+	h.writeDelta(ctx, caseFile.ID().String(), counters, newFingerprintsOf(trackingPtr, delta))
 
 	return Result{
 		CaseFileID: caseFile.ID().String(),
@@ -205,19 +216,44 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {
-	var rulings []verdict.Ruling
-	for _, r := range precomputed.Rulings {
+func domainVerdict(view judge.VerdictView) (verdict.Result, error) {
+	outcome, err := verdict.NewOutcome(view.Outcome)
+	if err != nil {
+		return verdict.Result{}, fmt.Errorf("verdict outcome: %w", err)
+	}
+	rulings := make([]verdict.Ruling, 0, len(view.Rulings))
+	for _, r := range view.Rulings {
 		subtype, err := evidence.NewSubtype(r.Subtype)
 		if err != nil {
-			return judge.VerdictView{}, nil, fmt.Errorf("ruling subtype: %w", err)
+			return verdict.Result{}, fmt.Errorf("ruling subtype: %w", err)
 		}
 		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
 	}
-
-	v, err := verdict.ReconstituteResult(precomputed.Outcome, rulings, precomputed.EvaluatedAt)
+	result, err := verdict.Declare(outcome, rulings, view.EvaluatedAt)
 	if err != nil {
-		return judge.VerdictView{}, nil, fmt.Errorf("reconstitute verdict: %w", err)
+		return verdict.Result{}, fmt.Errorf("declare verdict: %w", err)
+	}
+	return result, nil
+}
+
+func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {
+	rulingViews := make([]judge.RulingView, 0, len(precomputed.Rulings))
+	for _, r := range precomputed.Rulings {
+		rulingViews = append(rulingViews, judge.RulingView{
+			Subtype: r.Subtype,
+			Passed:  r.Passed,
+			Detail:  r.Detail,
+		})
+	}
+	view := judge.VerdictView{
+		Outcome:     precomputed.Outcome,
+		Rulings:     rulingViews,
+		EvaluatedAt: precomputed.EvaluatedAt,
+	}
+
+	v, err := domainVerdict(view)
+	if err != nil {
+		return judge.VerdictView{}, nil, err
 	}
 
 	if err := caseFile.RecordVerdict(v); err != nil {
@@ -231,29 +267,33 @@ func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefi
 		return judge.VerdictView{}, nil, fmt.Errorf("save case file: %w", err)
 	}
 
-	rulingViews := make([]judge.RulingView, 0, len(precomputed.Rulings))
-	for _, r := range precomputed.Rulings {
-		rulingViews = append(rulingViews, judge.RulingView{
-			Subtype: r.Subtype,
-			Passed:  r.Passed,
-			Detail:  r.Detail,
-		})
-	}
-
-	return judge.VerdictView{
-		Outcome:     precomputed.Outcome,
-		Rulings:     rulingViews,
-		EvaluatedAt: precomputed.EvaluatedAt,
-	}, events, nil
+	return view, events, nil
 }
 
-func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters Counters) {
-	if h.counterWriter == nil {
+func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) {
+	if h.deltaWriter == nil {
 		return
 	}
-	if err := h.counterWriter.WriteCounters(ctx, caseFileID, counters); err != nil {
-		h.log.Warn("failed to write counters", "caseFileID", caseFileID, "error", err)
+	if err := h.deltaWriter.WriteDelta(ctx, caseFileID, counters, newFingerprints); err != nil {
+		h.log.WarnContext(ctx, "failed to write delta", "caseFileID", caseFileID, "error", err)
 	}
+}
+
+func newFingerprintsOf(tracking *evidencedto.Tracking, delta Delta) map[string]bool {
+	if tracking != nil {
+		fingerprints := make(map[string]bool, len(tracking.NewFindings))
+		for _, f := range tracking.NewFindings {
+			fingerprints[f.FingerprintID] = true
+		}
+		return fingerprints
+	}
+	if delta.HasPrevious {
+		if delta.NewFingerprints == nil {
+			return map[string]bool{}
+		}
+		return delta.NewFingerprints
+	}
+	return nil
 }
 
 func buildBaselineDelta(delta Delta, coveragePercent float64, coverageMeasured bool) casefilevo.BaselineDelta {
@@ -274,27 +314,6 @@ func extractFindings(evidences []evidence.Evidence) []finding.Finding {
 		all = append(all, fc.Findings()...)
 	}
 	return all
-}
-
-const percentageMultiplier = 100
-
-func hasCoverageEvidence(evidences []evidence.Evidence) bool {
-	for _, ev := range evidences {
-		if _, ok := ev.Content().(coverage.Content); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func extractCoveragePercent(evidences []evidence.Evidence) float64 {
-	for _, ev := range evidences {
-		c, ok := ev.Content().(coverage.Content)
-		if ok && c.TotalLines() > 0 {
-			return float64(c.CoveredLines()) / float64(c.TotalLines()) * percentageMultiplier
-		}
-	}
-	return 0
 }
 
 func extractFingerprintStrings(findings []finding.Finding) []string {
@@ -329,10 +348,10 @@ func extractArchIDStrings(evidences []evidence.Evidence) ([]string, bool) {
 	return nil, false
 }
 
-func buildCounters(evidences []evidence.Evidence, fingerprints []string, tracking *evidencedto.Tracking, delta Delta) Counters {
+func buildCounters(coveragePercent float64, fingerprints []string, tracking *evidencedto.Tracking, delta Delta) Counters {
 	out := Counters{
 		FindingsCount:   len(fingerprints),
-		CoveragePercent: extractCoveragePercent(evidences),
+		CoveragePercent: coveragePercent,
 	}
 	if tracking != nil {
 		out.HasTracking = true

@@ -46,8 +46,11 @@ func validateIdentity(tenantID tenant.TenantID, branch casefilevo.Branch) error 
 	return nil
 }
 
-func (baseline *Baseline) ApplyVerdict(outcome verdict.Outcome, current standing.Standing) {
-	if outcome.ShouldRecordAsBaseline() {
+func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing) {
+	if !result.AnalysisCompleted() {
+		return
+	}
+	if result.Outcome().ShouldRecordAsBaseline() {
 		baseline.standing = current.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
 		return
 	}

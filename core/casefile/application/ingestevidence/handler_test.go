@@ -2,6 +2,8 @@ package ingestevidence_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -97,4 +101,142 @@ func newFindings(t *testing.T) evidencedto.Evidence {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+type conflictingCaseFiles struct {
+	*casefilememory.CaseFileRepository
+	conflicts int
+	saves     int
+}
+
+func (r *conflictingCaseFiles) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	r.saves++
+	if r.conflicts > 0 {
+		r.conflicts--
+		return casefileagg.ErrConcurrentUpdate
+	}
+	if err := r.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
+}
+
+func TestExecuteRetriesWhenTheCaseFileWasChangedConcurrently(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 2}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, caseFiles.saves)
+	stored := loadCaseFile(t, caseFiles.CaseFileRepository, cfID)
+	require.Len(t, stored.Evidences(), 1)
+	assert.Equal(t, []string{stored.Evidences()[0].ID().String()}, res.EvidenceIDs, "the ids reported are the ones stored")
+}
+
+func TestExecuteGivesUpWhenConflictsDoNotStop(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	assert.Equal(t, 20, caseFiles.saves)
+}
+
+func TestExecuteStopsRetryingWhenTheRequestIsCancelled(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err = handler.Execute(ctx, cmd)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Less(t, caseFiles.saves, 20)
+}
+
+func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+
+	var uploads sync.WaitGroup
+	errs := make([]error, 2)
+	for index := range errs {
+		cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+		require.NoError(t, err)
+		uploads.Add(1)
+		go func() {
+			defer uploads.Done()
+			_, errs[index] = handler.Execute(context.Background(), cmd)
+		}()
+	}
+	uploads.Wait()
+
+	require.NoError(t, errs[0])
+	require.NoError(t, errs[1])
+	assert.Len(t, loadCaseFile(t, caseFiles, cfID).Evidences(), 2)
+}
+
+func TestExecuteWithAnEvidenceIdItAlreadyHoldsChangesNothing(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	evidenceDTO := newFindings(t)
+	evidenceDTO.ID = uuid.NewString()
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{evidenceDTO.ID}, res.EvidenceIDs)
+	assert.Empty(t, res.Events)
+	assert.Len(t, loadCaseFile(t, caseFiles, cfID).Evidences(), 1)
+}
+
+func TestExecuteRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	first := seedCaseFile(t, caseFiles, projects)
+	second := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	evidenceDTO := newFindings(t)
+	evidenceDTO.ID = uuid.NewString()
+	firstCmd, err := ingestevidence.NewCommand(testTenantExternal.String(), first, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), firstCmd)
+	require.NoError(t, err)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), second, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	assert.ErrorIs(t, err, casefileagg.ErrEvidenceTaken)
+}
+
+func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id string) *casefileagg.CaseFile {
+	t.Helper()
+	parsed, err := casefilevo.ParseCaseFileID(id)
+	require.NoError(t, err)
+	found, err := caseFiles.FindByID(context.Background(), testTenantExternal, parsed)
+	require.NoError(t, err)
+	return &found
 }

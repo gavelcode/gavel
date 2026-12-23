@@ -100,6 +100,12 @@ paths:
             application/json:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
+        "409":
+          description: Another case file for the same commit was opened at the same time; try again.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
     get:
       summary: List case files (filterable)
       description: |
@@ -171,6 +177,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The case file is already judged, was changed by another request, or the evidence id belongs to another case file.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /casefiles/{id}/finalize:
     parameters:
@@ -210,7 +222,7 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: Case file is already judged.
+          description: Case file is already judged or was changed by another request.
           content:
             application/json:
               schema:

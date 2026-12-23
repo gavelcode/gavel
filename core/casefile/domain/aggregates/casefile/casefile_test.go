@@ -200,7 +200,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.evidences, tcase.verdict, false)
+			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.evidences, tcase.verdict, false, 1)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -241,11 +241,11 @@ func TestCaseFileMarkFreshEvaluation(t *testing.T) {
 func TestReconstituteCaseFilePreservesFreshEvaluation(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
-	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true)
+	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true, 1)
 	require.NoError(t, err)
 	assert.True(t, caseF.IsFreshEvaluation())
 
-	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false)
+	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 1)
 	require.NoError(t, err)
 	assert.False(t, cf2.IsFreshEvaluation())
 }
@@ -843,19 +843,38 @@ func TestCaseFileRecordVerdictEmitsEvents(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	caseF.ClearEvents()
 
-	v, err := verdict.ReconstituteResult("fail", nil, testTime)
+	rulings := []verdict.Ruling{mustRuling(t, evidence.SubtypeCodeQuality, false, "5 errors")}
+	v, err := verdict.Compose(rulings, testTime)
 	require.NoError(t, err)
 
 	err = caseF.RecordVerdict(v)
 	require.NoError(t, err)
 
 	events := caseF.Events()
-	require.Len(t, events, 1)
+	require.Len(t, events, 2)
 	rendered, ok := events[0].(casefileagg.VerdictRendered)
 	require.True(t, ok)
 	assert.True(t, caseF.ID().Equal(rendered.CaseFileID()))
 	assert.True(t, caseF.ProjectID().Equal(rendered.ProjectID()))
 	assert.Equal(t, "fail", rendered.Outcome())
+	failed, ok := events[1].(casefileagg.QualityGateFailed)
+	require.True(t, ok)
+	assert.Equal(t, []string{evidence.SubtypeCodeQuality.String()}, failed.FailingSubtypes())
+}
+
+func TestCaseFileRecordVerdictOfPassEmitsOnlyVerdictRendered(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	caseF.ClearEvents()
+
+	v, err := verdict.Compose([]verdict.Ruling{mustRuling(t, evidence.SubtypeCodeQuality, true, "")}, testTime)
+	require.NoError(t, err)
+
+	require.NoError(t, caseF.RecordVerdict(v))
+
+	events := caseF.Events()
+	require.Len(t, events, 1)
+	_, ok := events[0].(casefileagg.VerdictRendered)
+	assert.True(t, ok)
 }
 
 func TestCaseFileRecordVerdictBlocksAddEvidence(t *testing.T) {
@@ -1124,4 +1143,103 @@ func branchOrZero(value string) casefilevo.Branch {
 		return casefilevo.Branch{}
 	}
 	return branch
+}
+
+func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
+
+	verdictResult, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", verdictResult.Outcome().String())
+	newCode := rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage)
+	assert.False(t, newCode.Passed())
+	assert.Equal(t, "coverage was not measured: "+string(casefilevo.CoverageNewCodeUndetermined), newCode.Detail())
+	assert.True(t, rulingFor(verdictResult, evidence.SubtypeCoverage).Passed())
+}
+
+func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	verdictResult, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", verdictResult.Outcome().String())
+}
+
+func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	gate := gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
+
+	verdictResult, err := caseF.Judge(gate, nil, testTime, nil,
+		casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined),
+		casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoData))
+
+	require.NoError(t, err)
+	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage).Detail())
+}
+
+func TestNewCaseFileHasNeverBeenStored(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	assert.Equal(t, 0, caseF.Version())
+}
+
+func TestReconstituteCaseFileKeepsItsVersion(t *testing.T) {
+	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 4)
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, caseF.Version())
+}
+
+func TestReconstituteCaseFileRejectsAVersionBelowOne(t *testing.T) {
+	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 0)
+
+	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
+}
+
+func TestCaseFileAddEvidenceIgnoresAnEvidenceItAlreadyHolds(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	evid := mustCodeQualityEvidence(t, "pmd", testTime)
+	require.NoError(t, caseF.AddEvidence(evid, testTime))
+	caseF.ClearEvents()
+
+	err := caseF.AddEvidence(evid, testTime)
+
+	require.NoError(t, err)
+	assert.Len(t, caseF.Evidences(), 1)
+	assert.Empty(t, caseF.Events())
+}
+
+func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	evid, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, testTime)
+	require.NoError(t, err)
+	return evid
+}
+
+func TestCaseFileCoverageMergesEveryCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 100), testTime))
+	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 0), testTime))
+
+	merged, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.True(t, measured)
+	assert.Equal(t, 200, merged.TotalLines())
+	assert.InDelta(t, 50.0, merged.Percent(), 0.001)
+}
+
+func TestCaseFileCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidence(t, "pmd", testTime), testTime))
+
+	_, measured, err := caseF.Coverage()
+
+	require.NoError(t, err)
+	assert.False(t, measured)
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
@@ -605,49 +604,16 @@ func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
 	assert.Equal(t, collectevidence.CoverageWarningNone, result.CoverageWarning)
 }
 
-func TestResult_UnmeasuredCoverageNamesTheReason(t *testing.T) {
-	cases := map[collectevidence.CoverageWarning]valueobjects.CoverageGapReason{
-		collectevidence.CoverageWarningTestsFailed: valueobjects.CoverageTestsFailed,
-		collectevidence.CoverageWarningNoTests:     valueobjects.CoverageNoTests,
-		collectevidence.CoverageWarningPartial:     valueobjects.CoverageNoData,
-		collectevidence.CoverageWarningNone:        valueobjects.CoverageNoData,
-	}
-	for warning, want := range cases {
-		got, unmeasured := collectevidence.Result{NoCoverageData: true, CoverageWarning: warning}.UnmeasuredCoverage()
-
-		assert.True(t, unmeasured)
-		assert.Equal(t, want, got)
-	}
-}
-
-func TestResult_MeasuredOrSkippedCoverageIsNotUnmeasured(t *testing.T) {
-	_, unmeasured := collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed}.UnmeasuredCoverage()
-
-	assert.False(t, unmeasured)
-}
-
 func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsFailed}, false)
 
-	got, known := result.TestResult()
-
-	assert.True(t, known)
-	assert.Equal(t, valueobjects.TestsFailed, got)
+	assert.Equal(t, collectevidence.TestsFailed, result.Tests)
 }
 
 func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
 	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsIncomplete}, false)
 
-	got, known := result.TestResult()
-
-	assert.True(t, known)
-	assert.Equal(t, valueobjects.TestsIncomplete, got)
-}
-
-func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
-	_, known := collectevidence.Result{}.TestResult()
-
-	assert.False(t, known)
+	assert.Equal(t, collectevidence.TestsIncomplete, result.Tests)
 }
 
 const nccLCOV = "TN:\nSF:main.go\nDA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\nend_of_record\n"
@@ -681,9 +647,7 @@ func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("no base")})
 
 	require.NoError(t, err)
-	reason, unmeasured := result.UnmeasuredNewCode()
-	assert.True(t, unmeasured)
-	assert.Equal(t, valueobjects.CoverageNewCodeUndetermined, reason)
+	assert.True(t, result.NewCodeUnmeasured)
 	assert.Zero(t, result.NCCPercent)
 }
 
@@ -691,16 +655,14 @@ func TestExecute_NewCodeIsMeasuredWhenChangedLinesAreKnown(t *testing.T) {
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{"main.go": {1, 2, 3}}})
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{}})
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 func newCodeEvidenceOf(result collectevidence.Result) *evidencedto.NewCodeCoverage {
@@ -754,8 +716,7 @@ func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 const failedBuildReason = "some targets failed to build, so they were not analyzed"

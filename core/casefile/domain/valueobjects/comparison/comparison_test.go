@@ -57,6 +57,16 @@ func TestBetweenCountsAFindingReportedTwiceTwiceButItsFingerprintOnce(t *testing
 	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 }
 
+func TestBetweenIgnoresStoredFingerprintsThatAreNotValid(t *testing.T) {
+	reference := standingOf([]string{""}, standing.UnknownViolations(), standing.Unmeasured())
+	current := standingOf([]string{"fresh"}, standing.UnknownViolations(), standing.Unmeasured())
+
+	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "fresh")})
+
+	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Empty(t, compared.Findings().ExistingFindings())
+}
+
 func TestEveryFindingIsNewAgainstAnEmptyReference(t *testing.T) {
 	current := standingOf([]string{"a"}, standing.UnknownViolations(), standing.Unmeasured())
 

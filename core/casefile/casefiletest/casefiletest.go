@@ -65,8 +65,10 @@ type Baselines struct {
 	*memory.BaselineRepository
 	FindErr      error
 	SaveErr      error
+	StageErr     error
 	ConflictsOn  map[string]int
 	SaveAttempts map[string]int
+	StageCalls   map[string]int
 }
 
 func NewBaselines() *Baselines {
@@ -74,7 +76,19 @@ func NewBaselines() *Baselines {
 		BaselineRepository: memory.NewBaselineRepository(),
 		ConflictsOn:        make(map[string]int),
 		SaveAttempts:       make(map[string]int),
+		StageCalls:         make(map[string]int),
 	}
+}
+
+func (baselines *Baselines) Stage(ctx context.Context, staged baseline.Baseline) error {
+	baselines.StageCalls[staged.Branch().String()]++
+	if baselines.StageErr != nil {
+		return baselines.StageErr
+	}
+	if err := baselines.BaselineRepository.Stage(ctx, staged); err != nil {
+		return fmt.Errorf("stage baseline: %w", err)
+	}
+	return nil
 }
 
 func (baselines *Baselines) Save(ctx context.Context, toSave baseline.Baseline) error {

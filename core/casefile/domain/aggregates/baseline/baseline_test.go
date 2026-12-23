@@ -153,13 +153,32 @@ func TestApplyVerdictDoesNotChangeTheVersion(t *testing.T) {
 	assert.Equal(t, 4, current.Version())
 }
 
-func TestAdoptReplacesTheStandingWithThePublishedOne(t *testing.T) {
+func TestAdoptReplacesTheFindingsAndTheViolationsWithThePublishedOnes(t *testing.T) {
 	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
-	published := snap([]string{"remote"}, []string{"remote-v"}, standing.Unmeasured())
+	published := snap([]string{"remote"}, []string{"remote-v"}, coverageOf(t, 90))
 
 	current.Adopt(published)
 
 	assert.Equal(t, published, current.Standing())
+}
+
+func TestAdoptKeepsTheOwnViolationsWhenThePublishedStandingListsNone(t *testing.T) {
+	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, standing.Unmeasured()))
+
+	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
+
+	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"local-v"}, current.Standing().ViolationIDs())
+}
+
+func TestAdoptKeepsTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
+	current := seeded(t, snap([]string{"local"}, nil, coverageOf(t, 70)))
+
+	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
+
+	percent, measured := current.Standing().Coverage().Percent()
+	assert.True(t, measured)
+	assert.InDelta(t, 70, percent, 0.001)
 }
 
 func TestCompareClassifiesAgainstTheStanding(t *testing.T) {

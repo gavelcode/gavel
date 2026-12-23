@@ -250,13 +250,112 @@ func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	loaded.Adopt(plain([]string{"fp1"}, nil))
-	require.NoError(t, repo.Save(context.Background(), loaded))
+	cleared, err := baseline.Reconstitute(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp1"}, nil), loaded.Version())
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), cleared))
 
 	assert.True(t, env.exists("findings"))
 	assert.False(t, env.exists("architecture"))
 	assert.False(t, env.exists("coverage"))
 	assert.False(t, env.exists("coverage.json"))
+}
+
+func TestAdoptingAServerBaselineWithOnlyFingerprintsKeepsTheArchitectureAndCoverageFiles(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp-local"}, []string{"arch-local"}, measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
+	loaded, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	loaded.Adopt(plain([]string{"fp-server"}, nil))
+	require.NoError(t, repo.Save(context.Background(), loaded))
+
+	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
+	assert.Equal(t, "arch-local\n", env.read(t, "architecture"))
+	assert.Equal(t, "50\n", env.read(t, "coverage"))
+	assert.True(t, env.exists("coverage.json"))
+}
+
+func (env fixture) stage(t *testing.T, repo *baselinefile.Repository, staged baseline.Baseline) error {
+	t.Helper()
+	if err := repo.Stage(context.Background(), staged); err != nil {
+		return fmt.Errorf("stage baseline: %w", err)
+	}
+	return nil
+}
+
+func TestStagingOnTheDefaultBranchLeavesTheFilesUntouched(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp-local"}, []string{"arch-local"}, measured(t, 50))))
+	loaded, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	before := map[string]string{"findings": env.read(t, "findings"), "architecture": env.read(t, "architecture"), "coverage": env.read(t, "coverage")}
+
+	loaded.Adopt(standing.New([]string{"fp-server"}, nil, standing.Unmeasured()))
+	require.NoError(t, env.stage(t, repo, loaded))
+
+	for name, content := range before {
+		assert.Equal(t, content, env.read(t, name), name)
+	}
+}
+
+func TestStagingWhenThereAreNoFilesCreatesNone(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+
+	require.NoError(t, env.stage(t, repo, seeded))
+
+	_, statErr := os.Stat(env.dir())
+	assert.True(t, os.IsNotExist(statErr))
+}
+
+func TestAStagedBaselineIsWhatTheRunFinds(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+	require.NoError(t, env.stage(t, repo, seeded))
+
+	found, err := env.find(t, repo, "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
+}
+
+func TestSavingAfterStagingWritesTheMergedStandingToTheFiles(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", standing.New([]string{"fp-local"}, []string{"arch-local"}, measured(t, 50))))
+	staged, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	staged.Adopt(plain([]string{"fp-server"}, nil))
+	require.NoError(t, env.stage(t, repo, staged))
+	current, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(context.Background(), current))
+
+	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
+	assert.Equal(t, "arch-local\n", env.read(t, "architecture"))
+	assert.Equal(t, "50\n", env.read(t, "coverage"))
+}
+
+func TestAStaleCopyCannotBeStaged(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, nil)))
+	first, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	second, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+
+	require.NoError(t, env.stage(t, repo, first))
+	err = env.stage(t, repo, second)
+
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
 }
 
 func TestSavingNoFingerprintsClearsTheFindingsFile(t *testing.T) {

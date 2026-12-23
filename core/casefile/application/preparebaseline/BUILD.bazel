@@ -31,6 +31,7 @@ go_test(
     deps = [
         ":preparebaseline",
         "//core/casefile/casefiletest",
+        "//core/casefile/domain/valueobjects/standing",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",

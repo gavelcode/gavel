@@ -40,6 +40,17 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 	}
 }
 
+func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
+	if len(standing.violationIDs) > 0 {
+		return standing
+	}
+	return Standing{
+		fingerprints: standing.fingerprints,
+		violationIDs: previous.violationIDs,
+		coverage:     standing.coverage,
+	}
+}
+
 func (standing Standing) RetainingOnly(current Standing) Standing {
 	return Standing{
 		fingerprints: intersection(standing.fingerprints, current.fingerprints),

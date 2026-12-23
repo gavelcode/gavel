@@ -193,8 +193,9 @@ func TestBaselineRepositoryUpdateClearsCoverageWhenTheNewStandingHasNone(t *test
 	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, nil, coverageOf(t, 70, fileOf(t, "a.go", []int{1}, nil))))
 	loaded := loadBaseline(t, repo, project, "main")
 
-	loaded.Adopt(standing.New([]string{"fp-1"}, nil, standing.Unmeasured()))
-	require.NoError(t, repo.Save(context.Background(), loaded))
+	cleared, err := baseline.Reconstitute(loaded.TenantID(), loaded.ProjectID(), loaded.Branch(), standing.New([]string{"fp-1"}, nil, standing.Unmeasured()), loaded.Version())
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), cleared))
 
 	reloaded := loadBaseline(t, repo, project, "main")
 	assert.False(t, reloaded.Standing().Coverage().IsMeasured())

@@ -3,6 +3,7 @@ package preparebaseline
 import (
 	"context"
 
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 )
 
@@ -16,4 +17,7 @@ type RemoteBaseline struct {
 	HasPrevious      bool
 }
 
-type BaselineRepository = repositories.BaselineRepository
+type BaselineRepository interface {
+	repositories.BaselineRepository
+	Stage(ctx context.Context, staged baseline.Baseline) error
+}

@@ -62,6 +62,10 @@ func (baseline *Baseline) Adopt(published standing.Standing) {
 	baseline.standing = published.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
 }
 
+func (baseline *Baseline) Forget() {
+	baseline.standing = standing.Standing{}
+}
+
 func (baseline Baseline) Compare(fingerprints []string) tracking.IdentifierResult {
 	return tracking.ClassifyIdentifiers(fingerprints, baseline.standing.Fingerprints())
 }

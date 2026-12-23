@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -316,6 +317,7 @@ func TestExecuteFallsBackToLocalWhenTheServerHasNoBaseline(t *testing.T) {
 func TestExecuteNeverFallsBackToTheLocalBaselineWhenOnlyTheServerBaselineCounts(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	baselines.SaveAttempts = map[string]int{}
 	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{}}
 
 	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
@@ -326,6 +328,12 @@ func TestExecuteNeverFallsBackToTheLocalBaselineWhenOnlyTheServerBaselineCounts(
 	assert.False(t, result.Baselines[0].HasPrevious)
 	assert.Empty(t, result.Baselines[0].ArchIDs)
 	assert.Empty(t, result.Baselines[0].Source)
+	mainBranch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	staged, err := baselines.FindByBranch(context.Background(), testTenant, testProjectID, mainBranch)
+	require.NoError(t, err)
+	assert.True(t, staged.Standing().IsEmpty(), "the judgement that follows must not read the local baseline")
+	assert.Zero(t, baselines.SaveAttempts["main"])
 }
 
 func TestExecuteNoBaselineFirstRun(t *testing.T) {

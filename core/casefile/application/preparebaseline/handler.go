@@ -80,6 +80,9 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		}
 	}
 	if h.serverOnly {
+		if err := h.stageEmpty(ctx, tenantID, projectID, branch); err != nil {
+			h.log.WarnContext(ctx, "failed to stage the empty baseline", "error", err)
+		}
 		return ProjectBaseline{ProjectName: input.Name}
 	}
 	return h.useLocal(ctx, tenantID, projectID, branch, input)
@@ -98,6 +101,21 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 		HasPrevious:      true,
 		Source:           "server",
 	}
+}
+
+func (h *Handler) stageEmpty(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) error {
+	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
+	if errors.Is(err, baseline.ErrBaselineNotFound) {
+		own, err = baseline.Seed(tenantID, projectID, branch, standing.Standing{})
+	}
+	if err != nil {
+		return fmt.Errorf("find baseline: %w", err)
+	}
+	own.Forget()
+	if err := h.baselines.Stage(ctx, own); err != nil {
+		return fmt.Errorf("stage empty baseline: %w", err)
+	}
+	return nil
 }
 
 func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, published standing.Standing) (standing.Standing, error) {

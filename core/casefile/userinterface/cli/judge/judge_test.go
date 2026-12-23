@@ -1613,7 +1613,7 @@ func TestRun_AServerJudgesTheRunAndFailsTheCommand(t *testing.T) {
 	require.ErrorIs(t, err, ErrVerdictFail)
 	assert.Contains(t, buf.String(), "judged by the quality gate of http://gavel.example.com")
 	assert.Contains(t, buf.String(), "70% (min 80%)")
-	assert.False(t, casefiletest.HasBaseline(t, dependencies.baselines.(*casefiletest.Baselines), tenant.LocalTenantID, proj.ID(), "main"))
+	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts["main"])
 }
 
 func TestRun_AServerThatCannotJudgeFailsTheCommandWithItsReasonAndNoVerdict(t *testing.T) {

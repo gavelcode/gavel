@@ -31,6 +31,7 @@ go_test(
     deps = [
         ":preparebaseline",
         "//core/casefile/casefiletest",
+        "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/tracking",
         "//core/casefile/domain/valueobjects/verdict",

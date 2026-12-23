@@ -241,6 +241,15 @@ func TestAdoptKeepsTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
 	assert.InDelta(t, 70, percent, 0.001)
 }
 
+func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {
+	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
+
+	current.Forget()
+
+	assert.True(t, current.Standing().IsEmpty())
+	assert.Empty(t, current.Standing().ViolationIDs())
+}
+
 func TestCompareClassifiesAgainstTheStanding(t *testing.T) {
 	current := seeded(t, snap([]string{"known", "gone"}, nil, standing.Unmeasured()))
 

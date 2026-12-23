@@ -7,7 +7,24 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Card, CardHeader, CardTitle, CardContent } from "@/shared/ui/card";
 
-const SCOPES = ["ingest", "read", "admin"] as const;
+const SCOPES = [
+  {
+    name: "ingest",
+    purpose: "Submit analysis runs from CI, and read the project and baseline they need.",
+  },
+  {
+    name: "read",
+    purpose: "Read everything the API offers: projects, runs, findings, trends.",
+  },
+  {
+    name: "project_sync",
+    purpose: "Create a project and set its first quality gate: the first run against a server.",
+  },
+  {
+    name: "admin",
+    purpose: "Manage tokens, users and settings. Includes read, nothing else.",
+  },
+] as const;
 
 interface CreateTokenFormProps {
   onCreated: (result: CreateTokenResult) => void;
@@ -75,17 +92,26 @@ export function CreateTokenForm({ onCreated, onCancel }: CreateTokenFormProps) {
           </div>
           <div className="space-y-2">
             <Label>Scopes</Label>
-            <div className="flex gap-3">
-              {SCOPES.map((scope) => (
-                <label key={scope} className="flex items-center gap-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={scopes.has(scope)}
-                    onChange={() => toggleScope(scope)}
-                    className="rounded"
-                  />
-                  {scope}
-                </label>
+            <div className="space-y-2">
+              {SCOPES.map(({ name: scope, purpose }) => (
+                <div key={scope}>
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={scopes.has(scope)}
+                      onChange={() => toggleScope(scope)}
+                      aria-describedby={`token-scope-${scope}`}
+                      className="rounded"
+                    />
+                    {scope}
+                  </label>
+                  <p
+                    id={`token-scope-${scope}`}
+                    className="ml-6 text-xs text-muted-foreground"
+                  >
+                    {purpose}
+                  </p>
+                </div>
               ))}
             </div>
           </div>

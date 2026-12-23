@@ -246,7 +246,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	return ts, sessions
 }
 
-func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
+func serverModeLogin(t *testing.T, testServer *httptest.Server, scopes ...string) string {
 	t.Helper()
 	loginReq := `{"email":"` + adminEmail + `","password":"` + adminPassword + `"}`
 	resp, err := testServer.Client().Post(testServer.URL+"/api/v1/sessions", "application/json", bytes.NewBufferString(loginReq))
@@ -262,7 +262,9 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 	}
 	require.NotNil(t, sessionCookie)
 
-	tokenReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/me/tokens", bytes.NewBufferString(`{"name":"ci","scopes":["ingest","project_sync"]}`))
+	tokenBody, err := json.Marshal(map[string]any{"name": "ci", "scopes": scopes})
+	require.NoError(t, err)
+	tokenReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/me/tokens", bytes.NewBuffer(tokenBody))
 	require.NoError(t, err)
 	tokenReq.Header.Set("Content-Type", "application/json")
 	tokenReq.AddCookie(sessionCookie)
@@ -381,18 +383,18 @@ func rulingOf(t *testing.T, run judgedRun, subtype string) sendtoserver.Ruling {
 func serverUp(t *testing.T) (*httptest.Server, string, *gavelserver.Client) {
 	t.Helper()
 	testServer, _ := newServerModeServer(t)
-	token := serverModeLogin(t, testServer)
+	token := serverModeLogin(t, testServer, "ingest", "project_sync")
 	return testServer, token, newServerClient(t, testServer.URL, token)
 }
 
 func TestServerMode_SubmitAndJudge(t *testing.T) {
-	testServer, token, cli := serverUp(t)
+	testServer, _, cli := serverUp(t)
 	project := newProject(t, cli, "myapp", "", maxErrors(0))
 
 	run := submitRun(t, cli, project, runSpec{evidences: []evidencedto.Evidence{findings("warning", "fp-001")}})
 
 	assert.Equal(t, "pass", run.Verdict.Outcome)
-	stored := fetchCaseFile(t, testServer, token, run.CaseFileID)
+	stored := fetchCaseFile(t, testServer, run.CaseFileID)
 	assert.Equal(t, "pass", stored.VerdictOutcome)
 	assert.Equal(t, 1, stored.TotalFindings)
 }
@@ -598,7 +600,7 @@ func TestServerMode_ABodyFromAnOutdatedCLIIsRefusedWithAnExplanation(t *testing.
 }
 
 func TestServerMode_RoundTrip_DashboardSeesTheVerdictOfTheServer(t *testing.T) {
-	testServer, token, cli := serverUp(t)
+	testServer, _, cli := serverUp(t)
 	rule := sendtoserver.GateRule{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 80}}
 	project := newProject(t, cli, "roundtrip", "", maxErrors(0), rule)
 
@@ -608,7 +610,7 @@ func TestServerMode_RoundTrip_DashboardSeesTheVerdictOfTheServer(t *testing.T) {
 	}})
 
 	assert.Equal(t, "fail", run.Verdict.Outcome)
-	stored := fetchCaseFile(t, testServer, token, run.CaseFileID)
+	stored := fetchCaseFile(t, testServer, run.CaseFileID)
 	assert.Equal(t, "fail", stored.VerdictOutcome)
 	assert.Equal(t, 2, stored.TotalFindings)
 	assert.Equal(t, run.Verdict.Rulings, toRulings(stored))
@@ -632,11 +634,12 @@ type storedCaseFile struct {
 	} `json:"rulings"`
 }
 
-func fetchCaseFile(t *testing.T, server *httptest.Server, token, caseFileID string) storedCaseFile {
+func fetchCaseFile(t *testing.T, server *httptest.Server, caseFileID string) storedCaseFile {
 	t.Helper()
+	reader := serverModeLogin(t, server, "read")
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/api/v1/casefiles/"+caseFileID, nil)
 	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+reader)
 	resp, err := server.Client().Do(req)
 	require.NoError(t, err)
 	defer closeBody(t, resp.Body)

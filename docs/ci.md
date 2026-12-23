@@ -74,6 +74,10 @@ never does more than its owner's current role allows. A maintainer's token with
 gate; the run that creates the project or sets its first gate needs an
 administrator's token with `ingest` and `project_sync`.
 
+A token with `ingest` reads only the project and its baseline, which is what
+a run needs. `gavel trends` and the dashboard's API calls need the `read`
+scope, which `admin` includes; `project_sync` includes nothing.
+
 ## PR gating
 
 Pass PR metadata to associate the analysis with a pull request:

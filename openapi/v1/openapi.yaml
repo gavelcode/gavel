@@ -128,7 +128,12 @@ components:
     bearerToken:
       type: http
       scheme: bearer
-      description: API token issued via `POST /me/tokens`. Prefixed `gav_`.
+      description: |
+        API token issued via `POST /me/tokens`. Prefixed `gav_`. Reading
+        needs the `read` scope, which `admin` includes; `ingest` reads only
+        the project and its baseline, what submitting a run needs.
+        `GET /me` answers any valid token. A person with a session reads
+        whatever the role allows.
 
   parameters:
     Limit:

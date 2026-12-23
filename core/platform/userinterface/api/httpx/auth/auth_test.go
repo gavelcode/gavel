@@ -365,3 +365,48 @@ func TestNewMiddlewareDefaultsClock(t *testing.T) {
 
 	assert.NotNil(t, mw)
 }
+
+func TestRequireAnyScope(t *testing.T) {
+	tests := []struct {
+		name      string
+		principal *auth.Principal
+		want      int
+	}{
+		{name: "session", principal: &auth.Principal{Role: "viewer"}, want: http.StatusOK},
+		{name: "token with the first scope", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"read"}}, want: http.StatusOK},
+		{name: "token with the second scope", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"ingest"}}, want: http.StatusOK},
+		{name: "token with neither", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"project_sync"}}, want: http.StatusForbidden},
+		{name: "token without scopes", principal: &auth.Principal{ViaAPIToken: true}, want: http.StatusForbidden},
+		{name: "no principal", principal: nil, want: http.StatusUnauthorized},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(http.StatusOK)
+			})
+			handler := (&auth.Middleware{}).RequireAnyScope("read", "ingest")(inner)
+			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+			if tcase.principal != nil {
+				req = req.WithContext(auth.WithPrincipal(req.Context(), tcase.principal))
+			}
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, tcase.want, rec.Code)
+		})
+	}
+}
+
+func TestRequireAnyScopeNamesTheScopesInTheRefusal(t *testing.T) {
+	inner := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	handler := (&auth.Middleware{}).RequireAnyScope("read", "ingest")(inner)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req = req.WithContext(auth.WithPrincipal(req.Context(), &auth.Principal{ViaAPIToken: true, Scopes: []string{"project_sync"}}))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	assert.Contains(t, rec.Body.String(), "missing scope: read or ingest")
+}

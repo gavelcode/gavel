@@ -9,6 +9,13 @@
   cannot judge the run, and no longer writes `.gavel/baseline/`. Before, the
   CLI judged locally and the server stored its verdict.
   `--require-submit` is still accepted and changes nothing.
+- **Reading needs the `read` scope.** Before, any API token read everything.
+  Now `read` reads everything the API offers; `ingest` reads only
+  `GET /projects/{key}` and `GET /projects/{key}/baseline`, what a run
+  needs; `admin` includes `read` and `project_sync` includes nothing.
+  `GET /me` still answers any valid token and sessions are unchanged. Add
+  the `read` scope to the tokens that call `gavel trends`, the MCP tool
+  `gavel_trends` or any other read of the API; a `403` names the scope.
 
 ### Server
 
@@ -20,6 +27,8 @@
 - **Changed: `GET /search` only looks inside the tenant of the caller.**
   Results come projects first (by name), then case files and
   findings (most recent first), until the limit is full.
+- **Changed: the token form of the web dashboard offers the four scopes**
+  (`ingest`, `read`, `project_sync`, `admin`), each with what it is for.
 - **Added: `POST /projects/{key}/quality-gate`** sets the first gate (`201`,
   or `409` when the project has rules) with the `project_sync` scope or an
   administrator; `PUT` stays administrator only.

@@ -81,6 +81,10 @@ func (m *Middleware) RequireScopeOrRole(scope, role string) func(http.Handler) h
 }
 
 func (m *Middleware) RequireScope(scope string) func(http.Handler) http.Handler {
+	return m.RequireAnyScope(scope)
+}
+
+func (m *Middleware) RequireAnyScope(scopes ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			principal, ok := PrincipalFromContext(request.Context())
@@ -88,13 +92,17 @@ func (m *Middleware) RequireScope(scope string) func(http.Handler) http.Handler 
 				httpx.WriteProblem(writer, http.StatusUnauthorized, "unauthenticated")
 				return
 			}
-			if principal.ViaAPIToken && !slices.Contains(principal.Scopes, scope) {
-				httpx.WriteProblem(writer, http.StatusForbidden, "missing scope: "+scope)
+			if principal.ViaAPIToken && !holdsAny(principal.Scopes, scopes) {
+				httpx.WriteProblem(writer, http.StatusForbidden, "missing scope: "+strings.Join(scopes, " or "))
 				return
 			}
 			next.ServeHTTP(writer, request)
 		})
 	}
+}
+
+func holdsAny(held, wanted []string) bool {
+	return slices.ContainsFunc(wanted, func(scope string) bool { return slices.Contains(held, scope) })
 }
 
 func (m *Middleware) resolve(request *http.Request) (*Principal, error) {

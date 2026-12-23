@@ -87,3 +87,36 @@ func TestScopesGrantableTo(t *testing.T) {
 	assert.Empty(t, apitoken.Scopes{apitoken.ScopeAdmin}.GrantableTo(user.RoleViewer))
 	assert.Empty(t, apitoken.Scopes(nil).GrantableTo(user.RoleAdmin))
 }
+
+func TestScopesEffective(t *testing.T) {
+	tests := []struct {
+		name string
+		held apitoken.Scopes
+		want apitoken.Scopes
+	}{
+		{name: "admin includes read", held: apitoken.Scopes{apitoken.ScopeAdmin}, want: apitoken.Scopes{apitoken.ScopeAdmin, apitoken.ScopeRead}},
+		{name: "admin with read is not duplicated", held: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}, want: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}},
+		{name: "ingest includes nothing", held: apitoken.Scopes{apitoken.ScopeIngest}, want: apitoken.Scopes{apitoken.ScopeIngest}},
+		{name: "project_sync includes nothing", held: apitoken.Scopes{apitoken.ScopeProjectSync}, want: apitoken.Scopes{apitoken.ScopeProjectSync}},
+		{name: "read includes nothing", held: apitoken.Scopes{apitoken.ScopeRead}, want: apitoken.Scopes{apitoken.ScopeRead}},
+		{name: "no scopes stay none", held: nil, want: nil},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			got := tcase.held.Effective()
+
+			assert.Equal(t, tcase.want, got)
+		})
+	}
+}
+
+func TestScopesEffectiveDoesNotChangeTheHeldScopes(t *testing.T) {
+	held := make(apitoken.Scopes, 1, 4)
+	held[0] = apitoken.ScopeAdmin
+
+	_ = held.Effective()
+
+	assert.Equal(t, apitoken.Scopes{apitoken.ScopeAdmin}, held)
+	assert.False(t, held.Contains(apitoken.ScopeRead))
+}

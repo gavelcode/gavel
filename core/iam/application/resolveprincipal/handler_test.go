@@ -132,6 +132,27 @@ func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
 	}
 }
 
+func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testing.T) {
+	setup := newSetup(t)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	tok, err := apitoken.NewAPIToken(secret, setup.user.TenantID(), setup.user.ID(), iamtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeAdmin}, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
+		uservo.RoleAdmin, setup.user.PasswordHash(), false, true, setup.user.CreatedAt(), setup.user.LastLoginAt())
+	require.NoError(t, err)
+	require.NoError(t, setup.users.Save(context.Background(), admin))
+
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	p, err := setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"admin", "read"}, p.Scopes)
+}
+
 func TestExecuteRejectsNoCredentials(t *testing.T) {
 	setup := newSetup(t)
 	query, _ := resolveprincipal.NewQuery("", "", testTime.Add(time.Minute))

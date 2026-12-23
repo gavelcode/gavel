@@ -533,7 +533,7 @@ export interface components {
         };
         CreateTokenRequest: {
             name: string;
-            scopes: ("ingest" | "admin")[];
+            scopes: ("ingest" | "read" | "project_sync" | "admin")[];
             expires_in_days?: number;
         };
         CreatedToken: {

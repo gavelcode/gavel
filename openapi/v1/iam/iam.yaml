@@ -97,7 +97,9 @@ paths:
         The plaintext `token` is returned exactly once. Subsequent reads return
         only the metadata (id, name, prefix, scopes, dates, status). An API
         token needs the `admin` scope. Only administrators may create tokens
-        with the `admin` or `project_sync` scope.
+        with the `admin` or `project_sync` scope; `ingest` needs the
+        `maintainer` or `admin` role and `viewer` users can create `read`
+        tokens only.
       operationId: createMyToken
       tags: [tokens]
       requestBody:

@@ -65,6 +65,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 
 		authed.Group(func(ingest chi.Router) {
 			ingest.Use(authMiddleware.RequireScope(apitoken.ScopeIngest.String()))
+			ingest.Use(authMiddleware.RequireRole(user.RoleMaintainer.String(), user.RoleAdmin.String()))
 			ingest.Use(httpx.MaxBody(maxIngestBodyBytes))
 			ingest.Post("/casefiles", wrap.CreateCaseFile)
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)
@@ -74,12 +75,14 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 
 		authed.Group(func(pullRequest chi.Router) {
 			pullRequest.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeIngest.String(), user.RoleAdmin.String()))
+			pullRequest.Use(authMiddleware.RequireRole(user.RoleMaintainer.String(), user.RoleAdmin.String()))
 			pullRequest.Use(httpx.MaxBody(maxIngestBodyBytes))
 			pullRequest.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
 		})
 
 		authed.Group(func(projectSync chi.Router) {
 			projectSync.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeProjectSync.String(), user.RoleAdmin.String()))
+			projectSync.Use(authMiddleware.RequireRole(user.RoleMaintainer.String(), user.RoleAdmin.String()))
 			projectSync.Post("/projects", wrap.CreateProject)
 		})
 

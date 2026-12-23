@@ -61,6 +61,7 @@ paths:
         `POST /casefiles/{id}/evidence` call appends evidence; the verdict
         is computed when classify + judge run (today done implicitly after
         the final evidence upload — see `final` on the evidence endpoint).
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: createCaseFile
       tags: [casefiles]
       parameters:
@@ -154,6 +155,7 @@ paths:
         The CLI parses SARIF / LCOV / archtest output locally and posts a
         JSON DTO here. Future binary-blob upload variants will live at a
         separate endpoint to keep this one's contract small.
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: ingestCaseFileEvidence
       tags: [casefiles]
       requestBody:
@@ -198,6 +200,7 @@ paths:
 
         Calling finalize twice on the same case file returns a 409
         because the aggregate refuses to be judged twice.
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: finalizeCaseFile
       tags: [casefiles]
       requestBody:

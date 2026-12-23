@@ -28,6 +28,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     post:
       summary: File a new pleading against the project
+      description: |
+        Not available to the `viewer` role, with a session or with a token it owns.
       operationId: fileProjectPleading
       tags: [pleadings]
       requestBody:

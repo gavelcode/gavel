@@ -52,6 +52,14 @@
 
 ### API
 
+- **Breaking: read-only users can no longer submit results.** No route that
+  writes accepts a `viewer`, with a session or with a token whose owner is
+  one today, whatever its scopes; only their own credentials
+  (`/me/password`, `/me/tokens`) and closing the session stay open. A
+  `viewer` can create `read` tokens only, and `ingest` needs the
+  `maintainer` or `admin` role. CI tokens that belong to a read-only user
+  stop working. **Action required:** create the CI token with a maintainer
+  or an administrator.
 - **Fixed: API token scopes are enforced on administration routes.** A route
   reserved to administrators needs the `admin` role and, for an API token, the
   `admin` scope; `POST /me/tokens`, `DELETE /me/tokens/{id}` and

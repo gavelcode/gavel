@@ -17,6 +17,9 @@
   whole error under the same reference; errors with a known kind answer
   `400`, `403`, `404` or `409` with their message, and a panic in a handler
   answers the same `500`. The web shows the reason of `4xx` answers.
+- **Changed: `GET /search` only looks inside the tenant of the caller.**
+  Results come projects first (by name), then case files and
+  findings (most recent first), until the limit is full.
 - **Added: `POST /projects/{key}/quality-gate`** sets the first gate (`201`,
   or `409` when the project has rules) with the `project_sync` scope or an
   administrator; `PUT` stays administrator only.

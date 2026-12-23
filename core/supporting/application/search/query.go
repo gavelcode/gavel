@@ -6,19 +6,24 @@ import (
 )
 
 type Query struct {
-	text  string
-	limit int
+	tenantID string
+	text     string
+	limit    int
 }
 
-func NewQuery(text string, limit int) (Query, error) {
+func NewQuery(tenantID, text string, limit int) (Query, error) {
+	if strings.TrimSpace(tenantID) == "" {
+		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
+	}
 	if strings.TrimSpace(text) == "" {
 		return Query{}, fmt.Errorf("%w: text must not be empty", ErrInvalidQuery)
 	}
 	if limit <= 0 {
 		return Query{}, fmt.Errorf("%w: limit must be positive", ErrInvalidQuery)
 	}
-	return Query{text: text, limit: limit}, nil
+	return Query{tenantID: tenantID, text: text, limit: limit}, nil
 }
 
-func (q Query) Text() string { return q.text }
-func (q Query) Limit() int   { return q.limit }
+func (q Query) TenantID() string { return q.tenantID }
+func (q Query) Text() string     { return q.text }
+func (q Query) Limit() int       { return q.limit }

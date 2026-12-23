@@ -34,6 +34,7 @@ go_test(
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",

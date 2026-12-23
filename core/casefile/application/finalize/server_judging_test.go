@@ -216,25 +216,27 @@ func ruling(t *testing.T, result finalize.Result, subtype string) finalize.Rulin
 	return finalize.RulingView{}
 }
 
-func TestExecuteFailsALicenseRuleWithoutLicenseEvidenceWhenSubmittedEvidenceIsRequired(t *testing.T) {
-	env := newEnvironment()
-	project := projectWithGate(t, env, gateOf(t, ruleOf(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"}))))
+func TestExecuteFailsALicenseRuleWithoutLicenseEvidenceWhenThePolicyDemandsEvidence(t *testing.T) {
+	demanding := newDemandingEnvironment()
+	project := projectWithGate(t, demanding, gateOf(t, ruleOf(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"}))))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	lenientEnv := newEnvironment()
+	lenientEnv.seed(t, project)
 
-	required := finalizeCaseFile(t, env, caseF, finalize.WithSubmittedEvidenceRequired())
-	lenient := finalizeCaseFile(t, env, mustCaseFileWithFindings(t, project.ID(), "main", nil))
+	required := finalizeCaseFile(t, demanding, caseF)
+	lenient := finalizeCaseFile(t, lenientEnv, mustCaseFileWithFindings(t, project.ID(), "main", nil))
 
 	assert.Equal(t, "fail", required.Verdict.Outcome)
 	assert.Equal(t, "no license evidence was submitted", ruling(t, required, "license").Detail)
 	assert.Equal(t, "pass", lenient.Verdict.Outcome, "locally a license rule without evidence keeps passing")
 }
 
-func TestExecuteFailsACoverageRuleWithoutCoverageEvidenceWhenSubmittedEvidenceIsRequired(t *testing.T) {
-	env := newEnvironment()
+func TestExecuteFailsACoverageRuleWithoutCoverageEvidenceWhenThePolicyDemandsEvidence(t *testing.T) {
+	env := newDemandingEnvironment()
 	project := projectWithGate(t, env, coverageGate(t))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-	result := finalizeCaseFile(t, env, caseF, finalize.WithSubmittedEvidenceRequired())
+	result := finalizeCaseFile(t, env, caseF)
 
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 	assert.Equal(t, "no coverage evidence was submitted", ruling(t, result, "coverage").Detail)
@@ -273,7 +275,7 @@ func TestNewCommandRejectsWhatTheClientReportedThatItDoesNotKnow(t *testing.T) {
 }
 
 func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
-	env := newEnvironment()
+	env := newDemandingEnvironment()
 	project := projectWithGate(t, env, coverageGate(t))
 	cases := map[string]struct {
 		reported finalize.Reported
@@ -288,7 +290,7 @@ func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-			result := finalizeCaseFile(t, env, caseF, finalize.WithReported(tcase.reported), finalize.WithSubmittedEvidenceRequired())
+			result := finalizeCaseFile(t, env, caseF, finalize.WithReported(tcase.reported))
 
 			assert.Equal(t, "fail", result.Verdict.Outcome)
 			assert.Equal(t, tcase.detail, ruling(t, result, tcase.subtype).Detail)

@@ -9,7 +9,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -55,13 +54,6 @@ func (ref referenceBaseline) compareViolations(ids []string) tracking.Identifier
 		return tracking.ClassifyIdentifiers(ids, nil)
 	}
 	return ref.baseline.CompareViolations(ids)
-}
-
-func (ref referenceBaseline) classify(findings []finding.Finding) tracking.Result {
-	if !ref.found {
-		return baseline.Baseline{}.Classify(findings)
-	}
-	return ref.baseline.Classify(findings)
 }
 
 func (ref referenceBaseline) deltaOf(measured measurements) Delta {

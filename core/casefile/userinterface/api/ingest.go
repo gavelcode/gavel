@@ -118,7 +118,6 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	}
 	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(),
 		finalize.WithReported(reported),
-		finalize.WithSubmittedEvidenceRequired(),
 	)
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil

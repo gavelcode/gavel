@@ -3,7 +3,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "valueobjects",
     srcs = [
-        "baseline_delta.go",
         "baseline_recording.go",
         "branch.go",
         "casefile_id.go",
@@ -22,7 +21,6 @@ go_library(
 go_test(
     name = "valueobjects_test",
     srcs = [
-        "baseline_delta_test.go",
         "baseline_recording_test.go",
         "branch_test.go",
         "casefile_id_test.go",

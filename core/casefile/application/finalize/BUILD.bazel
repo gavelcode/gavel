@@ -24,6 +24,7 @@ go_library(
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/architecture",
         "//core/casefile/domain/valueobjects/evidence/finding",

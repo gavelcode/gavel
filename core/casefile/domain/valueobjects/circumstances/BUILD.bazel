@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "circumstances",
+    srcs = ["circumstances.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/standing",
+    ],
+)
+
+go_test(
+    name = "circumstances_test",
+    srcs = ["circumstances_test.go"],
+    deps = [
+        ":circumstances",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/standing",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

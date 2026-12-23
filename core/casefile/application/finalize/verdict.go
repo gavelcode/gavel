@@ -6,61 +6,28 @@ import (
 	"time"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, measured measurements, reference referenceBaseline, delta Delta, absolute bool) (ruling, error) {
+func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, reference referenceBaseline, absolute bool) (ruling, error) {
 	var classified *tracking.Result
+	circumstance := cmd.circumstances()
 	if !absolute {
-		result := reference.classify(extractFindings(run.caseFile.Evidences()))
-		classified = &result
+		compared, err := run.caseFile.ComparedWith(reference.standing())
+		if err != nil {
+			return ruling{}, fmt.Errorf("judge: compare with the baseline: %w", err)
+		}
+		findings := compared.Findings()
+		classified = &findings
+		circumstance = circumstance.ComparedWith(reference.standing())
 	}
-	result, err := run.caseFile.Judge(
-		run.policy.Gate(),
-		classified,
-		time.Now().UTC(),
-		baselineDeltaOf(absolute, delta, measured),
-		judgeOptions(cmd, reference, measured, absolute)...,
-	)
+	result, err := run.caseFile.Judge(run.policy.Gate(), circumstance, time.Now().UTC())
 	if err != nil {
 		return ruling{}, fmt.Errorf("judge: execute judge: %w", err)
 	}
 	return h.save(ctx, &run.caseFile, result, classified, "judge: save case file")
-}
-
-func baselineDeltaOf(absolute bool, delta Delta, measured measurements) *casefilevo.BaselineDelta {
-	if absolute {
-		return nil
-	}
-	var previousCoverage *float64
-	if delta.PreviousCoveragePercent != nil && measured.coverageMeasured {
-		previousCoverage = delta.PreviousCoveragePercent
-	}
-	baselineDelta := casefilevo.NewBaselineDelta(delta.FixedCount, delta.FixedViolationsCount, previousCoverage, measured.coveragePercent)
-	return &baselineDelta
-}
-
-func judgeOptions(cmd Command, reference referenceBaseline, measured measurements, absolute bool) []casefileagg.JudgeOption {
-	var options []casefileagg.JudgeOption
-	if reason := cmd.UnmeasuredCoverage(); reason != nil {
-		options = append(options, casefileagg.WithUnmeasuredCoverage(*reason))
-	}
-	if reason := cmd.UnmeasuredNewCode(); reason != nil {
-		options = append(options, casefileagg.WithUnmeasuredNewCode(*reason))
-	}
-	if result := cmd.TestResult(); result != nil {
-		options = append(options, casefileagg.WithTestResult(*result))
-	}
-	if !absolute && measured.archEvaluated {
-		options = append(options, casefileagg.WithViolationTracking(reference.compareViolations(measured.archIDs)))
-	}
-	if cmd.SubmittedEvidenceRequired() {
-		options = append(options, casefileagg.WithEvidenceRequiredForEveryRule())
-	}
-	return options
 }
 
 func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judged verdict.Result, classified *tracking.Result, failure string) (ruling, error) {

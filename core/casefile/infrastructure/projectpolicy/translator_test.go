@@ -70,6 +70,24 @@ func TestNewTranslatorPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { projectpolicy.NewTranslator(nil) })
 }
 
+func TestForProjectDoesNotDemandEvidenceByDefault(t *testing.T) {
+	policy, err := newWorld().policyFor(t, gatepolicy.Policy{})
+
+	require.NoError(t, err)
+	assert.False(t, policy.Gate().DemandsEvidence())
+}
+
+func TestForProjectDemandsEvidenceWhenTheTranslatorIsAskedTo(t *testing.T) {
+	repo := projectmemory.NewProjectRepository()
+	demanding := world{repo: repo, translator: projectpolicy.NewTranslator(getpolicy.NewHandler(repo), projectpolicy.DemandingEvidence())}
+
+	policy, err := demanding.policyFor(t, policyOf(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80)))
+
+	require.NoError(t, err)
+	assert.True(t, policy.Gate().DemandsEvidence())
+	assert.Len(t, policy.Gate().Rules(), 1)
+}
+
 func TestForProjectCarriesDefaultBranch(t *testing.T) {
 	policy, err := newWorld().policyFor(t, gatepolicy.Policy{})
 

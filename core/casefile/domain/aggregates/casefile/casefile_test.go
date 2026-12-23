@@ -10,6 +10,7 @@ import (
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -17,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -280,7 +281,7 @@ func TestCaseFileAddEvidenceAfterJudge(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(evid, testTime))
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
-	_, err := caseF.Judge(qGate, nil, testTime, nil)
+	_, err := caseF.Judge(qGate, circumstances.New(), testTime)
 	require.NoError(t, err)
 
 	err = caseF.AddEvidence(evid, testTime)
@@ -295,7 +296,7 @@ func TestCaseFileJudgeSimplePass(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	verdict, err := caseF.Judge(qGate, nil, testTime, nil)
+	verdict, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdict.Outcome().String())
@@ -314,7 +315,7 @@ func TestCaseFileJudgeSimpleFail(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	verdict, err := caseF.Judge(qGate, nil, testTime, nil)
+	verdict, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", verdict.Outcome().String())
@@ -328,7 +329,7 @@ func TestCaseFileJudgeFailsOnToolExecutionFailure(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	result, err := caseF.Judge(qGate, nil, testTime, nil)
+	result, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Outcome().String())
@@ -343,7 +344,7 @@ func TestCaseFileJudgeToolExecutionRulingAlwaysPresent(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	result, err := caseF.Judge(qGate, nil, testTime, nil)
+	result, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Outcome().String())
@@ -359,7 +360,7 @@ func TestCaseFileJudgeDoesNotFailOnDegradedToolExecution(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	result, err := caseF.Judge(qGate, nil, testTime, nil)
+	result, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Outcome().String(), "an incomplete analysis must not fail the verdict")
@@ -380,7 +381,7 @@ func TestCaseFileJudgeFailsWhenHardFailureAccompaniesDegraded(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	result, err := caseF.Judge(qGate, nil, testTime, nil)
+	result, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Outcome().String(), "a genuine hard failure must still fail even when a degraded run is present")
@@ -429,10 +430,10 @@ func TestCaseFileJudgeTwice(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(evid, testTime))
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
-	_, err := caseF.Judge(qGate, nil, testTime, nil)
+	_, err := caseF.Judge(qGate, circumstances.New(), testTime)
 	require.NoError(t, err)
 
-	_, err = caseF.Judge(qGate, nil, testTime, nil)
+	_, err = caseF.Judge(qGate, circumstances.New(), testTime)
 
 	assert.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
 }
@@ -455,7 +456,7 @@ func TestCaseFileJudgeMergesMultipleEvidencesSameSubtype(t *testing.T) {
 	require.NoError(t, err)
 	qGate := mustQualityGate(t, strategy)
 
-	verdict, err := caseF.Judge(qGate, nil, testTime, nil)
+	verdict, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", verdict.Outcome().String())
@@ -474,15 +475,9 @@ func TestCaseFileJudgeWithTracking(t *testing.T) {
 	evid := mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, findings)
 	require.NoError(t, caseF.AddEvidence(evid, testTime))
 
-	tracking := tracking.NewResult(
-		[]finding.Finding{findings[0]},
-		[]finding.Finding{findings[1]},
-		0,
-	)
-
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	verdict, err := caseF.Judge(qGate, &tracking, testTime, nil)
+	verdict, err := caseF.Judge(qGate, comparedWith(fingerprintStanding("fp-existing")), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", verdict.Outcome().String())
@@ -499,7 +494,7 @@ func TestCaseFileJudgeWithoutTracking(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	verdict, err := caseF.Judge(qGate, nil, testTime, nil)
+	verdict, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", verdict.Outcome().String())
@@ -512,7 +507,7 @@ func TestCaseFileJudgeRejectsZeroEvaluatedAt(t *testing.T) {
 
 	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
 
-	_, err := caseF.Judge(qGate, nil, time.Time{}, nil)
+	_, err := caseF.Judge(qGate, circumstances.New(), time.Time{})
 	require.Error(t, err)
 }
 
@@ -538,7 +533,7 @@ func TestCaseFileJudgeEmitsEvents(t *testing.T) {
 		caseF.ClearEvents()
 
 		qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
-		_, err := caseF.Judge(qGate, nil, testTime, nil)
+		_, err := caseF.Judge(qGate, circumstances.New(), testTime)
 		require.NoError(t, err)
 
 		events := caseF.Events()
@@ -560,7 +555,7 @@ func TestCaseFileJudgeEmitsEvents(t *testing.T) {
 		caseF.ClearEvents()
 
 		qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
-		_, err := caseF.Judge(qGate, nil, testTime, nil)
+		_, err := caseF.Judge(qGate, circumstances.New(), testTime)
 		require.NoError(t, err)
 
 		events := caseF.Events()
@@ -589,7 +584,7 @@ func TestCaseFileJudgeNoEvidenceForRule(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	verdict, err := caseF.Judge(qGate, nil, testTime, nil)
+	verdict, err := caseF.Judge(qGate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdict.Outcome().String())
@@ -609,10 +604,7 @@ func TestCaseFileJudgeMinResolvedPasses(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	deltaValue := casefilevo.NewBaselineDelta(3, 0, nil, 0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(fingerprintStanding("gone-1", "gone-2", "gone-3")), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
 }
@@ -631,10 +623,7 @@ func TestCaseFileJudgeMinResolvedFails(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	deltaValue := casefilevo.NewBaselineDelta(2, 0, nil, 0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(fingerprintStanding("gone-1", "gone-2")), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
 
@@ -646,6 +635,7 @@ func TestCaseFileJudgeMinResolvedFails(t *testing.T) {
 
 func TestCaseFileJudgeArchMinResolvedFails(t *testing.T) {
 	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t), testTime))
 
 	rule, err := qualitygate.NewRule(
 		evidence.SubtypeArchitecture,
@@ -656,10 +646,7 @@ func TestCaseFileJudgeArchMinResolvedFails(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	deltaValue := casefilevo.NewBaselineDelta(0, 1, nil, 0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(violationStanding("gone-violation")), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
 	assert.Contains(t, v.Rulings()[0].Detail(), "resolved 1")
@@ -681,11 +668,7 @@ func TestCaseFileJudgeCoverageMinDeltaPasses(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	prev := 80.0
-	deltaValue := casefilevo.NewBaselineDelta(0, 0, &prev, 85.0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(coverageStanding(t, 80)), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
 }
@@ -706,11 +689,7 @@ func TestCaseFileJudgeCoverageMinDeltaFails(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	prev := 80.0
-	deltaValue := casefilevo.NewBaselineDelta(0, 0, &prev, 75.0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(coverageStanding(t, 80)), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
 	assert.Contains(t, v.Rulings()[0].Detail(), "coverage delta")
@@ -732,10 +711,7 @@ func TestCaseFileJudgeCoverageNoPreviousPassesDelta(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	deltaValue := casefilevo.NewBaselineDelta(0, 0, nil, 85.0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(standing.Standing{}), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
 }
@@ -757,10 +733,7 @@ func TestCaseFileJudgeCompoundFailAbsoluteAndDelta(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	deltaValue := casefilevo.NewBaselineDelta(1, 0, nil, 0)
-	delta := &deltaValue
-
-	v, err := caseF.Judge(qGate, nil, testTime, delta)
+	v, err := caseF.Judge(qGate, comparedWith(fingerprintStanding("gone-1")), testTime)
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
 
@@ -770,7 +743,7 @@ func TestCaseFileJudgeCompoundFailAbsoluteAndDelta(t *testing.T) {
 	assert.Contains(t, rulings[0].Detail(), "resolved 1")
 }
 
-func TestCaseFileJudgeNilDeltaBackwardsCompatible(t *testing.T) {
+func TestCaseFileJudgeWithoutAStandingSkipsTheComparisonConditions(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	evid := mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil)
 	require.NoError(t, caseF.AddEvidence(evid, testTime))
@@ -784,9 +757,9 @@ func TestCaseFileJudgeNilDeltaBackwardsCompatible(t *testing.T) {
 	qGate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	v, err := caseF.Judge(qGate, nil, testTime, nil)
+	v, err := caseF.Judge(qGate, circumstances.New(), testTime)
 	require.NoError(t, err)
-	assert.Equal(t, "pass", v.Outcome().String(), "no delta input means delta conditions are skipped")
+	assert.Equal(t, "pass", v.Outcome().String(), "without a standing to compare with the comparison conditions are skipped")
 }
 
 func mustMaxViolations(t *testing.T, max int) qualitygate.MaxViolations {
@@ -907,7 +880,7 @@ func TestCaseFileJudgeFailsOnBridgeFailureAndLabelsItAsBridge(t *testing.T) {
 	failed := mustFailure(t, "shellcheck", "no SARIF produced").WithProvenance(evidence.ProvenanceBridge)
 	require.NoError(t, caseF.AddEvidence(mustToolExecutionEvidence(t, "shellcheck", testTime, []toolexecution.Failure{failed}), testTime))
 
-	result, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), nil, testTime, nil)
+	result, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Outcome().String())
@@ -957,7 +930,7 @@ func TestCaseFileJudgeUnmeasuredCoverageFailsEveryCoverageRuleWithItsReason(t *t
 			caseF := mustNewCaseFile(t)
 			gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
 
-			v, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredCoverage(reason))
+			v, err := caseF.Judge(gate, circumstances.New().WithoutCoverage(reason), testTime)
 
 			require.NoError(t, err)
 			assert.Equal(t, "fail", v.Outcome().String())
@@ -975,7 +948,7 @@ func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoData))
+	v, err := caseF.Judge(gate, circumstances.New().WithoutCoverage(casefilevo.CoverageNoData), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
@@ -984,7 +957,7 @@ func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *
 func TestCaseFileJudgeWithoutTheUnmeasuredFactStillPassesARuleWithoutEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil)
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String(), "--quick: coverage skipped by request, rule not evaluated")
@@ -994,12 +967,14 @@ func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	emptyDelta := casefilevo.NewBaselineDelta(0, 0, nil, 0)
-	for name, delta := range map[string]*casefilevo.BaselineDelta{"delta mode": &emptyDelta, "absolute mode": nil} {
+	for name, circumstance := range map[string]circumstances.Circumstances{
+		"comparing mode": comparedWith(standing.Standing{}),
+		"absolute mode":  circumstances.New(),
+	} {
 		t.Run(name, func(t *testing.T) {
 			caseF := mustNewCaseFile(t)
 
-			v, err := caseF.Judge(gate, nil, testTime, delta, casefileagg.WithTestResult(casefilevo.TestsFailed))
+			v, err := caseF.Judge(gate, circumstance.WithTests(casefilevo.TestsFailed), testTime)
 
 			require.NoError(t, err)
 			assert.Equal(t, "fail", v.Outcome().String())
@@ -1014,7 +989,7 @@ func TestCaseFileJudgeIncompleteTestRunFailsTheVerdict(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, casefileagg.WithTestResult(casefilevo.TestsIncomplete))
+	v, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsIncomplete), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
@@ -1027,7 +1002,7 @@ func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, casefileagg.WithTestResult(casefilevo.TestsPassed))
+	v, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsPassed), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
@@ -1038,7 +1013,7 @@ func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil)
+	v, err := mustNewCaseFile(t).Judge(gate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	for _, ruling := range v.Rulings() {
@@ -1049,7 +1024,7 @@ func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
 func TestCaseFileJudgeFailedTestsAndUnmeasuredCoverageAreIndependentRulings(t *testing.T) {
 	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage)
 
-	v, err := mustNewCaseFile(t).Judge(gate, nil, testTime, nil, casefileagg.WithTestResult(casefilevo.TestsFailed), casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageTestsFailed))
+	v, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsFailed).WithoutCoverage(casefilevo.CoverageTestsFailed), testTime)
 
 	require.NoError(t, err)
 	assert.False(t, rulingFor(v, evidence.SubtypeTests).Passed())
@@ -1076,7 +1051,7 @@ func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testin
 	caseF := mustNewCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
 
-	verdictResult, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+	verdictResult, err := caseF.Judge(gate, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", verdictResult.Outcome().String())
@@ -1089,7 +1064,7 @@ func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testin
 func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	verdictResult, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+	verdictResult, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdictResult.Outcome().String())
@@ -1099,9 +1074,7 @@ func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) 
 	caseF := mustNewCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
 
-	verdictResult, err := caseF.Judge(gate, nil, testTime, nil,
-		casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined),
-		casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoData))
+	verdictResult, err := caseF.Judge(gate, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined).WithoutCoverage(casefilevo.CoverageNoData), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage).Detail())
@@ -1199,11 +1172,10 @@ func architectureGate(t *testing.T, max int, opts ...qualitygate.RuleOption) qua
 func TestCaseFileJudgeCountsOnlyTheViolationsTheBaselineDoesNotKnow(t *testing.T) {
 	known := mustViolation(t, "domain-imports-nothing", "core/a", "core/b")
 	added := mustViolation(t, "domain-imports-nothing", "core/c", "core/d")
-	tracked := tracking.ClassifyIdentifiers([]string{known.ID(), added.ID()}, []string{known.ID()})
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known, added), testTime))
 
-	v, err := caseF.Judge(architectureGate(t, 0), nil, testTime, nil, casefileagg.WithViolationTracking(tracked))
+	v, err := caseF.Judge(architectureGate(t, 0), comparedWith(violationStanding(known.ID())), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(v, evidence.SubtypeArchitecture)
@@ -1213,11 +1185,10 @@ func TestCaseFileJudgeCountsOnlyTheViolationsTheBaselineDoesNotKnow(t *testing.T
 
 func TestCaseFileJudgePassesWhenEveryViolationIsAlreadyInTheBaseline(t *testing.T) {
 	known := mustViolation(t, "domain-imports-nothing", "core/a", "core/b")
-	tracked := tracking.ClassifyIdentifiers([]string{known.ID()}, []string{known.ID()})
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 
-	v, err := caseF.Judge(architectureGate(t, 0), nil, testTime, nil, casefileagg.WithViolationTracking(tracked))
+	v, err := caseF.Judge(architectureGate(t, 0), comparedWith(violationStanding(known.ID())), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(v, evidence.SubtypeArchitecture).Passed())
@@ -1225,15 +1196,14 @@ func TestCaseFileJudgePassesWhenEveryViolationIsAlreadyInTheBaseline(t *testing.
 
 func TestCaseFileJudgeFilteringViolationsThatAreAlreadyNewChangesNothing(t *testing.T) {
 	added := mustViolation(t, "domain-imports-nothing", "core/c", "core/d")
-	tracked := tracking.ClassifyIdentifiers([]string{added.ID()}, nil)
 	filtered := mustNewCaseFile(t)
 	require.NoError(t, filtered.AddEvidence(mustArchitectureEvidence(t, added), testTime))
 	unfiltered := mustNewCaseFile(t)
 	require.NoError(t, unfiltered.AddEvidence(mustArchitectureEvidence(t, added), testTime))
 
-	withTracking, err := filtered.Judge(architectureGate(t, 5), nil, testTime, nil, casefileagg.WithViolationTracking(tracked))
+	withTracking, err := filtered.Judge(architectureGate(t, 5), comparedWith(standing.Standing{}), testTime)
 	require.NoError(t, err)
-	without, err := unfiltered.Judge(architectureGate(t, 5), nil, testTime, nil)
+	without, err := unfiltered.Judge(architectureGate(t, 5), circumstances.New(), testTime)
 	require.NoError(t, err)
 
 	assert.Equal(t, rulingFor(without, evidence.SubtypeArchitecture), rulingFor(withTracking, evidence.SubtypeArchitecture))
@@ -1242,12 +1212,11 @@ func TestCaseFileJudgeFilteringViolationsThatAreAlreadyNewChangesNothing(t *test
 func TestCaseFileJudgeMergesArchitectureEvidenceBeforeFilteringIt(t *testing.T) {
 	first := mustViolation(t, "rule", "core/a", "core/b")
 	second := mustViolation(t, "rule", "core/c", "core/d")
-	tracked := tracking.ClassifyIdentifiers([]string{first.ID(), second.ID()}, []string{first.ID()})
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, first), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, second), testTime.Add(time.Second)))
 
-	v, err := caseF.Judge(architectureGate(t, 0), nil, testTime, nil, casefileagg.WithViolationTracking(tracked))
+	v, err := caseF.Judge(architectureGate(t, 0), comparedWith(violationStanding(first.ID())), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "1 violations (max 0)", rulingFor(v, evidence.SubtypeArchitecture).Detail())
@@ -1255,16 +1224,16 @@ func TestCaseFileJudgeMergesArchitectureEvidenceBeforeFilteringIt(t *testing.T) 
 
 func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.T) {
 	known := mustViolation(t, "rule", "core/a", "core/b")
-	trackedViolations := tracking.ClassifyIdentifiers([]string{known.ID()}, []string{known.ID()})
 	existing := mustFinding(t, "pmd", "rule1", finding.SeverityError, "a.go", 1, "old issue", mustFingerprintID(t, "fp-existing"))
-	trackedFindings := tracking.NewResult(nil, []finding.Finding{existing}, 0)
 	caseF := mustNewCaseFile(t)
 	caseF.MarkFreshEvaluation()
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{existing}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, mustMaxViolations(t, 0)))
 
-	v, err := caseF.Judge(gate, &trackedFindings, testTime, nil, casefileagg.WithViolationTracking(trackedViolations))
+	reference := standing.New([]string{"fp-existing"}, standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
+
+	v, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
 	require.NoError(t, err)
 	assert.False(t, rulingFor(v, evidence.SubtypeCodeQuality).Passed())
@@ -1276,9 +1245,8 @@ func TestCaseFileJudgeAFreshEvaluationEvaluatesNoDelta(t *testing.T) {
 	caseF.MarkFreshEvaluation()
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
 	rule := ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(5))
-	delta := casefilevo.NewBaselineDelta(0, 0, nil, 0)
 
-	v, err := caseF.Judge(gateOf(t, rule), nil, testTime, &delta)
+	v, err := caseF.Judge(gateOf(t, rule), comparedWith(standing.Standing{}), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(v, evidence.SubtypeCodeQuality).Passed())
@@ -1308,7 +1276,7 @@ func licenseGate(t *testing.T) qualitygate.Gate {
 func TestCaseFileJudgeFailsALicenseRuleWithoutLicenseEvidenceWhenEvidenceIsRequired(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(licenseGate(t), nil, testTime, nil, casefileagg.WithEvidenceRequiredForEveryRule())
+	v, err := caseF.Judge(licenseGate(t).DemandingEvidence(), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(v, evidence.SubtypeLicense)
@@ -1319,7 +1287,7 @@ func TestCaseFileJudgeFailsALicenseRuleWithoutLicenseEvidenceWhenEvidenceIsRequi
 func TestCaseFileJudgeLeavesALicenseRuleWithoutEvidenceAloneWhenNothingIsRequired(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(licenseGate(t), nil, testTime, nil)
+	v, err := caseF.Judge(licenseGate(t), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(v, evidence.SubtypeLicense).Passed())
@@ -1329,7 +1297,7 @@ func TestCaseFileJudgeRequiredEvidenceDoesNotFailARuleThatHasIt(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 90, testTime), testTime))
 
-	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithEvidenceRequiredForEveryRule())
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage).DemandingEvidence(), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
@@ -1338,7 +1306,7 @@ func TestCaseFileJudgeRequiredEvidenceDoesNotFailARuleThatHasIt(t *testing.T) {
 func TestCaseFileJudgeFailsACoverageRuleWithoutCoverageEvidenceWhenEvidenceIsRequired(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithEvidenceRequiredForEveryRule())
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage).DemandingEvidence(), circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(v, evidence.SubtypeCoverage)
@@ -1349,8 +1317,7 @@ func TestCaseFileJudgeFailsACoverageRuleWithoutCoverageEvidenceWhenEvidenceIsReq
 func TestCaseFileJudgeAnUnmeasuredGapOutranksTheMissingEvidenceDetail(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil,
-		casefileagg.WithEvidenceRequiredForEveryRule(), casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoTests))
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage).DemandingEvidence(), circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "coverage was not measured: no tests found", rulingFor(v, evidence.SubtypeCoverage).Detail())
@@ -1427,7 +1394,7 @@ func TestCaseFileJudgeFailsEveryRuleWhoseEvidenceWasNotSubmittedWhenEvidenceIsRe
 		t.Run(subject.name, func(t *testing.T) {
 			caseF := mustNewCaseFile(t)
 
-			v, err := caseF.Judge(subject.gate(t), nil, testTime, nil, casefileagg.WithEvidenceRequiredForEveryRule())
+			v, err := caseF.Judge(subject.gate(t).DemandingEvidence(), circumstances.New(), testTime)
 
 			require.NoError(t, err)
 			ruling := rulingFor(v, subject.subtype)
@@ -1443,7 +1410,7 @@ func TestCaseFileJudgePassesEveryRuleWhoseEvidenceIsPresentEvenWhenEmpty(t *test
 			caseF := mustNewCaseFile(t)
 			require.NoError(t, caseF.AddEvidence(subject.empty(t), testTime))
 
-			v, err := caseF.Judge(subject.gate(t), nil, testTime, nil, casefileagg.WithEvidenceRequiredForEveryRule())
+			v, err := caseF.Judge(subject.gate(t).DemandingEvidence(), circumstances.New(), testTime)
 
 			require.NoError(t, err)
 			assert.True(t, rulingFor(v, subject.subtype).Passed(), rulingFor(v, subject.subtype).Detail())
@@ -1456,7 +1423,7 @@ func TestCaseFileJudgeLeavesEveryRuleWithoutEvidenceAloneWhenNothingIsRequired(t
 		t.Run(subject.name, func(t *testing.T) {
 			caseF := mustNewCaseFile(t)
 
-			v, err := caseF.Judge(subject.gate(t), nil, testTime, nil)
+			v, err := caseF.Judge(subject.gate(t), circumstances.New(), testTime)
 
 			require.NoError(t, err)
 			assert.True(t, rulingFor(v, subject.subtype).Passed())
@@ -1464,34 +1431,127 @@ func TestCaseFileJudgeLeavesEveryRuleWithoutEvidenceAloneWhenNothingIsRequired(t
 	}
 }
 
-func TestCaseFileJudgeKeepsViolationsOfEveryArchitectureEvidenceAndOnlyDropsTheKnownOnes(t *testing.T) {
-	known := mustViolation(t, "layer", "core/a", "core/b")
-	unclassified := mustViolation(t, "layer", "core/c", "core/d")
-	tracked := tracking.ClassifyIdentifiers([]string{known.ID()}, []string{known.ID()})
-	caseF := mustNewCaseFile(t)
-	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known, unclassified), testTime))
 
-	v, err := caseF.Judge(architectureGate(t, 0), nil, testTime, nil, casefileagg.WithViolationTracking(tracked))
-
-	require.NoError(t, err)
-	ruling := rulingFor(v, evidence.SubtypeArchitecture)
-	assert.False(t, ruling.Passed(), "a violation nobody classified counts as new")
-	assert.Contains(t, ruling.Detail(), "1 violations")
+func comparedWith(reference standing.Standing) circumstances.Circumstances {
+	return circumstances.New().ComparedWith(reference)
 }
 
-func TestCaseFileJudgeKeepsFindingsNobodyClassified(t *testing.T) {
-	classified := mustFinding(t, "lint", "r1", finding.SeverityError, "a.go", 1, "known", mustFingerprintID(t, "fp-known"))
-	stray := mustFinding(t, "lint", "r2", finding.SeverityError, "b.go", 2, "stray", mustFingerprintID(t, "fp-stray"))
-	content, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{classified, stray})
+func fingerprintStanding(fingerprints ...string) standing.Standing {
+	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
+}
+
+func violationStanding(ids ...string) standing.Standing {
+	return standing.New(nil, standing.KnownViolations(ids), standing.Unmeasured())
+}
+
+func coverageStanding(t *testing.T, percent float64) standing.Standing {
+	t.Helper()
+	coverage, err := standing.NewCoverage(percent, nil)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "lint", content, testTime)
-	require.NoError(t, err)
+	return standing.New(nil, standing.UnknownViolations(), coverage)
+}
+
+func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t *testing.T) {
+	kept := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "kept", mustFingerprintID(t, "fp-kept"))
+	added := mustFinding(t, "pmd", "r2", finding.SeverityError, "b.go", 2, "added", mustFingerprintID(t, "fp-added"))
+	violation := mustViolation(t, "layer", "core/a", "core/b")
 	caseF := mustNewCaseFile(t)
-	require.NoError(t, caseF.AddEvidence(evid, testTime))
-	tracked := tracking.ClassifyFindings([]finding.Finding{classified}, []finding.FingerprintID{mustFingerprintID(t, "fp-known")})
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{kept, added}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, violation), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
+	reference := standing.New([]string{"fp-kept", "fp-gone"}, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
-	v, err := caseF.Judge(gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())), &tracked, testTime, nil)
+	compared, err := caseF.ComparedWith(reference)
 
 	require.NoError(t, err)
-	assert.False(t, rulingFor(v, evidence.SubtypeCodeQuality).Passed())
+	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Len(t, compared.Findings().ExistingFindings(), 1)
+	assert.Equal(t, 1, compared.Findings().ResolvedCount())
+	assert.True(t, compared.ViolationIsNew(violation.ID()))
+	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeArchitecture))
+	change, measured := compared.CoverageChange()
+	assert.True(t, measured)
+	assert.InDelta(t, 10.0, change, 0.001)
+}
+
+func TestCaseFileComparedWithEvidenceWithoutArchitectureOrCoverageComparesNeither(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
+	reference := standing.New(nil, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+
+	compared, err := caseF.ComparedWith(reference)
+
+	require.NoError(t, err)
+	_, evaluated := compared.Violations()
+	assert.False(t, evaluated)
+	_, measured := compared.CoverageChange()
+	assert.False(t, measured)
+}
+
+func TestCaseFileObservedStatesWhatTheEvidenceMeasured(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	first := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "one", mustFingerprintID(t, "fp-1"))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{first, first}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-1"}, observed.Fingerprints())
+	assert.True(t, observed.Violations().IsKnown())
+	assert.Empty(t, observed.Violations().IDs())
+	percent, measured := observed.Coverage().Percent()
+	assert.True(t, measured)
+	assert.InDelta(t, 80.0, percent, 0.001)
+}
+
+func TestCaseFileObservedClaimsNothingItDidNotMeasure(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.False(t, observed.Violations().IsKnown())
+	assert.False(t, observed.Coverage().IsMeasured())
+}
+
+func mustMeasured(t *testing.T, percent float64) standing.Coverage {
+	t.Helper()
+	coverage, err := standing.NewCoverage(percent, nil)
+	require.NoError(t, err)
+	return coverage
+}
+
+func TestCaseFileJudgeOnlyCountsTheFindingsTheStandingDoesNotKnow(t *testing.T) {
+	known := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "known", mustFingerprintID(t, "fp-known"))
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{known}), testTime))
+
+	v, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), comparedWith(fingerprintStanding("fp-known")), testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String())
+}
+
+func TestCaseFileJudgeAFreshEvaluationIgnoresTheStanding(t *testing.T) {
+	known := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "known", mustFingerprintID(t, "fp-known"))
+	caseF := mustNewCaseFile(t)
+	caseF.MarkFreshEvaluation()
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{known}), testTime))
+
+	v, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), comparedWith(fingerprintStanding("fp-known")), testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", v.Outcome().String())
+}
+
+func TestCaseFileJudgeDemandingEvidenceFailsTheRuleOfEvidenceThatWasNotSubmitted(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	v, err := caseF.Judge(licenseGate(t).DemandingEvidence(), circumstances.New(), testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, "no license evidence was submitted", rulingFor(v, evidence.SubtypeLicense).Detail())
 }

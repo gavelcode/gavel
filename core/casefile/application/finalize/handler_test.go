@@ -41,7 +41,11 @@ func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
 }
 
 func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.DeltaWriter) *finalize.Handler {
-	policies := judgingPolicies(env.projects)
+	var opts []projectpolicy.Option
+	if env.demandsEvidence {
+		opts = append(opts, projectpolicy.DemandingEvidence())
+	}
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects), opts...)
 	return finalize.NewHandler(cfRepo, policies, env.baselines, cw)
 }
 
@@ -598,7 +602,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
@@ -630,7 +634,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)

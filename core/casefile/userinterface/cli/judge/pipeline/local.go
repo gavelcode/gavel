@@ -20,7 +20,7 @@ func RunLocal(
 ) (Result, error) {
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
-		collected.Evidences,
+		evidencesToSend(collected),
 		collected.Fingerprints,
 		collected.ArchIDs,
 		collected.CoverageByFile,

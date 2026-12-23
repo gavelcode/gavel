@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -80,7 +81,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
-	_, err = caseFile.Judge(qualitygate.Gate{}, nil, now, nil)
+	_, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: caseFile}}

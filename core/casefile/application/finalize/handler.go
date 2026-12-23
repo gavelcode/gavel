@@ -108,7 +108,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		delta = reference.deltaOf(measured)
 	}
 
-	decided, err := h.decide(ctx, &run, cmd, measured, reference, delta, absolute)
+	decided, err := h.decide(ctx, &run, cmd, reference, absolute)
 	if err != nil {
 		return Result{}, err
 	}

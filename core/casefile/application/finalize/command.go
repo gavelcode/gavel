@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -15,19 +16,18 @@ type Reported struct {
 }
 
 type Command struct {
-	tenantID                  string
-	caseFileID                string
-	fingerprints              []string
-	archIDs                   []string
-	quick                     bool
-	absolute                  bool
-	noBaselineUpdate          bool
-	submittedEvidenceRequired bool
-	fileCoverage              []standing.FileCoverage
-	unmeasured                *casefilevo.CoverageGapReason
-	unmeasuredNewCode         *casefilevo.CoverageGapReason
-	testResult                *casefilevo.TestResult
-	reportErr                 error
+	tenantID          string
+	caseFileID        string
+	fingerprints      []string
+	archIDs           []string
+	quick             bool
+	absolute          bool
+	noBaselineUpdate  bool
+	fileCoverage      []standing.FileCoverage
+	unmeasured        *casefilevo.CoverageGapReason
+	unmeasuredNewCode *casefilevo.CoverageGapReason
+	testResult        *casefilevo.TestResult
+	reportErr         error
 }
 
 func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
@@ -85,10 +85,6 @@ func WithTestResult(result casefilevo.TestResult) Option {
 	return func(c *Command) { c.testResult = &result }
 }
 
-func WithSubmittedEvidenceRequired() Option {
-	return func(c *Command) { c.submittedEvidenceRequired = true }
-}
-
 func WithReported(reported Reported) Option {
 	return func(c *Command) {
 		if err := c.apply(reported); err != nil {
@@ -137,8 +133,21 @@ func (c Command) ArchIDs() []string                                 { return c.a
 func (c Command) Quick() bool                                       { return c.quick }
 func (c Command) Absolute() bool                                    { return c.absolute }
 func (c Command) NoBaselineUpdate() bool                            { return c.noBaselineUpdate }
-func (c Command) SubmittedEvidenceRequired() bool                   { return c.submittedEvidenceRequired }
 func (c Command) FileCoverage() []standing.FileCoverage             { return c.fileCoverage }
 func (c Command) UnmeasuredCoverage() *casefilevo.CoverageGapReason { return c.unmeasured }
 func (c Command) UnmeasuredNewCode() *casefilevo.CoverageGapReason  { return c.unmeasuredNewCode }
 func (c Command) TestResult() *casefilevo.TestResult                { return c.testResult }
+
+func (c Command) circumstances() circumstances.Circumstances {
+	circumstance := circumstances.New()
+	if c.testResult != nil {
+		circumstance = circumstance.WithTests(*c.testResult)
+	}
+	if c.unmeasured != nil {
+		circumstance = circumstance.WithoutCoverage(*c.unmeasured)
+	}
+	if c.unmeasuredNewCode != nil {
+		circumstance = circumstance.WithoutNewCodeCoverage(*c.unmeasuredNewCode)
+	}
+	return circumstance
+}

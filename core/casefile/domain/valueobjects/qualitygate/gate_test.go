@@ -171,3 +171,25 @@ func buildCoverageGate(t *testing.T, min float64) qualitygate.Gate {
 	require.NoError(t, err)
 	return gate
 }
+
+func TestDemandingEvidenceReturnsACopyThatDemandsItAndLeavesTheOriginalAlone(t *testing.T) {
+	original, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+
+	demanding := original.DemandingEvidence()
+
+	assert.True(t, demanding.DemandsEvidence())
+	assert.False(t, original.DemandsEvidence())
+}
+
+func TestDemandingEvidenceKeepsTheRulesAndDoesNotMakeTheGatesDiffer(t *testing.T) {
+	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
+	require.NoError(t, err)
+	original, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+
+	demanding := original.DemandingEvidence()
+
+	assert.Len(t, demanding.Rules(), 1)
+	assert.True(t, original.Equal(demanding))
+}

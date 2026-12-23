@@ -329,5 +329,5 @@ func mustDecode(t *testing.T, body []byte, dst any) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence())
 }

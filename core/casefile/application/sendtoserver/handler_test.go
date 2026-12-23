@@ -130,6 +130,54 @@ func TestExecute_FailsWhenTheProjectCannotBeCreated(t *testing.T) {
 	assert.NotContains(t, setup.server.calls, "open")
 }
 
+func TestExecute_UsesTheProjectAnotherRunCreatedFirst(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.found = false
+	setup.server.failAt["create"] = sendtoserver.ErrProjectAlreadyExists
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"find", "create", "find", "open", "finalize"}, setup.server.calls)
+}
+
+func TestExecute_SaysWhatIsMissingWhenTheTokenMayNotCreateTheProject(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.found = false
+	setup.server.failAt["create"] = sendtoserver.ErrForbidden
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+	assert.Contains(t, err.Error(), "the token may not create the project backend on the server: use an administrator's token with the project_sync scope, or ask an administrator to create it")
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_SaysWhatIsMissingWhenTheTokenMayNotSetTheFirstGate(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.failAt["adopt"] = sendtoserver.ErrForbidden
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithGate(gateOf("code_quality"))))
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+	assert.Contains(t, err.Error(), "the project backend has no quality gate on the server and the token may not set it: use an administrator's token with the project_sync scope, or ask an administrator to set it")
+	assert.NotContains(t, setup.server.calls, "open")
+}
+
+func TestExecute_NamesEachFailingStepOnce(t *testing.T) {
+	steps := map[string]string{"find": "fetch project", "create": "create project", "adopt": "set quality gate", "open": "open case file", "ingest": "ingest coverage evidence", "finalize": "finalize case file"}
+	for failing, text := range steps {
+		setup := newFixture(t)
+		setup.server.found = failing != "create"
+		setup.server.failAt[failing] = errServer
+
+		_, err := setup.handler.Execute(context.Background(), command(t, []evidencedto.Evidence{evidenceOf("coverage", "c")}, sendtoserver.WithGate(gateOf("code_quality"))))
+
+		require.Error(t, err, failing)
+		assert.Equal(t, text+": server unavailable", err.Error(), failing)
+	}
+}
+
 func gateOf(subtype string) sendtoserver.Gate {
 	return sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: subtype, Strategy: "zero_tolerance"}}}
 }

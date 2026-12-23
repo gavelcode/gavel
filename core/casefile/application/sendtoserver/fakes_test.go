@@ -64,6 +64,9 @@ func (s *fakeServer) FindProject(_ context.Context, key string) (sendtoserver.Pr
 
 func (s *fakeServer) CreateProject(_ context.Context, key, name, targetPattern, defaultBranch string) (sendtoserver.ProjectInfo, error) {
 	if err := s.record("create"); err != nil {
+		if errors.Is(err, sendtoserver.ErrProjectAlreadyExists) {
+			s.found = true
+		}
 		return sendtoserver.ProjectInfo{}, err
 	}
 	s.mu.Lock()

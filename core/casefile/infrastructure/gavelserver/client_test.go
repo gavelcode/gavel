@@ -655,6 +655,72 @@ func TestCreateProject_ServerError(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestCreateProject_AConflictMeansTheProjectAlreadyExists(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusConflict, map[string]any{"title": "exists"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "x", "X", "//x/...", "")
+
+	require.ErrorIs(t, err, sendtoserver.ErrProjectAlreadyExists)
+}
+
+func TestCreateProject_AForbiddenAnswerIsReportedAsSuch(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "x", "X", "//x/...", "")
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+}
+
+func TestAdoptGate_AForbiddenAnswerIsReportedAsSuch(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	err := clientOf(t, srv).AdoptGate(context.Background(), "core", sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}})
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+}
+
+func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"title": "boom"}
+	})
+	down := clientOf(t, srv)
+	srv.Close()
+	id := "00000000-0000-0000-0000-000000000003"
+	ctx := context.Background()
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}}
+	steps := map[string]func(*gavelserver.Client) error{
+		"fetch project": func(c *gavelserver.Client) error { _, err := c.FindProject(ctx, "core"); return err },
+		"create project": func(c *gavelserver.Client) error {
+			_, err := c.CreateProject(ctx, "x", "X", "//x/...", "")
+			return err
+		},
+		"set quality gate": func(c *gavelserver.Client) error { return c.AdoptGate(ctx, "core", gate) },
+		"open case file":   func(c *gavelserver.Client) error { _, err := c.OpenCaseFile(ctx, id, "abc", "main", false); return err },
+		"ingest": func(c *gavelserver.Client) error {
+			return c.IngestEvidence(ctx, id, evidencedto.Evidence{Subtype: "coverage"})
+		},
+		"finalize": func(c *gavelserver.Client) error {
+			_, err := c.Finalize(ctx, id, sendtoserver.Report{Tests: "passed"})
+			return err
+		},
+	}
+	for step, run := range steps {
+		err := run(down)
+
+		require.Error(t, err, step)
+		assert.NotContains(t, err.Error(), step+":", step)
+	}
+}
+
 func TestAdoptGate_PostsTheCompleteRules(t *testing.T) {
 	var posted map[string]any
 	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
@@ -804,7 +870,7 @@ func TestFinalize_ServerError(t *testing.T) {
 	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "finalize: status 500")
+	assert.Contains(t, err.Error(), "status 500")
 }
 
 func TestFinalize_AnOutdatedServerSaysWhy(t *testing.T) {
@@ -816,7 +882,7 @@ func TestFinalize_AnOutdatedServerSaysWhy(t *testing.T) {
 	_, err := clientOf(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "finalize: status 400")
+	assert.Contains(t, err.Error(), "status 400")
 	assert.Contains(t, err.Error(), "judges the run itself")
 }
 

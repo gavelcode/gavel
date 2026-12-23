@@ -74,10 +74,9 @@ func (h *Handler) prepareProject(ctx context.Context, cmd Command) (ProjectInfo,
 	project, err := h.server.FindProject(ctx, cmd.Project())
 	switch {
 	case errors.Is(err, ErrProjectNotFound):
-		h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
-		project, err = h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd), cmd.DefaultBranch())
+		project, err = h.createProject(ctx, cmd)
 		if err != nil {
-			return ProjectInfo{}, false, fmt.Errorf("create project: %w", err)
+			return ProjectInfo{}, false, err
 		}
 	case err != nil:
 		return ProjectInfo{}, false, fmt.Errorf("fetch project: %w", err)
@@ -89,10 +88,32 @@ func (h *Handler) prepareProject(ctx context.Context, cmd Command) (ProjectInfo,
 	if errors.Is(err, ErrGateAlreadySet) {
 		return project, false, nil
 	}
+	if errors.Is(err, ErrForbidden) {
+		return ProjectInfo{}, false, fmt.Errorf("the project %s has no quality gate on the server and the token may not set it: use an administrator's token with the project_sync scope, or ask an administrator to set it (%w)", cmd.Project(), err)
+	}
 	if err != nil {
 		return ProjectInfo{}, false, fmt.Errorf("set quality gate: %w", err)
 	}
 	return project, true, nil
+}
+
+func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, error) {
+	h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
+	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd), cmd.DefaultBranch())
+	if errors.Is(err, ErrProjectAlreadyExists) {
+		project, err = h.server.FindProject(ctx, cmd.Project())
+		if err != nil {
+			return ProjectInfo{}, fmt.Errorf("fetch project: %w", err)
+		}
+		return project, nil
+	}
+	if errors.Is(err, ErrForbidden) {
+		return ProjectInfo{}, fmt.Errorf("the token may not create the project %s on the server: use an administrator's token with the project_sync scope, or ask an administrator to create it (%w)", cmd.Project(), err)
+	}
+	if err != nil {
+		return ProjectInfo{}, fmt.Errorf("create project: %w", err)
+	}
+	return project, nil
 }
 
 func targetPatternOf(cmd Command) string {

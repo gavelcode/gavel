@@ -332,7 +332,7 @@ func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 	assert.False(t, env.exists("coverage.json"))
 }
 
-func TestAdoptingAServerBaselineWithOnlyFingerprintsKeepsTheArchitectureAndCoverageFiles(t *testing.T) {
+func TestAdoptingAServerBaselineWithOnlyFingerprintsKeepsTheArchitectureFileAndDropsTheCoverage(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
 	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
@@ -344,8 +344,8 @@ func TestAdoptingAServerBaselineWithOnlyFingerprintsKeepsTheArchitectureAndCover
 
 	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", env.read(t, "architecture"))
-	assert.Equal(t, "50\n", env.read(t, "coverage"))
-	assert.True(t, env.exists("coverage.json"))
+	assert.False(t, env.exists("coverage"))
+	assert.False(t, env.exists("coverage.json"))
 }
 
 func (env fixture) stage(t *testing.T, repo *baselinefile.Repository, staged baseline.Baseline) error {
@@ -412,7 +412,7 @@ func TestSavingAfterStagingWritesTheMergedStandingToTheFiles(t *testing.T) {
 
 	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", env.read(t, "architecture"))
-	assert.Equal(t, "50\n", env.read(t, "coverage"))
+	assert.False(t, env.exists("coverage"))
 }
 
 func TestAStaleCopyCannotBeStaged(t *testing.T) {

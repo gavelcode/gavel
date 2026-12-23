@@ -209,7 +209,7 @@ func TestExecuteAdoptingAServerBaselineWithViolationsReplacesTheOwnOnes(t *testi
 	assert.Equal(t, []string{"arch-server"}, stored.Standing().ViolationIDs())
 }
 
-func TestExecuteAdoptingAServerBaselineKeepsTheOwnCoverage(t *testing.T) {
+func TestExecuteAdoptingAServerBaselineDropsTheOwnCoverage(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	own := standing.New(standing.KnownFindings([]string{"fp-local"}), standing.UnknownViolations(), casefiletest.Measured(t, 70))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", own)
@@ -225,9 +225,8 @@ func TestExecuteAdoptingAServerBaselineKeepsTheOwnCoverage(t *testing.T) {
 	require.NoError(t, err)
 
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
-	percent, measured := stored.Standing().Coverage().Percent()
-	assert.True(t, measured)
-	assert.InDelta(t, 70, percent, 0.001)
+	_, measured := stored.Standing().Coverage().Percent()
+	assert.False(t, measured, "a run with a server never compares coverage with the local baseline")
 }
 
 func TestExecuteReportsTheAdoptedViolationsEvenWhenStagingFails(t *testing.T) {

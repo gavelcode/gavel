@@ -243,14 +243,13 @@ func TestAdoptKeepsTheOwnViolationsWhenThePublishedStandingListsNone(t *testing.
 	assert.Equal(t, []string{"local-v"}, current.Standing().ViolationIDs())
 }
 
-func TestAdoptKeepsTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
+func TestAdoptDoesNotKeepTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
 	current := seeded(t, snap([]string{"local"}, nil, coverageOf(t, 70)))
 
 	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
 
-	percent, measured := current.Standing().Coverage().Percent()
-	assert.True(t, measured)
-	assert.InDelta(t, 70, percent, 0.001)
+	_, measured := current.Standing().Coverage().Percent()
+	assert.False(t, measured)
 }
 
 func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {

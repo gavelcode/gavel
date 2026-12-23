@@ -33,6 +33,9 @@
   not the count of new ones.
 - **Fixed: `gavel_lint_file`, `gavel_findings` and `gavel_arch`** say first
   that the analysis is incomplete, and why, instead of "No findings".
+- **Fixed: a run with a server no longer shows a coverage change against
+  `.gavel/baseline/`.** The coverage of the local files was kept when the
+  server's baseline had none; now the run compares only with the server.
 
 ### Server
 

@@ -113,6 +113,7 @@ export const handlers = [
     const tool = url.searchParams.get("tool");
     const filePath = url.searchParams.get("file_path");
     const gavelspace = url.searchParams.get("gavelspace");
+    const fingerprint = url.searchParams.get("fingerprint");
 
     const allItems = [
       { gavelspace: "alpha", tool: "pmd", rule_id: "UnusedVariable", severity: "warning", file_path: "services/payment/handler.go", line: 42, message: "Variable 'x' is never used", fingerprint: "fp1", status: "new", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj" },
@@ -129,6 +130,7 @@ export const handlers = [
     if (severity) items = items.filter((i) => i.severity === severity);
     if (tool) items = items.filter((i) => i.tool === tool);
     if (filePath) items = items.filter((i) => i.file_path.includes(filePath));
+    if (fingerprint) items = items.filter((i) => i.fingerprint === fingerprint);
 
     return HttpResponse.json({ items, total: items.length });
   }),

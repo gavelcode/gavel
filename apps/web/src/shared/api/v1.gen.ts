@@ -1891,6 +1891,7 @@ export interface operations {
                 severity?: string;
                 status?: string;
                 file_path?: string;
+                fingerprint?: string;
             };
             header?: never;
             path?: never;

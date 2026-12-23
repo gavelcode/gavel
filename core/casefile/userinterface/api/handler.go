@@ -101,11 +101,12 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 
 	filters := findinglist.Filters{
-		Tool:       httpx.Deref(req.Params.Tool),
-		Severity:   httpx.Deref(req.Params.Severity),
-		Status:     httpx.Deref(req.Params.Status),
-		FilePath:   httpx.Deref(req.Params.FilePath),
-		Gavelspace: httpx.Deref(req.Params.Gavelspace),
+		Tool:        httpx.Deref(req.Params.Tool),
+		Severity:    httpx.Deref(req.Params.Severity),
+		Status:      httpx.Deref(req.Params.Status),
+		FilePath:    httpx.Deref(req.Params.FilePath),
+		Fingerprint: httpx.Deref(req.Params.Fingerprint),
+		Gavelspace:  httpx.Deref(req.Params.Gavelspace),
 	}
 	if req.Params.ProjectId != nil {
 		filters.ProjectID = req.Params.ProjectId.String()

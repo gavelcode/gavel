@@ -20,9 +20,10 @@ export function FindingDetailPage() {
   const viewerRef = useRef<HTMLDivElement>(null);
 
   const findingsQuery = useQuery({
-    queryKey: ["gavelspace-findings", name],
-    queryFn: () => findingApi.listGlobalFindings({ gavelspace: name }),
-    enabled: !!name,
+    queryKey: ["gavelspace-finding", name, findingId],
+    queryFn: () =>
+      findingApi.listGlobalFindings({ gavelspace: name, fingerprint: findingId }),
+    enabled: !!name && !!findingId,
   });
 
   const finding = findingsQuery.data?.items.find(
@@ -76,6 +77,18 @@ export function FindingDetailPage() {
     return (
       <div className="p-6">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (findingsQuery.isError) {
+    return (
+      <div className="flex flex-col gap-4 p-6">
+        <BackLink name={name} />
+        <EmptyState
+          title="Failed to load finding"
+          description={findingsQuery.error instanceof Error ? findingsQuery.error.message : "Unknown error"}
+        />
       </div>
     );
   }

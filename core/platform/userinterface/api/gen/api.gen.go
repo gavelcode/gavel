@@ -897,14 +897,15 @@ type CreateCaseFileParams struct {
 type ListFindingsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	Cursor     *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
-	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
-	CasefileId *openapi_types.UUID `form:"casefile_id,omitempty" json:"casefile_id,omitempty"`
-	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
-	Tool       *string             `form:"tool,omitempty" json:"tool,omitempty"`
-	Severity   *string             `form:"severity,omitempty" json:"severity,omitempty"`
-	Status     *string             `form:"status,omitempty" json:"status,omitempty"`
-	FilePath   *string             `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Cursor      *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	ProjectId   *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	CasefileId  *openapi_types.UUID `form:"casefile_id,omitempty" json:"casefile_id,omitempty"`
+	Gavelspace  *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
+	Tool        *string             `form:"tool,omitempty" json:"tool,omitempty"`
+	Severity    *string             `form:"severity,omitempty" json:"severity,omitempty"`
+	Status      *string             `form:"status,omitempty" json:"status,omitempty"`
+	FilePath    *string             `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string             `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
 type ListGavelspacesParams struct {
@@ -1550,6 +1551,17 @@ func (siw *ServerInterfaceWrapper) ListFindings(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "file_path"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "file_path", Err: err})
+		}
+		return
+	}
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fingerprint", r.URL.Query(), &params.Fingerprint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fingerprint"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fingerprint", Err: err})
 		}
 		return
 	}

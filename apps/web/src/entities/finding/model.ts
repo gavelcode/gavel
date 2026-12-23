@@ -24,5 +24,6 @@ export interface FindingFilters {
   severity?: Severity;
   status?: FindingStatus;
   filePath?: string;
+  fingerprint?: string;
   gavelspace?: string;
 }

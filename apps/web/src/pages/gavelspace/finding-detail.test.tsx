@@ -137,4 +137,47 @@ describe("FindingDetailPage (Phase 25)", () => {
     expect(activeRow).not.toBeNull();
     expect(scrollIntoViewMock).toHaveBeenCalled();
   });
+
+  it("asks the server for the fingerprint of the URL instead of paging the gavelspace", async () => {
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/findings", ({ request }) => {
+        asked.push(new URL(request.url).searchParams);
+        return HttpResponse.json({
+          items: [
+            {
+              tool: "pmd",
+              rule_id: "UnusedVariable",
+              severity: "warning",
+              file_path: "services/payment/handler.go",
+              line: 42,
+              message: "Variable 'x' is never used",
+              fingerprint: "fp-deep",
+              status: "new",
+              source: "lint",
+              commit_sha: "abc1234",
+              project_key: "alpha-proj",
+            },
+          ],
+          total: 1,
+        });
+      }),
+    );
+
+    renderFindingDetail("/gavelspaces/alpha/findings/fp-deep");
+
+    expect(await screen.findByText("Variable 'x' is never used")).toBeInTheDocument();
+    expect(asked.some((params) => params.get("fingerprint") === "fp-deep" && params.get("gavelspace") === "alpha")).toBe(true);
+  });
+
+  it("says the finding could not be loaded when the request fails, not that it was not found", async () => {
+    server.use(
+      http.get("/api/v1/findings", () => new HttpResponse("boom", { status: 500 })),
+    );
+
+    renderFindingDetail("/gavelspaces/alpha/findings/fp1");
+
+    expect(await screen.findByText(/failed to load finding/i)).toBeInTheDocument();
+    expect(screen.queryByText(/finding not found/i)).not.toBeInTheDocument();
+  });
 });

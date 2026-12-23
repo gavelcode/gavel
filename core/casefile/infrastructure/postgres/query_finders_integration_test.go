@@ -549,3 +549,97 @@ func TestCaseFileStoresTheTotalOfDistinctFindings(t *testing.T) {
 
 	assert.Equal(t, 2, total)
 }
+
+func saveRunWithFindings(t *testing.T, db *dbpkg.DB, owner projectvo.ProjectID, commit string, startedAt time.Time, evidences ...evidence.Evidence) casefileagg.CaseFile {
+	t.Helper()
+	caseFile := newCaseFileAt(t, owner, commit, "main", startedAt)
+	for _, ev := range evidences {
+		require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
+	}
+	require.NoError(t, casefilepostgres.NewRepository(db).Save(context.Background(), caseFile))
+	return caseFile
+}
+
+func TestFindingFinderWithoutACaseFileListsOnlyTheLatestRunOfEachProject(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	other := insertProjectKeyed(t, db, "other-project")
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	for run := range 4 {
+		saveRunWithFindings(t, db, project.ID(), fmt.Sprintf("alpha%d", run), start.Add(time.Duration(run)*time.Hour), newFindingsEvidence(t))
+	}
+	saveRunWithFindings(t, db, other.ID(), "beta0", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, db, other.ID(), "beta1", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, total)
+	require.Len(t, items, 4)
+	commits := map[string]int{}
+	for _, item := range items {
+		commits[item.CommitSHA]++
+	}
+	assert.Equal(t, map[string]int{"alpha3": 2, "beta1": 2}, commits)
+}
+
+func TestFindingFinderWithACaseFileListsThatRunEvenWhenItIsNotTheLatest(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	older := saveRunWithFindings(t, db, project.ID(), "older", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, db, project.ID(), "newer", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: older.ID().String()}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	for _, item := range items {
+		assert.Equal(t, "older", item.CommitSHA)
+	}
+}
+
+func TestFindingFinderPicksTheLatestRunBeforeApplyingTheMetadataFilters(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	saveRunWithFindings(t, db, project.ID(), "older", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, db, project.ID(), "newer", start.Add(time.Hour), repeatedFindingEvidence(t, "eslint", "fp-eslint"))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{Tool: "pmd"}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Zero(t, total)
+	assert.Empty(t, items)
+}
+
+func TestFindingFinderLatestRunRespectsTheScopeOfTheProjects(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	other := insertProjectKeyed(t, db, "other-project")
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	saveRunWithFindings(t, db, project.ID(), "alpha", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, db, other.ID(), "beta", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{ProjectIDs: []string{project.ID().String()}}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	for _, item := range items {
+		assert.Equal(t, "alpha", item.CommitSHA)
+	}
+}
+
+func TestFindingFinderFiltersByFingerprint(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveRunWithFindings(t, db, project.ID(), "only", time.Now().UTC(), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{Fingerprint: "fp-bbb"}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "fp-bbb", items[0].FingerprintID)
+	assert.Equal(t, caseFile.ID().String(), items[0].CaseFileID)
+}

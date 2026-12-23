@@ -1119,3 +1119,18 @@ func TestIngestCaseFileEvidence_ToolExecutionFailures(t *testing.T) {
 	require.True(t, ok, "expected 200, got %T", finalized)
 	assert.Equal(t, gen.Fail, judged.Verdict.Outcome, "a tool failure makes the analysis incomplete")
 }
+
+func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
+	finder := &fakeFindingFinder{items: []findinglist.FindingView{testFindingView()}, total: 1}
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, finder, &fakeGetByKeyFinder{})
+	fingerprint := "fp-wanted"
+
+	resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{
+		Params: gen.ListFindingsParams{Fingerprint: &fingerprint},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListFindings200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	assert.Equal(t, "fp-wanted", finder.filters.Fingerprint)
+}

@@ -222,7 +222,11 @@ func domainVerdict(view judge.VerdictView) (verdict.Result, error) {
 		}
 		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
 	}
-	return verdict.ReconstituteResult(view.Outcome, rulings, view.EvaluatedAt)
+	result, err := verdict.ReconstituteResult(view.Outcome, rulings, view.EvaluatedAt)
+	if err != nil {
+		return verdict.Result{}, fmt.Errorf("reconstitute verdict: %w", err)
+	}
+	return result, nil
 }
 
 func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {

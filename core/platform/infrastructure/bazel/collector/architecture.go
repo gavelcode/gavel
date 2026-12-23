@@ -24,7 +24,7 @@ func NewBazelArchitectureCollector(r AnalysisRunner) *BazelArchitectureCollector
 func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
 	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
 	if err != nil {
-		return nil, collectevidence.ArchitectureRun{}, err
+		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
 	}
 	archAspects := make([]catalog.Aspect, 0, len(selected))
 	for _, aspect := range selected {

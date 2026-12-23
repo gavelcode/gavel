@@ -1130,33 +1130,33 @@ func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testin
 	caseF := mustNewCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
 
-	v, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+	verdictResult, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
 
 	require.NoError(t, err)
-	assert.Equal(t, "fail", v.Outcome().String())
-	newCode := rulingFor(v, evidence.SubtypeNewCodeCoverage)
+	assert.Equal(t, "fail", verdictResult.Outcome().String())
+	newCode := rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage)
 	assert.False(t, newCode.Passed())
 	assert.Equal(t, "coverage was not measured: "+string(casefilevo.CoverageNewCodeUndetermined), newCode.Detail())
-	assert.True(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
+	assert.True(t, rulingFor(verdictResult, evidence.SubtypeCoverage).Passed())
 }
 
 func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 
-	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+	verdictResult, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", v.Outcome().String())
+	assert.Equal(t, "pass", verdictResult.Outcome().String())
 }
 
 func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
 
-	v, err := caseF.Judge(gate, nil, testTime, nil,
+	verdictResult, err := caseF.Judge(gate, nil, testTime, nil,
 		casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined),
 		casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoData))
 
 	require.NoError(t, err)
-	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(v, evidence.SubtypeNewCodeCoverage).Detail())
+	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage).Detail())
 }

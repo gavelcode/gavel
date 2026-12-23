@@ -192,8 +192,8 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	if cmd.Quick() || rawLCOV == nil || h.ingestNCC == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
-	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
-	if err != nil {
+	changed, known := h.knownChangedLines(ctx, cmd)
+	if !known {
 		return newCodeOutcome{unmeasured: true}, nil
 	}
 	if len(changed) == 0 {
@@ -209,6 +209,14 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	}
 	*evidences = append(*evidences, nccRes.Evidence)
 	return newCodeOutcome{percent: nccRes.Percent}, nil
+}
+
+func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
+	changed, err := h.changedLines.ChangedLines(ctx, cmd.Workspace(), cmd.DefaultBranch())
+	if err != nil {
+		return nil, false
+	}
+	return changed, true
 }
 
 func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) []evidencedto.Evidence {

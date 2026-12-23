@@ -2,6 +2,7 @@ package git_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ func runGit(t *testing.T, dir string, args ...string) string {
 		"-c", "commit.gpgsign=false",
 		"-c", "init.defaultBranch=main",
 	}, args...)
-	cmd := exec.Command("git", full...)
+	cmd := exec.CommandContext(t.Context(), "git", full...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
@@ -66,7 +67,11 @@ func repoWithBase(t *testing.T, files map[string]string) string {
 
 func changedLines(t *testing.T, workspace string) (map[string][]int, error) {
 	t.Helper()
-	return git.NewSourceContext().ChangedLines(context.Background(), workspace, "main")
+	got, err := git.NewSourceContext().ChangedLines(context.Background(), workspace, "main")
+	if err != nil {
+		return nil, fmt.Errorf("changed lines: %w", err)
+	}
+	return got, nil
 }
 
 func TestChangedLinesIgnoresNoPrefixConfig(t *testing.T) {

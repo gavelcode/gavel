@@ -1746,9 +1746,11 @@ func caseFileWithToolFailure(t *testing.T, project projectagg.Project, branch st
 func TestExecuteIncompleteAnalysisLeavesTheBaselineUntouched(t *testing.T) {
 	for name, build := range map[string]func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option){
 		"judged": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+			t.Helper()
 			return caseFileWithToolFailure(t, project, "main", []string{"fp-existing"}, false), nil
 		},
 		"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+			t.Helper()
 			return mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}), []finalize.Option{incompleteAnalysisVerdict()}
 		},
 	} {
@@ -1776,9 +1778,11 @@ func TestExecuteIncompleteAnalysisSeedsNoBaseline(t *testing.T) {
 	for _, branch := range []string{"main", "feature"} {
 		for name, build := range map[string]func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option){
 			"judged": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+				t.Helper()
 				return caseFileWithToolFailure(t, project, branch, []string{"fp-1"}, false), nil
 			},
 			"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+				t.Helper()
 				return mustCaseFileWithFindings(t, project.ID(), branch, []string{"fp-1"}), []finalize.Option{incompleteAnalysisVerdict()}
 			},
 		} {

@@ -218,6 +218,19 @@ func (who caller) canWrite() bool { return who.role == "maintainer" || who.role 
 
 func (who caller) anonymous() bool { return !who.session && !who.token }
 
+func (who caller) holds(scope string) bool {
+	if !who.token || who.scope != scope {
+		return false
+	}
+	switch scope {
+	case "read":
+		return true
+	case "ingest":
+		return who.canWrite()
+	}
+	return who.role == scopeAdmin
+}
+
 func (l level) allows(who caller) bool {
 	if l == open {
 		return true
@@ -229,15 +242,15 @@ func (l level) allows(who caller) bool {
 	case authenticated:
 		return true
 	case ingest:
-		return who.canWrite() && (who.session || who.scope == "ingest")
+		return (who.session && who.canWrite()) || who.holds("ingest")
 	case projectSync:
-		return who.canWrite() && ((who.session && who.role == scopeAdmin) || who.scope == "project_sync")
+		return (who.session && who.role == scopeAdmin) || who.holds("project_sync")
 	case pullRequest:
-		return who.canWrite() && ((who.session && who.role == scopeAdmin) || who.scope == "ingest")
+		return (who.session && who.role == scopeAdmin) || who.holds("ingest")
 	case credentials:
-		return who.session || who.scope == scopeAdmin
+		return who.session || who.holds(scopeAdmin)
 	case administrator:
-		return who.role == scopeAdmin && (who.session || who.scope == scopeAdmin)
+		return who.role == scopeAdmin && (who.session || who.holds(scopeAdmin))
 	}
 	return false
 }
@@ -382,6 +395,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	require.NoError(t, err)
 	seedUser(t, ctx, fixture.users, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
 	former := seedUser(t, ctx, fixture.users, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
+	lowered := seedUser(t, ctx, fixture.users, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
 
 	set := callerSet{credentials: map[string]credential{}}
 	add := func(who caller, apply credential) {
@@ -399,6 +413,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	viewerCookie := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	maintainerCookie := fixture.loginCookie(t, "maintainer@example.com", "maintainerpw!")
 	formerCookie := fixture.loginCookie(t, "former@example.com", "formerpw!!")
+	loweredCookie := fixture.loginCookie(t, "lowered@example.com", "loweredpw!")
 
 	add(caller{name: "nobody"}, func(*http.Request) {})
 	add(caller{name: "viewer session", session: true, role: "viewer"}, asCookie(viewerCookie))
@@ -424,6 +439,15 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	add(caller{name: "demoted administrator token admin", token: true, role: "viewer", scope: scopeAdmin}, asBearer(demotedSecret))
 	add(caller{name: "demoted administrator token ingest", token: true, role: "viewer", scope: "ingest"}, asBearer(demotedIngest))
 	add(caller{name: "demoted administrator token project_sync", token: true, role: "viewer", scope: "project_sync"}, asBearer(demotedSync))
+
+	loweredSync := fixture.issueToken(t, loweredCookie, "project_sync")
+	loweredAdmin := fixture.issueToken(t, loweredCookie, scopeAdmin)
+	maintainer, err := user.ReconstituteUser(lowered.ID(), lowered.TenantID(), lowered.Email(), lowered.DisplayName(),
+		uservo.RoleMaintainer, lowered.PasswordHash(), false, true, lowered.CreatedAt(), lowered.LastLoginAt())
+	require.NoError(t, err)
+	require.NoError(t, fixture.users.Save(ctx, maintainer))
+	add(caller{name: "demoted to maintainer token project_sync", token: true, role: "maintainer", scope: "project_sync"}, asBearer(loweredSync))
+	add(caller{name: "demoted to maintainer token admin", token: true, role: "maintainer", scope: scopeAdmin}, asBearer(loweredAdmin))
 
 	return set
 }

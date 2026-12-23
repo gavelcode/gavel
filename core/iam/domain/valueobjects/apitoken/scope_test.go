@@ -77,3 +77,13 @@ func TestScopeGrantableTo(t *testing.T) {
 		})
 	}
 }
+
+func TestScopesGrantableTo(t *testing.T) {
+	all := apitoken.Scopes{apitoken.ScopeIngest, apitoken.ScopeRead, apitoken.ScopeProjectSync, apitoken.ScopeAdmin}
+
+	assert.Equal(t, all, all.GrantableTo(user.RoleAdmin))
+	assert.Equal(t, apitoken.Scopes{apitoken.ScopeIngest, apitoken.ScopeRead}, all.GrantableTo(user.RoleMaintainer))
+	assert.Equal(t, apitoken.Scopes{apitoken.ScopeRead}, all.GrantableTo(user.RoleViewer))
+	assert.Empty(t, apitoken.Scopes{apitoken.ScopeAdmin}.GrantableTo(user.RoleViewer))
+	assert.Empty(t, apitoken.Scopes(nil).GrantableTo(user.RoleAdmin))
+}

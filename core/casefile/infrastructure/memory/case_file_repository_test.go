@@ -106,6 +106,21 @@ func TestCaseFileRepositoryReplacesTheCaseFileOfTheSameCommit(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestCaseFileRepositoryRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {
+	repo := memory.NewCaseFileRepository()
+	ctx := context.Background()
+	shared := newTestEvidence(t)
+	owner := newTestCaseFile(t, "aaa", "main")
+	require.NoError(t, owner.AddEvidence(shared, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, owner))
+	other := newTestCaseFile(t, "bbb", "main")
+	require.NoError(t, other.AddEvidence(shared, time.Now().UTC()))
+
+	err := repo.Save(ctx, other)
+
+	assert.ErrorIs(t, err, casefileagg.ErrEvidenceTaken)
+}
+
 func mustGenerateProjectID(t *testing.T) projectvo.ProjectID {
 	t.Helper()
 	id := projectvo.NewProjectID(uuid.New())

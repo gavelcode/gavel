@@ -40,6 +40,9 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 	if toSave.Version() > 0 && (!exists || current.Version() != toSave.Version()) {
 		return casefileagg.ErrConcurrentUpdate
 	}
+	if err := r.rejectTakenEvidence(toSave); err != nil {
+		return err
+	}
 	next, err := advance(toSave)
 	if err != nil {
 		return fmt.Errorf("advance case file version: %w", err)
@@ -48,6 +51,22 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 		r.dropReplacedBy(toSave)
 	}
 	r.byID[id] = next
+	return nil
+}
+
+func (r *CaseFileRepository) rejectTakenEvidence(toSave casefileagg.CaseFile) error {
+	for _, stored := range r.byID {
+		if stored.ID().Equal(toSave.ID()) {
+			continue
+		}
+		for _, held := range stored.Evidences() {
+			for _, wanted := range toSave.Evidences() {
+				if held.ID().Equal(wanted.ID()) {
+					return fmt.Errorf("%w: %s", casefileagg.ErrEvidenceTaken, wanted.ID())
+				}
+			}
+		}
+	}
 	return nil
 }
 

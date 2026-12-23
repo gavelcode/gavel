@@ -599,3 +599,47 @@ func TestConcurrentEvidenceUploadsKeepEveryFindingAndTheTotal(t *testing.T) {
 	assert.Equal(t, 7, total)
 	assert.Equal(t, 7, stored)
 }
+
+func TestCaseFileRepoEvidenceIdOfAnotherCaseFileIsRejectedAndStealsNothing(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	owner := savedCaseFile(t, repo, project, "owner")
+	thief := savedCaseFile(t, repo, project, "thief")
+	shared := newFindingsEvidence(t)
+	require.NoError(t, owner.AddEvidence(shared, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, owner))
+	require.NoError(t, thief.AddEvidence(shared, time.Now().UTC()))
+
+	err := repo.Save(ctx, thief)
+
+	assert.ErrorIs(t, err, casefileagg.ErrEvidenceTaken)
+	var ownerFindings, thiefFindings, thiefEvidences int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", owner.ID().UUID()).Scan(&ownerFindings))
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", thief.ID().UUID()).Scan(&thiefFindings))
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM evidences WHERE casefile_id = ?", thief.ID().UUID()).Scan(&thiefEvidences))
+	assert.Equal(t, 2, ownerFindings)
+	assert.Equal(t, 0, thiefFindings)
+	assert.Equal(t, 0, thiefEvidences)
+}
+
+func TestCaseFileRepoSavingTheSameEvidenceAgainChangesNothing(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := savedCaseFile(t, repo, project, "idempotent")
+	shared := newFindingsEvidence(t)
+	require.NoError(t, caseFile.AddEvidence(shared, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+	again, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+	require.NoError(t, err)
+	require.NoError(t, again.AddEvidence(shared, time.Now().UTC()))
+
+	require.NoError(t, repo.Save(ctx, again))
+
+	var findings int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", caseFile.ID().UUID()).Scan(&findings))
+	assert.Equal(t, 2, findings)
+}

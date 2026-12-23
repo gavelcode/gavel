@@ -172,6 +172,46 @@ func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {
 	assert.Len(t, loadCaseFile(t, caseFiles, cfID).Evidences(), 2)
 }
 
+func TestExecuteWithAnEvidenceIdItAlreadyHoldsChangesNothing(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	evidenceDTO := newFindings(t)
+	evidenceDTO.ID = uuid.NewString()
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{evidenceDTO.ID}, res.EvidenceIDs)
+	assert.Empty(t, res.Events)
+	assert.Len(t, loadCaseFile(t, caseFiles, cfID).Evidences(), 1)
+}
+
+func TestExecuteRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	first := seedCaseFile(t, caseFiles, projects)
+	second := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	evidenceDTO := newFindings(t)
+	evidenceDTO.ID = uuid.NewString()
+	firstCmd, err := ingestevidence.NewCommand(testTenantExternal.String(), first, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), firstCmd)
+	require.NoError(t, err)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), second, []evidencedto.Evidence{evidenceDTO})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	assert.ErrorIs(t, err, casefileagg.ErrEvidenceTaken)
+}
+
 func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id string) *casefileagg.CaseFile {
 	t.Helper()
 	parsed, err := casefilevo.ParseCaseFileID(id)

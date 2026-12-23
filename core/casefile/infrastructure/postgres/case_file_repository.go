@@ -117,14 +117,22 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 }
 
 func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, evidenceItem evidence.Evidence) error {
-	_, err := transaction.ExecContext(ctx, `
+	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO evidences (id, casefile_id, subtype, source, collected_at)
 		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO NOTHING
+		ON CONFLICT (id) DO UPDATE SET id = evidences.id
+		WHERE evidences.casefile_id = excluded.casefile_id
 	`, evidenceItem.ID().UUID(), caseFileID, evidenceItem.Subtype().String(), evidenceItem.Source(),
 		evidenceItem.CollectedAt().UTC().Format(time.RFC3339))
 	if err != nil {
 		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s", casefileagg.ErrEvidenceTaken, evidenceItem.ID())
 	}
 
 	return r.saveEvidenceContent(ctx, transaction, evidenceItem.ID().UUID(), caseFileID, projectID, evidenceItem.Content())

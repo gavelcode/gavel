@@ -1198,3 +1198,16 @@ func TestReconstituteCaseFileRejectsAVersionBelowOne(t *testing.T) {
 
 	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
+
+func TestCaseFileAddEvidenceIgnoresAnEvidenceItAlreadyHolds(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	evid := mustCodeQualityEvidence(t, "pmd", testTime)
+	require.NoError(t, caseF.AddEvidence(evid, testTime))
+	caseF.ClearEvents()
+
+	err := caseF.AddEvidence(evid, testTime)
+
+	require.NoError(t, err)
+	assert.Len(t, caseF.Evidences(), 1)
+	assert.Empty(t, caseF.Events())
+}

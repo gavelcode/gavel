@@ -128,14 +128,18 @@ func TestListProjectPleadings_Empty(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 }
 
-func TestFileProjectPleading_RequiresAdmin(t *testing.T) {
-	f := newTestFixture(t)
-	cookie := f.loginCookie(t, viewerEmail, viewerPassword)
-	res := f.do(t, http.MethodPost, "/projects/core/pleadings", map[string]any{
-		"number": 1, "title": "x", "petitioner": "p",
-		"source_branch": "f", "target_branch": "main", "commit_sha": "abc",
-	}, cookie)
-	require.Equal(t, http.StatusForbidden, res.Code)
+func TestFileProjectPleading_RequiresIngestScope(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	withToken := func(secret string) credential {
+		return func(req *http.Request) { req.Header.Set("Authorization", "Bearer "+secret) }
+	}
+
+	readOnly := fixture.call(http.MethodPost, "/projects/core/pleadings", withToken(fixture.issueToken(t, cookie, "read")))
+	require.Equal(t, http.StatusForbidden, readOnly.Code)
+
+	ingest := fixture.call(http.MethodPost, "/projects/core/pleadings", withToken(fixture.issueToken(t, cookie, "ingest")))
+	require.NotEqual(t, http.StatusForbidden, ingest.Code)
 }
 
 func TestGetProjectBaseline_Success(t *testing.T) {

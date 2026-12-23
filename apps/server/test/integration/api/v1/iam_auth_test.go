@@ -191,7 +191,7 @@ var routePermissions = map[string]level{
 	"POST /projects/{key}/source":      ingest,
 	"PUT /projects/{key}/quality-gate": administrator,
 	"PUT /projects/{key}/languages":    administrator,
-	"POST /projects/{key}/pleadings":   administrator,
+	"POST /projects/{key}/pleadings":   ingest,
 	"GET /pleadings":                   authenticated,
 	"GET /pleadings/{id}":              authenticated,
 	"PATCH /pleadings/{id}":            administrator,

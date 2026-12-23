@@ -70,6 +70,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)
 			ingest.Post("/casefiles/{id}/finalize", wrap.FinalizeCaseFile)
 			ingest.Post("/projects/{key}/source", wrap.UploadProjectSource)
+			ingest.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
 		})
 
 		authed.Group(func(projectSync chi.Router) {
@@ -86,7 +87,6 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 			admin.Delete("/gavelspaces/{name}/projects/{project_id}", wrap.RemoveGavelspaceProject)
 			admin.Put("/projects/{key}/quality-gate", wrap.UpdateProjectQualityGate)
 			admin.Put("/projects/{key}/languages", wrap.UpdateProjectLanguages)
-			admin.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
 			admin.Patch("/pleadings/{id}", wrap.ResolvePleading)
 		})
 	})

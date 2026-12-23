@@ -27,7 +27,7 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
     post:
-      summary: File a new pleading against the project (admin only)
+      summary: File a new pleading against the project
       operationId: fileProjectPleading
       tags: [pleadings]
       requestBody:

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -499,4 +500,12 @@ func TestBaselineRepositoryReadsARawEmptyArrayRowAsKnownViolations(t *testing.T)
 
 	assert.True(t, found.Standing().Violations().IsKnown())
 	assert.Empty(t, found.Standing().ViolationIDs())
+}
+
+func TestBaselineRepositoryContract(t *testing.T) {
+	casefiletest.VerifyBaselineRepositoryContract(t, func(t *testing.T) casefiletest.BaselineSubject {
+		testDB := setupDB(t)
+		project := insertTestProject(t, testDB)
+		return casefiletest.BaselineSubject{Repository: casefilepostgres.NewBaselineRepository(testDB), TenantID: testTenantID, ProjectID: project.ID(), Branch: "main"}
+	})
 }

@@ -178,20 +178,21 @@ func TestReadsTheLegacyCoverageFile(t *testing.T) {
 	assert.Empty(t, found.Standing().Coverage().Files())
 }
 
-func TestAMissingArchitectureFileMeansTheViolationsAreKnownToBeNone(t *testing.T) {
+func TestAMissingArchitectureFileMeansTheViolationsAreUnknown(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "findings", "fp1\n")
 
 	found, err := env.find(t, env.repository(), "main")
 
 	require.NoError(t, err)
-	assert.True(t, found.Standing().Violations().IsKnown())
+	assert.False(t, found.Standing().Violations().IsKnown())
 	assert.Empty(t, found.Standing().ViolationIDs())
 }
 
-func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithoutArchitectureFile(t *testing.T) {
+func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithAnEmptyArchitectureFile(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "findings", "fp1\n")
+	env.write(t, "architecture", "")
 	repo := env.repository()
 	stored, err := env.find(t, repo, "main")
 	require.NoError(t, err)
@@ -201,7 +202,7 @@ func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithoutArchitectureFile
 	stored.ApplyVerdict(failed, standing.New([]string{"fp1"}, standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()))
 	require.NoError(t, repo.Save(context.Background(), stored))
 
-	assert.False(t, env.exists("architecture"))
+	assert.Equal(t, "", env.read(t, "architecture"))
 	next, err := env.find(t, env.repository(), "main")
 	require.NoError(t, err)
 	assert.True(t, next.Standing().Violations().IsKnown())
@@ -216,14 +217,51 @@ func TestMissingFilesMeanNotFound(t *testing.T) {
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 }
 
-func TestEmptyFilesMeanNotFound(t *testing.T) {
+func TestAnEmptyFindingsFileIsAKnownBaselineWithoutFindings(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "findings", "  \n")
-	env.write(t, "coverage", "   \n")
 
-	_, err := env.find(t, env.repository(), "main")
+	found, err := env.find(t, env.repository(), "main")
 
-	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+	require.NoError(t, err)
+	assert.Empty(t, found.Standing().Fingerprints())
+}
+
+func TestAnEmptyArchitectureFileIsAKnownBaselineWithoutViolations(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "architecture", "")
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.True(t, found.Standing().Violations().IsKnown())
+	assert.Empty(t, found.Standing().ViolationIDs())
+}
+
+func TestACleanBaselineIsWrittenAsEmptyFilesAndReadBackAsKnown(t *testing.T) {
+	env := newFixture(t)
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(nil, standing.KnownViolations(nil), standing.Unmeasured())))
+
+	assert.Equal(t, "", env.read(t, "findings"))
+	assert.Equal(t, "", env.read(t, "architecture"))
+	found, err := env.find(t, env.repository(), "main")
+	require.NoError(t, err)
+	assert.True(t, found.Standing().Violations().IsKnown())
+	assert.Empty(t, found.Standing().Fingerprints())
+}
+
+func TestUnknownViolationsAreNotWrittenAsAnArchitectureFile(t *testing.T) {
+	env := newFixture(t)
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New([]string{"fp1"}, standing.UnknownViolations(), standing.Unmeasured())))
+
+	assert.False(t, env.exists("architecture"))
+}
+
+func TestBaselineFileContract(t *testing.T) {
+	casefiletest.VerifyBaselineRepositoryContract(t, func(t *testing.T) casefiletest.BaselineSubject {
+		env := newFixture(t)
+		return casefiletest.BaselineSubject{Repository: env.repository(), TenantID: testTenant, ProjectID: env.project, Branch: "main"}
+	})
 }
 
 func TestAnUnreadableCoverageIsReadAsUnmeasured(t *testing.T) {
@@ -391,7 +429,7 @@ func TestAStaleCopyCannotBeStaged(t *testing.T) {
 	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
 }
 
-func TestSavingNoFingerprintsClearsTheFindingsFile(t *testing.T) {
+func TestSavingNoFingerprintsWritesAnEmptyFindingsFile(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
 	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, []string{"v1"})))
@@ -401,7 +439,7 @@ func TestSavingNoFingerprintsClearsTheFindingsFile(t *testing.T) {
 	loaded.Adopt(plain(nil, []string{"v1"}))
 	require.NoError(t, repo.Save(context.Background(), loaded))
 
-	assert.False(t, env.exists("findings"))
+	assert.Equal(t, "", env.read(t, "findings"))
 	assert.Equal(t, "v1\n", env.read(t, "architecture"))
 }
 

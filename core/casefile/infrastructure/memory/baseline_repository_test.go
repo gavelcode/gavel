@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -140,4 +141,10 @@ func TestBaselineRepositoryRejectsAnUpdateOfAMissingBaseline(t *testing.T) {
 	err = repo.Save(context.Background(), stored)
 
 	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+}
+
+func TestBaselineRepositoryContract(t *testing.T) {
+	casefiletest.VerifyBaselineRepositoryContract(t, func(t *testing.T) casefiletest.BaselineSubject {
+		return casefiletest.BaselineSubject{Repository: memory.NewBaselineRepository(), TenantID: testTenantID, ProjectID: baselineProject, Branch: "main"}
+	})
 }

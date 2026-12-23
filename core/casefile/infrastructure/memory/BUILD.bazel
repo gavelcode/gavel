@@ -28,6 +28,7 @@ go_test(
     ],
     deps = [
         ":memory",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",

@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "casefiletest",
-    srcs = ["casefiletest.go"],
+    srcs = [
+        "baseline_contract.go",
+        "casefiletest.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/casefile/casefiletest",
     visibility = ["//visibility:public"],
     deps = [
@@ -13,6 +16,7 @@ go_library(
         "//core/casefile/infrastructure/memory",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
+        "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
 )

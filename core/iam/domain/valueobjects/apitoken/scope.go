@@ -3,6 +3,8 @@ package apitoken
 import (
 	"fmt"
 	"strings"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 type Scope struct {
@@ -36,8 +38,15 @@ func NewScope(raw string) (Scope, error) {
 
 func (s Scope) String() string { return s.value }
 
-func (s Scope) RequiresAdmin() bool {
-	return s.Equal(ScopeAdmin) || s.Equal(ScopeProjectSync)
+func (s Scope) GrantableTo(role user.Role) bool {
+	switch {
+	case s.Equal(ScopeRead):
+		return true
+	case s.Equal(ScopeIngest):
+		return role.Equal(user.RoleMaintainer) || role.IsAdmin()
+	default:
+		return role.IsAdmin()
+	}
 }
 
 func (s Scope) Equal(other Scope) bool { return s.value == other.value }

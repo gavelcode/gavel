@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 func TestNewScope(t *testing.T) {
@@ -55,20 +56,24 @@ func TestScopesContain(t *testing.T) {
 	assert.False(t, apitoken.Scopes(nil).Contains(apitoken.ScopeRead))
 }
 
-func TestScopeRequiresAdmin(t *testing.T) {
+func TestScopeGrantableTo(t *testing.T) {
 	tests := []struct {
-		scope apitoken.Scope
-		want  bool
+		scope      apitoken.Scope
+		admin      bool
+		maintainer bool
+		viewer     bool
 	}{
-		{scope: apitoken.ScopeIngest, want: false},
-		{scope: apitoken.ScopeRead, want: false},
-		{scope: apitoken.ScopeAdmin, want: true},
-		{scope: apitoken.ScopeProjectSync, want: true},
+		{scope: apitoken.ScopeRead, admin: true, maintainer: true, viewer: true},
+		{scope: apitoken.ScopeIngest, admin: true, maintainer: true, viewer: false},
+		{scope: apitoken.ScopeProjectSync, admin: true, maintainer: false, viewer: false},
+		{scope: apitoken.ScopeAdmin, admin: true, maintainer: false, viewer: false},
 	}
 
 	for _, tcase := range tests {
 		t.Run(tcase.scope.String(), func(t *testing.T) {
-			assert.Equal(t, tcase.want, tcase.scope.RequiresAdmin())
+			assert.Equal(t, tcase.admin, tcase.scope.GrantableTo(user.RoleAdmin), "admin")
+			assert.Equal(t, tcase.maintainer, tcase.scope.GrantableTo(user.RoleMaintainer), "maintainer")
+			assert.Equal(t, tcase.viewer, tcase.scope.GrantableTo(user.RoleViewer), "viewer")
 		})
 	}
 }

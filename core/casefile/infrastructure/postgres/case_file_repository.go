@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -24,7 +25,10 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-var errCaseFileNotFound = failure.New("case file not found", failure.NotFound)
+var (
+	errCaseFileNotFound   = failure.New("case file not found", failure.NotFound)
+	errUnsupportedContent = failure.New("evidence content cannot be stored", failure.Internal)
+)
 
 type Repository struct {
 	db *database.DB
@@ -150,8 +154,10 @@ func (r *Repository) saveEvidenceContent(ctx context.Context, transaction *datab
 		return r.saveArchViolations(ctx, transaction, evidenceID, typedContent)
 	case toolexecution.Content:
 		return r.saveToolExecutions(ctx, transaction, evidenceID, typedContent)
+	case license.Content:
+		return r.saveLicenseDependencies(ctx, transaction, evidenceID, typedContent)
 	}
-	return nil
+	return fmt.Errorf("%w: %T", errUnsupportedContent, content)
 }
 
 func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx, evidenceID, caseFileID, projectID uuid.UUID, fc finding.Content) error {
@@ -162,11 +168,11 @@ func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx,
 		_, err := transaction.ExecContext(ctx, `
 			INSERT INTO findings (evidence_id, casefile_id, project_id,
 			                                tool, rule_id, severity, file_path, line,
-			                                message, fingerprint, status)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')
+			                                message, fingerprint, status, provenance)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
 		`, evidenceID, caseFileID, projectID,
 			fin.Tool(), fin.RuleID(), fin.Severity().String(),
-			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value())
+			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value(), fin.Provenance().String())
 		if err != nil {
 			return err
 		}
@@ -230,9 +236,25 @@ func (r *Repository) saveToolExecutions(ctx context.Context, transaction *databa
 	}
 	for _, failed := range tec.Failures() {
 		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO tool_execution_failures (evidence_id, tool, reason)
-			VALUES (?, ?, ?)
-		`, evidenceID, failed.Tool(), failed.Reason())
+			INSERT INTO tool_execution_failures (evidence_id, tool, reason, degraded, provenance)
+			VALUES (?, ?, ?, ?, ?)
+		`, evidenceID, failed.Tool(), failed.Reason(), failed.Degraded(), failed.Provenance().String())
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Repository) saveLicenseDependencies(ctx context.Context, transaction *database.Tx, evidenceID uuid.UUID, lc license.Content) error {
+	if _, err := transaction.ExecContext(ctx, "DELETE FROM license_dependencies WHERE evidence_id = ?", evidenceID); err != nil {
+		return fmt.Errorf("clear existing license dependencies: %w", err)
+	}
+	for _, dependency := range lc.Dependencies() {
+		_, err := transaction.ExecContext(ctx, `
+			INSERT INTO license_dependencies (evidence_id, name, version, license)
+			VALUES (?, ?, ?, ?)
+		`, evidenceID, dependency.Name(), dependency.Version(), dependency.License())
 		if err != nil {
 			return err
 		}
@@ -390,14 +412,17 @@ func (r *Repository) loadEvidenceContent(ctx context.Context, evidenceID uuid.UU
 		return r.loadArchitectureContent(ctx, evidenceID)
 	case evidence.SubtypeToolExecution:
 		return r.loadToolExecutionContent(ctx, evidenceID)
+	case evidence.SubtypeLicense:
+		return r.loadLicenseContent(ctx, evidenceID)
 	}
-	return nil, nil
+	return nil, fmt.Errorf("%w: subtype %s", errUnsupportedContent, subtype)
 }
 
 func (r *Repository) loadFindingsContent(ctx context.Context, evidenceID uuid.UUID, subtype evidence.Subtype) (evidence.Content, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT tool, rule_id, severity, file_path, line, message, fingerprint
+		SELECT tool, rule_id, severity, file_path, line, message, fingerprint, provenance
 		FROM findings WHERE evidence_id = ?
+		ORDER BY id
 	`, evidenceID)
 	if err != nil {
 		return nil, err
@@ -406,9 +431,13 @@ func (r *Repository) loadFindingsContent(ctx context.Context, evidenceID uuid.UU
 
 	var findings []finding.Finding
 	for rows.Next() {
-		var tool, ruleID, severityStr, filePath, message, fpStr string
+		var tool, ruleID, severityStr, filePath, message, fpStr, provenanceStr string
 		var line int
-		if err := rows.Scan(&tool, &ruleID, &severityStr, &filePath, &line, &message, &fpStr); err != nil {
+		if err := rows.Scan(&tool, &ruleID, &severityStr, &filePath, &line, &message, &fpStr, &provenanceStr); err != nil {
+			return nil, err
+		}
+		provenance, err := evidence.NewProvenance(provenanceStr)
+		if err != nil {
 			return nil, err
 		}
 		severity, err := finding.NewSeverity(severityStr)
@@ -423,7 +452,7 @@ func (r *Repository) loadFindingsContent(ctx context.Context, evidenceID uuid.UU
 		if err != nil {
 			return nil, err
 		}
-		findings = append(findings, f)
+		findings = append(findings, f.WithProvenance(provenance))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -522,8 +551,9 @@ func (r *Repository) loadArchitectureContent(ctx context.Context, evidenceID uui
 
 func (r *Repository) loadToolExecutionContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT tool, reason
+		SELECT tool, reason, degraded, provenance
 		FROM tool_execution_failures WHERE evidence_id = ?
+		ORDER BY id
 	`, evidenceID)
 	if err != nil {
 		return nil, err
@@ -532,21 +562,63 @@ func (r *Repository) loadToolExecutionContent(ctx context.Context, evidenceID uu
 
 	var failures []toolexecution.Failure
 	for rows.Next() {
-		var tool, reason string
-		if err := rows.Scan(&tool, &reason); err != nil {
+		var tool, reason, provenanceStr string
+		var degraded bool
+		if err := rows.Scan(&tool, &reason, &degraded, &provenanceStr); err != nil {
 			return nil, err
 		}
-		failed, err := toolexecution.NewFailure(tool, reason)
+		provenance, err := evidence.NewProvenance(provenanceStr)
 		if err != nil {
 			return nil, err
 		}
-		failures = append(failures, failed)
+		failed, err := newToolFailure(tool, reason, degraded)
+		if err != nil {
+			return nil, err
+		}
+		failures = append(failures, failed.WithProvenance(provenance))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
 	return toolexecution.NewContent(failures)
+}
+
+func newToolFailure(tool, reason string, degraded bool) (toolexecution.Failure, error) {
+	if degraded {
+		return toolexecution.NewDegradedFailure(tool, reason)
+	}
+	return toolexecution.NewFailure(tool, reason)
+}
+
+func (r *Repository) loadLicenseContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT name, version, license
+		FROM license_dependencies WHERE evidence_id = ?
+		ORDER BY id
+	`, evidenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var dependencies []license.Dependency
+	for rows.Next() {
+		var name, version, licenseName string
+		if err := rows.Scan(&name, &version, &licenseName); err != nil {
+			return nil, err
+		}
+		dependency, err := license.NewDependency(name, version, licenseName)
+		if err != nil {
+			return nil, err
+		}
+		dependencies = append(dependencies, dependency)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return license.NewContent(dependencies)
 }
 
 func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeStr, evaluatedAtStr string) (verdict.Result, error) {

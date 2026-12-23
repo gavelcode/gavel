@@ -53,23 +53,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	finalizeOpts := []finalize.Option{
-		finalize.WithFingerprints(cmd.Fingerprints()),
-		finalize.WithArchIDs(cmd.ArchIDs()),
 		finalize.WithFileCoverage(toFileCoverage(cmd.FileCoverage())),
 		finalize.WithQuick(cmd.Quick()),
 		finalize.WithAbsolute(cmd.Absolute()),
 		finalize.WithoutBaselineUpdate(cmd.NoBaselineUpdate()),
 	}
-	if reason := cmd.UnmeasuredCoverage(); reason != nil {
-		finalizeOpts = append(finalizeOpts, finalize.WithUnmeasuredCoverage(*reason))
-	}
-	if reason := cmd.UnmeasuredNewCode(); reason != nil {
-		finalizeOpts = append(finalizeOpts, finalize.WithUnmeasuredNewCode(*reason))
-	}
-	if result := cmd.TestResult(); result != nil {
-		finalizeOpts = append(finalizeOpts, finalize.WithTestResult(*result))
-	}
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, finalizeOpts...)
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalizeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}

@@ -108,14 +108,6 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 	return result
 }
 
-func previousViolations(result preparebaseline.Result) map[string][]string {
-	byProject := make(map[string][]string, len(result.Baselines))
-	for _, prepared := range result.Baselines {
-		byProject[prepared.ProjectName] = prepared.ArchIDs
-	}
-	return byProject
-}
-
 func printBaselineStatus(writer io.Writer, result preparebaseline.Result) error {
 	for _, baseline := range result.Baselines {
 		if baseline.HasPrevious {

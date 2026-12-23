@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
@@ -74,8 +75,8 @@ type fakeFindingFetcher struct {
 	err   error
 }
 
-func (f *fakeFindingFetcher) ListByFile(_ context.Context, _, _, _ string) ([]findinglist.FindingView, error) {
-	return f.items, f.err
+func (f *fakeFindingFetcher) Execute(_ context.Context, _ findingsbyfile.Query) (findingsbyfile.Result, error) {
+	return findingsbyfile.Result{Findings: f.items}, f.err
 }
 
 func fakeProjectResolver(projectID string) *projectgetbykey.Handler {

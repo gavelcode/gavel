@@ -10,7 +10,7 @@ import (
 )
 
 func TestNewCommand_Valid(t *testing.T) {
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 
 	require.NoError(t, err)
 	assert.Equal(t, "/ws", cmd.Workspace())
@@ -19,23 +19,22 @@ func TestNewCommand_Valid(t *testing.T) {
 	assert.Equal(t, "main", cmd.DefaultBranch())
 	assert.Equal(t, []string{"go"}, cmd.Languages())
 	assert.False(t, cmd.Quick())
-	assert.False(t, cmd.Absolute())
 }
 
 func TestNewCommand_EmptyWorkspace(t *testing.T) {
-	_, err := collectevidence.NewCommand("", "//core/...", "core", "main", nil, false, false, nil)
+	_, err := collectevidence.NewCommand("", "//core/...", "core", "main", nil, false)
 
 	assert.ErrorIs(t, err, collectevidence.ErrInvalidCommand)
 }
 
 func TestNewCommand_EmptyPattern(t *testing.T) {
-	_, err := collectevidence.NewCommand("/ws", "", "core", "main", nil, false, false, nil)
+	_, err := collectevidence.NewCommand("/ws", "", "core", "main", nil, false)
 
 	assert.ErrorIs(t, err, collectevidence.ErrInvalidCommand)
 }
 
 func TestNewCommand_QuickMode(t *testing.T) {
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 
 	require.NoError(t, err)
 	assert.True(t, cmd.Quick())
@@ -43,7 +42,7 @@ func TestNewCommand_QuickMode(t *testing.T) {
 
 func TestNewCommand_WithScopedTargets(t *testing.T) {
 	targets := []string{"//core/domain:model", "//core/application:app"}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
 		collectevidence.WithScopedTargets(targets),
 	)
 
@@ -54,7 +53,7 @@ func TestNewCommand_WithScopedTargets(t *testing.T) {
 
 func TestNewCommand_WithToolSelection(t *testing.T) {
 	selection := map[string][]string{"go": {"golangci-lint", "archtest"}}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
 		collectevidence.WithToolSelection(selection),
 	)
 
@@ -63,7 +62,7 @@ func TestNewCommand_WithToolSelection(t *testing.T) {
 }
 
 func TestNewCommand_ToolSelectionIsDefensivelyCopied(t *testing.T) {
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
 		collectevidence.WithToolSelection(map[string][]string{"go": {"golangci-lint"}}),
 	)
 	require.NoError(t, err)
@@ -75,7 +74,7 @@ func TestNewCommand_ToolSelectionIsDefensivelyCopied(t *testing.T) {
 }
 
 func TestNewCommand_WithoutScopedTargets_ReturnsNil(t *testing.T) {
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 
 	require.NoError(t, err)
 	assert.Nil(t, cmd.ScopedTargets())

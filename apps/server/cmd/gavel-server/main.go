@@ -27,11 +27,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
+	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
@@ -68,6 +72,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
@@ -299,7 +304,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
-	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
+	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo), projectpolicy.DemandingEvidence())
 	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.WithFileCoverage(fileCoverageStore))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, caseFileRepo, finalize.WithLogger(logger))
@@ -314,9 +319,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	pleadingFileH := pleadingfile.NewHandler(pleadingRepo)
 	pleadingResolveH := pleadingresolve.NewHandler(pleadingRepo)
 
-	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery)
+	gavelspaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery))
+	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
+	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
-	findingListH := findinglist.NewHandler(sqlFindingQuery)
+	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys)
 	searchH := searchquery.NewHandler(sqlSearchQuery)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
@@ -378,7 +385,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			Blobs:               sourceBlobRepo,
 			ResolveProjectByKey: projectGetH,
 			FileCoverage:        fileCoverageStore,
-			Findings:            sqlFindingQuery,
+			Findings:            findingsbyfile.NewHandler(sqlFindingQuery, projectKeys),
 		}),
 	}
 	return server, authMw, sessionRepo

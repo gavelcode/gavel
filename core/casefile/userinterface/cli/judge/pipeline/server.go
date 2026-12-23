@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
@@ -86,29 +85,15 @@ func sendCommand(
 			SourceBranch: opts.PRBranch,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, evidencesToSend(collected), reportOf(collected), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, collected.Evidences, reportOf(collected), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}
 	return cmd, nil
 }
 
-func evidencesToSend(collected collectevidence.Result) []evidencedto.Evidence {
-	sent := make([]evidencedto.Evidence, 0, len(collected.Evidences)+1)
-	for _, evidence := range collected.Evidences {
-		if evidence.Subtype == "architecture" && collected.ArchEvidence != nil {
-			continue
-		}
-		sent = append(sent, evidence)
-	}
-	if collected.ArchEvidence != nil {
-		sent = append(sent, *collected.ArchEvidence)
-	}
-	return sent
-}
-
-func reportOf(collected collectevidence.Result) sendtoserver.Report {
-	report := sendtoserver.Report{Tests: "not_run", NewCodeGap: collected.NewCodeUnmeasured}
+func reportOf(collected collectevidence.Result) finalize.Reported {
+	report := finalize.Reported{Tests: "not_run", NewCodeGap: collected.NewCodeUnmeasured}
 	switch collected.Tests {
 	case collectevidence.TestsPassed:
 		report.Tests = "passed"

@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 
@@ -21,8 +22,7 @@ func RunLocal(
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
 		collected.Evidences,
-		collected.Fingerprints,
-		collected.ArchIDs,
+		reportOf(collected),
 		collected.CoverageByFile,
 		opts.Quick,
 		opts.Absolute,
@@ -32,17 +32,6 @@ func RunLocal(
 		return Result{}, err
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
-	if result, known := collected.TestResult(); known {
-		cmd = cmd.WithTestResult(result)
-	}
-	if reason, unmeasured := collected.UnmeasuredCoverage(); unmeasured {
-		cmd = cmd.WithUnmeasuredCoverage(reason)
-	}
-
-	if reason, unmeasured := collected.UnmeasuredNewCode(); unmeasured {
-		cmd = cmd.WithUnmeasuredNewCode(reason)
-	}
-
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
 		return Result{}, err
@@ -63,12 +52,20 @@ func coverageDelta(current float64, previous *float64, quick bool) float64 {
 	return current - *previous
 }
 
+func newViolationsOf(collected collectevidence.Result, delta finalize.Delta, absolute bool) ([]evidencedto.Violation, int) {
+	if absolute {
+		return collected.Violations, len(collected.Violations)
+	}
+	return evidencedto.NewViolations(collected.Violations, delta.NewViolationIDs), len(delta.NewViolationIDs)
+}
+
 func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts Options) Result {
+	violations, violationsCount := newViolationsOf(collected, res.Delta, opts.Absolute)
 	return Result{
 		Name:                   projectName,
 		Verdict:                res.Verdict.Outcome,
 		FindingsCount:          collected.FindingsCount,
-		ViolationsCount:        collected.ViolationsCount,
+		ViolationsCount:        violationsCount,
 		CoveragePercent:        collected.CovPercent,
 		CoverageSkipped:        opts.Quick,
 		NewCodeCoveragePercent: collected.NCCPercent,
@@ -76,7 +73,7 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 		PreviousCoverageByFile: res.Delta.PreviousFileCoverage,
 		Rulings:                res.Verdict.Rulings,
 		Findings:               collected.Findings,
-		Violations:             collected.Violations,
+		Violations:             violations,
 		Delta: Delta{
 			NewCount:                res.Delta.NewCount,
 			FixedCount:              res.Delta.FixedCount,

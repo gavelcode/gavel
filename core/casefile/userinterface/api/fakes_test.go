@@ -24,7 +24,7 @@ type fakeListFinder struct {
 	err   error
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _, _ string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ string, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return f.items, f.total, f.err
 }
 
@@ -122,4 +122,16 @@ type fakeBaselineFinder struct {
 
 func (f *fakeBaselineFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
 	return f.detail, f.err
+}
+
+type fakeGavelspaceProjects struct{}
+
+func (fakeGavelspaceProjects) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]string, error) {
+	return []string{"11111111-1111-1111-1111-111111111111"}, nil
+}
+
+type fakeProjectKeys struct{}
+
+func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []string) (map[string]string, error) {
+	return map[string]string{}, nil
 }

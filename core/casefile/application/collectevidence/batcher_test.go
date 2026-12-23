@@ -31,7 +31,7 @@ func (f *eventFindings) CollectFindings(_ context.Context, _ string, _ []string,
 
 func batchCommand(t *testing.T, quick bool) collectevidence.Command {
 	t.Helper()
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, quick, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, quick,
 		collectevidence.WithExcludePatterns([]string{"//app/gen/..."}),
 		collectevidence.WithToolSelection(map[string][]string{"go": {"golangci-lint"}}),
 		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}),

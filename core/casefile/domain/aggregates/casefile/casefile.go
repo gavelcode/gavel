@@ -8,13 +8,15 @@ import (
 	"github.com/google/uuid"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -39,6 +41,9 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
+	if projectID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
 	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
 		return CaseFile{}, err
 	}
@@ -58,6 +63,15 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 }
 
 func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
+	if caseFileID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
+	if tenantID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
+	if projectID.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
 	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
 		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
@@ -113,32 +127,26 @@ func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time
 	return nil
 }
 
-func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Result, evaluatedAt time.Time, delta *casefilevo.BaselineDelta, opts ...JudgeOption) (verdict.Result, error) {
-	var judged judgement
-	for _, opt := range opts {
-		opt(&judged)
-	}
-
+func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstances.Circumstances, evaluatedAt time.Time) (verdict.Result, error) {
 	if cf.verdict != nil {
 		return verdict.Result{}, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
-	}
-	if cf.isFreshEvaluation {
-		tracking = nil
-		delta = nil
-		judged.violationTracking = nil
 	}
 
 	grouped, err := cf.groupEvidenceBySubtype()
 	if err != nil {
 		return verdict.Result{}, fmt.Errorf("group evidence: %w", err)
 	}
-	if err := cf.applyTrackingFilter(grouped, tracking, judged.violationTracking); err != nil {
+	compared, err := cf.comparisonFor(circumstance)
+	if err != nil {
+		return verdict.Result{}, fmt.Errorf("compare with the standing: %w", err)
+	}
+	if err := applyComparisonFilter(grouped, compared); err != nil {
 		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
 	}
-	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged)
+	rulings := cf.evaluateRules(qualityGate, grouped, compared, circumstance)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
-	if judged.testResult != nil {
-		rulings = append(rulings, testsRuling(*judged.testResult))
+	if result, known := circumstance.Tests(); known {
+		rulings = append(rulings, testsRuling(result))
 	}
 
 	result, err := verdict.Compose(rulings, evaluatedAt)
@@ -150,6 +158,68 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	cf.emitVerdictEvents(result, rulings, evaluatedAt)
 
 	return result, nil
+}
+
+func (cf *CaseFile) ComparedWith(reference standing.Standing) (comparison.Comparison, error) {
+	observed, err := cf.Observed()
+	if err != nil {
+		return comparison.Comparison{}, err
+	}
+	return comparison.Between(reference, observed, cf.findings()), nil
+}
+
+func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
+	reference, compared := circumstance.Standing()
+	if !compared || cf.isFreshEvaluation {
+		return nil, nil
+	}
+	result, err := cf.ComparedWith(reference)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func (cf *CaseFile) Observed() (standing.Standing, error) {
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
+	}
+	violations := standing.UnknownViolations()
+	if content, evaluated := grouped[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
+		ids := make([]string, 0, len(content.Violations()))
+		for _, violation := range content.Violations() {
+			ids = append(ids, violation.ID())
+		}
+		violations = standing.KnownViolations(ids)
+	}
+	observed := standing.Unmeasured()
+	if content, measured := grouped[evidence.SubtypeCoverage].(coverage.Content); measured {
+		percent, err := standing.NewCoverage(content.Percent(), nil)
+		if err != nil {
+			return standing.Standing{}, fmt.Errorf("observed coverage: %w", err)
+		}
+		observed = percent
+	}
+	return standing.New(fingerprintsOf(cf.findings()), violations, observed), nil
+}
+
+func (cf *CaseFile) findings() []finding.Finding {
+	var all []finding.Finding
+	for _, held := range cf.evidences {
+		if content, ok := held.Content().(finding.Content); ok {
+			all = append(all, content.Findings()...)
+		}
+	}
+	return all
+}
+
+func fingerprintsOf(findings []finding.Finding) []string {
+	values := make([]string, 0, len(findings))
+	for _, found := range findings {
+		values = append(values, found.ID().Value())
+	}
+	return values
 }
 
 func testsRuling(result casefilevo.TestResult) verdict.Ruling {
@@ -232,28 +302,20 @@ func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Cont
 	return grouped, nil
 }
 
-func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Content, tracking *tracking.Result, violations *tracking.IdentifierResult) error {
-	var existingFPs map[string]bool
-	if tracking != nil {
-		existingFPs = buildExistingFingerprintSet(tracking)
+func applyComparisonFilter(grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison) error {
+	if compared == nil {
+		return nil
 	}
-
 	for sub, content := range grouped {
 		switch typed := content.(type) {
 		case finding.Content:
-			if existingFPs == nil {
-				continue
-			}
-			filtered, err := filterToNewFindings(sub, typed, existingFPs)
+			filtered, err := filterToNewFindings(sub, typed, compared)
 			if err != nil {
 				return err
 			}
 			grouped[sub] = filtered
 		case architecture.Content:
-			if violations == nil {
-				continue
-			}
-			filtered, err := filterToNewViolations(typed, violations)
+			filtered, err := filterToNewViolations(typed, compared)
 			if err != nil {
 				return err
 			}
@@ -263,10 +325,10 @@ func (cf *CaseFile) applyTrackingFilter(grouped map[evidence.Subtype]evidence.Co
 	return nil
 }
 
-func filterToNewViolations(content architecture.Content, classified *tracking.IdentifierResult) (evidence.Content, error) {
+func filterToNewViolations(content architecture.Content, compared *comparison.Comparison) (evidence.Content, error) {
 	var filtered []architecture.Violation
 	for _, violation := range content.Violations() {
-		if !classified.WasAlreadyThere(violation.ID()) {
+		if compared.ViolationIsNew(violation.ID()) {
 			filtered = append(filtered, violation)
 		}
 	}
@@ -277,19 +339,10 @@ func filterToNewViolations(content architecture.Content, classified *tracking.Id
 	return narrowed, nil
 }
 
-func buildExistingFingerprintSet(tracking *tracking.Result) map[string]bool {
-	existing := tracking.ExistingFindings()
-	set := make(map[string]bool, len(existing))
-	for _, f := range existing {
-		set[f.ID().Value()] = true
-	}
-	return set
-}
-
-func filterToNewFindings(sub evidence.Subtype, fc finding.Content, existingFPs map[string]bool) (evidence.Content, error) {
+func filterToNewFindings(sub evidence.Subtype, fc finding.Content, compared *comparison.Comparison) (evidence.Content, error) {
 	var filtered []finding.Finding
 	for _, f := range fc.Findings() {
-		if !existingFPs[f.ID().Value()] {
+		if compared.FindingIsNew(f.ID()) {
 			filtered = append(filtered, f)
 		}
 	}
@@ -300,17 +353,17 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, existingFPs m
 	return content, nil
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, judged judgement) []verdict.Ruling {
-	rules := qg.Rules()
+func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison, circumstance circumstances.Circumstances) []verdict.Ruling {
+	rules := gate.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
 	for _, rule := range rules {
-		if reason := judged.unmeasuredReasonFor(rule.Subtype()); reason != nil {
-			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*reason)))
+		if reason, unmeasured := unmeasuredReasonFor(circumstance, rule.Subtype()); unmeasured {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(reason)))
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
-		if judged.evidenceRequired && !hasEvidence {
+		if gate.DemandsEvidence() && !hasEvidence {
 			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
 			continue
 		}
@@ -322,10 +375,10 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 			absoluteDetail = outcome.Detail()
 		}
 
-		deltaPassed, deltaDetail := evaluateDeltaCondition(rule, delta)
+		comparedPassed, comparedDetail := evaluateComparison(rule, compared)
 
-		passed := absolutePassed && deltaPassed
-		detail := combineDetails(absoluteDetail, deltaDetail)
+		passed := absolutePassed && comparedPassed
+		detail := combineDetails(absoluteDetail, comparedDetail)
 
 		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail))
 	}
@@ -333,47 +386,39 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 	return rulings
 }
 
-func (j judgement) unmeasuredReasonFor(subtype evidence.Subtype) *casefilevo.CoverageGapReason {
-	if j.unmeasuredCoverage != nil && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
-		return j.unmeasuredCoverage
+func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evidence.Subtype) (casefilevo.CoverageGapReason, bool) {
+	if reason, gap := circumstance.CoverageGap(); gap && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
+		return reason, true
 	}
 	if subtype == evidence.SubtypeNewCodeCoverage {
-		return j.unmeasuredNewCode
+		return circumstance.NewCodeGap()
 	}
-	return nil
+	return "", false
 }
 
-func evaluateDeltaCondition(rule qualitygate.Rule, delta *casefilevo.BaselineDelta) (bool, string) {
-	if delta == nil {
+func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string) {
+	if compared == nil {
 		return true, ""
 	}
 
 	if mr := rule.MinResolved(); mr != nil {
-		resolved := resolvedCountForSubtype(rule.Subtype(), delta)
+		resolved := compared.Resolved(rule.Subtype())
 		if resolved < *mr {
 			return false, fmt.Sprintf("resolved %d (min %d)", resolved, *mr)
 		}
 	}
 
 	if minDelta := rule.MinDelta(); minDelta != nil {
-		previous, measured := delta.PreviousCoverage()
+		actual, measured := compared.CoverageChange()
 		if !measured {
 			return true, ""
 		}
-		actual := delta.CurrentCoverage() - previous
 		if actual < *minDelta {
 			return false, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta)
 		}
 	}
 
 	return true, ""
-}
-
-func resolvedCountForSubtype(subtype evidence.Subtype, delta *casefilevo.BaselineDelta) int {
-	if subtype == evidence.SubtypeArchitecture {
-		return delta.ArchResolved()
-	}
-	return delta.FindingsResolved()
 }
 
 func combineDetails(absolute, delta string) string {

@@ -47,7 +47,7 @@ func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) 
 	require.NoError(t, projects.Save(context.Background(), project))
 	caseFiles := casefilepostgres.NewRepository(testDB)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	handler := finalize.NewHandler(caseFiles, projectpolicy.NewTranslator(getpolicy.NewHandler(projects)), baselines, caseFiles)
+	handler := finalize.NewHandler(caseFiles, projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence()), baselines, caseFiles)
 	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler}
 }
 
@@ -58,8 +58,7 @@ func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.
 		require.NoError(t, caseFile.AddEvidence(item, time.Now().UTC()))
 	}
 	require.NoError(t, s.caseFiles.Save(context.Background(), caseFile))
-	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(),
-		finalize.WithReported(finalize.Reported{Tests: "passed"}), finalize.WithSubmittedEvidenceRequired())
+	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(), finalize.Reported{Tests: "passed"})
 	require.NoError(t, err)
 	result, err := s.finalize.Execute(context.Background(), cmd)
 	require.NoError(t, err)

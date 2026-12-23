@@ -55,3 +55,9 @@ func TestParseCaseFileIDRejectsNonUUID(t *testing.T) {
 		})
 	}
 }
+
+func TestCaseFileIDIsZeroOnlyForTheNilUUID(t *testing.T) {
+	assert.True(t, valueobjects.CaseFileID{}.IsZero())
+	assert.True(t, valueobjects.NewCaseFileID(uuid.Nil).IsZero())
+	assert.False(t, valueobjects.NewCaseFileID(uuid.New()).IsZero())
+}

@@ -798,7 +798,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	}
 
 	_, err := executeProjects(context.Background(), failWriter{}, dependencies, t.TempDir(),
-		localTenantID, projects, nil, "abc123", "main", time.Now(), RunOptions{Quick: true})
+		localTenantID, projects, "abc123", "main", time.Now(), RunOptions{Quick: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")

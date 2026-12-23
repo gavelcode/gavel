@@ -8,4 +8,5 @@ type Filters struct {
 	Status     string
 	FilePath   string
 	Gavelspace string
+	ProjectIDs []string
 }

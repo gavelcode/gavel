@@ -148,9 +148,9 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	cfStore := newCaseFileStore()
 	cfRepo := memcasefile.NewCaseFileRepository()
-	cfListH := casefilelist.NewHandler(cfStore)
+	cfListH := casefilelist.NewHandler(cfStore, noGavelspaceProjects{})
 	cfGetH := casefileget.NewHandler(cfStore)
-	findListH := findinglist.NewHandler(cfStore)
+	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{})
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	baselineRepo := memcasefile.NewBaselineRepository()
@@ -329,5 +329,5 @@ func mustDecode(t *testing.T, body []byte, dst any) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence())
 }

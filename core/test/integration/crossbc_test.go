@@ -99,12 +99,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-gate-1"),
 	}
-	submitCmd, err := submit.NewCommand(
-		testTenant, projectID, "abc123", "main",
-		evidences, []string{"fp-gate-1"}, nil,
-		nil, false, false,
-		time.Now().UTC(),
-	)
+	submitCmd, err := submit.NewCommand(testTenant, projectID, "abc123", "main", evidences, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now().UTC())
 	require.NoError(t, err)
 
 	result, err := crossFixture.submitCaseFile.Execute(ctx, submitCmd)
@@ -123,12 +118,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 			Findings:    nil,
 		},
 	}
-	passCmd, err := submit.NewCommand(
-		testTenant, projectID, "def456", "main",
-		emptyEvidences, nil, nil,
-		nil, false, false,
-		time.Now().UTC(),
-	)
+	passCmd, err := submit.NewCommand(testTenant, projectID, "def456", "main", emptyEvidences, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now().UTC())
 	require.NoError(t, err)
 
 	passResult, err := crossFixture.submitCaseFile.Execute(ctx, passCmd)
@@ -172,12 +162,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 		buildFindingEvidence("fp-gs-1"),
 		buildCoverageEvidence(200, 180),
 	}
-	submitCmd, err := submit.NewCommand(
-		testTenant, projectID, "aaa111", "main",
-		evidences, []string{"fp-gs-1"}, nil,
-		nil, false, false,
-		time.Now().UTC(),
-	)
+	submitCmd, err := submit.NewCommand(testTenant, projectID, "aaa111", "main", evidences, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now().UTC())
 	require.NoError(t, err)
 
 	result, err := fixture.submitCaseFile.Execute(ctx, submitCmd)

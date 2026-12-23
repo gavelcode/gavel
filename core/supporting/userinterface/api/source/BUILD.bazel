@@ -10,6 +10,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/listfindings",
+        "//core/casefile/application/listfindingsbyfile",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -28,6 +29,7 @@ go_test(
         ":source",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/listfindings",
+        "//core/casefile/application/listfindingsbyfile",
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",

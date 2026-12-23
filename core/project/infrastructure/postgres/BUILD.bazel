@@ -6,6 +6,7 @@ go_library(
         "gate_rule_codec.go",
         "project_detail_row.go",
         "project_finder.go",
+        "project_keys_finder.go",
         "project_repository.go",
         "qg_rule_row.go",
     ],

@@ -10,7 +10,6 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 )
 
 type Handler struct {
@@ -156,7 +155,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{
 		Evidences:         evidences,
 		FindingsCount:     findingsCount,
-		ViolationsCount:   architecture.newCount,
+		ViolationsCount:   len(architecture.violations),
 		CovPercent:        covPercent,
 		NCCPercent:        newCode.percent,
 		NewCodeUnmeasured: newCode.unmeasured,
@@ -165,11 +164,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		RawLCOV:           rawLCOV,
 		SARIFDocs:         sarifDocs,
 		Findings:          allFindings,
-		Fingerprints:      evidencedto.ExtractFingerprints(allFindings),
-		Violations:        evidencedto.ExtractViolations(architecture.newOnly),
-		ArchIDs:           architecture.ids,
-		ArchEvidence:      architecture.full,
-		ArchDelta:         architecture.delta,
+		Violations:        architecture.violations,
 		BuildWarning:      buildWarning,
 		CoverageWarning:   coverageWarning,
 		NoCoverageData:    !cmd.Quick() && rawLCOV == nil,
@@ -310,11 +305,7 @@ func failedBuildEvidence() evidencedto.Evidence {
 
 type architectureOutcome struct {
 	buildWarning string
-	newOnly      *evidencedto.Evidence
-	full         *evidencedto.Evidence
-	newCount     int
-	ids          []string
-	delta        evidencedto.ViolationsDelta
+	violations   []evidencedto.Violation
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
@@ -329,28 +320,6 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 		return architectureOutcome{buildWarning: run.BuildWarning}, nil
 	}
 
-	violations := evidencedto.ExtractViolations(archEv)
-	outcome := architectureOutcome{
-		buildWarning: run.BuildWarning,
-		newOnly:      archEv,
-		full:         archEv,
-		newCount:     len(violations),
-		ids:          evidencedto.ExtractArchIDs(violations),
-	}
-
-	if !cmd.Absolute() {
-		classified := tracking.ClassifyIdentifiers(outcome.ids, cmd.BaselineArchIDs())
-		newIDs := classified.NewIdentifiers()
-		outcome.newOnly = evidencedto.FilterNewViolations(archEv, newIDs)
-		outcome.newCount = len(newIDs)
-		outcome.delta = evidencedto.ViolationsDelta{
-			NewCount:      classified.NewCount(),
-			FixedCount:    classified.ResolvedCount(),
-			ExistingCount: classified.ExistingCount(),
-			NewIDs:        newIDs,
-		}
-	}
-
-	*evidences = append(*evidences, *outcome.newOnly)
-	return outcome, nil
+	*evidences = append(*evidences, *archEv)
+	return architectureOutcome{buildWarning: run.BuildWarning, violations: evidencedto.ExtractViolations(archEv)}, nil
 }

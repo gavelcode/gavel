@@ -131,7 +131,7 @@ func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, id string)
 	return d, nil
 }
 
-func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID, _ string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID string, _ []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.byProject[projectID]
@@ -353,4 +353,16 @@ func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.Tena
 		return projectagg.Project{}, fmt.Errorf("find project: %w", err)
 	}
 	return found, nil
+}
+
+type noGavelspaceProjects struct{}
+
+func (noGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]string, error) {
+	return nil, nil
+}
+
+type noProjectKeys struct{}
+
+func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []string) (map[string]string, error) {
+	return map[string]string{}, nil
 }

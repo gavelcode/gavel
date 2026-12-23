@@ -51,14 +51,24 @@ func projectWithGate(t *testing.T, env *environment, gate gatepolicy.Policy) pro
 
 func finalizeCaseFile(t *testing.T, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
 	t.Helper()
+	return finalizeCaseFileReporting(t, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+}
+
+func finalizeCaseFileReporting(t *testing.T, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	return executeOnRepo(t, cfRepo, env, caseF, opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, reported, opts...)
 }
 
 func executeOnRepo(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+}
+
+func executeOnRepoReporting(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), reported, opts...)
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -174,24 +184,6 @@ func TestExecuteCountsResolvedArchitectureViolationsForMinResolved(t *testing.T)
 	assert.Equal(t, 1, result.Delta.FixedViolationsCount)
 }
 
-func TestExecuteFilteringArchitectureEvidenceThatIsAlreadyNewChangesNothing(t *testing.T) {
-	known := mustViolation(t, "layer", "api", "domain", "forbidden import")
-	added := mustViolation(t, "layer", "web", "domain", "forbidden import")
-	run := func(violations ...architecture.Violation) finalize.Result {
-		env := newEnvironment()
-		project := projectWithGate(t, env, maxViolationsGate(t, 0))
-		env.baseline(t, project, "main", nil, []string{known.ID()}, nil, nil)
-		return executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project, violations...), finalize.WithArchIDs([]string{known.ID(), added.ID()}))
-	}
-
-	everything := run(known, added)
-	alreadyFiltered := run(added)
-
-	assert.Equal(t, everything.Verdict.Rulings, alreadyFiltered.Verdict.Rulings)
-	assert.Equal(t, everything.Delta.NewViolationsCount, alreadyFiltered.Delta.NewViolationsCount)
-	assert.Equal(t, everything.Delta.FixedViolationsCount, alreadyFiltered.Delta.FixedViolationsCount)
-}
-
 func TestExecuteJudgesEveryArchitectureViolationOfAFreshEvaluation(t *testing.T) {
 	env := newEnvironment()
 	project := projectWithGate(t, env, maxViolationsGate(t, 0))
@@ -216,25 +208,27 @@ func ruling(t *testing.T, result finalize.Result, subtype string) finalize.Rulin
 	return finalize.RulingView{}
 }
 
-func TestExecuteFailsALicenseRuleWithoutLicenseEvidenceWhenSubmittedEvidenceIsRequired(t *testing.T) {
-	env := newEnvironment()
-	project := projectWithGate(t, env, gateOf(t, ruleOf(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"}))))
+func TestExecuteFailsALicenseRuleWithoutLicenseEvidenceWhenThePolicyDemandsEvidence(t *testing.T) {
+	demanding := newDemandingEnvironment()
+	project := projectWithGate(t, demanding, gateOf(t, ruleOf(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0"}))))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	lenientEnv := newEnvironment()
+	lenientEnv.seed(t, project)
 
-	required := finalizeCaseFile(t, env, caseF, finalize.WithSubmittedEvidenceRequired())
-	lenient := finalizeCaseFile(t, env, mustCaseFileWithFindings(t, project.ID(), "main", nil))
+	required := finalizeCaseFile(t, demanding, caseF)
+	lenient := finalizeCaseFile(t, lenientEnv, mustCaseFileWithFindings(t, project.ID(), "main", nil))
 
 	assert.Equal(t, "fail", required.Verdict.Outcome)
 	assert.Equal(t, "no license evidence was submitted", ruling(t, required, "license").Detail)
 	assert.Equal(t, "pass", lenient.Verdict.Outcome, "locally a license rule without evidence keeps passing")
 }
 
-func TestExecuteFailsACoverageRuleWithoutCoverageEvidenceWhenSubmittedEvidenceIsRequired(t *testing.T) {
-	env := newEnvironment()
+func TestExecuteFailsACoverageRuleWithoutCoverageEvidenceWhenThePolicyDemandsEvidence(t *testing.T) {
+	env := newDemandingEnvironment()
 	project := projectWithGate(t, env, coverageGate(t))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-	result := finalizeCaseFile(t, env, caseF, finalize.WithSubmittedEvidenceRequired())
+	result := finalizeCaseFile(t, env, caseF)
 
 	assert.Equal(t, "fail", result.Verdict.Outcome)
 	assert.Equal(t, "no coverage evidence was submitted", ruling(t, result, "coverage").Detail)
@@ -253,7 +247,7 @@ func TestNewCommandMapsWhatTheClientReportedOntoTheJudgement(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := finalize.NewCommand(testTenant.String(), "cf-1", finalize.WithReported(tcase.reported))
+			_, err := finalize.NewCommand(testTenant.String(), "cf-1", tcase.reported)
 
 			require.NoError(t, err)
 		})
@@ -266,14 +260,14 @@ func TestNewCommandRejectsWhatTheClientReportedThatItDoesNotKnow(t *testing.T) {
 		{Tests: "green"},
 		{Tests: "passed", CoverageGap: "sunspots"},
 	} {
-		_, err := finalize.NewCommand(testTenant.String(), "cf-1", finalize.WithReported(reported))
+		_, err := finalize.NewCommand(testTenant.String(), "cf-1", reported)
 
 		require.ErrorIs(t, err, finalize.ErrInvalidCommand, "%+v", reported)
 	}
 }
 
 func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
-	env := newEnvironment()
+	env := newDemandingEnvironment()
 	project := projectWithGate(t, env, coverageGate(t))
 	cases := map[string]struct {
 		reported finalize.Reported
@@ -288,7 +282,7 @@ func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-			result := finalizeCaseFile(t, env, caseF, finalize.WithReported(tcase.reported), finalize.WithSubmittedEvidenceRequired())
+			result := finalizeCaseFileReporting(t, env, caseF, tcase.reported)
 
 			assert.Equal(t, "fail", result.Verdict.Outcome)
 			assert.Equal(t, tcase.detail, ruling(t, result, tcase.subtype).Detail)
@@ -301,7 +295,7 @@ func TestExecuteAddsNoTestsRulingWhenTheClientRanNoTests(t *testing.T) {
 	project := projectWithGate(t, env, gateOf(t))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-	result := finalizeCaseFile(t, env, caseF, finalize.WithReported(finalize.Reported{Tests: "not_run"}))
+	result := finalizeCaseFile(t, env, caseF)
 
 	for _, candidate := range result.Verdict.Rulings {
 		assert.NotEqual(t, "tests", candidate.Subtype)

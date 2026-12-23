@@ -57,6 +57,27 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	return deps, projectRepo, baselines
 }
 
+func findingsEvidence(fingerprints ...string) evidencedto.Evidence {
+	findings := make([]evidencedto.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		findings = append(findings, evidencedto.Finding{
+			Tool:          "test-tool",
+			RuleID:        "rule1",
+			Severity:      "warning",
+			FilePath:      "file.go",
+			Line:          1,
+			Message:       "test finding",
+			FingerprintID: fingerprint,
+		})
+	}
+	return evidencedto.Evidence{
+		Subtype:     "code_quality",
+		Source:      "test",
+		CollectedAt: time.Now().UTC(),
+		Findings:    findings,
+	}
+}
+
 func minimalEvidence() evidencedto.Evidence {
 	return evidencedto.Evidence{
 		Subtype:     "code_quality",
@@ -103,12 +124,11 @@ func TestRunLocal_WithFindings(t *testing.T) {
 	require.NoError(t, err)
 
 	collected := collectevidence.Result{
-		Evidences:     []evidencedto.Evidence{minimalEvidence()},
+		Evidences:     []evidencedto.Evidence{findingsEvidence(fingerprint.Value())},
 		FindingsCount: 1,
 		Findings: []evidencedto.Finding{
 			{Tool: "PMD", RuleID: "R1", Severity: "error", FilePath: "a.go", Line: 1, Message: "m", FingerprintID: fingerprint.Value()},
 		},
-		Fingerprints: []string{fingerprint.Value()},
 	}
 
 	result, err := RunLocal(
@@ -365,7 +385,7 @@ func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
 	project := projectWithCoverageGate(t, projectRepo)
 	violation := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"}
 	collected := collectevidence.Result{
-		Evidences:       []evidencedto.Evidence{minimalEvidence()},
+		Evidences:       []evidencedto.Evidence{minimalEvidence(), *architectureEvidence(violation)},
 		ViolationsCount: 1,
 		Violations:      []evidencedto.Violation{violation},
 	}

@@ -50,7 +50,7 @@ func TestExecute_RunsBridgesOverTheProjectTargetsAndCountsTheirFindings(t *testi
 		}}},
 		RawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "todo", Data: []byte("{}"), Provenance: "bridge"}},
 	}}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
 		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}),
 		collectevidence.WithScopedTargets([]string{"//app:a"}),
 		collectevidence.WithBazelConfigs([]string{"ci"}))
@@ -64,7 +64,6 @@ func TestExecute_RunsBridgesOverTheProjectTargetsAndCountsTheirFindings(t *testi
 	assert.Equal(t, []collectevidence.BridgeSpec{bridgeSpec()}, bridges.bridges)
 	assert.Equal(t, []string{"ci"}, bridges.configs)
 	assert.Equal(t, 1, result.FindingsCount)
-	assert.Equal(t, []string{"bridge/todo/fp"}, result.Fingerprints)
 	require.Len(t, result.Findings, 1)
 	assert.Equal(t, "bridge", result.Findings[0].Provenance)
 	require.Len(t, result.RawSARIF, 1)
@@ -77,7 +76,7 @@ func TestExecute_KeepsBridgeFailuresAsToolExecutionEvidence(t *testing.T) {
 		Failures: []evidencedto.ToolFailure{{Tool: "todo", Reason: "boom", Provenance: "bridge"}},
 	}}
 	bridges := &fakeBridgeCollector{result: collectevidence.BridgeResult{Evidences: []evidencedto.Evidence{failure}}}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
 		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}))
 	require.NoError(t, err)
 
@@ -94,7 +93,7 @@ func TestExecute_DoesNotReparseBridgeSARIFForToolExecutions(t *testing.T) {
 	bridges := &fakeBridgeCollector{result: collectevidence.BridgeResult{
 		RawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "todo", Data: []byte("{}"), Provenance: "bridge"}},
 	}}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true,
 		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}))
 	require.NoError(t, err)
 
@@ -106,7 +105,7 @@ func TestExecute_DoesNotReparseBridgeSARIFForToolExecutions(t *testing.T) {
 
 func TestExecute_SkipsBridgeCollectorWhenProjectDeclaresNone(t *testing.T) {
 	bridges := &fakeBridgeCollector{}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true)
 	require.NoError(t, err)
 
 	_, err = bridgeHandler(bridges).Execute(context.Background(), cmd)
@@ -118,7 +117,7 @@ func TestExecute_SkipsBridgeCollectorWhenProjectDeclaresNone(t *testing.T) {
 func TestCommandBridgesAreDefensivelyCopied(t *testing.T) {
 	const tampered = "tampered"
 	specs := []collectevidence.BridgeSpec{bridgeSpec()}
-	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, false, nil, collectevidence.WithBridges(specs))
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, true, collectevidence.WithBridges(specs))
 	require.NoError(t, err)
 
 	specs[0].Name = tampered

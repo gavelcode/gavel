@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
@@ -112,15 +111,15 @@ func TestExecute_FindingsOnly_QuickMode(t *testing.T) {
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.FindingsCount)
-	assert.Len(t, result.Fingerprints, 1)
-	assert.Equal(t, "fp1", result.Fingerprints[0])
+	require.Len(t, result.Findings, 1)
+	assert.Equal(t, "fp1", result.Findings[0].FingerprintID)
 }
 
 func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
@@ -135,7 +134,7 @@ func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
 	coverage := &fakeCoverageCollector{}
 	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -143,7 +142,6 @@ func TestExecute_QuickModeCollectsArchitectureButNotCoverage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ViolationsCount)
 	assert.Len(t, result.Violations, 1)
-	assert.Len(t, result.ArchIDs, 1)
 	assert.Equal(t, 0, coverage.calls, "quick mode must not collect coverage")
 	assert.False(t, result.NoCoverageData)
 }
@@ -156,7 +154,7 @@ func TestExecute_PropagatesBuildWarning(t *testing.T) {
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -173,7 +171,7 @@ func TestExecute_PropagatesUnanalyzedTools(t *testing.T) {
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -189,7 +187,7 @@ func TestExecute_NoBuildWarning_WhenCleanBuild(t *testing.T) {
 
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -205,7 +203,7 @@ func TestExecute_WithCoverage(t *testing.T) {
 
 	handler := newHandler(findings, coverage, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -226,17 +224,17 @@ func TestExecute_WithArchitecture(t *testing.T) {
 
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ViolationsCount)
-	assert.Len(t, result.ArchIDs, 1)
+	assert.Len(t, result.Violations, 1)
 }
 
-func TestExecute_WithArchitectureFiltersToNewViolations(t *testing.T) {
+func TestExecute_ArchitectureEvidenceCarriesEveryViolationWhateverTheBaselineKnows(t *testing.T) {
 	archEv := &evidencedto.Evidence{
 		Subtype: "architecture",
 		Architecture: &evidencedto.Architecture{
@@ -247,134 +245,56 @@ func TestExecute_WithArchitectureFiltersToNewViolations(t *testing.T) {
 			},
 		},
 	}
-
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
-
-	baselineArchIDs := []string{"layer:api:domain", "layer:web:domain"}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, baselineArchIDs)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.Equal(t, 1, result.ViolationsCount, "only new violations counted")
-	assert.Equal(t, 1, result.ArchDelta.NewCount)
-	assert.Equal(t, 2, result.ArchDelta.ExistingCount)
-	assert.Equal(t, 0, result.ArchDelta.FixedCount)
+	assert.Equal(t, 3, result.ViolationsCount)
+	assert.Len(t, result.Violations, 3)
+	require.Len(t, architectureEvidencesOf(result), 1)
+	assert.Len(t, architectureEvidencesOf(result)[0].Architecture.Violations, 3)
 }
 
-func TestExecute_ArchIDsCarryAllCurrentViolationsForRatchet(t *testing.T) {
-	archEv := &evidencedto.Evidence{
-		Subtype: "architecture",
-		Architecture: &evidencedto.Architecture{
-			Violations: []evidencedto.Violation{
-				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
-				{Rule: "layer", SourcePkg: "web", TargetPkg: "domain", Message: "forbidden"},
-				{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "forbidden"},
-			},
-		},
+func architectureEvidencesOf(result collectevidence.Result) []evidencedto.Evidence {
+	var found []evidencedto.Evidence
+	for _, item := range result.Evidences {
+		if item.Subtype == "architecture" {
+			found = append(found, item)
+		}
 	}
-
-	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
-
-	baselineArchIDs := []string{"layer:api:domain", "layer:web:domain"}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, baselineArchIDs)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"layer:api:domain", "layer:web:domain", "layer:ui:infra"}, result.ArchIDs)
+	return found
 }
 
 func emptyArchEvidence() *evidencedto.Evidence {
 	return &evidencedto.Evidence{Subtype: "architecture", Architecture: &evidencedto.Architecture{}}
 }
 
-func TestExecute_EvaluatedArchitectureWithoutViolationsYieldsAnEmptyKnownList(t *testing.T) {
+func TestExecute_EvaluatedArchitectureWithoutViolationsStillYieldsItsEvidence(t *testing.T) {
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: emptyArchEvidence()})
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.NotNil(t, result.ArchIDs)
-	assert.Empty(t, result.ArchIDs)
-	require.NotNil(t, result.ArchEvidence)
-	assert.Empty(t, result.ArchEvidence.Architecture.Violations)
+	require.Len(t, architectureEvidencesOf(result), 1)
+	assert.Empty(t, architectureEvidencesOf(result)[0].Architecture.Violations)
+	assert.Zero(t, result.ViolationsCount)
 }
 
-func TestExecute_FixingEveryKnownViolationCountsAsFixed(t *testing.T) {
-	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: emptyArchEvidence()})
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain", "layer:web:domain"})
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	assert.Equal(t, 2, result.ArchDelta.FixedCount)
-	assert.Equal(t, 0, result.ArchDelta.NewCount)
-	assert.Equal(t, 0, result.ViolationsCount)
-}
-
-func TestExecute_ArchitectureThatWasNotEvaluatedYieldsNoListAndNoEvidence(t *testing.T) {
+func TestExecute_ArchitectureThatWasNotEvaluatedYieldsNoEvidence(t *testing.T) {
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{})
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain"})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.Nil(t, result.ArchIDs)
-	assert.Nil(t, result.ArchEvidence)
-	assert.Equal(t, 0, result.ArchDelta.FixedCount)
-}
-
-func TestExecute_ArchEvidenceKeepsTheKnownViolationsThatTheCaseFileEvidenceDrops(t *testing.T) {
-	archEv := &evidencedto.Evidence{
-		Subtype: "architecture",
-		Architecture: &evidencedto.Architecture{
-			Violations: []evidencedto.Violation{
-				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
-				{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "forbidden"},
-			},
-		},
-	}
-	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv})
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain"})
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	assert.Len(t, result.Violations, 1, "the case file evidence carries only the new violations")
-	require.NotNil(t, result.ArchEvidence)
-	assert.Len(t, result.ArchEvidence.Architecture.Violations, 2)
-}
-
-func TestExecute_WithArchitectureNoBaselineReportsAllNew(t *testing.T) {
-	archEv := &evidencedto.Evidence{
-		Subtype: "architecture",
-		Architecture: &evidencedto.Architecture{
-			Violations: []evidencedto.Violation{
-				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
-				{Rule: "layer", SourcePkg: "web", TargetPkg: "domain", Message: "forbidden"},
-			},
-		},
-	}
-
-	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv, docs: [][]byte{[]byte("{}")}})
-
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-
-	require.NoError(t, err)
-	assert.Equal(t, 2, result.ViolationsCount, "all violations are new when no baseline")
-	assert.Equal(t, 2, result.ArchDelta.NewCount)
-	assert.Equal(t, 0, result.ArchDelta.ExistingCount)
+	assert.Empty(t, architectureEvidencesOf(result))
+	assert.Nil(t, result.Violations)
 }
 
 func TestExecute_WithScopedTargets_PassesToCollectors(t *testing.T) {
@@ -390,7 +310,7 @@ func TestExecute_WithScopedTargets_PassesToCollectors(t *testing.T) {
 	)
 
 	scoped := []string{"//core/domain:model", "//core/application:app"}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true,
 		collectevidence.WithScopedTargets(scoped),
 	)
 	require.NoError(t, err)
@@ -413,7 +333,7 @@ func TestExecute_WithBazelConfigs_PassesToCollectors(t *testing.T) {
 		measurenewcode.NewHandler(lcovParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil,
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true,
 		collectevidence.WithBazelConfigs([]string{"remote", "ci"}),
 	)
 	require.NoError(t, err)
@@ -440,7 +360,7 @@ func TestExecute_WithChangedLinesSource_InvokesNCC(t *testing.T) {
 		collectevidence.WithChangedLinesSource(cls),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -462,7 +382,7 @@ func TestExecute_WithPerLineParser_PopulatesCoverageByFile(t *testing.T) {
 		collectevidence.WithPerLineParser(lcovParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -479,7 +399,7 @@ func TestExecute_NoPerLineParser_EmptyCoverageByFile(t *testing.T) {
 
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{data: lcovData}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -493,7 +413,7 @@ func TestExecute_NilChangedLinesSource_SkipsNCC(t *testing.T) {
 
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{data: lcovData}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -506,7 +426,7 @@ func TestExecute_FindingsError(t *testing.T) {
 	findings := &fakeFindingsCollector{err: errors.New("build failed")}
 	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -518,7 +438,7 @@ func TestExecute_CoverageCollectorError(t *testing.T) {
 	coverage := &fakeCoverageCollector{err: errors.New("coverage failed")}
 	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -530,7 +450,7 @@ func TestExecute_ArchitectureCollectorError(t *testing.T) {
 	arch := &fakeArchCollector{err: errors.New("arch failed")}
 	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, arch)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -548,7 +468,7 @@ func TestExecute_NilFindingsCollector(t *testing.T) {
 		measurenewcode.NewHandler(lcovParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -566,7 +486,7 @@ func TestExecute_NilCoverageCollector(t *testing.T) {
 		measurenewcode.NewHandler(lcovParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -584,7 +504,7 @@ func TestExecute_NilArchCollector(t *testing.T) {
 		measurenewcode.NewHandler(lcovParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -606,7 +526,7 @@ func TestExecute_CoverageByFileParserError(t *testing.T) {
 		collectevidence.WithPerLineParser(failParser),
 	)
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -614,33 +534,11 @@ func TestExecute_CoverageByFileParserError(t *testing.T) {
 	assert.Contains(t, err.Error(), "coverage by file")
 }
 
-func TestExecute_AbsoluteArchReturnsAll(t *testing.T) {
-	archEv := &evidencedto.Evidence{
-		Subtype: "architecture",
-		Architecture: &evidencedto.Architecture{
-			Violations: []evidencedto.Violation{
-				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
-				{Rule: "layer", SourcePkg: "web", TargetPkg: "domain", Message: "forbidden"},
-			},
-		},
-	}
-
-	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv})
-
-	baselineArchIDs := []string{"layer:api:domain"}
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, true, baselineArchIDs)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	assert.Equal(t, 2, result.ViolationsCount, "absolute mode counts all violations")
-}
-
 func TestExecute_CoverageEmptyData(t *testing.T) {
 	coverage := &fakeCoverageCollector{data: []byte{}}
 	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -653,7 +551,7 @@ func TestExecute_CoverageParseError(t *testing.T) {
 	coverage := &fakeCoverageCollector{data: malformedLCOV}
 	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
 
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -672,7 +570,7 @@ func (f *fakePerLineParser) ParsePerLine(_ []byte) (map[string]map[int]int, erro
 func executeFull(t *testing.T, coverage *fakeCoverageCollector, quick bool) collectevidence.Result {
 	t.Helper()
 	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, quick, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, quick)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -706,49 +604,16 @@ func TestExecute_NoCoverageDataWhenTheRunProducedNone(t *testing.T) {
 	assert.Equal(t, collectevidence.CoverageWarningNone, result.CoverageWarning)
 }
 
-func TestResult_UnmeasuredCoverageNamesTheReason(t *testing.T) {
-	cases := map[collectevidence.CoverageWarning]valueobjects.CoverageGapReason{
-		collectevidence.CoverageWarningTestsFailed: valueobjects.CoverageTestsFailed,
-		collectevidence.CoverageWarningNoTests:     valueobjects.CoverageNoTests,
-		collectevidence.CoverageWarningPartial:     valueobjects.CoverageNoData,
-		collectevidence.CoverageWarningNone:        valueobjects.CoverageNoData,
-	}
-	for warning, want := range cases {
-		got, unmeasured := collectevidence.Result{NoCoverageData: true, CoverageWarning: warning}.UnmeasuredCoverage()
-
-		assert.True(t, unmeasured)
-		assert.Equal(t, want, got)
-	}
-}
-
-func TestResult_MeasuredOrSkippedCoverageIsNotUnmeasured(t *testing.T) {
-	_, unmeasured := collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningTestsFailed}.UnmeasuredCoverage()
-
-	assert.False(t, unmeasured)
-}
-
 func TestExecute_CarriesTheTestOutcomeOfTheCoverageRun(t *testing.T) {
 	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsFailed}, false)
 
-	got, known := result.TestResult()
-
-	assert.True(t, known)
-	assert.Equal(t, valueobjects.TestsFailed, got)
+	assert.Equal(t, collectevidence.TestsFailed, result.Tests)
 }
 
 func TestExecute_CarriesAnIncompleteTestRun(t *testing.T) {
 	result := executeFull(t, &fakeCoverageCollector{tests: collectevidence.TestsIncomplete}, false)
 
-	got, known := result.TestResult()
-
-	assert.True(t, known)
-	assert.Equal(t, valueobjects.TestsIncomplete, got)
-}
-
-func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
-	_, known := collectevidence.Result{}.TestResult()
-
-	assert.False(t, known)
+	assert.Equal(t, collectevidence.TestsIncomplete, result.Tests)
 }
 
 const nccLCOV = "TN:\nSF:main.go\nDA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\nend_of_record\n"
@@ -769,7 +634,7 @@ func executeWithChangedLines(t *testing.T, cls *fakeChangedLinesSource) (collect
 		measurenewcode.NewHandler(lcovParser),
 		collectevidence.WithChangedLinesSource(cls),
 	)
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), cmd)
 	if err != nil {
@@ -782,9 +647,7 @@ func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("no base")})
 
 	require.NoError(t, err)
-	reason, unmeasured := result.UnmeasuredNewCode()
-	assert.True(t, unmeasured)
-	assert.Equal(t, valueobjects.CoverageNewCodeUndetermined, reason)
+	assert.True(t, result.NewCodeUnmeasured)
 	assert.Zero(t, result.NCCPercent)
 }
 
@@ -792,16 +655,14 @@ func TestExecute_NewCodeIsMeasuredWhenChangedLinesAreKnown(t *testing.T) {
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{"main.go": {1, 2, 3}}})
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
 	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{}})
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 func newCodeEvidenceOf(result collectevidence.Result) *evidencedto.NewCodeCoverage {
@@ -838,7 +699,7 @@ func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
 		measurenewcode.NewHandler(failingPerLineParser{}),
 		collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{lines: map[string][]int{"main.go": {1}}}),
 	)
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -849,21 +710,20 @@ func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
 
 func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
 	handler := newHandlerWith(&fakeFindingsCollector{}, collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{err: errors.New("no base")}))
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	_, unmeasured := result.UnmeasuredNewCode()
-	assert.False(t, unmeasured)
+	assert.False(t, result.NewCodeUnmeasured)
 }
 
 const failedBuildReason = "some targets failed to build, so they were not analyzed"
 
 func executeCatalogRun(t *testing.T, findings *fakeFindingsCollector, arch *fakeArchCollector) collectevidence.Result {
 	t.Helper()
-	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
 	require.NoError(t, err)
 	result, err := newHandler(findings, &fakeCoverageCollector{}, arch).Execute(context.Background(), cmd)
 	require.NoError(t, err)

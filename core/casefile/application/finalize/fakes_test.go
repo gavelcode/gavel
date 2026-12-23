@@ -78,8 +78,15 @@ func (w *fakeDeltaWriter) WriteDelta(_ context.Context, caseFileID string, count
 }
 
 type environment struct {
-	projects  *projectmemory.ProjectRepository
-	baselines *casefiletest.Baselines
+	projects        *projectmemory.ProjectRepository
+	baselines       *casefiletest.Baselines
+	demandsEvidence bool
+}
+
+func newDemandingEnvironment() *environment {
+	env := newEnvironment()
+	env.demandsEvidence = true
+	return env
 }
 
 func newEnvironment() *environment {

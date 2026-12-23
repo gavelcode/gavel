@@ -8,6 +8,7 @@ go_library(
         "finder.go",
         "finding_view.go",
         "handler.go",
+        "project_keys.go",
         "query.go",
         "result.go",
     ],

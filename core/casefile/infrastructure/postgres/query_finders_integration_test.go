@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestCaseFileQueryListByProject(t *testing.T) {
@@ -29,12 +30,12 @@ func TestCaseFileQueryListByProject(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 2, 0)
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 2, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total)
 	assert.Len(t, items, 2)
 
-	items2, total2, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 2, 2)
+	items2, total2, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 2, 2)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total2)
 	assert.Len(t, items2, 1)
@@ -98,7 +99,7 @@ func TestFindingQueryList(t *testing.T) {
 	assert.Len(t, items, 2)
 }
 
-func TestFindingQueryList_IncludesCommitAndProjectKey(t *testing.T) {
+func TestFindingQueryList_IncludesCommitAndProjectID(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
 	cfRepo := casefilepostgres.NewRepository(db)
@@ -116,7 +117,8 @@ func TestFindingQueryList_IncludesCommitAndProjectKey(t *testing.T) {
 
 	for _, item := range items {
 		assert.Equal(t, "abc123commit", item.CommitSHA, "every finding row must carry its case file commit sha")
-		assert.Equal(t, project.Key(), item.ProjectKey, "every finding row must carry its project key")
+		assert.Equal(t, project.ID().String(), item.ProjectID, "every finding row must carry its project id")
+		assert.Empty(t, item.ProjectKey, "the key of the project is not this table's to read")
 	}
 }
 
@@ -252,57 +254,58 @@ func TestFindingQueryListFilterByProjectID(t *testing.T) {
 	assert.Empty(t, items)
 }
 
-func TestFindingQueryListFilterByGavelspace(t *testing.T) {
+func TestFindingQueryListFilterByProjectIDs(t *testing.T) {
 	database := setupDB(t)
 	project := insertTestProject(t, database)
+	other := insertProjectKeyed(t, database, "other-project")
 	cfRepo := casefilepostgres.NewRepository(database)
 	finder := casefilepostgres.NewFindingFinder(database)
 	ctx := context.Background()
 
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
-	insertGavelspaceProject(t, database, "my-gavelspace", project.ID().String())
+	for _, owner := range []projectvo.ProjectID{project.ID(), other.ID()} {
+		caseFile := newTestCaseFile(t, owner, "abc123", "main")
+		require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
+		require.NoError(t, cfRepo.Save(ctx, caseFile))
+	}
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
-		Gavelspace: "my-gavelspace",
+		ProjectIDs: []string{project.ID().String()},
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
-	assert.Len(t, items, 2)
+	require.Len(t, items, 2)
+	for _, item := range items {
+		assert.Equal(t, project.ID().String(), item.ProjectID)
+	}
 
-	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
-		Gavelspace: "other-gavelspace",
+	_, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
+		ProjectIDs: []string{project.ID().String(), other.ID().String()},
 	}, 100, 0)
 	require.NoError(t, err)
-	assert.Equal(t, 0, total)
-	assert.Empty(t, items)
+	assert.Equal(t, 4, total)
 }
 
-func TestCaseFileQueryListByProjectWithGavelspaceFilter(t *testing.T) {
+func TestCaseFileQueryListByProjectIDs(t *testing.T) {
 	database := setupDB(t)
 	project := insertTestProject(t, database)
+	other := insertProjectKeyed(t, database, "other-project")
 	cfRepo := casefilepostgres.NewRepository(database)
 	cfFinder := casefilepostgres.NewCaseFileFinder(database)
 	ctx := context.Background()
 
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
+	inside := newTestCaseFile(t, project.ID(), "abc123", "main")
+	require.NoError(t, cfRepo.Save(ctx, inside))
+	require.NoError(t, cfRepo.Save(ctx, newTestCaseFile(t, other.ID(), "def456", "main")))
 
-	insertGavelspaceProject(t, database, "my-gavelspace", project.ID().String())
-
-	items, total, err := cfFinder.ListByProject(ctx, testTenantID, "", "my-gavelspace", 10, 0)
+	items, total, err := cfFinder.ListByProject(ctx, testTenantID, "", []string{project.ID().String()}, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	require.Len(t, items, 1)
-	assert.Equal(t, caseFile.ID().String(), items[0].ID)
+	assert.Equal(t, inside.ID().String(), items[0].ID)
 
-	items, total, err = cfFinder.ListByProject(ctx, testTenantID, "", "other-gavelspace", 10, 0)
+	_, total, err = cfFinder.ListByProject(ctx, testTenantID, other.ID().String(), []string{project.ID().String()}, 10, 0)
 	require.NoError(t, err)
-	assert.Equal(t, 0, total)
-	assert.Empty(t, items)
+	assert.Zero(t, total, "the project filter and the project list both apply")
 }
 
 func TestCaseFileQueryGetByIDWithCoverage(t *testing.T) {
@@ -343,7 +346,7 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 0), time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
 	require.NoError(t, err)
 	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
 	require.NoError(t, err)
@@ -365,7 +368,7 @@ func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
 	caseFile := newTestCaseFile(t, project.ID(), "no-coverage", "main")
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
 	require.NoError(t, err)
 	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
 	require.NoError(t, err)
@@ -428,7 +431,7 @@ func TestCaseFileFinderListsTheNewestStartedFirst(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), "", 10, 0)
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
 
 	require.NoError(t, err)
 	require.Len(t, items, 3)

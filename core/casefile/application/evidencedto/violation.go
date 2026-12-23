@@ -16,12 +16,14 @@ func ExtractViolations(ev *Evidence) []Violation {
 	return ev.Architecture.Violations
 }
 
-func ExtractArchIDs(violations []Violation) []string {
-	ids := make([]string, 0, len(violations))
-	for _, v := range violations {
-		ids = append(ids, v.ID())
+func NewViolations(violations []Violation, newIDs map[string]bool) []Violation {
+	var kept []Violation
+	for _, violation := range violations {
+		if newIDs[violation.ID()] {
+			kept = append(kept, violation)
+		}
 	}
-	return ids
+	return kept
 }
 
 func (v Violation) ID() string {

@@ -12,8 +12,6 @@ type Command struct {
 	defaultBranch   string
 	projectName     string
 	quick           bool
-	absolute        bool
-	baselineArchIDs []string
 	scopedTargets   []string
 	excludePatterns []string
 	toolSelection   map[string][]string
@@ -75,7 +73,7 @@ func WithBazelConfigs(configs []string) CommandOption {
 	}
 }
 
-func NewCommand(workspace, targetPattern, projectName, defaultBranch string, languages []string, quick, absolute bool, baselineArchIDs []string, opts ...CommandOption) (Command, error) {
+func NewCommand(workspace, targetPattern, projectName, defaultBranch string, languages []string, quick bool, opts ...CommandOption) (Command, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
 	}
@@ -83,14 +81,12 @@ func NewCommand(workspace, targetPattern, projectName, defaultBranch string, lan
 		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
 	}
 	cmd := Command{
-		workspace:       workspace,
-		targetPattern:   targetPattern,
-		languages:       languages,
-		defaultBranch:   defaultBranch,
-		projectName:     projectName,
-		quick:           quick,
-		absolute:        absolute,
-		baselineArchIDs: baselineArchIDs,
+		workspace:     workspace,
+		targetPattern: targetPattern,
+		languages:     languages,
+		defaultBranch: defaultBranch,
+		projectName:   projectName,
+		quick:         quick,
 	}
 	for _, o := range opts {
 		o(&cmd)
@@ -104,8 +100,6 @@ func (c Command) Languages() []string       { return c.languages }
 func (c Command) DefaultBranch() string     { return c.defaultBranch }
 func (c Command) ProjectName() string       { return c.projectName }
 func (c Command) Quick() bool               { return c.quick }
-func (c Command) Absolute() bool            { return c.absolute }
-func (c Command) BaselineArchIDs() []string { return c.baselineArchIDs }
 func (c Command) ScopedTargets() []string   { return c.scopedTargets }
 func (c Command) ExcludePatterns() []string { return c.excludePatterns }
 

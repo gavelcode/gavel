@@ -44,7 +44,9 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeKeys{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, nil, &fakeKeys{}) })
+	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, nil) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -73,7 +75,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeFindingLister{items: expected, total: 25}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{ProjectID: "proj-1"}, 10, 0)
 	require.NoError(t, err)
@@ -88,7 +90,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeFindingLister{err: queryErr}
-	h := list.NewHandler(fake)
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
 	require.NoError(t, err)
@@ -102,4 +104,78 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 0, 0)
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestExecuteNamesEveryFindingAfterItsProjectWithOneQueryForThePage(t *testing.T) {
+	fake := &fakeFindingLister{total: 3, items: []list.FindingView{
+		{FingerprintID: "a", ProjectID: "p-1"},
+		{FingerprintID: "b", ProjectID: "p-2"},
+		{FingerprintID: "c", ProjectID: "p-1"},
+		{FingerprintID: "d", ProjectID: "p-gone"},
+	}}
+	keys := &fakeKeys{keys: map[string]string{"p-1": "core", "p-2": "web"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	require.NoError(t, err)
+
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.Len(t, keys.calls, 1)
+	assert.ElementsMatch(t, []string{"p-1", "p-2", "p-gone"}, keys.calls[0])
+	names := make([]string, 0, len(result.Items))
+	for _, item := range result.Items {
+		names = append(names, item.ProjectKey)
+	}
+	assert.Equal(t, []string{"core", "web", "core", ""}, names)
+}
+
+func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
+	fake := &fakeFindingLister{}
+	gavelspaces := &fakeGavelspaces{ids: map[string][]string{"gavel": {"p-1", "p-2"}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "gavel", Tool: "pmd"}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, gavelspaces, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"p-1", "p-2"}, fake.filters.ProjectIDs)
+	assert.Equal(t, "pmd", fake.filters.Tool)
+}
+
+func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(t *testing.T) {
+	fake := &fakeFindingLister{items: []list.FindingView{{FingerprintID: "a"}}, total: 1}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "unknown"}, 10, 0)
+	require.NoError(t, err)
+
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Items)
+	assert.Zero(t, result.Total)
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecuteDoesNotAskForKeysWhenThePageIsEmpty(t *testing.T) {
+	keys := &fakeKeys{}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, keys.calls)
+}
+
+func TestExecutePropagatesGavelspaceAndKeyFailures(t *testing.T) {
+	boom := errors.New("down")
+	withGavelspace, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "gavel"}, 10, 0)
+	require.NoError(t, err)
+	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{err: boom}, &fakeKeys{}).Execute(context.Background(), withGavelspace)
+	require.ErrorIs(t, err, boom)
+
+	plain, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	require.NoError(t, err)
+	paged := &fakeFindingLister{items: []list.FindingView{{ProjectID: "p-1"}}, total: 1}
+	_, err = list.NewHandler(paged, &fakeGavelspaces{}, &fakeKeys{err: boom}).Execute(context.Background(), plain)
+	require.ErrorIs(t, err, boom)
 }

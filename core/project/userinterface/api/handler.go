@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getid"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
@@ -22,6 +23,7 @@ type Deps struct {
 	ListProjects               *projectlist.Handler
 	CreateProject              *projectcreate.Handler
 	GetProject                 *projectgetbykey.Handler
+	GetProjectID               *getid.Handler
 	UpdateProjectLanguages     *updatelanguages.Handler
 	UpdateProjectQualityGate   *updatequalitygate.Handler
 	AdoptProjectQualityGate    *adoptinitialgate.Handler
@@ -116,7 +118,7 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 	if req.Body == nil {
 		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.UpdateProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
@@ -127,7 +129,7 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 	if err != nil {
 		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
-	cmd, err := updatequalitygate.NewCommand(principal.TenantID, detail.ID, input)
+	cmd, err := updatequalitygate.NewCommand(principal.TenantID, projectID, input)
 	if err != nil {
 		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -154,7 +156,7 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 	if req.Body == nil {
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.AdoptProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
@@ -165,7 +167,7 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 	if err != nil {
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
-	cmd, err := adoptinitialgate.NewCommand(principal.TenantID, detail.ID, input)
+	cmd, err := adoptinitialgate.NewCommand(principal.TenantID, projectID, input)
 	if err != nil {
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -192,14 +194,14 @@ func (h *Handler) UpdateProjectDefaultBranch(ctx context.Context, req gen.Update
 	if req.Body == nil {
 		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.UpdateProjectDefaultBranch404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
 		return nil, err
 	}
-	cmd, err := updatedefaultbranch.NewCommand(principal.TenantID, detail.ID, req.Body.DefaultBranch)
+	cmd, err := updatedefaultbranch.NewCommand(principal.TenantID, projectID, req.Body.DefaultBranch)
 	if err != nil {
 		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -226,14 +228,14 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 	if req.Body == nil {
 		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.projectID(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.UpdateProjectLanguages404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
 		return nil, err
 	}
-	cmd, err := updatelanguages.NewCommand(principal.TenantID, detail.ID, req.Body.Languages)
+	cmd, err := updatelanguages.NewCommand(principal.TenantID, projectID, req.Body.Languages)
 	if err != nil {
 		return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -258,4 +260,16 @@ func (h *Handler) fetchProjectDetail(ctx context.Context, tenantID, key string) 
 		return nil, err
 	}
 	return h.deps.GetProject.Execute(ctx, q)
+}
+
+func (h *Handler) projectID(ctx context.Context, tenantID, key string) (string, error) {
+	q, err := getid.NewQuery(tenantID, key)
+	if err != nil {
+		return "", err
+	}
+	result, err := h.deps.GetProjectID.Execute(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	return result.ID, nil
 }

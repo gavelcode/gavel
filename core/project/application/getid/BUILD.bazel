@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getid",
+    srcs = [
+        "errors.go",
+        "finder.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/getid",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "getid_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":getid",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

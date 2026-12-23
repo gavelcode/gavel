@@ -9,7 +9,6 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -47,13 +46,13 @@ func (f *fakeFindingFinder) List(_ context.Context, _ tenant.TenantID, _ finding
 	return f.items, f.total, f.err
 }
 
-type fakeGetByKeyFinder struct {
-	detail *projectgetbykey.ProjectDetail
-	err    error
+type fakeProjectIDs struct {
+	id  string
+	err error
 }
 
-func (f *fakeGetByKeyFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
-	return f.detail, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
+	return f.id, f.err
 }
 
 func testCaseFileSummary() casefilelist.CaseFileSummary {
@@ -113,15 +112,6 @@ func testFindingView() findinglist.FindingView {
 		ProjectKey:    "core",
 		CaseFileID:    "22222222-2222-2222-2222-222222222222",
 	}
-}
-
-type fakeBaselineFinder struct {
-	detail *projectgetbykey.ProjectDetail
-	err    error
-}
-
-func (f *fakeBaselineFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
-	return f.detail, f.err
 }
 
 type fakeGavelspaceProjects struct{}

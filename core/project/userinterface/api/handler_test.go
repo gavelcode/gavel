@@ -13,12 +13,14 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getid"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	project "github.com/usegavel/gavel/core/project/userinterface/api"
@@ -29,6 +31,7 @@ func newTestHandler(listFinder *fakeListFinder, getByKeyFinder *fakeGetByKeyFind
 	return project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(listFinder, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(getByKeyFinder, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(getByKeyFinder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -123,6 +126,7 @@ func TestCreateProject_Success(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -168,6 +172,7 @@ func TestCreateProject_ConflictOnDuplicate(t *testing.T) {
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -217,8 +222,9 @@ func TestUpdateProjectQualityGate_NotFoundReturns404(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	_, ok := resp.(gen.UpdateProjectQualityGate404JSONResponse)
-	assert.True(t, ok, "expected 404 response, got %T", resp)
+	notFound, ok := resp.(gen.UpdateProjectQualityGate404JSONResponse)
+	require.True(t, ok, "expected 404 response, got %T", resp)
+	assert.Equal(t, "project not found", notFound.Title)
 }
 
 func TestUpdateProjectQualityGate_Success(t *testing.T) {
@@ -230,9 +236,11 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
+	finder := &fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -245,9 +253,9 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 			Strategy: gen.QualityGateStrategy{
 				Type: "count_by_severity",
 				CountBySeverity: &gen.CountBySeverityStrategy{
-					MaxError:   0,
-					MaxWarning: 10,
-					MaxNote:    50,
+					MaxError:   2,
+					MaxWarning: 7,
+					MaxNote:    31,
 				},
 			},
 			MinResolved: &minRes,
@@ -275,6 +283,23 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.UpdateProjectQualityGate204Response)
 	assert.True(t, ok, "expected 204 response, got %T", resp)
+	assert.Zero(t, finder.getCalls, "an update only needs the id of the project")
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	rules := stored.GatePolicy().Rules()
+	require.Len(t, rules, 3)
+	assert.Equal(t, "code_quality", rules[0].Subtype())
+	assert.Equal(t, map[string]float64{
+		gatepolicy.ThresholdMaxError:   2,
+		gatepolicy.ThresholdMaxWarning: 7,
+		gatepolicy.ThresholdMaxNote:    31,
+	}, rules[0].Thresholds())
+	require.NotNil(t, rules[0].MinResolved())
+	assert.Equal(t, 1, *rules[0].MinResolved())
+	assert.Equal(t, "coverage", rules[1].Subtype())
+	assert.Equal(t, map[string]float64{gatepolicy.ThresholdMin: 90}, rules[1].Thresholds())
+	assert.Equal(t, "architecture", rules[2].Subtype())
+	assert.Equal(t, map[string]float64{gatepolicy.ThresholdMax: 0}, rules[2].Thresholds())
 }
 
 func TestUpdateProjectLanguages_NilBody(t *testing.T) {
@@ -314,9 +339,11 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
+	finder := &fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
-		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, uniformAnalyses{}),
+		GetProject:               projectgetbykey.NewHandler(finder, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(finder),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -331,6 +358,12 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.UpdateProjectLanguages204Response)
 	assert.True(t, ok, "expected 204 response, got %T", resp)
+	assert.Zero(t, finder.getCalls, "an update only needs the id of the project")
+	stored, err := repo.FindByID(context.Background(), tid2, proj.ID())
+	require.NoError(t, err)
+	require.Len(t, stored.Languages(), 2)
+	assert.Equal(t, "go", stored.Languages()[0].String())
+	assert.Equal(t, "typescript", stored.Languages()[1].String())
 }
 
 func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
@@ -346,6 +379,7 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	return project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -392,6 +426,7 @@ func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T
 	handler := project.New(project.Deps{
 		ListProjects:             projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}, uniformAnalyses{}),
+		GetProjectID:             getid.NewHandler(&fakeGetByKeyFinder{}),
 		CreateProject:            projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
@@ -435,6 +470,7 @@ func handlerOver(repo *memproject.ProjectRepository, detail *projectgetbykey.Pro
 	return project.New(project.Deps{
 		ListProjects:               projectlist.NewHandler(&fakeListFinder{}, uniformAnalyses{}),
 		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}, uniformAnalyses{}),
+		GetProjectID:               getid.NewHandler(&fakeGetByKeyFinder{detail: detail}),
 		CreateProject:              projectcreate.NewHandler(repo),
 		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
 		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),

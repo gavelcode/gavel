@@ -11,23 +11,23 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/projectids"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 type Deps struct {
-	ListCaseFiles       *casefilelist.Handler
-	GetCaseFile         *casefileget.Handler
-	ListFindings        *findinglist.Handler
-	GetBaseline         *getbaseline.Handler
-	CreateCaseFile      *createcasefile.Handler
-	IngestEvidence      *ingestevidence.Handler
-	FinalizeCaseFile    *finalize.Handler
-	ResolveProjectByKey *projectgetbykey.Handler
-	Now                 func() time.Time
+	ListCaseFiles    *casefilelist.Handler
+	GetCaseFile      *casefileget.Handler
+	ListFindings     *findinglist.Handler
+	GetBaseline      *getbaseline.Handler
+	CreateCaseFile   *createcasefile.Handler
+	IngestEvidence   *ingestevidence.Handler
+	FinalizeCaseFile *finalize.Handler
+	ProjectIDs       projectids.ProjectIDs
+	Now              func() time.Time
 }
 
 type Handler struct {
@@ -133,7 +133,7 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 	if !ok {
 		return gen.ListProjectCaseFiles401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.ListProjectCaseFiles404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
@@ -141,7 +141,7 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 		return nil, err
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := casefilelist.NewQuery(principal.TenantID, detail.ID, "", limit, offset)
+	q, err := casefilelist.NewQuery(principal.TenantID, projectID, "", limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if !ok {
 		return gen.GetProjectBaseline401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
@@ -172,7 +172,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if req.Params.Branch != nil {
 		branch = *req.Params.Branch
 	}
-	q, err := getbaseline.NewQuery(principal.TenantID, detail.ID, branch)
+	q, err := getbaseline.NewQuery(principal.TenantID, projectID, branch)
 	if err != nil {
 		return nil, err
 	}
@@ -189,12 +189,4 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		ArchitectureKnown: &res.ArchKnown,
 		HasPrevious:       res.HasPrevious,
 	}, nil
-}
-
-func (h *Handler) fetchProjectDetail(ctx context.Context, tenantID, key string) (*projectgetbykey.ProjectDetail, error) {
-	q, err := projectgetbykey.NewQuery(tenantID, key)
-	if err != nil {
-		return nil, err
-	}
-	return h.deps.ResolveProjectByKey.Execute(ctx, q)
 }

@@ -32,12 +32,24 @@ func (f *fakeListFinder) List(_ context.Context, _ tenant.TenantID, _, _ int) ([
 }
 
 type fakeGetByKeyFinder struct {
-	detail *projectgetbykey.ProjectDetail
-	err    error
+	detail   *projectgetbykey.ProjectDetail
+	err      error
+	getCalls int
 }
 
 func (f *fakeGetByKeyFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
+	f.getCalls++
 	return f.detail, f.err
+}
+
+func (f *fakeGetByKeyFinder) IDOf(_ context.Context, _ tenant.TenantID, _ string) (string, error) {
+	if f.err != nil {
+		return "", f.err
+	}
+	if f.detail == nil {
+		return "", nil
+	}
+	return f.detail.ID, nil
 }
 
 type uniformAnalyses struct{}

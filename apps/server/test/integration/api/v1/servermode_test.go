@@ -30,6 +30,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
 	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
@@ -48,10 +49,12 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
+	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
@@ -119,6 +122,14 @@ type repoBackedProjectFinder struct {
 	repo *keyIndexedProjects
 }
 
+func (finder *repoBackedProjectFinder) IDOf(ctx context.Context, tenantID tenantvo.TenantID, key string) (string, error) {
+	project, err := finder.repo.FindByKey(ctx, tenantID, key)
+	if err != nil {
+		return "", err
+	}
+	return project.ID().String(), nil
+}
+
 func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID tenantvo.TenantID, key string) (*projectgetbykey.ProjectDetail, error) {
 	project, err := finder.repo.FindByKey(ctx, tenantID, key)
 	if err != nil {
@@ -179,6 +190,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	projFinder := &repoBackedProjectFinder{repo: projRepo}
 	projListH := projectlist.NewHandler(projFinder, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projFinder, noAnalyses{})
+	projIDH := projectgetid.NewHandler(projFinder)
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdGateH := updatequalitygate.NewHandler(projRepo)
@@ -202,15 +214,15 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
-			ListCaseFiles:       cfListH,
-			GetCaseFile:         cfGetH,
-			ListFindings:        findListH,
-			GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
-			CreateCaseFile:      cfCreateH,
-			IngestEvidence:      cfIngestH,
-			FinalizeCaseFile:    cfFinalizeH,
-			ResolveProjectByKey: projGetH,
-			Now:                 clock,
+			ListCaseFiles:    cfListH,
+			GetCaseFile:      cfGetH,
+			ListFindings:     findListH,
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
+			CreateCaseFile:   cfCreateH,
+			IngestEvidence:   cfIngestH,
+			FinalizeCaseFile: cfFinalizeH,
+			ProjectIDs:       casefileprojectids.New(projIDH),
+			Now:              clock,
 		}),
 		IAMHandler: iamv1.New(iamv1.Deps{
 			Login:          loginH,
@@ -225,13 +237,14 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
-			FilePleading:        plFileH,
-			ResolveProjectByKey: projGetH,
+			FilePleading: plFileH,
+			ProjectIDs:   pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
+			GetProjectID:               projIDH,
 			AdoptProjectQualityGate:    projAdoptGateH,
 			UpdateProjectQualityGate:   projUpdGateH,
 			UpdateProjectDefaultBranch: projUpdDefaultBranchH,

@@ -30,10 +30,10 @@ func TestGetProjectSourceWithCasefileReturnsCoverageAndFindings(t *testing.T) {
 		{Tool: "golint", RuleID: "R1", Severity: "warning", FilePath: "main.go", Line: 2, Message: "bad", FingerprintID: "fp1", Status: "new", Source: "golint", CommitSHA: "abc", ProjectKey: "core", CaseFileID: casefileID},
 	}}
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(projectID),
-		FileCoverage:        coverage,
-		Findings:            findings,
+		Blobs:        blobs,
+		ProjectIDs:   fakeProjectResolver(projectID),
+		FileCoverage: coverage,
+		Findings:     findings,
 	})
 
 	cfUUID := httpx.ParseUUIDOrZero(casefileID)
@@ -62,8 +62,8 @@ func TestGetProjectSourceWithoutCasefileReturnsBinary(t *testing.T) {
 	projectID := testProjectID
 	blobs := &fakeBlobs{content: []byte("package main\n"), ct: "text/plain"}
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(projectID),
+		Blobs:      blobs,
+		ProjectIDs: fakeProjectResolver(projectID),
 	})
 
 	resp, err := handler.GetProjectSource(authContext(), gen.GetProjectSourceRequestObject{
@@ -86,10 +86,10 @@ func TestGetProjectSourceWithCasefileNoCoverageReturnsNilCoverage(t *testing.T) 
 	coverage := &fakeCoverageFetcher{result: nil}
 	findings := &fakeFindingFetcher{items: nil}
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(projectID),
-		FileCoverage:        coverage,
-		Findings:            findings,
+		Blobs:        blobs,
+		ProjectIDs:   fakeProjectResolver(projectID),
+		FileCoverage: coverage,
+		Findings:     findings,
 	})
 
 	cfUUID := httpx.ParseUUIDOrZero(casefileID)
@@ -111,8 +111,8 @@ func TestGetProjectSourceWithCasefileNoCoverageReturnsNilCoverage(t *testing.T) 
 
 func TestUploadProjectSourceNilBodyReturns400(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -127,8 +127,8 @@ func TestUploadProjectSourceNilBodyReturns400(t *testing.T) {
 
 func TestUploadProjectSourceEmptyCommitReturns400(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -146,8 +146,8 @@ func TestUploadProjectSourceEmptyCommitReturns400(t *testing.T) {
 
 func TestUploadProjectSourceEmptyFilesReturns204(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -166,8 +166,8 @@ func TestUploadProjectSourceEmptyFilesReturns204(t *testing.T) {
 func TestUploadProjectSourceSavesBlobs(t *testing.T) {
 	blobs := &trackingBlobs{}
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      blobs,
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -197,8 +197,8 @@ func TestUploadProjectSourceSavesBlobs(t *testing.T) {
 func TestUploadProjectSourceSkipsUnsafePaths(t *testing.T) {
 	blobs := &trackingBlobs{}
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      blobs,
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -221,8 +221,8 @@ func TestUploadProjectSourceSkipsUnsafePaths(t *testing.T) {
 
 func TestUploadProjectSourceProjectNotFoundReturns404(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: notFoundProjectResolver(),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: notFoundProjectResolver(),
 	})
 
 	resp, err := handler.UploadProjectSource(authContext(), gen.UploadProjectSourceRequestObject{
@@ -240,8 +240,8 @@ func TestUploadProjectSourceProjectNotFoundReturns404(t *testing.T) {
 
 func TestGetProjectSourceMissingParamsReturns400(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.GetProjectSource(authContext(), gen.GetProjectSourceRequestObject{
@@ -259,8 +259,8 @@ func TestGetProjectSourceMissingParamsReturns400(t *testing.T) {
 
 func TestGetProjectSourceUnsafePathReturns400(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.GetProjectSource(authContext(), gen.GetProjectSourceRequestObject{
@@ -278,8 +278,8 @@ func TestGetProjectSourceUnsafePathReturns400(t *testing.T) {
 
 func TestGetProjectSourceProjectNotFoundReturns404(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &fakeBlobs{},
-		ResolveProjectByKey: notFoundProjectResolver(),
+		Blobs:      &fakeBlobs{},
+		ProjectIDs: notFoundProjectResolver(),
 	})
 
 	resp, err := handler.GetProjectSource(authContext(), gen.GetProjectSourceRequestObject{
@@ -297,8 +297,8 @@ func TestGetProjectSourceProjectNotFoundReturns404(t *testing.T) {
 
 func TestGetProjectSourceBlobNotFoundReturns404(t *testing.T) {
 	handler := source.New(source.Deps{
-		Blobs:               &notFoundBlobs{},
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
+		Blobs:      &notFoundBlobs{},
+		ProjectIDs: fakeProjectResolver(testProjectID),
 	})
 
 	resp, err := handler.GetProjectSource(authContext(), gen.GetProjectSourceRequestObject{
@@ -319,10 +319,10 @@ func TestGetProjectSourceCoverageFetchErrorReturnsError(t *testing.T) {
 	blobs := &fakeBlobs{content: []byte("package main\n"), ct: "text/plain"}
 	coverageErr := errors.New("coverage database unavailable")
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
-		FileCoverage:        &fakeCoverageFetcher{err: coverageErr},
-		Findings:            &fakeFindingFetcher{},
+		Blobs:        blobs,
+		ProjectIDs:   fakeProjectResolver(testProjectID),
+		FileCoverage: &fakeCoverageFetcher{err: coverageErr},
+		Findings:     &fakeFindingFetcher{},
 	})
 
 	cfUUID := httpx.ParseUUIDOrZero(casefileID)
@@ -344,10 +344,10 @@ func TestGetProjectSourceFindingsFetchErrorReturnsError(t *testing.T) {
 	blobs := &fakeBlobs{content: []byte("package main\n"), ct: "text/plain"}
 	findingsErr := errors.New("findings database unavailable")
 	handler := source.New(source.Deps{
-		Blobs:               blobs,
-		ResolveProjectByKey: fakeProjectResolver(testProjectID),
-		FileCoverage:        &fakeCoverageFetcher{},
-		Findings:            &fakeFindingFetcher{err: findingsErr},
+		Blobs:        blobs,
+		ProjectIDs:   fakeProjectResolver(testProjectID),
+		FileCoverage: &fakeCoverageFetcher{},
+		Findings:     &fakeFindingFetcher{err: findingsErr},
 	})
 
 	cfUUID := httpx.ParseUUIDOrZero(casefileID)

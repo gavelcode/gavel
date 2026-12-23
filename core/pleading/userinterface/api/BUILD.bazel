@@ -15,8 +15,8 @@ go_library(
         "//core/pleading/application/file",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
+        "//core/pleading/application/projectids",
         "//core/pleading/application/resolve",
-        "//core/project/application/getbykey",
         "//core/shared/application/apperr",
     ],
 )
@@ -38,8 +38,6 @@ go_test(
         "//core/pleading/application/list",
         "//core/pleading/application/resolve",
         "//core/pleading/infrastructure/memory",
-        "//core/project/application/getbykey",
-        "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

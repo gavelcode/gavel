@@ -14,25 +14,23 @@ import (
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	pleading "github.com/usegavel/gavel/core/pleading/userinterface/api"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
-func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder, getByKeyFinder *fakeGetByKeyFinder) *pleading.Handler {
+func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder, projectIDs *fakeProjectIDs) *pleading.Handler {
 	repo := mempleading.NewPleadingRepository()
 	return pleading.New(pleading.Deps{
-		ListPleadings:       pleadinglist.NewHandler(listFinder, listFinder, listFinder),
-		GetPleading:         pleadingget.NewHandler(getFinder, getFinder),
-		FilePleading:        pleadingfile.NewHandler(repo),
-		ResolvePleading:     pleadingresolve.NewHandler(repo),
-		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
+		ListPleadings:   pleadinglist.NewHandler(listFinder, listFinder, listFinder),
+		GetPleading:     pleadingget.NewHandler(getFinder, getFinder),
+		FilePleading:    pleadingfile.NewHandler(repo),
+		ResolvePleading: pleadingresolve.NewHandler(repo),
+		ProjectIDs:      projectIDs,
 	})
 }
 
 func TestListPleadings_ReturnsItems(t *testing.T) {
 	summary := testPleadingSummary()
 	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	resp, err := handler.ListPleadings(authContext(), gen.ListPleadingsRequestObject{Params: gen.ListPleadingsParams{}})
 
@@ -51,7 +49,7 @@ func TestListPleadings_ReturnsItems(t *testing.T) {
 
 func TestListPleadings_EmptyList(t *testing.T) {
 	listFinder := &fakeListFinder{items: nil, total: 0}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	resp, err := handler.ListPleadings(authContext(), gen.ListPleadingsRequestObject{Params: gen.ListPleadingsParams{}})
 
@@ -64,7 +62,7 @@ func TestListPleadings_EmptyList(t *testing.T) {
 
 func TestListPleadings_FinderError(t *testing.T) {
 	listFinder := &fakeListFinder{err: errFake}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	resp, err := handler.ListPleadings(authContext(), gen.ListPleadingsRequestObject{Params: gen.ListPleadingsParams{}})
 
@@ -75,7 +73,7 @@ func TestListPleadings_FinderError(t *testing.T) {
 func TestGetPleading_ReturnsDetail(t *testing.T) {
 	detail := testPleadingDetail()
 	getFinder := &fakeGetFinder{detail: detail}
-	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeProjectIDs{})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{
 		Id: httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444"),
@@ -95,7 +93,7 @@ func TestGetPleading_ReturnsDetail(t *testing.T) {
 
 func TestGetPleading_NotFoundReturns404(t *testing.T) {
 	getFinder := &fakeGetFinder{err: errNotFound}
-	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeProjectIDs{})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{
 		Id: httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444"),
@@ -107,7 +105,7 @@ func TestGetPleading_NotFoundReturns404(t *testing.T) {
 }
 
 func TestResolvePleading_NilBodyReturns400(t *testing.T) {
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	resp, err := handler.ResolvePleading(authContext(), gen.ResolvePleadingRequestObject{
 		Id:   httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444"),
@@ -122,8 +120,8 @@ func TestResolvePleading_NilBodyReturns400(t *testing.T) {
 func TestListProjectPleadings_ReturnsItems(t *testing.T) {
 	summary := testPleadingSummary()
 	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1}
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, projectIDs)
 
 	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{Key: "core"})
 
@@ -136,8 +134,8 @@ func TestListProjectPleadings_ReturnsItems(t *testing.T) {
 }
 
 func TestListProjectPleadings_ProjectNotFoundReturns404(t *testing.T) {
-	getByKeyFinder := &fakeGetByKeyFinder{err: errNotFound}
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{err: errNotFound}
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, projectIDs)
 
 	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{Key: "missing"})
 
@@ -147,7 +145,7 @@ func TestListProjectPleadings_ProjectNotFoundReturns404(t *testing.T) {
 }
 
 func TestFileProjectPleading_NilBodyReturns400(t *testing.T) {
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	resp, err := handler.FileProjectPleading(authContext(), gen.FileProjectPleadingRequestObject{
 		Key:  "core",
@@ -160,8 +158,8 @@ func TestFileProjectPleading_NilBodyReturns400(t *testing.T) {
 }
 
 func TestFileProjectPleading_ProjectNotFoundReturns404(t *testing.T) {
-	getByKeyFinder := &fakeGetByKeyFinder{err: errNotFound}
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{err: errNotFound}
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, projectIDs)
 
 	body := gen.FilePleadingRequest{
 		Number:       42,
@@ -184,7 +182,7 @@ func TestFileProjectPleading_ProjectNotFoundReturns404(t *testing.T) {
 func TestListPleadings_WithOptionalParams(t *testing.T) {
 	summary := testPleadingSummary()
 	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
 	gavelspace := "gavel"
@@ -205,7 +203,7 @@ func TestListPleadings_WithOptionalParams(t *testing.T) {
 
 func TestGetPleading_FinderErrorReturnsError(t *testing.T) {
 	getFinder := &fakeGetFinder{err: errFake}
-	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeProjectIDs{})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{
 		Id: httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444"),
@@ -216,8 +214,8 @@ func TestGetPleading_FinderErrorReturnsError(t *testing.T) {
 }
 
 func TestResolvePleading_SuccessReturns204(t *testing.T) {
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, projectIDs)
 
 	body := gen.FilePleadingRequest{
 		Number: 42, Title: "PR Title", Petitioner: "dev@example.com",
@@ -242,7 +240,7 @@ func TestResolvePleading_SuccessReturns204(t *testing.T) {
 }
 
 func TestResolvePleading_NotFoundReturns404(t *testing.T) {
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	outcome := gen.ResolvePleadingRequestOutcome("merged")
 	resp, err := handler.ResolvePleading(authContext(), gen.ResolvePleadingRequestObject{
@@ -256,7 +254,7 @@ func TestResolvePleading_NotFoundReturns404(t *testing.T) {
 }
 
 func TestResolvePleading_InvalidOutcomeReturns400(t *testing.T) {
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	outcome := gen.ResolvePleadingRequestOutcome("invalid-outcome")
 	resp, err := handler.ResolvePleading(authContext(), gen.ResolvePleadingRequestObject{
@@ -270,8 +268,8 @@ func TestResolvePleading_InvalidOutcomeReturns400(t *testing.T) {
 }
 
 func TestFileProjectPleading_SuccessReturns201(t *testing.T) {
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, projectIDs)
 
 	body := gen.FilePleadingRequest{
 		Number: 1, Title: "First PR", Petitioner: "alice@example.com",
@@ -288,8 +286,8 @@ func TestFileProjectPleading_SuccessReturns201(t *testing.T) {
 }
 
 func TestFileProjectPleading_InvalidCommandReturns400(t *testing.T) {
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, projectIDs)
 
 	body := gen.FilePleadingRequest{
 		Number: 0, Title: "", Petitioner: "",
@@ -307,8 +305,8 @@ func TestFileProjectPleading_InvalidCommandReturns400(t *testing.T) {
 func TestListProjectPleadings_WithStatusParam(t *testing.T) {
 	summary := testPleadingSummary()
 	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1}
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, projectIDs)
 
 	status := gen.ListProjectPleadingsParamsStatus("open")
 	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{
@@ -324,8 +322,8 @@ func TestListProjectPleadings_WithStatusParam(t *testing.T) {
 
 func TestListProjectPleadings_FinderErrorReturnsError(t *testing.T) {
 	listFinder := &fakeListFinder{err: errFake}
-	getByKeyFinder := &fakeGetByKeyFinder{detail: testProjectDetail()}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, getByKeyFinder)
+	projectIDs := &fakeProjectIDs{id: testProjectID}
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, projectIDs)
 
 	resp, err := handler.ListProjectPleadings(authContext(), gen.ListProjectPleadingsRequestObject{Key: "core"})
 
@@ -336,7 +334,7 @@ func TestListProjectPleadings_FinderErrorReturnsError(t *testing.T) {
 func TestListPleadings_WithGateResult(t *testing.T) {
 	summary := testPleadingSummary()
 	listFinder := &fakeListFinder{items: []pleadinglist.PleadingSummary{summary}, total: 1, gate: &pleadinglist.GateResult{Passed: true}}
-	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeGetByKeyFinder{})
+	handler := newTestHandler(listFinder, &fakeGetFinder{}, &fakeProjectIDs{})
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
 	resp, err := handler.ListPleadings(authContext(), gen.ListPleadingsRequestObject{
@@ -354,7 +352,7 @@ func TestListPleadings_WithGateResult(t *testing.T) {
 
 func TestGetPleading_WithGateResult(t *testing.T) {
 	getFinder := &fakeGetFinder{detail: testPleadingDetail(), gate: testGate()}
-	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeGetByKeyFinder{})
+	handler := newTestHandler(&fakeListFinder{}, getFinder, &fakeProjectIDs{})
 
 	resp, err := handler.GetPleading(authContext(), gen.GetPleadingRequestObject{
 		Id: httpx.ParseUUIDOrZero("44444444-4444-4444-4444-444444444444"),

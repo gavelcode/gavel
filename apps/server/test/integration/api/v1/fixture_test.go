@@ -22,6 +22,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
@@ -51,10 +52,12 @@ import (
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
+	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
@@ -63,6 +66,7 @@ import (
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
+	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
 	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
 )
@@ -146,6 +150,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	projRepo := newKeyIndexedProjects()
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
+	projIDH := projectgetid.NewHandler(projStore)
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)
@@ -182,15 +187,15 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
-			ListCaseFiles:       cfListH,
-			GetCaseFile:         cfGetH,
-			ListFindings:        findListH,
-			GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
-			CreateCaseFile:      cfCreateH,
-			IngestEvidence:      cfIngestH,
-			FinalizeCaseFile:    cfFinalizeH,
-			ResolveProjectByKey: projGetH,
-			Now:                 clock,
+			ListCaseFiles:    cfListH,
+			GetCaseFile:      cfGetH,
+			ListFindings:     findListH,
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
+			CreateCaseFile:   cfCreateH,
+			IngestEvidence:   cfIngestH,
+			FinalizeCaseFile: cfFinalizeH,
+			ProjectIDs:       casefileprojectids.New(projIDH),
+			Now:              clock,
 		}),
 		GavelspaceHandler: gavelspacev1.New(gavelspacev1.Deps{
 			ListGavelspaces:           gsListH,
@@ -213,16 +218,17 @@ func newTestFixture(t *testing.T) *testFixture {
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
-			ListPleadings:       plListH,
-			GetPleading:         plGetH,
-			FilePleading:        plFileH,
-			ResolvePleading:     plResolveH,
-			ResolveProjectByKey: projGetH,
+			ListPleadings:   plListH,
+			GetPleading:     plGetH,
+			FilePleading:    plFileH,
+			ResolvePleading: plResolveH,
+			ProjectIDs:      pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,
 			CreateProject:              projCreateH,
 			GetProject:                 projGetH,
+			GetProjectID:               projIDH,
 			UpdateProjectLanguages:     projUpdLangsH,
 			UpdateProjectQualityGate:   projUpdQGH,
 			AdoptProjectQualityGate:    projAdoptGateH,
@@ -230,8 +236,8 @@ func newTestFixture(t *testing.T) *testFixture {
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: srH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
-			Blobs:               blobs,
-			ResolveProjectByKey: projGetH,
+			Blobs:      blobs,
+			ProjectIDs: supportingprojectids.New(projIDH),
 		}),
 	}
 	mux := apiv1.NewMux(server, authMw, slog.New(slog.NewTextHandler(io.Discard, nil)))

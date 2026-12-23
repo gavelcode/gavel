@@ -6,10 +6,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -79,26 +76,21 @@ func (f *fakeFindingFetcher) Execute(_ context.Context, _ findingsbyfile.Query) 
 	return findingsbyfile.Result{Findings: f.items}, f.err
 }
 
-func fakeProjectResolver(projectID string) *projectgetbykey.Handler {
-	return projectgetbykey.NewHandler(&fakeProjectFinder{id: projectID}, projecttest.NoAnalyses{})
+type fakeProjectIDs struct {
+	id  string
+	err error
 }
 
-type fakeProjectFinder struct {
-	id string
+func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
+	return f.id, f.err
 }
 
-func (f *fakeProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
-	return &projectgetbykey.ProjectDetail{ID: f.id, Key: "core", Name: "core"}, nil
+func fakeProjectResolver(projectID string) *fakeProjectIDs {
+	return &fakeProjectIDs{id: projectID}
 }
 
-type notFoundProjectFinder struct{}
-
-func (n *notFoundProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
-	return nil, failure.New("not found", failure.NotFound)
-}
-
-func notFoundProjectResolver() *projectgetbykey.Handler {
-	return projectgetbykey.NewHandler(&notFoundProjectFinder{}, projecttest.NoAnalyses{})
+func notFoundProjectResolver() *fakeProjectIDs {
+	return &fakeProjectIDs{err: failure.New("not found", failure.NotFound)}
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

@@ -14,8 +14,8 @@ go_library(
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/project/application/getbykey",
         "//core/shared/application/apperr",
+        "//core/supporting/application/projectids",
     ],
 )
 
@@ -30,12 +30,9 @@ go_test(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/listfindings",
         "//core/casefile/application/listfindingsbyfile",
-        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
-        "//core/project/application/getbykey",
-        "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

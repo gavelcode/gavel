@@ -345,3 +345,41 @@ func TestProjectFinderSummariesOfReturnsErrorOnCancelledContext(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestProjectQueryIDOfAnswersTheIdOfTheKeyOfTheTenant(t *testing.T) {
+	db := setupDB(t)
+	repo := projectpostgres.NewRepository(db)
+	query := projectpostgres.NewProjectFinder(db)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "Backend"), projecttest.TargetPattern(t, "//backend/..."))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), project))
+
+	id, err := query.IDOf(context.Background(), testTenantID, "backend")
+
+	require.NoError(t, err)
+	assert.Equal(t, project.ID().String(), id)
+}
+
+func TestProjectQueryIDOfOfAnUnknownKeyIsNotFound(t *testing.T) {
+	db := setupDB(t)
+	query := projectpostgres.NewProjectFinder(db)
+
+	_, err := query.IDOf(context.Background(), testTenantID, "nonexistent-key")
+
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestProjectQueryIDOfNeverAnswersTheProjectOfAnotherTenant(t *testing.T) {
+	db := setupDB(t)
+	repo := projectpostgres.NewRepository(db)
+	query := projectpostgres.NewProjectFinder(db)
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "Backend"), projecttest.TargetPattern(t, "//backend/..."))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), project))
+	other := tenant.NewTenantID(uuid.New())
+
+	_, err = query.IDOf(context.Background(), other, "backend")
+
+	require.ErrorIs(t, err, projectagg.ErrProjectNotFound)
+}

@@ -27,7 +27,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
@@ -39,13 +38,13 @@ func newQueryHandler(
 	listFinder *fakeListFinder,
 	getFinder *fakeGetFinder,
 	findingFinder *fakeFindingFinder,
-	getByKeyFinder *fakeGetByKeyFinder,
+	projectIDs *fakeProjectIDs,
 ) *casefile.Handler {
 	return casefile.New(casefile.Deps{
-		ListCaseFiles:       casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
-		GetCaseFile:         casefileget.NewHandler(getFinder),
-		ListFindings:        findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}),
-		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
+		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
+		GetCaseFile:   casefileget.NewHandler(getFinder),
+		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}),
+		ProjectIDs:    projectIDs,
 	})
 }
 
@@ -66,7 +65,7 @@ func TestListCaseFiles_MissingProjectAndGavelspace(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	resp, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{})
@@ -82,7 +81,7 @@ func TestListCaseFiles_WithProjectID(t *testing.T) {
 		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
@@ -110,7 +109,7 @@ func TestListCaseFiles_EmptyList(t *testing.T) {
 		&fakeListFinder{items: nil, total: 0},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
@@ -130,7 +129,7 @@ func TestListCaseFiles_FinderError(t *testing.T) {
 		&fakeListFinder{err: errFake},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
@@ -148,7 +147,7 @@ func TestGetCaseFile_ReturnsDetail(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{detail: detail},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	resp, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{
@@ -181,7 +180,7 @@ func TestGetCaseFile_NotFoundReturns404(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{err: errNotFound},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	resp, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{
@@ -199,7 +198,7 @@ func TestListFindings_ReturnsItems(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{items: []findinglist.FindingView{finding}, total: 1},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	cfID := httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")
@@ -227,7 +226,7 @@ func TestListFindings_EmptyResults(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{items: nil, total: 0},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	cfID := httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")
@@ -248,10 +247,7 @@ func TestListProjectCaseFiles_ReturnsItems(t *testing.T) {
 		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{detail: &projectgetbykey.ProjectDetail{
-			ID:  "11111111-1111-1111-1111-111111111111",
-			Key: "core",
-		}},
+		&fakeProjectIDs{id: "11111111-1111-1111-1111-111111111111"},
 	)
 
 	resp, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{
@@ -270,7 +266,7 @@ func TestListProjectCaseFiles_ProjectNotFoundReturns404(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{err: errNotFound},
+		&fakeProjectIDs{err: errNotFound},
 	)
 
 	resp, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{
@@ -696,7 +692,7 @@ func TestListCaseFiles_WithGavelspaceParam(t *testing.T) {
 		&fakeListFinder{items: []casefilelist.CaseFileSummary{summary}, total: 1},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	gavelspace := "gavel"
@@ -715,7 +711,7 @@ func TestGetCaseFile_FinderErrorReturnsError(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{err: errFake},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	resp, err := handler.GetCaseFile(authContext(), gen.GetCaseFileRequestObject{
@@ -732,7 +728,7 @@ func TestListFindings_WithAllFilterParams(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{items: []findinglist.FindingView{finding}, total: 1},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
@@ -765,7 +761,7 @@ func TestListFindings_FinderErrorReturnsError(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{err: errFake},
-		&fakeGetByKeyFinder{},
+		&fakeProjectIDs{},
 	)
 
 	cfUUID := httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")
@@ -782,7 +778,7 @@ func TestListProjectCaseFiles_FinderErrorReturnsError(t *testing.T) {
 		&fakeListFinder{},
 		&fakeGetFinder{},
 		&fakeFindingFinder{},
-		&fakeGetByKeyFinder{err: errFake},
+		&fakeProjectIDs{err: errFake},
 	)
 
 	resp, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{
@@ -796,15 +792,11 @@ func TestListProjectCaseFiles_FinderErrorReturnsError(t *testing.T) {
 func TestGetProjectBaseline_Success(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
-		ID:            p.ID().String(),
-		Key:           "core",
-		DefaultBranch: "main",
-	}}
+	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
-		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
+		ProjectIDs:  projectIDs,
+		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
 	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{
@@ -826,15 +818,11 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
 	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
-		ID:            project.ID().String(),
-		Key:           "core",
-		DefaultBranch: "main",
-	}}
+	projectIDs := &fakeProjectIDs{id: project.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselines),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
-		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), baselines),
+		ProjectIDs:  projectIDs,
+		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
 	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core"})
@@ -862,15 +850,11 @@ func TestGetProjectBaseline_ReportsTheUnknownViolationsAsNotKnown(t *testing.T) 
 func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
-		ID:            p.ID().String(),
-		Key:           "core",
-		DefaultBranch: "main",
-	}}
+	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
-		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
+		ProjectIDs:  projectIDs,
+		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
 	branch := "develop"
@@ -888,15 +872,11 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
 	p := seedProject(t, projRepo)
-	byKeyFinder := &fakeBaselineFinder{detail: &projectgetbykey.ProjectDetail{
-		ID:            p.ID().String(),
-		Key:           "core",
-		DefaultBranch: "main",
-	}}
+	projectIDs := &fakeProjectIDs{id: p.ID().String()}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
-		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
+		ProjectIDs:  projectIDs,
+		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
 	branch := " "
@@ -912,11 +892,11 @@ func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) 
 
 func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	projRepo := memproject.NewProjectRepository()
-	byKeyFinder := &fakeBaselineFinder{err: errNotFound}
+	projectIDs := &fakeProjectIDs{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
-		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
-		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		GetBaseline: getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
+		ProjectIDs:  projectIDs,
+		Now:         func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
 	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{

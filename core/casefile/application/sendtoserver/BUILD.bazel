@@ -13,8 +13,6 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
-        "//core/casefile/application/parsecoverage",
-        "//core/casefile/application/parsefindings",
         "//core/shared/domain/failure",
     ],
 )
@@ -29,9 +27,6 @@ go_test(
     deps = [
         ":sendtoserver",
         "//core/casefile/application/evidencedto",
-        "//core/casefile/application/parsecoverage",
-        "//core/casefile/application/parsefindings",
-        "//core/casefile/domain/valueobjects/evidence/finding",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

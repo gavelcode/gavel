@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
@@ -24,7 +23,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -253,30 +251,17 @@ func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 }
 
 func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-
 	project := mustProject(t, "test", "test", "//test/...")
+	kept := mustViolation(t, "layer", "api", "domain", "forbidden import")
+	gone := mustViolation(t, "layer", "web", "domain", "forbidden import")
+	added := mustViolation(t, "layer", "cli", "domain", "forbidden import")
+	env.baseline(t, project, "main", nil, []string{kept.ID(), gone.ID()}, nil, nil)
 	env.seed(t, project)
 
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	result := executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project, kept, added))
 
-	handler := newHandler(cfRepo, env)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(evidencedto.ViolationsDelta{
-			NewCount:   2,
-			FixedCount: 1,
-			NewIDs:     map[string]bool{"v1": true, "v2": true},
-		}),
-	)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	assert.Equal(t, 2, result.Delta.NewViolationsCount)
+	assert.Equal(t, 1, result.Delta.NewViolationsCount)
 	assert.Equal(t, 1, result.Delta.FixedViolationsCount)
 	assert.True(t, result.Delta.HasArchPrevious)
 }
@@ -397,7 +382,6 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(evidencedto.ViolationsDelta{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
 		finalize.WithQuick(true),
 	)
 	require.NoError(t, err)
@@ -589,9 +573,7 @@ func TestExecuteMergesTheCoverageOfEveryCoverageEvidence(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(coverageEvidence(t, 100, 0), time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -801,27 +783,6 @@ func TestExecuteHandsTheNewFingerprintsToTheDeltaWriterWhenThereIsAPreviousBasel
 	assert.Equal(t, 1, deltaWr.calls)
 }
 
-func TestExecuteHandsTheNewFingerprintsOfAPrecomputedVerdictAgainstAPreviousBaseline(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	deltaWr := &fakeDeltaWriter{}
-	project := mustProject(t, "test", "test", "//test/...")
-	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
-	env.seed(t, project)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	assert.Equal(t, map[string]bool{"fp-new": true}, deltaWr.lastFingerprint)
-}
-
 func TestExecuteHandsAnEmptySetWhenNothingIsNewAgainstAPreviousBaseline(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
@@ -842,27 +803,6 @@ func TestExecuteHandsAnEmptySetWhenNothingIsNewAgainstAPreviousBaseline(t *testi
 
 	require.NotNil(t, deltaWr.lastFingerprint)
 	assert.Empty(t, deltaWr.lastFingerprint)
-}
-
-func TestExecuteLeavesTheStatusesAloneWithoutAPreviousBaseline(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	deltaWr := &fakeDeltaWriter{}
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	assert.Equal(t, 1, deltaWr.calls)
-	assert.Nil(t, deltaWr.lastFingerprint)
 }
 
 func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
@@ -925,165 +865,6 @@ func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 	mainBL := env.loaded(t, project, "main")
 	assert.Equal(t, []string{"original-fp"}, mainBL.Standing().Fingerprints(), "existing main baseline must not be overwritten")
 	assert.Equal(t, []string{"original-arch"}, mainBL.Standing().ViolationIDs(), "existing main arch IDs must not be overwritten")
-}
-
-func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	project.EnforceGate(gatepolicy.Policy{}, time.Now())
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandler(cfRepo, env)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "fail",
-			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	assert.Equal(t, "fail", result.Verdict.Outcome, "must use precomputed outcome, not re-evaluate")
-}
-
-func TestExecuteWithPrecomputedVerdictComputesDelta(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandler(cfRepo, env)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "fail",
-			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	assert.True(t, result.Delta.HasPrevious)
-	assert.Equal(t, 1, result.Delta.NewCount)
-	assert.Equal(t, 1, result.Delta.FixedCount)
-	assert.Equal(t, 1, result.Delta.ExistingCount)
-}
-
-func TestExecuteWithPrecomputedVerdictSeedsBaseline(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1", "fp-2"}, 85.0)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandler(cfRepo, env)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "fail",
-			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	assert.Equal(t, "fail", result.Verdict.Outcome)
-
-	baseline := env.loaded(t, project, "main")
-	assert.False(t, baseline.Standing().IsEmpty(), "baseline must be seeded on first precomputed failure")
-	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Standing().Fingerprints())
-}
-
-func TestExecuteWithPrecomputedVerdictRatchetsBaseline(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	cov := 75.0
-	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, &cov, nil)
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandler(cfRepo, env)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithFingerprints([]string{"fp-existing", "fp-new"}),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "fail",
-			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	assert.Equal(t, "fail", result.Verdict.Outcome)
-
-	baseline := env.loaded(t, project, "main")
-	assert.Equal(t, []string{"fp-existing"}, baseline.Standing().Fingerprints(), "resolved items removed, new items NOT added")
-}
-
-func TestExecuteWithPrecomputedVerdictWritesCounters(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	deltaWr := &fakeDeltaWriter{}
-
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1", "fp-2"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "pass",
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	require.NotNil(t, deltaWr.lastWritten, "counters must be written for precomputed verdict")
-	assert.Equal(t, caseF.ID().String(), deltaWr.lastCaseFileID)
-	assert.Equal(t, 2, deltaWr.lastWritten.FindingsCount)
-}
-
-func TestNewCommandRejectsEmptyPrecomputedOutcome(t *testing.T) {
-	_, err := finalize.NewCommand(testTenant.String(), "some-id",
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "",
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	assert.Error(t, err)
 }
 
 func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
@@ -1314,79 +1095,6 @@ func TestExecuteBaselineSaveErrorOnUpdate(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 }
 
-func TestExecutePrecomputedVerdictInvalidSubtype(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "pass",
-			EvaluatedAt: time.Now().UTC(),
-			Rulings:     []finalize.RulingInput{{Subtype: "INVALID", Passed: true}},
-		}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "ruling subtype")
-}
-
-func TestExecutePrecomputedVerdictSaveError(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-
-	cfRepo.saveErr = errors.New("disk full")
-
-	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "pass",
-			EvaluatedAt: time.Now().UTC(),
-		}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "save case file")
-}
-
-func TestExecutePrecomputedVerdictReturnsTheConflictWithoutRetrying(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	project := mustProject(t, "test", "test", "//test/...")
-	env.seed(t, project)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cfRepo.saveErr = casefileagg.ErrConcurrentUpdate
-	cfRepo.saveCalls = 0
-
-	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
-	)
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-
-	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
-	assert.Equal(t, 1, cfRepo.saveCalls)
-}
-
 func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
@@ -1577,7 +1285,6 @@ func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-1"}),
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
 	)
 	require.NoError(t, err)
 
@@ -1851,16 +1558,6 @@ func TestExecuteSeedingAFeatureBranchWithoutArchitectureInformationTakesTheRefer
 	assert.Equal(t, []string{"arch-old"}, stored.ViolationIDs())
 }
 
-const failedBuildDetail = "bazel: some targets failed to build, so they were not analyzed"
-
-func incompleteAnalysisVerdict() finalize.Option {
-	return finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-		Outcome:     "fail",
-		Rulings:     []finalize.RulingInput{{Subtype: "tool_execution", Passed: false, Detail: failedBuildDetail}},
-		EvaluatedAt: time.Now().UTC(),
-	})
-}
-
 func caseFileWithToolFailure(t *testing.T, project projectagg.Project, branch string, fingerprints []string, degraded bool) casefileagg.CaseFile {
 	t.Helper()
 	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
@@ -1886,10 +1583,6 @@ func TestExecuteIncompleteAnalysisLeavesTheBaselineUntouched(t *testing.T) {
 		"judged": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
 			t.Helper()
 			return caseFileWithToolFailure(t, project, "main", []string{"fp-existing"}, false), nil
-		},
-		"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
-			t.Helper()
-			return mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}), []finalize.Option{incompleteAnalysisVerdict()}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1919,10 +1612,6 @@ func TestExecuteIncompleteAnalysisSeedsNoBaseline(t *testing.T) {
 				t.Helper()
 				return caseFileWithToolFailure(t, project, branch, []string{"fp-1"}, false), nil
 			},
-			"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
-				t.Helper()
-				return mustCaseFileWithFindings(t, project.ID(), branch, []string{"fp-1"}), []finalize.Option{incompleteAnalysisVerdict()}
-			},
 		} {
 			t.Run(branch+"/"+name, func(t *testing.T) {
 				env := newEnvironment()
@@ -1951,52 +1640,4 @@ func TestExecuteADegradedToolFailureStillRecordsTheBaseline(t *testing.T) {
 
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
-}
-
-func TestExecuteRejectsAVerdictThatContradictsItsRulings(t *testing.T) {
-	tests := []struct {
-		name    string
-		outcome string
-		rulings []finalize.RulingInput
-	}{
-		{
-			name:    "pass with a failed ruling",
-			outcome: "pass",
-			rulings: []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "5 errors"}},
-		},
-		{
-			name:    "fail without a failed ruling",
-			outcome: "fail",
-			rulings: []finalize.RulingInput{{Subtype: "code_quality", Passed: true}},
-		},
-	}
-
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			cfRepo := newFakeCaseFileRepo()
-			env := newEnvironment()
-			project := mustProject(t, "test", "test", "//test/...")
-			env.seed(t, project)
-			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-			require.NoError(t, cfRepo.Save(context.Background(), caseF))
-			handler := newHandler(cfRepo, env)
-
-			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-				finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-					Outcome:     tcase.outcome,
-					Rulings:     tcase.rulings,
-					EvaluatedAt: time.Now().UTC(),
-				}),
-			)
-			require.NoError(t, err)
-
-			_, err = handler.Execute(context.Background(), cmd)
-
-			require.ErrorIs(t, err, verdict.ErrInvalidVerdict)
-			stored, findErr := cfRepo.FindByID(context.Background(), testTenant, caseF.ID())
-			require.NoError(t, findErr)
-			assert.False(t, stored.IsJudged())
-			assert.Equal(t, 0, env.saves(), "baseline must not be touched")
-		})
-	}
 }

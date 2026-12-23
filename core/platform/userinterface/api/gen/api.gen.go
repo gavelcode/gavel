@@ -76,6 +76,47 @@ func (e CreatedUserRole) Valid() bool {
 }
 
 const (
+	NoData      FinalizeCaseFileRequestCoverageGap = "no_data"
+	NoTests     FinalizeCaseFileRequestCoverageGap = "no_tests"
+	TestsFailed FinalizeCaseFileRequestCoverageGap = "tests_failed"
+)
+
+func (e FinalizeCaseFileRequestCoverageGap) Valid() bool {
+	switch e {
+	case NoData:
+		return true
+	case NoTests:
+		return true
+	case TestsFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Failed     FinalizeCaseFileRequestTests = "failed"
+	Incomplete FinalizeCaseFileRequestTests = "incomplete"
+	NotRun     FinalizeCaseFileRequestTests = "not_run"
+	Passed     FinalizeCaseFileRequestTests = "passed"
+)
+
+func (e FinalizeCaseFileRequestTests) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Incomplete:
+		return true
+	case NotRun:
+		return true
+	case Passed:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
 	Ok HealthStatus = "ok"
 )
 
@@ -95,6 +136,7 @@ const (
 	License         IngestEvidenceRequestSubtype = "license"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
 	Source          IngestEvidenceRequestSubtype = "source"
+	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
 func (e IngestEvidenceRequestSubtype) Valid() bool {
@@ -110,6 +152,24 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 	case NewCodeCoverage:
 		return true
 	case Source:
+		return true
+	case ToolExecution:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Bridge  IngestToolFailureProvenance = "bridge"
+	Catalog IngestToolFailureProvenance = "catalog"
+)
+
+func (e IngestToolFailureProvenance) Valid() bool {
+	switch e {
+	case Bridge:
+		return true
+	case Catalog:
 		return true
 	default:
 		return false
@@ -416,9 +476,15 @@ type FiledPleading struct {
 }
 
 type FinalizeCaseFileRequest struct {
-	Counters AnalysisCounters `json:"counters"`
-	Verdict  Verdict          `json:"verdict"`
+	CoverageGap *FinalizeCaseFileRequestCoverageGap `json:"coverage_gap,omitempty"`
+
+	NewCodeGap *bool                        `json:"new_code_gap,omitempty"`
+	Tests      FinalizeCaseFileRequestTests `json:"tests"`
 }
+
+type FinalizeCaseFileRequestCoverageGap string
+
+type FinalizeCaseFileRequestTests string
 
 type FinalizedCaseFile struct {
 	CaseFileId openapi_types.UUID `json:"case_file_id"`
@@ -520,8 +586,9 @@ type IngestEvidenceRequest struct {
 	License         *IngestLicense         `json:"license,omitempty"`
 	NewCodeCoverage *IngestNewCodeCoverage `json:"new_code_coverage,omitempty"`
 
-	Source  string                       `json:"source"`
-	Subtype IngestEvidenceRequestSubtype `json:"subtype"`
+	Source        string                       `json:"source"`
+	Subtype       IngestEvidenceRequestSubtype `json:"subtype"`
+	ToolExecution *IngestToolExecution         `json:"tool_execution,omitempty"`
 }
 
 type IngestEvidenceRequestSubtype string
@@ -556,6 +623,19 @@ type IngestNewCodeCoverage struct {
 	CoverableLines int32 `json:"coverable_lines"`
 	CoveredLines   int32 `json:"covered_lines"`
 }
+
+type IngestToolExecution struct {
+	Failures []IngestToolFailure `json:"failures"`
+}
+
+type IngestToolFailure struct {
+	Degraded   bool                         `json:"degraded"`
+	Provenance *IngestToolFailureProvenance `json:"provenance,omitempty"`
+	Reason     string                       `json:"reason"`
+	Tool       string                       `json:"tool"`
+}
+
+type IngestToolFailureProvenance string
 
 type IngestViolation struct {
 	Message   string `json:"message"`
@@ -5313,13 +5393,10 @@ func (sh *strictHandler) FinalizeCaseFile(w http.ResponseWriter, r *http.Request
 
 	var body FinalizeCaseFileJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-			return
-		}
-	} else {
-		request.Body = &body
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
 	}
+	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.FinalizeCaseFile(ctx, request.(FinalizeCaseFileRequestObject))

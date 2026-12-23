@@ -13,8 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
@@ -41,8 +39,6 @@ type Runner struct {
 }
 
 func NewRunner(
-	findings *parsefind.Handler,
-	coverage *parsecov.Handler,
 	submitHandler *submit.Handler,
 	collectEvHandler *collectevidence.Handler,
 	loadWsHandler *loadgavelspace.Handler,
@@ -73,8 +69,6 @@ func NewRunner(
 	}
 
 	return Runner{deps: deps{
-		findings:         findings,
-		coverage:         coverage,
 		submitH:          submitHandler,
 		collectEvH:       collectEvHandler,
 		loadWorkspace:    loadWsHandler,
@@ -152,7 +146,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 			return scErr
 		}
 		deps.server = server
-		deps.sendToServer = sendtoserver.NewHandler(server, deps.findings, deps.coverage, deps.sources, sendtoserver.WithLogger(deps.log))
+		deps.sendToServer = sendtoserver.NewHandler(server, deps.sources, sendtoserver.WithLogger(deps.log))
 		deps.log.Debug("server mode enabled", "url", opts.ServerURL)
 	}
 
@@ -186,6 +180,11 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 
 	if err := emitResults(writer, results, opts.Options, startedAt); err != nil {
 		return err
+	}
+	if opts.JSONOutput {
+		if err := warnGateAdopted(cmd.ErrOrStderr(), results); err != nil {
+			return err
+		}
 	}
 	if storesVerdict(opts) {
 		if err := outputjson.WriteCache(workspace, results); err != nil {
@@ -293,6 +292,18 @@ func executeProjects(
 	return results, nil
 }
 
+func warnGateAdopted(stderr io.Writer, results []pipeline.Result) error {
+	for _, projResult := range results {
+		if !projResult.GateAdopted {
+			continue
+		}
+		if _, err := fmt.Fprintln(stderr, "warning: "+ui.GateAdoptedText(projResult.Name)); err != nil {
+			return fmt.Errorf("write warning: %w", err)
+		}
+	}
+	return nil
+}
+
 func emitResults(writer io.Writer, results []pipeline.Result, opts Options, startedAt time.Time) error {
 	if opts.JSONOutput {
 		return outputjson.Write(writer, results)
@@ -319,13 +330,18 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
-		if projResult.FirstRun {
-			if _, err := fmt.Fprint(writer, ui.FirstRunHint()); err != nil {
+		if projResult.JudgedBy == pipeline.JudgedByServer {
+			if _, err := fmt.Fprint(writer, ui.JudgedByServer(projResult.ServerURL)); err != nil {
 				return err
 			}
 		}
-		if projResult.ServerFailed {
-			if _, err := fmt.Fprint(writer, ui.ServerFallbackWarning()); err != nil {
+		if projResult.GateAdopted {
+			if _, err := fmt.Fprint(writer, ui.GateAdopted(projResult.Name)); err != nil {
+				return err
+			}
+		}
+		if projResult.FirstRun {
+			if _, err := fmt.Fprint(writer, ui.FirstRunHint()); err != nil {
 				return err
 			}
 		}
@@ -412,7 +428,7 @@ func emitLCOV(writer io.Writer, results []pipeline.Result, opts Options) error {
 
 func writeLCOV(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), lcovDirPermission); err != nil {
-		return err
+		return fmt.Errorf("create lcov directory: %w", err)
 	}
 	return os.WriteFile(path, data, lcovFilePermission)
 }
@@ -484,7 +500,6 @@ func runProject(
 		Quick:            opts.Quick,
 		Absolute:         opts.Absolute,
 		NoBaselineUpdate: opts.NoBaselineUpdate || scopedRun,
-		RequireSubmit:    opts.RequireSubmit,
 		PRNumber:         opts.PRNumber,
 		PRTitle:          opts.PRTitle,
 		PRAuthor:         opts.PRAuthor,
@@ -492,6 +507,9 @@ func runProject(
 		Gavelspace:       opts.Gavelspace,
 		TargetPattern:    project.TargetPattern,
 		Workspace:        workspace,
+		ServerURL:        opts.ServerURL,
+		DefaultBranch:    project.DefaultBranch,
+		Gate:             gateOf(project),
 	}
 	return withSpinner(writer, interactive, "evaluating quality gate", func() (pipeline.Result, error) {
 		return pipeline.RunProject(ctx, pipeDeps, workspace, collected, tenantID, project.ID, project.Name, commitSHA, branch, startedAt, pipeOpts)
@@ -507,4 +525,19 @@ func withSpinner[T any](writer io.Writer, interactive bool, message string, oper
 	result, err := operation()
 	spinner.Stop()
 	return result, err
+}
+
+func gateOf(project loadgavelspace.ProjectView) sendtoserver.Gate {
+	rules := make([]sendtoserver.GateRule, 0, len(project.GateRules))
+	for _, rule := range project.GateRules {
+		rules = append(rules, sendtoserver.GateRule{
+			Subtype:     rule.Subtype,
+			Strategy:    rule.Strategy,
+			Thresholds:  rule.Thresholds,
+			Forbidden:   rule.Forbidden,
+			MinResolved: rule.MinResolved,
+			MinDelta:    rule.MinDelta,
+		})
+	}
+	return sendtoserver.Gate{Rules: rules}
 }

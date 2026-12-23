@@ -2,11 +2,9 @@ package finalize
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -15,20 +13,18 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, measured measurements, delta Delta) (ruling, error) {
-	if precomputed := cmd.PrecomputedVerdict(); precomputed != nil {
-		return h.recordPrecomputedVerdict(ctx, &run.caseFile, precomputed)
-	}
-	classified, err := h.classify(ctx, run, cmd)
-	if err != nil {
-		return ruling{}, err
+func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, measured measurements, reference referenceBaseline, delta Delta, absolute bool) (ruling, error) {
+	var classified *tracking.Result
+	if !absolute {
+		result := reference.classify(extractFindings(run.caseFile.Evidences()))
+		classified = &result
 	}
 	result, err := run.caseFile.Judge(
 		run.policy.Gate(),
 		classified,
 		time.Now().UTC(),
-		baselineDeltaOf(cmd, delta, measured),
-		judgeOptions(cmd)...,
+		baselineDeltaOf(absolute, delta, measured),
+		judgeOptions(cmd, reference, measured, absolute)...,
 	)
 	if err != nil {
 		return ruling{}, fmt.Errorf("judge: execute judge: %w", err)
@@ -36,25 +32,8 @@ func (h *Handler) decide(ctx context.Context, run *finalization, cmd Command, me
 	return h.save(ctx, &run.caseFile, result, classified, "judge: save case file")
 }
 
-func (h *Handler) classify(ctx context.Context, run *finalization, cmd Command) (*tracking.Result, error) {
-	if cmd.Absolute() || run.caseFile.IsFreshEvaluation() {
-		return nil, nil
-	}
-	known := baseline.Baseline{}
-	stored, err := h.baselines.FindByBranch(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.defaultBranch)
-	switch {
-	case errors.Is(err, baseline.ErrBaselineNotFound):
-	case err != nil:
-		return nil, fmt.Errorf("classify: load previous fingerprints: %w", err)
-	default:
-		known = stored
-	}
-	classified := known.Classify(extractFindings(run.caseFile.Evidences()))
-	return &classified, nil
-}
-
-func baselineDeltaOf(cmd Command, delta Delta, measured measurements) *casefilevo.BaselineDelta {
-	if cmd.Absolute() {
+func baselineDeltaOf(absolute bool, delta Delta, measured measurements) *casefilevo.BaselineDelta {
+	if absolute {
 		return nil
 	}
 	var previousCoverage *float64
@@ -65,7 +44,7 @@ func baselineDeltaOf(cmd Command, delta Delta, measured measurements) *casefilev
 	return &baselineDelta
 }
 
-func judgeOptions(cmd Command) []casefileagg.JudgeOption {
+func judgeOptions(cmd Command, reference referenceBaseline, measured measurements, absolute bool) []casefileagg.JudgeOption {
 	var options []casefileagg.JudgeOption
 	if reason := cmd.UnmeasuredCoverage(); reason != nil {
 		options = append(options, casefileagg.WithUnmeasuredCoverage(*reason))
@@ -76,18 +55,13 @@ func judgeOptions(cmd Command) []casefileagg.JudgeOption {
 	if result := cmd.TestResult(); result != nil {
 		options = append(options, casefileagg.WithTestResult(*result))
 	}
+	if !absolute && measured.archEvaluated {
+		options = append(options, casefileagg.WithViolationTracking(reference.compareViolations(measured.archIDs)))
+	}
+	if cmd.SubmittedEvidenceRequired() {
+		options = append(options, casefileagg.WithRequiredEvidence(evidence.SubtypeLicense, evidence.SubtypeCoverage))
+	}
 	return options
-}
-
-func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (ruling, error) {
-	declared, err := domainVerdict(precomputed)
-	if err != nil {
-		return ruling{}, err
-	}
-	if err := caseFile.RecordVerdict(declared); err != nil {
-		return ruling{}, fmt.Errorf("record verdict: %w", err)
-	}
-	return h.save(ctx, caseFile, declared, nil, "save case file")
 }
 
 func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judged verdict.Result, classified *tracking.Result, failure string) (ruling, error) {
@@ -97,26 +71,6 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 		return ruling{}, fmt.Errorf("%s: %w", failure, err)
 	}
 	return ruling{verdict: judged, events: events, tracking: classified}, nil
-}
-
-func domainVerdict(precomputed *PrecomputedVerdict) (verdict.Result, error) {
-	outcome, err := verdict.NewOutcome(precomputed.Outcome)
-	if err != nil {
-		return verdict.Result{}, fmt.Errorf("verdict outcome: %w", err)
-	}
-	rulings := make([]verdict.Ruling, 0, len(precomputed.Rulings))
-	for _, r := range precomputed.Rulings {
-		subtype, err := evidence.NewSubtype(r.Subtype)
-		if err != nil {
-			return verdict.Result{}, fmt.Errorf("ruling subtype: %w", err)
-		}
-		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
-	}
-	result, err := verdict.Declare(outcome, rulings, precomputed.EvaluatedAt)
-	if err != nil {
-		return verdict.Result{}, fmt.Errorf("declare verdict: %w", err)
-	}
-	return result, nil
 }
 
 func toVerdictView(declared verdict.Result) VerdictView {

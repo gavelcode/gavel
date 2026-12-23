@@ -55,7 +55,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	finalizeOpts := []finalize.Option{
 		finalize.WithFingerprints(cmd.Fingerprints()),
 		finalize.WithArchIDs(cmd.ArchIDs()),
-		finalize.WithArchDelta(cmd.ArchDelta()),
 		finalize.WithFileCoverage(toFileCoverage(cmd.FileCoverage())),
 		finalize.WithQuick(cmd.Quick()),
 		finalize.WithAbsolute(cmd.Absolute()),

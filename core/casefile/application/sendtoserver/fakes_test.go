@@ -9,8 +9,6 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 )
 
@@ -22,22 +20,29 @@ const (
 var errServer = errors.New("server unavailable")
 
 type fakeServer struct {
-	mu          sync.Mutex
-	calls       []string
-	found       bool
-	failAt      map[string]error
-	failSubtype map[string]error
-	created     []string
-	ingested    []evidencedto.Evidence
-	finalized   []sendtoserver.Verdict
-	counters    []sendtoserver.Counters
-	uploaded    [][]sendtoserver.SourceFile
-	filings     []sendtoserver.PleadingFiling
-	opened      []string
+	mu            sync.Mutex
+	calls         []string
+	found         bool
+	defaultBranch string
+	hasGate       bool
+	failAt        map[string]error
+	judgement     sendtoserver.Judgement
+	created       []string
+	adopted       []sendtoserver.Gate
+	ingested      []evidencedto.Evidence
+	reported      []sendtoserver.Report
+	uploaded      [][]sendtoserver.SourceFile
+	filings       []sendtoserver.PleadingFiling
+	opened        []string
 }
 
 func newFakeServer() *fakeServer {
-	return &fakeServer{found: true, failAt: map[string]error{}, failSubtype: map[string]error{}}
+	return &fakeServer{
+		found:         true,
+		defaultBranch: "main",
+		failAt:        map[string]error{},
+		judgement:     sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}},
+	}
 }
 
 func (s *fakeServer) record(name string) error {
@@ -47,55 +52,64 @@ func (s *fakeServer) record(name string) error {
 	return s.failAt[name]
 }
 
-func (s *fakeServer) FindProject(_ context.Context, key string) (string, error) {
+func (s *fakeServer) FindProject(_ context.Context, key string) (sendtoserver.ProjectInfo, error) {
 	if err := s.record("find"); err != nil {
-		return "", err
+		return sendtoserver.ProjectInfo{}, err
 	}
 	if !s.found {
-		return "", fmt.Errorf("project %s: not found", key)
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("project %s: %w", key, sendtoserver.ErrProjectNotFound)
 	}
-	return projectID, nil
+	return sendtoserver.ProjectInfo{ID: projectID, DefaultBranch: s.defaultBranch, HasGate: s.hasGate}, nil
 }
 
-func (s *fakeServer) CreateProject(_ context.Context, key, name, targetPattern string) (string, error) {
+func (s *fakeServer) CreateProject(_ context.Context, key, name, targetPattern, defaultBranch string) (sendtoserver.ProjectInfo, error) {
 	if err := s.record("create"); err != nil {
-		return "", err
+		return sendtoserver.ProjectInfo{}, err
 	}
 	s.mu.Lock()
-	s.created = append(s.created, key+"|"+name+"|"+targetPattern)
+	s.created = append(s.created, key+"|"+name+"|"+targetPattern+"|"+defaultBranch)
 	s.mu.Unlock()
-	return projectID, nil
+	return sendtoserver.ProjectInfo{ID: projectID, DefaultBranch: defaultBranch}, nil
 }
 
-func (s *fakeServer) OpenCaseFile(_ context.Context, id, commitSHA, branch string) (string, error) {
+func (s *fakeServer) AdoptGate(_ context.Context, _ string, gate sendtoserver.Gate) error {
+	if err := s.record("adopt"); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.adopted = append(s.adopted, gate)
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *fakeServer) OpenCaseFile(_ context.Context, id, commitSHA, branch string, fresh bool) (string, error) {
 	if err := s.record("open"); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
-	s.opened = append(s.opened, id+"|"+commitSHA+"|"+branch)
+	s.opened = append(s.opened, fmt.Sprintf("%s|%s|%s|%t", id, commitSHA, branch, fresh))
 	s.mu.Unlock()
 	return caseFileID, nil
 }
 
-func (s *fakeServer) IngestEvidence(_ context.Context, id string, evidence evidencedto.Evidence) error {
+func (s *fakeServer) IngestEvidence(_ context.Context, _ string, evidence evidencedto.Evidence) error {
 	if err := s.record("ingest"); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	s.ingested = append(s.ingested, evidence)
 	s.mu.Unlock()
-	return s.failSubtype[evidence.Subtype]
+	return nil
 }
 
-func (s *fakeServer) Finalize(_ context.Context, _ string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
+func (s *fakeServer) Finalize(_ context.Context, _ string, report sendtoserver.Report) (sendtoserver.Judgement, error) {
 	if err := s.record("finalize"); err != nil {
-		return err
+		return sendtoserver.Judgement{}, err
 	}
 	s.mu.Lock()
-	s.finalized = append(s.finalized, verdict)
-	s.counters = append(s.counters, counters)
+	s.reported = append(s.reported, report)
 	s.mu.Unlock()
-	return nil
+	return s.judgement, nil
 }
 
 func (s *fakeServer) UploadSource(_ context.Context, _, _ string, files []sendtoserver.SourceFile) error {
@@ -116,27 +130,6 @@ func (s *fakeServer) FilePleading(_ context.Context, filing sendtoserver.Pleadin
 	s.filings = append(s.filings, filing)
 	s.mu.Unlock()
 	return nil
-}
-
-type recordingFindingsParser struct {
-	data    [][]byte
-	results []parsefind.Parsed
-	err     error
-}
-
-func (p *recordingFindingsParser) Parse(_ context.Context, data []byte) ([]parsefind.Parsed, error) {
-	p.data = append(p.data, data)
-	return p.results, p.err
-}
-
-type recordingCoverageParser struct {
-	data [][]byte
-	err  error
-}
-
-func (p *recordingCoverageParser) Parse(_ context.Context, data []byte) (parsecov.Parsed, error) {
-	p.data = append(p.data, data)
-	return parsecov.Parsed{TotalLines: 10, CoveredLines: 5}, p.err
 }
 
 type directoryReader struct{}

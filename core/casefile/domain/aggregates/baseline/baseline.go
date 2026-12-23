@@ -66,6 +66,10 @@ func (baseline Baseline) Compare(fingerprints []string) tracking.IdentifierResul
 	return tracking.ClassifyIdentifiers(fingerprints, baseline.standing.Fingerprints())
 }
 
+func (baseline Baseline) CompareViolations(ids []string) tracking.IdentifierResult {
+	return tracking.ClassifyIdentifiers(ids, baseline.standing.Violations().IDs())
+}
+
 func (baseline Baseline) Classify(findings []finding.Finding) tracking.Result {
 	known := baseline.standing.Fingerprints()
 	previous := make([]finding.FingerprintID, 0, len(known))

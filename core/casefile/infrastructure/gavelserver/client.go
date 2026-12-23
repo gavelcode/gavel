@@ -2,6 +2,7 @@ package gavelserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,40 +33,113 @@ func New(baseURL, token string) (*Client, error) {
 	return &Client{api: api, token: token}, nil
 }
 
-func (c *Client) FindProject(ctx context.Context, projectKey string) (string, error) {
+func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserver.ProjectInfo, error) {
 	resp, err := c.api.GetProjectWithResponse(ctx, gavelapi.ProjectKey(projectKey))
 	if err != nil {
-		return "", fmt.Errorf("fetch project: %w", err)
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("fetch project: %w", err)
+	}
+	if resp.StatusCode() == http.StatusNotFound {
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("fetch project %s: status 404: %w", projectKey, sendtoserver.ErrProjectNotFound)
 	}
 	if resp.JSON200 == nil {
-		return "", fmt.Errorf("fetch project: status %d", resp.StatusCode())
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("fetch project: status %d", resp.StatusCode())
 	}
-	return resp.JSON200.Id.String(), nil
+	return sendtoserver.ProjectInfo{
+		ID:            resp.JSON200.Id.String(),
+		DefaultBranch: resp.JSON200.DefaultBranch,
+		HasGate:       len(resp.JSON200.QualityGateRules) > 0,
+	}, nil
 }
 
-func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern string) (string, error) {
-	tp := targetPattern
+func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, defaultBranch string) (sendtoserver.ProjectInfo, error) {
 	body := gavelapi.CreateProjectJSONRequestBody{
 		Key:           key,
 		Name:          name,
-		TargetPattern: &tp,
+		TargetPattern: &targetPattern,
+	}
+	if defaultBranch != "" {
+		body.DefaultBranch = &defaultBranch
 	}
 	resp, err := c.api.CreateProjectWithResponse(ctx, body)
 	if err != nil {
-		return "", fmt.Errorf("create project: %w", err)
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("create project: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", fmt.Errorf("create project: status %d", resp.StatusCode())
+		return sendtoserver.ProjectInfo{}, fmt.Errorf("create project: status %d", resp.StatusCode())
 	}
 	return c.FindProject(ctx, key)
 }
 
-func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string) (string, error) {
+func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {
+	rules := make([]gavelapi.QualityGateRule, 0, len(gate.Rules))
+	for _, rule := range gate.Rules {
+		rules = append(rules, ruleToWire(rule))
+	}
+	resp, err := c.api.AdoptProjectQualityGateWithResponse(ctx, gavelapi.ProjectKey(projectKey), gavelapi.AdoptProjectQualityGateJSONRequestBody{Rules: rules})
+	if err != nil {
+		return fmt.Errorf("set quality gate: %w", err)
+	}
+	switch resp.StatusCode() {
+	case http.StatusCreated:
+		return nil
+	case http.StatusConflict:
+		return fmt.Errorf("set quality gate: status 409: %w", sendtoserver.ErrGateAlreadySet)
+	default:
+		return fmt.Errorf("set quality gate: status %d%s", resp.StatusCode(), problemText(resp.Body))
+	}
+}
+
+func ruleToWire(rule sendtoserver.GateRule) gavelapi.QualityGateRule {
+	out := gavelapi.QualityGateRule{Subtype: rule.Subtype}
+	if rule.MinResolved != nil {
+		minResolved := int32(*rule.MinResolved)
+		out.MinResolved = &minResolved
+	}
+	out.MinDelta = rule.MinDelta
+	strategy := gavelapi.QualityGateStrategy{Type: gavelapi.QualityGateStrategyType(rule.Strategy)}
+	switch gavelapi.QualityGateStrategyType(rule.Strategy) {
+	case gavelapi.CountBySeverity:
+		strategy.CountBySeverity = &gavelapi.CountBySeverityStrategy{
+			MaxError:   int32(rule.Thresholds["maxError"]),
+			MaxWarning: int32(rule.Thresholds["maxWarning"]),
+			MaxNote:    int32(rule.Thresholds["maxNote"]),
+		}
+	case gavelapi.ForbiddenList:
+		strategy.ForbiddenList = &gavelapi.ForbiddenListStrategy{Forbidden: append([]string{}, rule.Forbidden...)}
+	case gavelapi.MaxViolations:
+		strategy.MaxViolations = &gavelapi.MaxViolationsStrategy{Max: int32(rule.Thresholds["max"])}
+	case gavelapi.MinPercentage:
+		strategy.MinPercentage = &gavelapi.MinPercentageStrategy{Min: rule.Thresholds["min"]}
+	case gavelapi.MinNewCodeCoverage:
+		strategy.MinNewCodeCoverage = &gavelapi.MinNewCodeCoverageStrategy{Min: rule.Thresholds["min"]}
+	}
+	out.Strategy = strategy
+	return out
+}
+
+func problemText(body []byte) string {
+	var problem struct {
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(body, &problem); err != nil {
+		return ""
+	}
+	text := problem.Title
+	if problem.Detail != "" {
+		text += ": " + problem.Detail
+	}
+	if text == "" {
+		return ""
+	}
+	return ": " + text
+}
+
+func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, fresh bool) (string, error) {
 	parsedID, err := parseID(projectID)
 	if err != nil {
 		return "", fmt.Errorf("open case file: %w", err)
 	}
-	fresh := false
 	body := gavelapi.CreateCaseFileJSONRequestBody{
 		ProjectId:       parsedID,
 		CommitSha:       commitSHA,
@@ -77,7 +151,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		return "", fmt.Errorf("open case file: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", fmt.Errorf("open case file: status %d", resp.StatusCode())
+		return "", fmt.Errorf("open case file: status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	return resp.JSON201.CaseFileId.String(), nil
 }
@@ -98,42 +172,52 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 	return nil
 }
 
-func (c *Client) Finalize(ctx context.Context, caseFileID string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
+func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtoserver.Report) (sendtoserver.Judgement, error) {
 	parsedID, err := parseID(caseFileID)
 	if err != nil {
-		return fmt.Errorf("finalize: %w", err)
+		return sendtoserver.Judgement{}, fmt.Errorf("finalize: %w", err)
 	}
-	rulings := make([]gavelapi.Ruling, 0, len(verdict.Rulings))
-	for _, raw := range verdict.Rulings {
-		rulings = append(rulings, gavelapi.Ruling{
-			Subtype: raw.Subtype,
-			Passed:  raw.Passed,
-			Detail:  raw.Detail,
-		})
+	body := gavelapi.FinalizeCaseFileJSONRequestBody{Tests: gavelapi.FinalizeCaseFileRequestTests(report.Tests)}
+	if report.CoverageGap != "" {
+		gap := gavelapi.FinalizeCaseFileRequestCoverageGap(report.CoverageGap)
+		body.CoverageGap = &gap
 	}
-	body := gavelapi.FinalizeCaseFileJSONRequestBody{
-		Verdict: gavelapi.Verdict{
-			Outcome:     gavelapi.VerdictOutcome(verdict.Outcome),
-			Rulings:     &rulings,
-			EvaluatedAt: verdict.EvaluatedAt,
-		},
-		Counters: gavelapi.AnalysisCounters{
-			FindingsCount:   int32(counters.FindingsCount),
-			CoveragePercent: counters.CoveragePercent,
-			NewCount:        int32(counters.NewCount),
-			ExistingCount:   int32(counters.ExistingCount),
-			ResolvedCount:   int32(counters.ResolvedCount),
-			HasTracking:     counters.HasTracking,
-		},
+	if report.NewCodeGap {
+		newCodeGap := true
+		body.NewCodeGap = &newCodeGap
 	}
 	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, parsedID, body)
 	if err != nil {
-		return fmt.Errorf("finalize: %w", err)
+		return sendtoserver.Judgement{}, fmt.Errorf("finalize: %w", err)
 	}
 	if resp.JSON200 == nil {
-		return fmt.Errorf("finalize: status %d", resp.StatusCode())
+		return sendtoserver.Judgement{}, fmt.Errorf("finalize: status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
-	return nil
+	return judgementOf(*resp.JSON200), nil
+}
+
+func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
+	var rulings []sendtoserver.Ruling
+	if finalized.Verdict.Rulings != nil {
+		for _, ruling := range *finalized.Verdict.Rulings {
+			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
+		}
+	}
+	return sendtoserver.Judgement{
+		Verdict: sendtoserver.Verdict{
+			Outcome:     string(finalized.Verdict.Outcome),
+			Rulings:     rulings,
+			EvaluatedAt: finalized.Verdict.EvaluatedAt,
+		},
+		Counters: sendtoserver.Counters{
+			FindingsCount:   int(finalized.Counters.FindingsCount),
+			CoveragePercent: finalized.Counters.CoveragePercent,
+			HasTracking:     finalized.Counters.HasTracking,
+			NewCount:        int(finalized.Counters.NewCount),
+			ExistingCount:   int(finalized.Counters.ExistingCount),
+			ResolvedCount:   int(finalized.Counters.ResolvedCount),
+		},
+	}
 }
 
 func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
@@ -243,6 +327,18 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 			})
 		}
 		out.Architecture = &gavelapi.IngestArchitecture{Violations: violations}
+	}
+	if input.ToolExecution != nil {
+		failures := make([]gavelapi.IngestToolFailure, 0, len(input.ToolExecution.Failures))
+		for _, failed := range input.ToolExecution.Failures {
+			failure := gavelapi.IngestToolFailure{Tool: failed.Tool, Reason: failed.Reason, Degraded: failed.Degraded}
+			if failed.Provenance != "" {
+				provenance := gavelapi.IngestToolFailureProvenance(failed.Provenance)
+				failure.Provenance = &provenance
+			}
+			failures = append(failures, failure)
+		}
+		out.ToolExecution = &gavelapi.IngestToolExecution{Failures: failures}
 	}
 	return out
 }

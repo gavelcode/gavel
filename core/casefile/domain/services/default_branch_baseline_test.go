@@ -56,57 +56,35 @@ func storedOn(t *testing.T, branch, fingerprint string) baseline.Baseline {
 	return seeded
 }
 
-func TestReferenceBaselinePrefersTheBranchsOwn(t *testing.T) {
+func TestDefaultBranchBaselineIgnoresTheBaselineOfOtherBranches(t *testing.T) {
 	repository := &fakeBaselines{stored: map[string]baseline.Baseline{
 		"feature": storedOn(t, "feature", "own"),
 		"main":    storedOn(t, "main", "default"),
 	}}
 
-	got, found, err := services.ReferenceBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"))
+	got, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
 
 	require.NoError(t, err)
 	assert.True(t, found)
-	assert.Equal(t, []string{"own"}, got.Standing().Fingerprints())
-	assert.Equal(t, []string{"feature"}, repository.asked)
-}
-
-func TestReferenceBaselineFallsBackToTheDefaultBranch(t *testing.T) {
-	repository := &fakeBaselines{stored: map[string]baseline.Baseline{"main": storedOn(t, "main", "default")}}
-
-	got, found, err := services.ReferenceBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"))
-
-	require.NoError(t, err)
-	assert.True(t, found)
-	assert.Equal(t, "main", got.Branch().String())
-	assert.Equal(t, []string{"feature", "main"}, repository.asked)
-}
-
-func TestReferenceBaselineIsNotFoundWhenNeitherExists(t *testing.T) {
-	repository := &fakeBaselines{}
-
-	_, found, err := services.ReferenceBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"))
-
-	require.NoError(t, err)
-	assert.False(t, found)
-}
-
-func TestReferenceBaselineOfTheDefaultBranchDoesNotLookTwice(t *testing.T) {
-	repository := &fakeBaselines{}
-
-	_, found, err := services.ReferenceBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"), branchOf(t, "main"))
-
-	require.NoError(t, err)
-	assert.False(t, found)
+	assert.Equal(t, []string{"default"}, got.Standing().Fingerprints())
 	assert.Equal(t, []string{"main"}, repository.asked)
 }
 
-func TestReferenceBaselineReportsRepositoryFailures(t *testing.T) {
+func TestDefaultBranchBaselineIsNotFoundWhenTheDefaultBranchHasNone(t *testing.T) {
+	repository := &fakeBaselines{stored: map[string]baseline.Baseline{"feature": storedOn(t, "feature", "own")}}
+
+	_, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
+
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
+func TestDefaultBranchBaselineReportsRepositoryFailures(t *testing.T) {
 	boom := errors.New("boom")
 	repository := &fakeBaselines{err: boom}
 
-	_, found, err := services.ReferenceBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"))
+	_, found, err := services.DefaultBranchBaseline(context.Background(), repository, testTenant, testProject, branchOf(t, "main"))
 
 	require.ErrorIs(t, err, boom)
 	assert.False(t, found)
-	assert.Equal(t, []string{"feature"}, repository.asked)
 }

@@ -735,8 +735,9 @@ export interface components {
             has_previous: boolean;
         };
         FinalizeCaseFileRequest: {
-            verdict: components["schemas"]["Verdict"];
-            counters: components["schemas"]["AnalysisCounters"];
+            tests: "passed" | "failed" | "incomplete" | "not_run";
+            coverage_gap?: "tests_failed" | "no_tests" | "no_data";
+            new_code_gap?: boolean;
         };
         Pleading: {
             id: string;
@@ -811,7 +812,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "source";
+            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution" | "source";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;
@@ -819,6 +820,7 @@ export interface components {
             new_code_coverage?: components["schemas"]["IngestNewCodeCoverage"];
             license?: components["schemas"]["IngestLicense"];
             architecture?: components["schemas"]["IngestArchitecture"];
+            tool_execution?: components["schemas"]["IngestToolExecution"];
         };
         IngestedEvidence: {
             evidence_id: string;
@@ -889,6 +891,15 @@ export interface components {
             file_path: string;
             covered_lines: number[];
             uncovered_lines: number[];
+        };
+        IngestToolFailure: {
+            tool: string;
+            reason: string;
+            degraded: boolean;
+            provenance?: "catalog" | "bridge";
+        };
+        IngestToolExecution: {
+            failures: components["schemas"]["IngestToolFailure"][];
         };
         FileCoverageData: {
             covered_lines: number[];
@@ -1817,7 +1828,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["FinalizeCaseFileRequest"];
             };

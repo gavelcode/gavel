@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,12 +15,12 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -32,17 +33,24 @@ const (
 var errServerDown = errors.New("server down")
 
 type recordingServer struct {
-	mu       sync.Mutex
-	calls    []string
-	failAt   map[string]error
-	ingested []evidencedto.Evidence
-	verdicts []sendtoserver.Verdict
-	counters []sendtoserver.Counters
-	filings  []sendtoserver.PleadingFiling
+	mu            sync.Mutex
+	calls         []string
+	failAt        map[string]error
+	judgement     sendtoserver.Judgement
+	defaultBranch string
+	adopted       []sendtoserver.Gate
+	opened        []bool
+	ingested      []evidencedto.Evidence
+	reported      []sendtoserver.Report
+	filings       []sendtoserver.PleadingFiling
 }
 
 func newRecordingServer() *recordingServer {
-	return &recordingServer{failAt: map[string]error{}}
+	return &recordingServer{
+		failAt:        map[string]error{},
+		defaultBranch: "main",
+		judgement:     sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}},
+	}
 }
 
 func (s *recordingServer) record(name string) error {
@@ -52,15 +60,25 @@ func (s *recordingServer) record(name string) error {
 	return s.failAt[name]
 }
 
-func (s *recordingServer) FindProject(_ context.Context, _ string) (string, error) {
-	return testProjectID, s.record("find")
+func (s *recordingServer) FindProject(_ context.Context, _ string) (sendtoserver.ProjectInfo, error) {
+	return sendtoserver.ProjectInfo{ID: testProjectID, DefaultBranch: s.defaultBranch, HasGate: true}, s.record("find")
 }
 
-func (s *recordingServer) CreateProject(_ context.Context, _, _, _ string) (string, error) {
-	return testProjectID, s.record("create")
+func (s *recordingServer) CreateProject(_ context.Context, _, _, _, _ string) (sendtoserver.ProjectInfo, error) {
+	return sendtoserver.ProjectInfo{ID: testProjectID}, s.record("create")
 }
 
-func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string) (string, error) {
+func (s *recordingServer) AdoptGate(_ context.Context, _ string, gate sendtoserver.Gate) error {
+	s.mu.Lock()
+	s.adopted = append(s.adopted, gate)
+	s.mu.Unlock()
+	return s.record("adopt")
+}
+
+func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string, fresh bool) (string, error) {
+	s.mu.Lock()
+	s.opened = append(s.opened, fresh)
+	s.mu.Unlock()
 	return testCaseFileID, s.record("open")
 }
 
@@ -71,12 +89,11 @@ func (s *recordingServer) IngestEvidence(_ context.Context, _ string, evidence e
 	return s.record("ingest")
 }
 
-func (s *recordingServer) Finalize(_ context.Context, _ string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
+func (s *recordingServer) Finalize(_ context.Context, _ string, report sendtoserver.Report) (sendtoserver.Judgement, error) {
 	s.mu.Lock()
-	s.verdicts = append(s.verdicts, verdict)
-	s.counters = append(s.counters, counters)
+	s.reported = append(s.reported, report)
 	s.mu.Unlock()
-	return s.record("finalize")
+	return s.judgement, s.record("finalize")
 }
 
 func (s *recordingServer) UploadSource(_ context.Context, _, _ string, _ []sendtoserver.SourceFile) error {
@@ -106,18 +123,13 @@ func (noSources) ReadSource(_, _ string) ([]byte, error) {
 	return nil, errors.New("no sources")
 }
 
-func serverDeps(t *testing.T, server *recordingServer) (Deps, *projectmemory.ProjectRepository, *bytes.Buffer) {
+func serverDeps(t *testing.T, server *recordingServer) (Deps, *projectmemory.ProjectRepository, *casefiletest.Baselines, *bytes.Buffer) {
 	t.Helper()
-	deps, projectRepo := newTestDeps(t)
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 	logs := &bytes.Buffer{}
 	deps.Log = slog.New(slog.NewTextHandler(logs, nil))
-	deps.Server = sendtoserver.NewHandler(
-		server,
-		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}}),
-		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}),
-		noSources{},
-	)
-	return deps, projectRepo, logs
+	deps.Server = sendtoserver.NewHandler(server, noSources{})
+	return deps, projectRepo, baselines, logs
 }
 
 func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggregates.Project {
@@ -130,89 +142,145 @@ func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggrega
 
 func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts Options) (Result, *bytes.Buffer, error) {
 	t.Helper()
-	deps, projectRepo, logs := serverDeps(t, server)
+	result, _, logs, err := runServerOver(t, server, collected, opts)
+	return result, logs, err
+}
+
+func runServerOver(t *testing.T, server *recordingServer, collected collectevidence.Result, opts Options) (Result, *casefiletest.Baselines, *bytes.Buffer, error) {
+	t.Helper()
+	deps, projectRepo, baselines, logs := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 	result, err := RunServer(
 		context.Background(), deps, "/workspace", collected,
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), opts,
 	)
-	return result, logs, err
+	return result, baselines, logs, err
 }
 
 func withMinimalEvidence() collectevidence.Result {
 	return collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
 }
 
-func TestRunServer_SubmitsToServer(t *testing.T) {
+func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 	server := newRecordingServer()
+	server.judgement = sendtoserver.Judgement{
+		Verdict: sendtoserver.Verdict{
+			Outcome: "fail",
+			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70.0% (min 80.0%)"}},
+		},
+	}
 
-	result, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+	result, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example"})
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.False(t, result.ServerFailed)
+	assert.Equal(t, "fail", result.Verdict)
+	require.Len(t, result.Rulings, 1)
+	assert.Equal(t, "coverage", result.Rulings[0].Subtype)
+	assert.False(t, result.Rulings[0].Passed)
+	assert.Equal(t, "70.0% (min 80.0%)", result.Rulings[0].Detail)
+	assert.Equal(t, JudgedByServer, result.JudgedBy)
+	assert.Equal(t, "https://gavel.example", result.ServerURL)
 	assert.Equal(t, []string{"find", "open", "ingest", "finalize"}, server.calls)
 }
 
-func TestRunServer_SendsTheLocalVerdictRulingsAndCounters(t *testing.T) {
+func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *testing.T) {
 	server := newRecordingServer()
-	deps, projectRepo, _ := serverDeps(t, server)
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
+	require.NoError(t, err)
+	project.EnforceGate(failingGate(t), time.Now())
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	fingerprint := "fp-1"
+	collected := collectevidence.Result{
+		Evidences:     []evidencedto.Evidence{minimalEvidence()},
+		Fingerprints:  []string{fingerprint},
+		FindingsCount: 1,
+	}
+
+	result, err := RunServer(context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Empty(t, result.Rulings)
+}
+
+func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, baselines, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main",
+		standing.New([]string{"fp-known", "fp-gone"}, casefiletest.Violations(nil), standing.Unmeasured()))
+	baselines.SaveAttempts = map[string]int{}
+	collected := collectevidence.Result{
+		Evidences:     []evidencedto.Evidence{minimalEvidence()},
+		Fingerprints:  []string{"fp-known", "fp-new"},
+		FindingsCount: 2,
+	}
+
+	result, err := RunServer(context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.True(t, result.Delta.HasPrevious)
+	assert.Equal(t, 1, result.Delta.NewCount)
+	assert.Equal(t, 1, result.Delta.ExistingCount)
+	assert.Equal(t, 1, result.Delta.FixedCount)
+	assert.True(t, result.Delta.NewFingerprints["fp-new"])
+}
+
+func TestRunServer_NeverWritesTheBaseline(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, baselines, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	result, err := RunServer(
-		context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
-	)
+	result, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
 
 	require.NoError(t, err)
-	require.Len(t, server.verdicts, 1)
-	assert.Equal(t, result.Verdict, server.verdicts[0].Outcome)
-	require.Len(t, server.verdicts[0].Rulings, len(result.Rulings))
-	for index, ruling := range result.Rulings {
-		assert.Equal(t, finalizeRuling(ruling), server.verdicts[0].Rulings[index])
+	assert.False(t, result.FirstRun)
+	assert.Zero(t, savesOf(baselines))
+	assert.False(t, casefiletest.HasBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main"))
+}
+
+func savesOf(baselines *casefiletest.Baselines) int {
+	total := 0
+	for _, attempts := range baselines.SaveAttempts {
+		total += attempts
 	}
-	assert.Equal(t, sendtoserver.Counters{
-		FindingsCount:   result.FindingsCount,
-		CoveragePercent: result.CoveragePercent,
-		HasTracking:     result.Delta.HasPrevious,
-		NewCount:        result.Delta.NewCount,
-		ExistingCount:   result.Delta.ExistingCount,
-		ResolvedCount:   result.Delta.FixedCount,
-	}, server.counters[0])
+	return total
 }
 
-func finalizeRuling(ruling finalize.RulingView) sendtoserver.Ruling {
-	return sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail}
+func TestRunServer_FailsWithTheReasonAndNoVerdictWhenTheServerCannotJudge(t *testing.T) {
+	for _, step := range []string{"find", "open", "ingest", "finalize"} {
+		server := newRecordingServer()
+		server.failAt[step] = errServerDown
+
+		result, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example"})
+
+		require.ErrorIs(t, err, errServerDown, step)
+		assert.Contains(t, err.Error(), "https://gavel.example", step)
+		assert.Equal(t, Result{}, result, step)
+		assert.Empty(t, server.filings, step)
+	}
 }
 
-func TestRunServer_ServerFailureNonRequired(t *testing.T) {
+func TestRunServer_DoesNotFileThePleadingWhenTheServerCannotJudge(t *testing.T) {
 	server := newRecordingServer()
 	server.failAt["open"] = errServerDown
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42})
 
-	require.NoError(t, err)
-	assert.True(t, result.ServerFailed)
-	assert.Contains(t, logs.String(), `level=WARN msg="server submission failed" project=backend error="open case file: server down"`)
-}
-
-func TestRunServer_ServerFailureRequired(t *testing.T) {
-	server := newRecordingServer()
-	server.failAt["open"] = errServerDown
-
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, RequireSubmit: true})
-
-	require.ErrorIs(t, err, errServerDown)
-	assert.Contains(t, err.Error(), "submit to server")
+	require.Error(t, err)
+	assert.Empty(t, server.filings)
 }
 
 func TestRunServer_FilesPleading(t *testing.T) {
 	server := newRecordingServer()
 
 	_, _, err := runServer(t, server, withMinimalEvidence(),
-		Options{Quick: true, PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"})
+		Options{PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
@@ -224,7 +292,7 @@ func TestRunServer_FilesPleading(t *testing.T) {
 func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
 
 	require.NoError(t, err)
 	assert.Empty(t, server.filings)
@@ -234,101 +302,56 @@ func TestRunServer_FilePleadingWarning(t *testing.T) {
 	server := newRecordingServer()
 	server.failAt["pleading"] = errServerDown
 
-	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, PRNumber: 42})
+	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42})
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
-	assert.False(t, result.ServerFailed)
 	assert.Contains(t, logs.String(), `level=WARN msg="failed to file pleading" project=backend error="server down"`)
-}
-
-func TestRunServer_FilesThePleadingEvenWhenTheSubmissionFailsUnlessItIsRequired(t *testing.T) {
-	tolerant := newRecordingServer()
-	tolerant.failAt["open"] = errServerDown
-	required := newRecordingServer()
-	required.failAt["open"] = errServerDown
-
-	_, _, tolerantErr := runServer(t, tolerant, withMinimalEvidence(), Options{Quick: true, PRNumber: 42})
-	_, _, requiredErr := runServer(t, required, withMinimalEvidence(), Options{Quick: true, PRNumber: 42, RequireSubmit: true})
-
-	require.NoError(t, tolerantErr)
-	assert.Len(t, tolerant.filings, 1)
-	require.Error(t, requiredErr)
-	assert.Empty(t, required.filings)
 }
 
 func TestRunServer_RunLocalError(t *testing.T) {
 	server := newRecordingServer()
-	deps, _, _ := serverDeps(t, server)
+	deps, _, _, _ := serverDeps(t, server)
 
 	_, err := RunServer(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, "not-a-uuid", "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
-	)
-
-	require.Error(t, err)
-	assert.Empty(t, server.calls)
-}
-
-func runProjectWithServer(t *testing.T, opts Options) (Result, *recordingServer, error) {
-	t.Helper()
-	server := newRecordingServer()
-	deps, projectRepo, _ := serverDeps(t, server)
-	project := newTestProject(t, projectRepo)
-
-	result, err := RunProject(
-		context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), opts,
-	)
-	return result, server, err
-}
-
-func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
-	result, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.Empty(t, server.calls)
-}
-
-func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
-	result, server, err := runProjectWithServer(t, Options{Quick: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.Empty(t, server.calls)
-}
-
-func TestRunProject_FullRunSubmits(t *testing.T) {
-	_, server, err := runProjectWithServer(t, Options{})
-
-	require.NoError(t, err)
-	assert.NotEmpty(t, server.calls)
-}
-
-func TestRunProject_WithoutServerRunsLocally(t *testing.T) {
-	deps, projectRepo := newTestDeps(t)
-	project := newTestProject(t, projectRepo)
-
-	result, err := RunProject(
-		context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), Options{},
 	)
 
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.False(t, result.ServerFailed)
+	require.Error(t, err)
+	assert.Empty(t, server.calls)
 }
 
-func TestRunProject_RequireSubmitWithNoBaselineUpdateFails(t *testing.T) {
-	_, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true, RequireSubmit: true})
+func TestRunServer_SendsTheCollectedEvidenceAndNothingRaw(t *testing.T) {
+	collected := collectevidence.Result{
+		Evidences: []evidencedto.Evidence{minimalEvidence(), {Subtype: "coverage", Source: "coverage.lcov", CollectedAt: time.Now().UTC(), Coverage: &evidencedto.Coverage{TotalLines: 10, CoveredLines: 5}}},
+		RawSARIF:  []collectevidence.RawFile{{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)}},
+		RawLCOV:   []byte("SF:a.go\nDA:1,1\nend_of_record\n"),
+	}
+	server := newRecordingServer()
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--require-submit")
-	assert.Empty(t, server.calls)
+	_, _, err := runServer(t, server, collected, Options{})
+
+	require.NoError(t, err)
+	require.Len(t, server.ingested, 2)
+	assert.Equal(t, "test.sarif", server.ingested[0].Source)
+	assert.Equal(t, "coverage.lcov", server.ingested[1].Source)
+}
+
+func TestRunServer_SendsToolFailures(t *testing.T) {
+	failure := evidencedto.Evidence{
+		Subtype: "tool_execution", Source: "bazel", CollectedAt: time.Now().UTC(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{Tool: "bazel", Reason: "did not build"}}},
+	}
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence(), failure}}, Options{})
+
+	require.NoError(t, err)
+	require.Len(t, server.ingested, 2)
+	assert.Equal(t, "tool_execution", server.ingested[1].Subtype)
+	assert.Equal(t, "did not build", server.ingested[1].ToolExecution.Failures[0].Reason)
 }
 
 func architectureEvidence(violations ...evidencedto.Violation) *evidencedto.Evidence {
@@ -350,7 +373,7 @@ func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t
 	}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{Quick: true, RequireSubmit: true})
+	_, _, err := runServer(t, server, collected, Options{})
 
 	require.NoError(t, err)
 	sent := server.architecture()
@@ -362,7 +385,7 @@ func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedA
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, ArchEvidence: architectureEvidence(), ArchIDs: []string{}}
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{Quick: true, RequireSubmit: true})
+	_, _, err := runServer(t, server, collected, Options{})
 
 	require.NoError(t, err)
 	sent := server.architecture()
@@ -373,24 +396,158 @@ func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedA
 func TestRunServer_SendsNoArchitectureEvidenceWhenArchitectureWasNotEvaluated(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, RequireSubmit: true})
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
 
 	require.NoError(t, err)
 	assert.Empty(t, server.architecture())
 }
 
-func TestRunServer_SendsTheRawFilesTheCollectorsProduced(t *testing.T) {
-	collected := collectevidence.Result{
-		Evidences: []evidencedto.Evidence{minimalEvidence()},
-		RawSARIF:  []collectevidence.RawFile{{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)}},
-		RawLCOV:   []byte("SF:a.go\nDA:1,1\nend_of_record\n"),
+func TestRunServer_ReportsWhatTheCollectorsCouldNotMeasure(t *testing.T) {
+	tests := []struct {
+		name      string
+		collected collectevidence.Result
+		want      sendtoserver.Report
+	}{
+		{name: "tests run and passed", collected: collectevidence.Result{Tests: collectevidence.TestsPassed}, want: sendtoserver.Report{Tests: "passed"}},
+		{name: "tests failed so there is no coverage", collected: collectevidence.Result{Tests: collectevidence.TestsFailed, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningTestsFailed}, want: sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed"}},
+		{name: "tests incomplete", collected: collectevidence.Result{Tests: collectevidence.TestsIncomplete}, want: sendtoserver.Report{Tests: "incomplete"}},
+		{name: "no tests were found", collected: collectevidence.Result{Tests: collectevidence.TestsNotRun, NoCoverageData: true, CoverageWarning: collectevidence.CoverageWarningNoTests}, want: sendtoserver.Report{Tests: "not_run", CoverageGap: "no_tests"}},
+		{name: "no coverage data", collected: collectevidence.Result{Tests: collectevidence.TestsPassed, NoCoverageData: true}, want: sendtoserver.Report{Tests: "passed", CoverageGap: "no_data"}},
+		{name: "new code could not be determined", collected: collectevidence.Result{Tests: collectevidence.TestsPassed, NewCodeUnmeasured: true}, want: sendtoserver.Report{Tests: "passed", NewCodeGap: true}},
 	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			server := newRecordingServer()
+			tcase.collected.Evidences = []evidencedto.Evidence{minimalEvidence()}
+
+			_, _, err := runServer(t, server, tcase.collected, Options{})
+
+			require.NoError(t, err)
+			assert.Equal(t, []sendtoserver.Report{tcase.want}, server.reported)
+		})
+	}
+}
+
+func TestRunServer_AnAbsoluteRunIsAFreshEvaluation(t *testing.T) {
 	server := newRecordingServer()
 
-	_, _, err := runServer(t, server, collected, Options{Quick: true})
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Absolute: true})
 
 	require.NoError(t, err)
-	require.Len(t, server.ingested, 2)
-	assert.Equal(t, "tool.sarif", server.ingested[0].Source)
-	assert.Equal(t, "coverage.lcov", server.ingested[1].Source)
+	assert.Equal(t, []bool{true}, server.opened)
+}
+
+func TestRunServer_ARegularRunIsNotAFreshEvaluation(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []bool{false}, server.opened)
+}
+
+func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T) {
+	server := newRecordingServer()
+	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}}
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	deps.Server = sendtoserver.NewHandler(&gateless{recordingServer: server}, noSources{})
+	project := newTestProject(t, projectRepo)
+
+	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{Gate: gate})
+
+	require.NoError(t, err)
+	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
+}
+
+type gateless struct{ *recordingServer }
+
+func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	project, err := g.recordingServer.FindProject(ctx, key)
+	project.HasGate = false
+	return project, err
+}
+
+func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T) {
+	server := newRecordingServer()
+	server.defaultBranch = "master"
+
+	_, logs, err := runServer(t, server, withMinimalEvidence(), Options{DefaultBranch: "main"})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(logs.String(), "default branch"))
+	assert.Contains(t, logs.String(), "master")
+	assert.Contains(t, logs.String(), "default-branch")
+}
+
+func TestRunServer_SaysNothingWhenTheDefaultBranchesAgree(t *testing.T) {
+	server := newRecordingServer()
+
+	_, logs, err := runServer(t, server, withMinimalEvidence(), Options{DefaultBranch: "main"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, logs.String(), "default branch")
+}
+
+func runProjectWithServer(t *testing.T, opts Options) (Result, *recordingServer, error) {
+	t.Helper()
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	return result, server, err
+}
+
+func TestRunProject_NoBaselineUpdateJudgesLocallyWithoutTheServer(t *testing.T) {
+	result, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+	assert.Empty(t, server.calls)
+}
+
+func TestRunProject_QuickRunJudgesLocallyWithoutTheServer(t *testing.T) {
+	result, server, err := runProjectWithServer(t, Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+	assert.Empty(t, server.calls)
+}
+
+func TestRunProject_FullRunIsJudgedByTheServer(t *testing.T) {
+	result, server, err := runProjectWithServer(t, Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, JudgedByServer, result.JudgedBy)
+	assert.NotEmpty(t, server.calls)
+}
+
+func TestRunProject_WithoutServerRunsLocally(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := newTestProject(t, projectRepo)
+
+	result, err := RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Equal(t, JudgedByLocal, result.JudgedBy)
+}
+
+func failingGate(t *testing.T) gatepolicy.Policy {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	return gate
 }

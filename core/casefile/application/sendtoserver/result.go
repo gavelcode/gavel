@@ -1,5 +1,8 @@
 package sendtoserver
 
 type Result struct {
-	PleadingFailure error
+	Judgement           Judgement
+	ServerDefaultBranch string
+	PleadingFailure     error
+	GateAdopted         bool
 }

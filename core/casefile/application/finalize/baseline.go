@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -23,8 +24,8 @@ type referenceBaseline struct {
 	baseline baseline.Baseline
 }
 
-func (h *Handler) loadReference(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch, defaultBranch casefilevo.Branch) (referenceBaseline, error) {
-	found, ok, err := services.ReferenceBaseline(ctx, h.baselines, tenantID, projectID, branch, defaultBranch)
+func (h *Handler) loadReference(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, defaultBranch casefilevo.Branch) (referenceBaseline, error) {
+	found, ok, err := services.DefaultBranchBaseline(ctx, h.baselines, tenantID, projectID, defaultBranch)
 	if err != nil {
 		return referenceBaseline{}, fmt.Errorf("load reference baseline: %w", err)
 	}
@@ -49,9 +50,33 @@ func (ref referenceBaseline) compare(fingerprints []string) tracking.IdentifierR
 	return ref.baseline.Compare(fingerprints)
 }
 
-func (ref referenceBaseline) deltaOf(fingerprints []string, archDelta evidencedto.ViolationsDelta) Delta {
-	classified := ref.compare(fingerprints)
+func (ref referenceBaseline) compareViolations(ids []string) tracking.IdentifierResult {
+	if !ref.found {
+		return tracking.ClassifyIdentifiers(ids, nil)
+	}
+	return ref.baseline.CompareViolations(ids)
+}
+
+func (ref referenceBaseline) classify(findings []finding.Finding) tracking.Result {
+	if !ref.found {
+		return baseline.Baseline{}.Classify(findings)
+	}
+	return ref.baseline.Classify(findings)
+}
+
+func (ref referenceBaseline) deltaOf(measured measurements) Delta {
+	classified := ref.compare(measured.fingerprints)
 	previous := ref.standing().Coverage()
+	var archDelta evidencedto.ViolationsDelta
+	if measured.archEvaluated {
+		violations := ref.compareViolations(measured.archIDs)
+		archDelta = evidencedto.ViolationsDelta{
+			NewCount:      violations.NewCount(),
+			FixedCount:    violations.ResolvedCount(),
+			ExistingCount: violations.ExistingCount(),
+			NewIDs:        violations.NewIdentifiers(),
+		}
+	}
 
 	var previousPercent *float64
 	if percent, measured := previous.Percent(); measured {

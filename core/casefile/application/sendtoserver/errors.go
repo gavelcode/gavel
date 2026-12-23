@@ -1,5 +1,14 @@
 package sendtoserver
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import (
+	"errors"
+
+	"github.com/usegavel/gavel/core/shared/domain/failure"
+)
 
 var ErrInvalidCommand = failure.New("invalid sendtoserver command", failure.Validation)
+
+var (
+	ErrProjectNotFound = errors.New("project not found on the server")
+	ErrGateAlreadySet  = errors.New("the project already has a quality gate on the server")
+)

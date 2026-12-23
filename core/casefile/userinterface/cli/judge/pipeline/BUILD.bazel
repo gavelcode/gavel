@@ -39,8 +39,6 @@ go_test(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
-        "//core/casefile/application/parsecoverage",
-        "//core/casefile/application/parsefindings",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/application/submit",
         "//core/casefile/casefiletest",

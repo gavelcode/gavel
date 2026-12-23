@@ -5,8 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
@@ -40,8 +38,6 @@ type RemoteServer interface {
 type ServerConnector func(serverURL, token string) (RemoteServer, error)
 
 type deps struct {
-	findings         *parsefind.Handler
-	coverage         *parsecov.Handler
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	loadWorkspace    *loadgavelspace.Handler

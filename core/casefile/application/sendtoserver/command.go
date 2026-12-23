@@ -8,19 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
 
-type RawEvidence struct {
-	Format     string
-	Source     string
-	Data       []byte
-	Provenance string
-}
-
-type Evidence struct {
-	SARIF        []RawEvidence
-	LCOV         []byte
-	Architecture *evidencedto.Evidence
-}
-
 type Ruling struct {
 	Subtype string
 	Passed  bool
@@ -42,6 +29,30 @@ type Counters struct {
 	ResolvedCount   int
 }
 
+type Judgement struct {
+	Verdict  Verdict
+	Counters Counters
+}
+
+type Report struct {
+	Tests       string
+	CoverageGap string
+	NewCodeGap  bool
+}
+
+type GateRule struct {
+	Subtype     string
+	Strategy    string
+	Thresholds  map[string]float64
+	Forbidden   []string
+	MinResolved *int
+	MinDelta    *float64
+}
+
+type Gate struct {
+	Rules []GateRule
+}
+
 type Pleading struct {
 	Number       int
 	Title        string
@@ -50,23 +61,36 @@ type Pleading struct {
 }
 
 type Command struct {
-	project              string
-	commitSHA            string
-	branch               string
-	evidence             Evidence
-	verdict              Verdict
-	counters             Counters
-	targetPattern        string
-	workspace            string
-	findings             []evidencedto.Finding
-	pleading             *Pleading
-	pleadingAfterFailure bool
+	project       string
+	commitSHA     string
+	branch        string
+	evidences     []evidencedto.Evidence
+	report        Report
+	targetPattern string
+	defaultBranch string
+	gate          Gate
+	absolute      bool
+	workspace     string
+	findings      []evidencedto.Finding
+	pleading      *Pleading
 }
 
 type CommandOption func(*Command)
 
 func WithTargetPattern(pattern string) CommandOption {
 	return func(c *Command) { c.targetPattern = pattern }
+}
+
+func WithDefaultBranch(branch string) CommandOption {
+	return func(c *Command) { c.defaultBranch = branch }
+}
+
+func WithGate(gate Gate) CommandOption {
+	return func(c *Command) { c.gate = gate }
+}
+
+func WithAbsolute() CommandOption {
+	return func(c *Command) { c.absolute = true }
 }
 
 func WithSourceFiles(workspace string, findings []evidencedto.Finding) CommandOption {
@@ -80,11 +104,7 @@ func WithPleading(pleading Pleading) CommandOption {
 	return func(c *Command) { c.pleading = &pleading }
 }
 
-func WithPleadingAfterFailure() CommandOption {
-	return func(c *Command) { c.pleadingAfterFailure = true }
-}
-
-func NewCommand(project, commitSHA, branch string, evidence Evidence, verdict Verdict, counters Counters, opts ...CommandOption) (Command, error) {
+func NewCommand(project, commitSHA, branch string, evidences []evidencedto.Evidence, report Report, opts ...CommandOption) (Command, error) {
 	if strings.TrimSpace(project) == "" {
 		return Command{}, fmt.Errorf("%w: project must not be empty", ErrInvalidCommand)
 	}
@@ -94,16 +114,15 @@ func NewCommand(project, commitSHA, branch string, evidence Evidence, verdict Ve
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)
 	}
-	if strings.TrimSpace(verdict.Outcome) == "" {
-		return Command{}, fmt.Errorf("%w: verdict outcome must not be empty", ErrInvalidCommand)
+	if strings.TrimSpace(report.Tests) == "" {
+		return Command{}, fmt.Errorf("%w: tests must not be empty", ErrInvalidCommand)
 	}
 	cmd := Command{
 		project:   project,
 		commitSHA: commitSHA,
 		branch:    branch,
-		evidence:  evidence,
-		verdict:   verdict,
-		counters:  counters,
+		evidences: evidences,
+		report:    report,
 	}
 	for _, opt := range opts {
 		opt(&cmd)
@@ -114,15 +133,16 @@ func NewCommand(project, commitSHA, branch string, evidence Evidence, verdict Ve
 	return cmd, nil
 }
 
-func (c Command) Project() string            { return c.project }
-func (c Command) CommitSHA() string          { return c.commitSHA }
-func (c Command) Branch() string             { return c.branch }
-func (c Command) Evidence() Evidence         { return c.evidence }
-func (c Command) Verdict() Verdict           { return c.verdict }
-func (c Command) Counters() Counters         { return c.counters }
-func (c Command) TargetPattern() string      { return c.targetPattern }
-func (c Command) Workspace() string          { return c.workspace }
-func (c Command) PleadingAfterFailure() bool { return c.pleadingAfterFailure }
+func (c Command) Project() string                   { return c.project }
+func (c Command) CommitSHA() string                 { return c.commitSHA }
+func (c Command) Branch() string                    { return c.branch }
+func (c Command) Evidences() []evidencedto.Evidence { return c.evidences }
+func (c Command) Report() Report                    { return c.report }
+func (c Command) TargetPattern() string             { return c.targetPattern }
+func (c Command) DefaultBranch() string             { return c.defaultBranch }
+func (c Command) Gate() Gate                        { return c.gate }
+func (c Command) Absolute() bool                    { return c.absolute }
+func (c Command) Workspace() string                 { return c.workspace }
 
 func (c Command) Findings() []evidencedto.Finding {
 	return append([]evidencedto.Finding(nil), c.findings...)

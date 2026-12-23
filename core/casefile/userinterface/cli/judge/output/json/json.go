@@ -73,6 +73,7 @@ type fileCoverageDTO struct {
 type projectDTO struct {
 	Name                   string             `json:"name"`
 	Verdict                string             `json:"verdict"`
+	JudgedBy               string             `json:"judged_by"`
 	CommitSHA              string             `json:"commit_sha,omitempty"`
 	Branch                 string             `json:"branch,omitempty"`
 	StartedAt              string             `json:"started_at,omitempty"`
@@ -117,9 +118,14 @@ func toProjectDTO(result pipeline.Result) projectDTO {
 	if !result.StartedAt.IsZero() {
 		startedAt = result.StartedAt.UTC().Format(time.RFC3339)
 	}
+	judgedBy := result.JudgedBy
+	if judgedBy == "" {
+		judgedBy = pipeline.JudgedByLocal
+	}
 	return projectDTO{
 		Name:                   result.Name,
 		Verdict:                result.Verdict,
+		JudgedBy:               judgedBy,
 		CommitSHA:              result.CommitSHA,
 		Branch:                 result.Branch,
 		StartedAt:              startedAt,

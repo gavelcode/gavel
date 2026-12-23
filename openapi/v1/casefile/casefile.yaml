@@ -192,19 +192,26 @@ paths:
     post:
       summary: Finalize a case file
       description: |
-        Third step of the two-step submit flow. Classify findings against
-        the project's default-branch baseline (skipped when the case file
-        was opened with `fresh_evaluation: true`) and run the quality
-        gate. Returns the verdict + counters; the case file is judged
-        once and the response is what the CLI surfaces to the user.
+        Last step of the submit flow. The server judges the run: it
+        classifies the evidence against the project's default-branch
+        baseline (skipped when the case file was opened with
+        `fresh_evaluation: true`), evaluates the project's quality gate and
+        returns its verdict and counters. The client never sends a verdict.
 
-        Calling finalize twice on the same case file returns a 409
-        because the aggregate refuses to be judged twice.
+        The body reports only what the server cannot see in the evidence:
+        the outcome of the test run and why coverage or new-code coverage
+        could not be measured. A rule that needs `coverage` or `license`
+        evidence fails when none was submitted.
+
+        A case file is judged once; finalizing it again returns 409. A body
+        without a valid `tests` value comes from a CLI that predates
+        server-side judging and is rejected with 400.
+
         Not available to the `viewer` role, with a session or with a token it owns.
       operationId: finalizeCaseFile
       tags: [casefiles]
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -549,7 +556,7 @@ components:
             upload idempotently.
         subtype:
           type: string
-          enum: [code_quality, coverage, new_code_coverage, license, architecture, source]
+          enum: [code_quality, coverage, new_code_coverage, license, architecture, tool_execution, source]
         source:
           type: string
           description: Tool or origin that produced the evidence (e.g. `golangci-lint`).
@@ -572,6 +579,9 @@ components:
           nullable: true
         architecture:
           $ref: '#/components/schemas/IngestArchitecture'
+          nullable: true
+        tool_execution:
+          $ref: '#/components/schemas/IngestToolExecution'
           nullable: true
 
     IngestedEvidence:
@@ -692,6 +702,30 @@ components:
           items:
             $ref: '#/components/schemas/IngestViolation'
 
+    IngestToolExecution:
+      type: object
+      required: [failures]
+      properties:
+        failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngestToolFailure'
+
+    IngestToolFailure:
+      type: object
+      required: [tool, reason, degraded]
+      properties:
+        tool:
+          type: string
+        reason:
+          type: string
+        degraded:
+          type: boolean
+          description: A degraded failure leaves the rest of the analysis valid.
+        provenance:
+          type: string
+          enum: [catalog, bridge]
+
     IngestViolation:
       type: object
       required: [rule, source_pkg, target_pkg, message]
@@ -756,9 +790,15 @@ components:
 
     FinalizeCaseFileRequest:
       type: object
-      required: [verdict, counters]
+      required: [tests]
       properties:
-        verdict:
-          $ref: '#/components/schemas/Verdict'
-        counters:
-          $ref: '#/components/schemas/AnalysisCounters'
+        tests:
+          type: string
+          enum: [passed, failed, incomplete, not_run]
+        coverage_gap:
+          type: string
+          enum: [tests_failed, no_tests, no_data]
+          description: Why the client could not measure coverage; omitted when it did.
+        new_code_gap:
+          type: boolean
+          description: True when the client could not measure the coverage of the new code.

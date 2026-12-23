@@ -44,7 +44,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 		buildCoverageEvidence(100, 85),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	firstCmd := mustSubmitCommand(t, project.ID().String(), "abc111", "main", firstEvidences,
-		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, false, false)
 
 	firstResult, err := handler.Execute(context.Background(), firstCmd)
 	require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-2", "fp-3"),
 	}
 	secondCmd := mustSubmitCommand(t, project.ID().String(), "abc222", "main", secondEvidences,
-		[]string{"fp-2", "fp-3"}, nil, evidencedto.ViolationsDelta{}, false, false)
+		[]string{"fp-2", "fp-3"}, nil, false, false)
 
 	secondResult, err := handler.Execute(context.Background(), secondCmd)
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 	assert.Equal(t, 1, secondResult.Delta.FixedCount, "fp-1 was resolved")
 }
 
-func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
+func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
@@ -147,17 +147,13 @@ func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 	require.NoError(t, err)
 
 	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID,
-		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
-			Outcome:     "fail",
-			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
-			EvaluatedAt: now,
-		}),
+		finalize.WithReported(finalize.Reported{Tests: "failed"}),
 	)
 	require.NoError(t, err)
 	result, err := finalizeH.Execute(context.Background(), finalizeCmd)
 	require.NoError(t, err)
 
-	assert.Equal(t, "fail", result.Verdict.Outcome, "must use precomputed outcome")
+	assert.Equal(t, "fail", result.Verdict.Outcome, "failed tests fail the verdict")
 
 	stored := casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main")
 	assert.False(t, stored.Standing().IsEmpty(), "baseline must be seeded from evidence")
@@ -180,7 +176,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 		buildFindingEvidence("fp-existing", "fp-new"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-existing", "fp-new"}, nil, evidencedto.ViolationsDelta{}, false, true)
+		[]string{"fp-existing", "fp-new"}, nil, false, true)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -204,7 +200,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 		buildFindingEvidence("fp-1"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1"}, nil, evidencedto.ViolationsDelta{}, false, false)
+		[]string{"fp-1"}, nil, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -242,14 +238,13 @@ func mustSubmitCommand(
 	projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
 	fingerprints, archIDs []string,
-	archDelta evidencedto.ViolationsDelta,
 	quick, absolute bool,
 ) submit.Command {
 	t.Helper()
 	cmd, err := submit.NewCommand(
 		tenant.LocalTenantID.String(), projectID, commitSHA, branch,
 		evidences, fingerprints, archIDs,
-		archDelta, nil, quick, absolute,
+		nil, quick, absolute,
 		time.Now().UTC(),
 	)
 	require.NoError(t, err)

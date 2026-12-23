@@ -116,8 +116,16 @@ func FirstRunHint() string {
 	return fmt.Sprintf("  %s\n", Dim.Render("first run — baseline saved. Future runs will evaluate new findings only."))
 }
 
-func ServerFallbackWarning() string {
-	return GoldBar.Render("  ⚠ server unreachable — using local pipeline") + "\n"
+func JudgedByServer(serverURL string) string {
+	return fmt.Sprintf("  %s\n", Dim.Render("judged by the quality gate of "+serverURL))
+}
+
+func GateAdopted(project string) string {
+	return fmt.Sprintf("  %s\n", Dim.Render(GateAdoptedText(project)))
+}
+
+func GateAdoptedText(project string) string {
+	return "the server had no quality gate for " + project + ": it now uses the one in gavel.yaml"
 }
 
 func BuildWarning() string {

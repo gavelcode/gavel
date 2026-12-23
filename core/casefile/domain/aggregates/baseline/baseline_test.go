@@ -302,3 +302,22 @@ func TestBaselineWithoutHistoryClassifiesEveryFindingAsNew(t *testing.T) {
 	assert.Empty(t, result.ExistingFindings())
 	assert.Zero(t, result.ResolvedCount())
 }
+
+func TestCompareViolationsClassifiesAgainstTheKnownViolations(t *testing.T) {
+	known := seeded(t, snap(nil, []string{"rule:a:b", "rule:c:d"}, standing.Unmeasured()))
+
+	classified := known.CompareViolations([]string{"rule:a:b", "rule:e:f"})
+
+	assert.Equal(t, map[string]bool{"rule:e:f": true}, classified.NewIdentifiers())
+	assert.Equal(t, 1, classified.ExistingCount())
+	assert.Equal(t, 1, classified.ResolvedCount())
+}
+
+func TestCompareViolationsCountsEveryViolationAsNewWhenTheBaselineDoesNotKnowThem(t *testing.T) {
+	unknown := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
+
+	classified := unknown.CompareViolations([]string{"rule:a:b"})
+
+	assert.Equal(t, map[string]bool{"rule:a:b": true}, classified.NewIdentifiers())
+	assert.Zero(t, classified.ResolvedCount())
+}

@@ -2,7 +2,6 @@ package pipeline
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -17,9 +16,6 @@ func RunProject(
 	startedAt time.Time,
 	opts Options,
 ) (Result, error) {
-	if deps.Server != nil && opts.NoBaselineUpdate && opts.RequireSubmit {
-		return Result{}, errors.New("--require-submit cannot be used with a run that does not update the baseline (--no-baseline-update or --target-file)")
-	}
 	if deps.Server != nil && !opts.NoBaselineUpdate && !opts.Quick {
 		return RunServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}

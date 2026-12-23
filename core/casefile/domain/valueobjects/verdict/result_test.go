@@ -130,47 +130,6 @@ func TestAnalysisCompleted(t *testing.T) {
 	}
 }
 
-func TestDeclareVerdict(t *testing.T) {
-	now := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
-	failed := failRuling(t, evidence.SubtypeCodeQuality, "5 errors (max 0)")
-	passed := passRuling(t, evidence.SubtypeCodeQuality)
-
-	tests := []struct {
-		name     string
-		outcome  verdict.Outcome
-		rulings  []verdict.Ruling
-		wantFail bool
-	}{
-		{name: "pass with passing rulings is accepted", outcome: verdict.OutcomePass, rulings: []verdict.Ruling{passed}},
-		{name: "pass without rulings is accepted", outcome: verdict.OutcomePass},
-		{name: "fail with a failed ruling is accepted", outcome: verdict.OutcomeFail, rulings: []verdict.Ruling{passed, failed}},
-		{name: "pass with a failed ruling is rejected", outcome: verdict.OutcomePass, rulings: []verdict.Ruling{failed}, wantFail: true},
-		{name: "fail without a failed ruling is rejected", outcome: verdict.OutcomeFail, rulings: []verdict.Ruling{passed}, wantFail: true},
-		{name: "fail without rulings is rejected", outcome: verdict.OutcomeFail, wantFail: true},
-	}
-
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			declared, err := verdict.Declare(tcase.outcome, tcase.rulings, now)
-
-			if tcase.wantFail {
-				assert.ErrorIs(t, err, verdict.ErrInvalidVerdict)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, tcase.outcome, declared.Outcome())
-			assert.Equal(t, now, declared.EvaluatedAt())
-			assert.Len(t, declared.Rulings(), len(tcase.rulings))
-		})
-	}
-}
-
-func TestDeclareVerdictRejectsZeroEvaluatedAt(t *testing.T) {
-	_, err := verdict.Declare(verdict.OutcomePass, nil, time.Time{})
-
-	assert.ErrorIs(t, err, verdict.ErrInvalidVerdict)
-}
-
 func TestReconstituteVerdictKeepsWhatWasStored(t *testing.T) {
 	now := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
 	stored, err := verdict.ReconstituteResult("pass", []verdict.Ruling{failRuling(t, evidence.SubtypeCodeQuality, "legacy")}, now)

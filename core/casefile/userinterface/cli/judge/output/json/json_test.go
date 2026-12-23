@@ -591,3 +591,21 @@ func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 	assert.Equal(t, false, ruling["passed"])
 	assert.Equal(t, "tests failed", ruling["detail"])
 }
+
+func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
+	var buf bytes.Buffer
+	results := []pipeline.Result{
+		{Name: "backend", Verdict: "fail", JudgedBy: pipeline.JudgedByServer},
+		{Name: "frontend", Verdict: "pass", JudgedBy: pipeline.JudgedByLocal},
+		{Name: "tools", Verdict: "pass"},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, "server", projects[0].(map[string]any)["judged_by"])
+	assert.Equal(t, "local", projects[1].(map[string]any)["judged_by"])
+	assert.Equal(t, "local", projects[2].(map[string]any)["judged_by"])
+}

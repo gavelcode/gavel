@@ -163,17 +163,7 @@ async function seedTestData(cookie: string): Promise<void> {
 
   const finalizeRes = await apiPost(
     `/api/v1/casefiles/${casefileId}/finalize`,
-    {
-      verdict: { outcome: "pass", rulings: [], evaluated_at: now },
-      counters: {
-        findings_count: 2,
-        coverage_percent: 85,
-        new_count: 2,
-        existing_count: 0,
-        resolved_count: 0,
-        has_tracking: true,
-      },
-    },
+    { tests: "passed" },
     cookie,
   );
   if (finalizeRes.status !== 200) {

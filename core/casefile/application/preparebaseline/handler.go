@@ -15,9 +15,10 @@ import (
 )
 
 type Handler struct {
-	baselines BaselineRepository
-	fetcher   BaselineFetcher
-	log       *slog.Logger
+	baselines  BaselineRepository
+	fetcher    BaselineFetcher
+	serverOnly bool
+	log        *slog.Logger
 }
 
 func NewHandler(baselines BaselineRepository, opts ...HandlerOption) *Handler {
@@ -35,6 +36,10 @@ type HandlerOption func(*Handler)
 
 func WithFetcher(f BaselineFetcher) HandlerOption {
 	return func(h *Handler) { h.fetcher = f }
+}
+
+func WithOnlyTheServerBaseline() HandlerOption {
+	return func(h *Handler) { h.serverOnly = true }
 }
 
 func WithBaselineLogger(log *slog.Logger) HandlerOption {
@@ -73,6 +78,9 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		} else if remote != nil && remote.HasPrevious {
 			return h.adoptRemote(ctx, tenantID, projectID, branch, input, remote)
 		}
+	}
+	if h.serverOnly {
+		return ProjectBaseline{ProjectName: input.Name}
 	}
 	return h.useLocal(ctx, tenantID, projectID, branch, input)
 }

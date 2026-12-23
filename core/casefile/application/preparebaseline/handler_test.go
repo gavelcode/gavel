@@ -313,6 +313,21 @@ func TestExecuteFallsBackToLocalWhenTheServerHasNoBaseline(t *testing.T) {
 	assert.Equal(t, "local", result.Baselines[0].Source)
 }
 
+func TestExecuteNeverFallsBackToTheLocalBaselineWhenOnlyTheServerBaselineCounts(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{}}
+
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.Empty(t, result.Baselines[0].ArchIDs)
+	assert.Empty(t, result.Baselines[0].Source)
+}
+
 func TestExecuteNoBaselineFirstRun(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 

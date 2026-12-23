@@ -108,7 +108,8 @@ server's default branch is the reference for every branch, including
 it. A run that could not analyse everything (a `tool_execution` failure) fails
 and leaves it alone. `--absolute` judges everything and updates nothing.
 
-A run with a server does not write `.gavel/baseline/`, and the server being
-unreachable fails the command instead of falling back to the local baseline.
+A run with a server does not write `.gavel/baseline/`, never compares against
+it, and the server being unreachable fails the command instead of falling back
+to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
 nothing.

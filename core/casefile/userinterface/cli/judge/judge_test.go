@@ -1544,9 +1544,17 @@ func newDelegatedCommand(t *testing.T, server *judgingServer, proj projectagg.Pr
 
 func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
+	return runDelegatedSeeded(t, server, proj, nil, out, errOut, args...)
+}
+
+func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+	t.Helper()
 	gs := newGavelspace(t, "test")
 	gs.SetServerConfig(gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"))
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, projects: []projectagg.Project{proj}})
+	if seed != nil {
+		seed(dependencies)
+	}
 	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -1671,4 +1679,33 @@ func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
 	_, _, err := newDelegatedCommand(t, server, newProject(t, "core", "//core/..."), "--require-submit", "--no-baseline-update")
 
 	require.NoError(t, err)
+}
+
+func TestRun_ADelegatedRunNeverComparesAgainstTheLocalBaseline(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	seed := func(dependencies deps) {
+		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, seed, &out, &out)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "no previous baseline")
+	assert.NotContains(t, out.String(), "baseline (local)")
+}
+
+func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigured(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	seed := func(dependencies deps) {
+		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, nil))
+	}
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, seed, &out, &out, "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "baseline (local)")
 }

@@ -158,7 +158,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 
 	var violationsByProject map[string][]string
 	if !opts.Absolute {
-		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects)
+		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, deps.server != nil && !opts.NoBaselineUpdate && !opts.Quick)
 		violationsByProject = previousViolations(blResult)
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {

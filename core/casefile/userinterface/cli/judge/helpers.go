@@ -80,7 +80,7 @@ func resolveConfigPath(explicit, workspace string) string {
 	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }
 
-func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []loadgavelspace.ProjectView) preparebaseline.Result {
+func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []loadgavelspace.ProjectView, delegated bool) preparebaseline.Result {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
 	for _, p := range projects {
 		inputs = append(inputs, preparebaseline.ProjectInput{ID: p.ID, Name: p.Name, DefaultBranch: p.DefaultBranch})
@@ -94,6 +94,9 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 	opts = append(opts, preparebaseline.WithBaselineLogger(deps.log))
 	if deps.server != nil {
 		opts = append(opts, preparebaseline.WithFetcher(deps.server))
+		if delegated {
+			opts = append(opts, preparebaseline.WithOnlyTheServerBaseline())
+		}
 	}
 
 	handler := preparebaseline.NewHandler(deps.baselines, opts...)

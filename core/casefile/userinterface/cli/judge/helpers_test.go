@@ -211,7 +211,7 @@ func helperDeps() deps {
 func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 	dependencies := helperDeps()
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, nil)
+	result := prepareBaselines(context.Background(), dependencies, localTenantID, nil, false)
 
 	assert.Empty(t, result.Baselines)
 }
@@ -222,7 +222,7 @@ func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)
+	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
 
 	require.Len(t, result.Baselines, 1)
 	assert.Equal(t, "core", result.Baselines[0].ProjectName)
@@ -247,7 +247,7 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
 	}
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects)
+	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
 
 	require.Len(t, result.Baselines, 1)
 	assert.Equal(t, []string{"core@main"}, server.fetched)

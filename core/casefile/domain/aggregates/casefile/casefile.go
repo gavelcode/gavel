@@ -98,17 +98,17 @@ func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Br
 	return nil
 }
 
-func (cf *CaseFile) AddEvidence(ev evidence.Evidence, occurredAt time.Time) error {
+func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time) error {
 	if cf.verdict != nil {
 		return fmt.Errorf("%w: cannot add evidence after judgment", ErrAlreadyJudged)
 	}
 	for _, held := range cf.evidences {
-		if held.ID().Equal(ev.ID()) {
+		if held.ID().Equal(received.ID()) {
 			return nil
 		}
 	}
-	cf.evidences = append(cf.evidences, ev)
-	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, ev.Subtype(), ev.Origin(), occurredAt))
+	cf.evidences = append(cf.evidences, received)
+	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Origin(), occurredAt))
 	return nil
 }
 

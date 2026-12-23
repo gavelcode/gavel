@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
@@ -167,8 +168,12 @@ func newTestVerdict(t *testing.T) verdict.Result {
 func judgedCaseFile(t *testing.T, repo *casefilepostgres.Repository, caseFile casefileagg.CaseFile, judgment verdict.Result) (casefileagg.CaseFile, error) {
 	t.Helper()
 	require.NoError(t, repo.Save(context.Background(), caseFile))
-	return casefileagg.ReconstituteCaseFile(
+	reconstituted, err := casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1,
 	)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+	}
+	return reconstituted, nil
 }

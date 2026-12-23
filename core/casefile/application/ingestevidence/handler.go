@@ -33,7 +33,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	id, err := valueobjects.ParseCaseFileID(cmd.CaseFileID())
+	caseFileID, err := valueobjects.ParseCaseFileID(cmd.CaseFileID())
 	if err != nil {
 		return Result{}, fmt.Errorf("case file id: %w", err)
 	}
@@ -51,7 +51,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		events, err := h.attach(ctx, tenantID, id, collected)
+		events, err := h.attach(ctx, tenantID, caseFileID, collected)
 		if err == nil {
 			return Result{EvidenceIDs: ids, Events: events}, nil
 		}
@@ -63,8 +63,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{}, lastConflict
 }
 
-func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, id valueobjects.CaseFileID, collected []evidence.Evidence) ([]event.Event, error) {
-	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, id)
+func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []evidence.Evidence) ([]event.Event, error) {
+	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
 		return nil, fmt.Errorf("load case file: %w", err)
 	}

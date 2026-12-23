@@ -59,9 +59,9 @@ func degradedBridgeToolExecutionEvidence(t *testing.T) evidence.Evidence {
 }
 
 func TestCaseFileRepoRoundTripOfEveryEvidenceContentType(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
 	saved := []evidence.Evidence{
 		bridgeFindingsEvidence(t),
@@ -104,9 +104,9 @@ func (unstorableContent) Merge(evidence.Content) (evidence.Content, error) {
 }
 
 func TestCaseFileRepoSaveFailsOnAContentTypeItCannotStore(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "unstorable", "main")
 	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "mystery", unstorableContent{}, time.Now().UTC())
@@ -117,17 +117,17 @@ func TestCaseFileRepoSaveFailsOnAContentTypeItCannotStore(t *testing.T) {
 
 	require.Error(t, err)
 	var stored int
-	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&stored))
+	require.NoError(t, conn.QueryRowContext(ctx, "SELECT count(*) FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&stored))
 	assert.Equal(t, 0, stored, "nothing is stored when a part cannot be")
 }
 
 func TestCaseFileRepoLoadFailsOnASubtypeItCannotRead(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
 	caseFile := savedCaseFile(t, repo, project, "unreadable")
-	_, err := db.ExecContext(ctx,
+	_, err := conn.ExecContext(ctx,
 		"INSERT INTO evidences (id, casefile_id, subtype, source, collected_at) VALUES (gen_random_uuid(), ?, 'tests', 'x', '2026-01-01T00:00:00Z')",
 		caseFile.ID().UUID())
 	require.NoError(t, err)

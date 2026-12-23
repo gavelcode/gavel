@@ -275,7 +275,7 @@ func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Co
 		return
 	}
 	if err := h.deltaWriter.WriteDelta(ctx, caseFileID, counters, newFingerprints); err != nil {
-		h.log.Warn("failed to write delta", "caseFileID", caseFileID, "error", err)
+		h.log.WarnContext(ctx, "failed to write delta", "caseFileID", caseFileID, "error", err)
 	}
 }
 

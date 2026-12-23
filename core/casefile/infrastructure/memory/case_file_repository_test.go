@@ -100,8 +100,8 @@ func TestCaseFileRepositoryReplacesTheCaseFileOfTheSameCommit(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, newer))
 
 	_, err = repo.FindByID(ctx, testTenantID, older.ID())
-	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
-	assert.ErrorIs(t, repo.Save(ctx, olderLoaded), casefileagg.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, memory.ErrCaseFileNotFound)
+	require.ErrorIs(t, repo.Save(ctx, olderLoaded), casefileagg.ErrConcurrentUpdate)
 	_, err = repo.FindByID(ctx, testTenantID, newer.ID())
 	assert.NoError(t, err)
 }

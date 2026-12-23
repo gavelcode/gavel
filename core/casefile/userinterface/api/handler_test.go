@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1137,7 +1138,10 @@ func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) 
 	if r.failing {
 		return casefileagg.ErrConcurrentUpdate
 	}
-	return r.CaseFileRepository.Save(ctx, caseFile)
+	if err := r.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
 }
 
 func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
@@ -1151,13 +1155,13 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	})
 }
 
-func evidenceBody(id *string) *gen.IngestEvidenceRequest {
+func evidenceBody(evidenceID *string) *gen.IngestEvidenceRequest {
 	findings := []gen.IngestFinding{{
 		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
 		Line: 1, Message: "unchecked", Fingerprint: "fp-conflict",
 	}}
 	return &gen.IngestEvidenceRequest{
-		Id: id, Subtype: gen.CodeQuality, Source: "lint",
+		Id: evidenceID, Subtype: gen.CodeQuality, Source: "lint",
 		CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Findings: &findings,
 	}
 }

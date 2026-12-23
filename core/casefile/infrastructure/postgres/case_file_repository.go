@@ -38,13 +38,29 @@ func NewRepository(db *database.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
 	transaction, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
 
+	if err := work(transaction); err != nil {
+		return err
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	return r.inTransaction(ctx, func(transaction *database.Tx) error {
+		return r.saveAll(ctx, transaction, caseFile)
+	})
+}
+
+func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {
 	if err := r.upsertCaseFile(ctx, transaction, caseFile); err != nil {
 		return fmt.Errorf("upsert casefile: %w", err)
 	}
@@ -61,7 +77,7 @@ func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) er
 		}
 	}
 
-	return transaction.Commit()
+	return nil
 }
 
 func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile) error {
@@ -88,11 +104,11 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 		if database.IsUniqueViolation(err, "casefiles_") {
 			return fmt.Errorf("%w: %s", casefileagg.ErrConcurrentUpdate, caseFile.ID())
 		}
-		return err
+		return fmt.Errorf("write casefile: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("count written casefiles: %w", err)
 	}
 	if affected == 0 {
 		return fmt.Errorf("%w: %s at version %d", casefileagg.ErrConcurrentUpdate, caseFile.ID(), caseFile.Version())
@@ -107,7 +123,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 	if err != nil {
 		return nil, fmt.Errorf("replace previous casefile: %w", err)
 	}
-	return transaction.ExecContext(ctx, `
+	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at,
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings,
@@ -118,6 +134,10 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		verdictOutcome, verdictEvaluatedAt,
 		countTotalFindings(caseFile),
 		caseFile.IsFreshEvaluation())
+	if err != nil {
+		return nil, fmt.Errorf("insert casefile: %w", err)
+	}
+	return result, nil
 }
 
 func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, evidenceItem evidence.Evidence) error {
@@ -256,7 +276,7 @@ func (r *Repository) saveLicenseDependencies(ctx context.Context, transaction *d
 			VALUES (?, ?, ?, ?)
 		`, evidenceID, dependency.Name(), dependency.Version(), dependency.License())
 		if err != nil {
-			return err
+			return fmt.Errorf("insert license dependency: %w", err)
 		}
 	}
 	return nil
@@ -282,21 +302,18 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 }
 
 func (r *Repository) WriteDelta(ctx context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
-	transaction, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
+	return r.inTransaction(ctx, func(transaction *database.Tx) error {
+		_, err := transaction.ExecContext(ctx, `
+			UPDATE casefiles SET new_findings = ?, existing_findings = ?, resolved_findings = ?
+			WHERE id = ?
+		`, counters.NewCount, counters.ExistingCount, counters.ResolvedCount, caseFileID)
+		if err != nil {
+			return fmt.Errorf("write counters: %w", err)
+		}
+		if newFingerprints == nil {
+			return nil
+		}
 
-	_, err = transaction.ExecContext(ctx, `
-		UPDATE casefiles SET new_findings = ?, existing_findings = ?, resolved_findings = ?
-		WHERE id = ?
-	`, counters.NewCount, counters.ExistingCount, counters.ResolvedCount, caseFileID)
-	if err != nil {
-		return fmt.Errorf("write counters: %w", err)
-	}
-
-	if newFingerprints != nil {
 		fingerprints := make([]string, 0, len(newFingerprints))
 		for fingerprint := range newFingerprints {
 			fingerprints = append(fingerprints, fingerprint)
@@ -308,9 +325,8 @@ func (r *Repository) WriteDelta(ctx context.Context, caseFileID string, counters
 		if err != nil {
 			return fmt.Errorf("write finding statuses: %w", err)
 		}
-	}
-
-	return transaction.Commit()
+		return nil
+	})
 }
 
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
@@ -355,7 +371,11 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
-	return casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval, version)
+	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval, version)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+	}
+	return reconstituted, nil
 }
 
 func (r *Repository) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evidence.Evidence, error) {
@@ -612,10 +632,15 @@ func (r *Repository) loadToolExecutionContent(ctx context.Context, evidenceID uu
 }
 
 func newToolFailure(tool, reason string, degraded bool) (toolexecution.Failure, error) {
+	build := toolexecution.NewFailure
 	if degraded {
-		return toolexecution.NewDegradedFailure(tool, reason)
+		build = toolexecution.NewDegradedFailure
 	}
-	return toolexecution.NewFailure(tool, reason)
+	failed, err := build(tool, reason)
+	if err != nil {
+		return toolexecution.Failure{}, fmt.Errorf("tool failure: %w", err)
+	}
+	return failed, nil
 }
 
 func (r *Repository) loadLicenseContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
@@ -645,7 +670,11 @@ func (r *Repository) loadLicenseContent(ctx context.Context, evidenceID uuid.UUI
 		return nil, err
 	}
 
-	return license.NewContent(dependencies)
+	content, err := license.NewContent(dependencies)
+	if err != nil {
+		return nil, fmt.Errorf("license content: %w", err)
+	}
+	return content, nil
 }
 
 func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeStr, evaluatedAtStr string) (verdict.Result, error) {

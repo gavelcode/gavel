@@ -32,8 +32,8 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	id := toSave.ID().String()
-	current, exists := r.byID[id]
+	key := toSave.ID().String()
+	current, exists := r.byID[key]
 	if toSave.Version() == 0 && exists {
 		return casefileagg.ErrConcurrentUpdate
 	}
@@ -50,7 +50,7 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 	if toSave.Version() == 0 {
 		r.dropReplacedBy(toSave)
 	}
-	r.byID[id] = next
+	r.byID[key] = next
 	return nil
 }
 
@@ -83,8 +83,12 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if v, ok := toSave.Verdict(); ok {
 		judged = &v
 	}
-	return casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
+	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
 		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsFreshEvaluation(), toSave.Version()+1)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
+	}
+	return next, nil
 }
 
 func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {

@@ -172,7 +172,7 @@ func TestHandlerExecuteReturnsTheConflictWithoutRetrying(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), cmd)
 
-	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 	assert.Equal(t, 1, caseFiles.saveCalls)
 }
 

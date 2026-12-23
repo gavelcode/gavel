@@ -1390,7 +1390,7 @@ func TestExecutePrecomputedVerdictReturnsTheConflictWithoutRetrying(t *testing.T
 
 	_, err = handler.Execute(context.Background(), cmd)
 
-	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 	assert.Equal(t, 1, cfRepo.saveCalls)
 }
 
@@ -1999,7 +1999,7 @@ func TestExecuteRejectsAVerdictThatContradictsItsRulings(t *testing.T) {
 
 			_, err = handler.Execute(context.Background(), cmd)
 
-			assert.ErrorIs(t, err, verdict.ErrInvalidVerdict)
+			require.ErrorIs(t, err, verdict.ErrInvalidVerdict)
 			stored, findErr := cfRepo.FindByID(context.Background(), testTenant, caseF.ID())
 			require.NoError(t, findErr)
 			assert.False(t, stored.IsJudged())

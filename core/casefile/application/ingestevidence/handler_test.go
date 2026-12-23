@@ -2,6 +2,7 @@ package ingestevidence_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -114,7 +115,10 @@ func (r *conflictingCaseFiles) Save(ctx context.Context, caseFile casefileagg.Ca
 		r.conflicts--
 		return casefileagg.ErrConcurrentUpdate
 	}
-	return r.CaseFileRepository.Save(ctx, caseFile)
+	if err := r.CaseFileRepository.Save(ctx, caseFile); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
 }
 
 func TestExecuteRetriesWhenTheCaseFileWasChangedConcurrently(t *testing.T) {
@@ -144,7 +148,7 @@ func TestExecuteGivesUpAfterThreeConflicts(t *testing.T) {
 
 	_, err = handler.Execute(context.Background(), cmd)
 
-	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 	assert.Equal(t, 3, caseFiles.saves)
 }
 
@@ -154,18 +158,18 @@ func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {
 	cfID := seedCaseFile(t, caseFiles, projects)
 	handler := ingestevidence.NewHandler(caseFiles)
 
-	var wg sync.WaitGroup
+	var uploads sync.WaitGroup
 	errs := make([]error, 2)
-	for i := range errs {
+	for index := range errs {
 		cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
 		require.NoError(t, err)
-		wg.Add(1)
+		uploads.Add(1)
 		go func() {
-			defer wg.Done()
-			_, errs[i] = handler.Execute(context.Background(), cmd)
+			defer uploads.Done()
+			_, errs[index] = handler.Execute(context.Background(), cmd)
 		}()
 	}
-	wg.Wait()
+	uploads.Wait()
 
 	require.NoError(t, errs[0])
 	require.NoError(t, errs[1])

@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 type MinNewCodeCoverage struct {
@@ -37,8 +38,9 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 		return NewOutcome(true, "")
 	}
 	pct := ncc.Percent()
-	if pct >= m.min {
-		return NewOutcome(true, "")
+	condition := verdict.AtLeast("new code coverage", pct, m.min, verdict.UnitPercent)
+	if condition.Passed() {
+		return NewOutcome(true, "", condition)
 	}
-	return NewOutcome(false, fmt.Sprintf("%.1f%% new code coverage (min %.1f%%)", pct, m.min))
+	return NewOutcome(false, fmt.Sprintf("%.1f%% new code coverage (min %.1f%%)", pct, m.min), condition)
 }

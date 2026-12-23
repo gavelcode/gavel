@@ -393,18 +393,20 @@ func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Su
 		}
 		absolutePassed := true
 		absoluteDetail := ""
+		var conditions []verdict.Condition
 		if hasEvidence {
 			outcome := rule.Strategy().Evaluate(content)
 			absolutePassed = outcome.Passed()
 			absoluteDetail = outcome.Detail()
+			conditions = outcome.Conditions()
 		}
 
-		comparedPassed, comparedDetail := evaluateComparison(rule, compared)
+		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
 
 		passed := absolutePassed && comparedPassed
 		detail := combineDetails(absoluteDetail, comparedDetail)
 
-		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail))
+		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail, append(conditions, comparedConditions...)...))
 	}
 
 	return rulings
@@ -420,29 +422,37 @@ func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evide
 	return "", false
 }
 
-func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string) {
+func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string, []verdict.Condition) {
 	if compared == nil {
-		return true, ""
+		return true, "", nil
 	}
+
+	passed := true
+	detail := ""
+	var conditions []verdict.Condition
 
 	if mr := rule.MinResolved(); mr != nil {
 		resolved := compared.Resolved(rule.Subtype())
-		if resolved < *mr {
-			return false, fmt.Sprintf("resolved %d (min %d)", resolved, *mr)
+		condition := verdict.AtLeast("resolved", float64(resolved), float64(*mr), verdict.UnitCount)
+		conditions = append(conditions, condition)
+		if !condition.Passed() {
+			passed = false
+			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *mr)
 		}
 	}
 
 	if minDelta := rule.MinDelta(); minDelta != nil {
-		actual, measured := compared.CoverageChange()
-		if !measured {
-			return true, ""
-		}
-		if actual < *minDelta {
-			return false, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta)
+		if actual, measured := compared.CoverageChange(); measured {
+			condition := verdict.AtLeast("coverage change", actual, *minDelta, verdict.UnitPercent)
+			conditions = append(conditions, condition)
+			if !condition.Passed() {
+				passed = false
+				detail = combineDetails(detail, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta))
+			}
 		}
 	}
 
-	return true, ""
+	return passed, detail, conditions
 }
 
 func combineDetails(absolute, delta string) string {

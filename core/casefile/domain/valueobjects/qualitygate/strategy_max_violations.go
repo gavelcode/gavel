@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 type MaxViolations struct {
@@ -34,8 +35,9 @@ func (m MaxViolations) Evaluate(content evidence.Content) Outcome {
 		return NewOutcome(true, "")
 	}
 	count := len(ac.Violations())
+	condition := verdict.AtMost("violations", float64(count), float64(m.max), verdict.UnitCount)
 	if count > m.max {
-		return NewOutcome(false, fmt.Sprintf("%d violations (max %d)", count, m.max))
+		return NewOutcome(false, fmt.Sprintf("%d violations (max %d)", count, m.max), condition)
 	}
-	return NewOutcome(true, "")
+	return NewOutcome(true, "", condition)
 }

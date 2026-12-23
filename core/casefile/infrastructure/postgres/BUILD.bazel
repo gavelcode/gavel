@@ -13,6 +13,7 @@ go_library(
         "latest_analysis_finder.go",
         "latest_verdict_finder.go",
         "placeholders.go",
+        "ruling_conditions.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/postgres",
     visibility = ["//visibility:public"],

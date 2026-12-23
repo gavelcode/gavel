@@ -289,11 +289,15 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 	}
 
 	for i, ruling := range verdict.Rulings() {
-		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO rulings (casefile_id, subtype, passed, detail, sort_order)
-			VALUES (?, ?, ?, ?, ?)
+		conditions, err := conditionsColumn(ruling.Conditions())
+		if err != nil {
+			return err
+		}
+		_, err = transaction.ExecContext(ctx, `
+			INSERT INTO rulings (casefile_id, subtype, passed, detail, conditions, sort_order)
+			VALUES (?, ?, ?, ?, ?, ?)
 		`, caseFileID, ruling.Subtype().String(),
-			database.BoolToInt(ruling.Passed()), ruling.Detail(), i)
+			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, i)
 		if err != nil {
 			return err
 		}
@@ -684,7 +688,7 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	}
 
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT subtype, passed, detail
+		SELECT subtype, passed, detail, conditions
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)
 	if err != nil {
@@ -696,14 +700,19 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	for rows.Next() {
 		var subtypeStr, detail string
 		var passedInt int
-		if err := rows.Scan(&subtypeStr, &passedInt, &detail); err != nil {
+		var conditionsJSON *string
+		if err := rows.Scan(&subtypeStr, &passedInt, &detail, &conditionsJSON); err != nil {
 			return verdict.Result{}, err
 		}
 		subtype, err := evidence.NewSubtype(subtypeStr)
 		if err != nil {
 			return verdict.Result{}, err
 		}
-		rulings = append(rulings, verdict.NewRuling(subtype, passedInt != 0, detail))
+		conditions, err := conditionsFrom(conditionsJSON)
+		if err != nil {
+			return verdict.Result{}, err
+		}
+		rulings = append(rulings, verdict.NewRuling(subtype, passedInt != 0, detail, conditions...))
 	}
 	if err := rows.Err(); err != nil {
 		return verdict.Result{}, err

@@ -6,6 +6,7 @@ import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
+import { conditionValue } from "@/shared/lib/format";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 function gateStatus(pr: Pleading): "pass" | "fail" | "none" {
@@ -79,7 +80,8 @@ export function PRChecksTab() {
                     key={c.label}
                     className={c.passed ? "text-success" : "text-danger"}
                   >
-                    {c.label}: {c.value}
+                    {c.label}
+                    {conditionValue(c) !== "" && `: ${conditionValue(c)}`}
                   </span>
                 ))}
               </div>

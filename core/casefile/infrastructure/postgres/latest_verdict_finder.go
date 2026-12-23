@@ -26,12 +26,12 @@ const (
 		)
 		`
 	verdictsOnly = `
-		SELECT l.project_id, l.commit_sha, l.verdict_outcome, NULL, NULL, NULL
+		SELECT l.project_id, l.commit_sha, l.verdict_outcome, NULL, NULL, NULL, NULL
 		FROM latest l
 		WHERE l.recency = 1
 	`
 	verdictsWithRulings = `
-		SELECT l.project_id, l.commit_sha, l.verdict_outcome, r.subtype, r.passed, r.detail
+		SELECT l.project_id, l.commit_sha, l.verdict_outcome, r.subtype, r.passed, r.detail, r.conditions
 		FROM latest l
 		LEFT JOIN rulings r ON r.casefile_id = l.id
 		WHERE l.recency = 1
@@ -81,14 +81,19 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		var projectID, commitSHA string
 		var outcome, subtype, detail sql.NullString
 		var passed sql.NullInt64
-		if err := rows.Scan(&projectID, &commitSHA, &outcome, &subtype, &passed, &detail); err != nil {
+		var conditionsJSON *string
+		if err := rows.Scan(&projectID, &commitSHA, &outcome, &subtype, &passed, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
 		key := latestverdicts.ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA}
 		verdict := verdicts[key]
 		verdict.Outcome = outcome.String
 		if subtype.Valid {
-			verdict.Rulings = append(verdict.Rulings, latestverdicts.Ruling{Subtype: subtype.String, Passed: passed.Int64 != 0, Detail: detail.String})
+			conditions, err := conditionViewsFrom(conditionsJSON)
+			if err != nil {
+				return nil, fmt.Errorf("read conditions of a latest verdict: %w", err)
+			}
+			verdict.Rulings = append(verdict.Rulings, latestverdicts.Ruling{Subtype: subtype.String, Passed: passed.Int64 != 0, Detail: detail.String, Conditions: conditions})
 		}
 		verdicts[key] = verdict
 	}

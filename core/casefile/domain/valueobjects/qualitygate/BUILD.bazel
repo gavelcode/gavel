@@ -23,6 +23,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
+        "//core/casefile/domain/valueobjects/verdict",
         "//core/shared/domain/failure",
     ],
 )
@@ -30,6 +31,7 @@ go_library(
 go_test(
     name = "qualitygate_test",
     srcs = [
+        "conditions_test.go",
         "equal_test.go",
         "gate_test.go",
         "outcome_test.go",
@@ -48,6 +50,7 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
+        "//core/casefile/domain/valueobjects/verdict",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

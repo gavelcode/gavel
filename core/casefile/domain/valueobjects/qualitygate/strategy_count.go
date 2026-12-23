@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 type CountBySeverity struct {
@@ -54,14 +55,20 @@ func (c CountBySeverity) Equal(other Strategy) bool {
 }
 
 func (c CountBySeverity) checkThresholds(counts map[finding.Severity]int) Outcome {
-	if n := counts[finding.SeverityError]; n > c.maxError {
-		return NewOutcome(false, fmt.Sprintf("%d errors (max %d)", n, c.maxError))
+	errors, warnings, notes := counts[finding.SeverityError], counts[finding.SeverityWarning], counts[finding.SeverityNote]
+	conditions := []verdict.Condition{
+		verdict.AtMost("errors", float64(errors), float64(c.maxError), verdict.UnitCount),
+		verdict.AtMost("warnings", float64(warnings), float64(c.maxWarning), verdict.UnitCount),
+		verdict.AtMost("notes", float64(notes), float64(c.maxNote), verdict.UnitCount),
 	}
-	if n := counts[finding.SeverityWarning]; n > c.maxWarning {
-		return NewOutcome(false, fmt.Sprintf("%d warnings (max %d)", n, c.maxWarning))
+	if errors > c.maxError {
+		return NewOutcome(false, fmt.Sprintf("%d errors (max %d)", errors, c.maxError), conditions...)
 	}
-	if n := counts[finding.SeverityNote]; n > c.maxNote {
-		return NewOutcome(false, fmt.Sprintf("%d notes (max %d)", n, c.maxNote))
+	if warnings > c.maxWarning {
+		return NewOutcome(false, fmt.Sprintf("%d warnings (max %d)", warnings, c.maxWarning), conditions...)
 	}
-	return NewOutcome(true, "")
+	if notes > c.maxNote {
+		return NewOutcome(false, fmt.Sprintf("%d notes (max %d)", notes, c.maxNote), conditions...)
+	}
+	return NewOutcome(true, "", conditions...)
 }

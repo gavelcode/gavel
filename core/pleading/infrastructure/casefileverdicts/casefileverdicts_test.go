@@ -77,14 +77,25 @@ func TestVerdictsOfRejectsAnIncompleteCommit(t *testing.T) {
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
 }
 
-func TestVerdictOfTranslatesTheRulingsIntoConditions(t *testing.T) {
+func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testing.T) {
 	commit := latestverdicts.ProjectCommit{ProjectID: "p-1", CommitSHA: "sha"}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
-			{Subtype: "code_quality", Passed: false, Detail: "1 error found (max 0)"},
-			{Subtype: "coverage", Passed: true, Detail: "85.3% coverage (min 80.0%)"},
-			{Subtype: "architecture", Passed: true, Detail: "2 violations (threshold: 5)"},
-			{Subtype: "license", Passed: true, Detail: "all licenses allowed"},
+			{Subtype: "coverage", Passed: false, Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
+				{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
+				{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
+			}},
+			{Subtype: "code_quality", Passed: true, Conditions: []latestverdicts.Condition{
+				{Name: "errors", Operator: "at_most", Measured: 0, Limit: 0, Unit: "count", Passed: true},
+				{Name: "warnings", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
+			}},
+			{Subtype: "architecture", Passed: true, Conditions: []latestverdicts.Condition{
+				{Name: "violations", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
+				{Name: "resolved", Operator: "at_least", Measured: 3, Limit: 1, Unit: "count", Passed: true},
+			}},
+			{Subtype: "new_code_coverage", Passed: true, Conditions: []latestverdicts.Condition{
+				{Name: "new code coverage", Operator: "at_least", Measured: 85.3, Limit: 80, Unit: "percent", Passed: true},
+			}},
 		}},
 	}}
 
@@ -94,13 +105,36 @@ func TestVerdictOfTranslatesTheRulingsIntoConditions(t *testing.T) {
 	require.NotNil(t, gate)
 	assert.False(t, gate.Passed)
 	assert.Equal(t, []get.GateCondition{
-		{Label: "Code quality", Operator: "<=", Value: "1", Threshold: "0", Passed: false},
-		{Label: "Coverage", Operator: ">=", Value: "85.3%", Threshold: "80.0%", Passed: true},
-		{Label: "Architecture", Operator: "<=", Value: "2", Threshold: "5", Passed: true},
-		{Label: "License", Operator: ">=", Value: "all licenses allowed", Threshold: "", Passed: true},
+		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", Passed: false},
+		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", Passed: false},
+		{Label: "Code quality errors", Operator: "<=", Value: "0", Threshold: "0", Passed: true},
+		{Label: "Code quality warnings", Operator: "<=", Value: "2", Threshold: "5", Passed: true},
+		{Label: "Architecture violations", Operator: "<=", Value: "2", Threshold: "5", Passed: true},
+		{Label: "Architecture resolved", Operator: ">=", Value: "3", Threshold: "1", Passed: true},
+		{Label: "New code coverage", Operator: ">=", Value: "85.3%", Threshold: "80.0%", Passed: true},
 	}, gate.Conditions)
 	assert.True(t, finder.withRulings)
 	assert.Equal(t, []latestverdicts.ProjectCommit{commit}, finder.commits)
+}
+
+func TestVerdictOfGivesARulingWithoutNumbersOneRowWithItsDetail(t *testing.T) {
+	commit := latestverdicts.ProjectCommit{ProjectID: "p-1", CommitSHA: "sha"}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
+			{Subtype: "tests", Passed: false, Detail: "tests failed"},
+			{Subtype: "license", Passed: false, Detail: "forbidden licenses: dep (GPL-3.0)"},
+			{Subtype: "code_quality", Passed: true},
+		}},
+	}}
+
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, "p-1", "sha")
+
+	require.NoError(t, err)
+	assert.Equal(t, []get.GateCondition{
+		{Label: "Tests", Value: "tests failed", Passed: false},
+		{Label: "License", Value: "forbidden licenses: dep (GPL-3.0)", Passed: false},
+		{Label: "Code quality", Passed: true},
+	}, gate.Conditions)
 }
 
 func TestVerdictOfIsPassedWhenTheOutcomeIsPass(t *testing.T) {

@@ -31,7 +31,10 @@ go_library(
 
 go_test(
     name = "casefile_test",
-    srcs = ["casefile_test.go"],
+    srcs = [
+        "casefile_test.go",
+        "conditions_test.go",
+    ],
     deps = [
         ":casefile",
         "//core/casefile/domain/valueobjects",

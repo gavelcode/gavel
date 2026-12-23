@@ -94,6 +94,10 @@
   many are loaded and offer "Load more".
 - **Fixed: the comparison of two runs, the filters of a run and the verdict
   of a gavelspace look at everything, not at the first page.**
+- **Fixed: the conditions of a pull request show what the gate measured.**
+  Coverage with a minimum and a minimum change showed "88.0% >= 0.0%", and a
+  passing rule showed " >= ". Each condition now shows its own value, operator
+  and limit. A run judged before this change shows its text without numbers.
 
 ### CLI
 

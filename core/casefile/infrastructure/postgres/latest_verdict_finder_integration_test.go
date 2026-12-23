@@ -163,3 +163,44 @@ func TestLatestVerdictFinderReturnsErrorOnCancelledContext(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func TestLatestVerdictFinderReturnsTheConditionsOfARulingAndNoneForOlderRows(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	repo := casefilepostgres.NewRepository(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	caseFile := newCaseFileAt(t, project.ID(), "sha-1", "main", analysisEpoch)
+	judgment, err := verdict.Compose([]verdict.Ruling{
+		verdict.NewRuling(evidence.SubtypeCoverage, false, "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)",
+			verdict.AtLeast("coverage", 88, 90, verdict.UnitPercent), verdict.AtLeast("coverage change", -1, 0, verdict.UnitPercent)),
+		verdict.NewRuling(evidence.SubtypeTests, false, "tests failed"),
+		verdict.NewRuling(evidence.SubtypeCodeQuality, true, ""),
+	}, analysisEpoch)
+	require.NoError(t, err)
+	judged, err := judgedCaseFile(t, repo, caseFile, judgment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), judged))
+	_, err = testDB.ExecContext(context.Background(), "UPDATE rulings SET conditions = NULL WHERE casefile_id = ? AND subtype = ?", judged.ID().UUID(), "code_quality")
+	require.NoError(t, err)
+	commits := []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}
+
+	with, err := finder.LatestVerdicts(context.Background(), testTenantID, commits, true)
+
+	require.NoError(t, err)
+	assert.Equal(t, []latestverdicts.Ruling{
+		{Subtype: "coverage", Passed: false, Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
+			{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
+			{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
+		}},
+		{Subtype: "tests", Passed: false, Detail: "tests failed"},
+		{Subtype: "code_quality", Passed: true},
+	}, with[commits[0]].Rulings)
+
+	loaded, err := repo.FindByID(context.Background(), testTenantID, judged.ID())
+	require.NoError(t, err)
+	loadedVerdict, ok := loaded.Verdict()
+	require.True(t, ok)
+	require.Len(t, loadedVerdict.Rulings()[0].Conditions(), 2)
+	assert.Equal(t, "coverage change", loadedVerdict.Rulings()[0].Conditions()[1].Name())
+	assert.Empty(t, loadedVerdict.Rulings()[1].Conditions())
+}

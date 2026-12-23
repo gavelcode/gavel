@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sourcefiles",
+    srcs = ["reader.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "sourcefiles_test",
+    srcs = ["reader_test.go"],
+    deps = [
+        ":sourcefiles",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -14,15 +14,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -58,23 +54,10 @@ func newLocalFixture(t *testing.T) localFixture {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
-	sarifParser := sarif.NewParser()
-	lcovParser := lcov.NewParser()
-
-	findingsH := parsefind.NewHandler(map[string]parsefind.Parser{
-		"sarif": sarifParser,
-	})
-	coverageH := parsecov.NewHandler(map[string]parsecov.Parser{
-		"lcov": lcovParser,
-	})
-
 	return localFixture{
 		deps: pipeline.Deps{
-			Log:          slog.Default(),
-			Submit:       submitH,
-			Findings:     findingsH,
-			Coverage:     coverageH,
-			ServerClient: nil,
+			Log:    slog.Default(),
+			Submit: submitH,
 		},
 		cfRepo:    cfRepo,
 		projRepo:  projRepo,

@@ -16,8 +16,10 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -142,6 +144,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 			return scErr
 		}
 		deps.serverClient = sc
+		deps.sendToServer = sendtoserver.NewHandler(sc, deps.findings, deps.coverage, sourcefiles.NewReader(), sendtoserver.WithLogger(deps.log))
 		deps.log.Debug("server mode enabled", "url", opts.ServerURL)
 	}
 
@@ -465,11 +468,9 @@ func runProject(
 	}
 
 	pipeDeps := pipeline.Deps{
-		Log:          deps.log,
-		Submit:       deps.submitH,
-		Findings:     deps.findings,
-		Coverage:     deps.coverage,
-		ServerClient: deps.serverClient,
+		Log:    deps.log,
+		Submit: deps.submitH,
+		Server: deps.sendToServer,
 	}
 	pipeOpts := pipeline.Options{
 		Quick:            opts.Quick,

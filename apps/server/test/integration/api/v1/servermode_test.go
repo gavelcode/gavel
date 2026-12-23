@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -266,15 +267,17 @@ func TestServerMode_SubmitAndFinalize(t *testing.T) {
 	cli, _ := gavelserver.New(testServer.URL, token)
 	ctx := context.Background()
 
-	detail, err := cli.CreateProject(ctx, "myapp", "My App", "//app/...")
+	projectID, err := cli.CreateProject(ctx, "myapp", "My App", "//app/...")
 	require.NoError(t, err)
-	require.Equal(t, "myapp", detail.Key)
+	found, err := cli.FindProject(ctx, "myapp")
+	require.NoError(t, err)
+	require.Equal(t, projectID, found)
 
-	caseFileID, err := cli.OpenCaseFile(ctx, detail.ID, "abc123", "main", false)
+	caseFileID, err := cli.OpenCaseFile(ctx, projectID, "abc123", "main")
 	require.NoError(t, err)
 	require.NotEmpty(t, caseFileID)
 
-	evidence := gavelserver.EvidenceToWire(evidencedto.Evidence{
+	evidence := evidencedto.Evidence{
 		Subtype:     "code_quality",
 		Source:      "golangci-lint",
 		CollectedAt: testNow,
@@ -282,19 +285,20 @@ func TestServerMode_SubmitAndFinalize(t *testing.T) {
 			Tool: "golangci-lint", RuleID: "errcheck", Severity: "warning",
 			FilePath: "main.go", Line: 42, Message: "error return not checked", FingerprintID: "fp-001",
 		}},
-	})
-	_, err = cli.IngestCaseFileEvidence(ctx, caseFileID, evidence)
+	}
+	err = cli.IngestEvidence(ctx, caseFileID, evidence)
 	require.NoError(t, err)
 
-	verdict := gavelserver.VerdictResult{
+	verdict := sendtoserver.Verdict{
 		Outcome:     "pass",
 		EvaluatedAt: testNow,
 	}
-	counters := gavelserver.CountersResult{FindingsCount: 1}
-	result, err := cli.FinalizeCaseFileWithVerdict(ctx, caseFileID, verdict, counters)
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict.Outcome)
-	assert.Equal(t, 1, result.Counters.FindingsCount)
+	counters := sendtoserver.Counters{FindingsCount: 1}
+	require.NoError(t, cli.Finalize(ctx, caseFileID, verdict, counters))
+
+	stored := fetchCaseFile(t, testServer, token, caseFileID)
+	assert.Equal(t, "pass", stored.VerdictOutcome)
+	assert.Equal(t, 1, stored.TotalFindings)
 }
 
 func TestServerMode_AutoCreateAndFetch(t *testing.T) {
@@ -303,16 +307,15 @@ func TestServerMode_AutoCreateAndFetch(t *testing.T) {
 	cli, _ := gavelserver.New(testServer.URL, token)
 	ctx := context.Background()
 
-	_, err := cli.FetchProject(ctx, "nonexistent")
+	_, err := cli.FindProject(ctx, "nonexistent")
 	require.Error(t, err)
 
-	detail, err := cli.CreateProject(ctx, "synced", "Synced", "//synced/...")
+	created, err := cli.CreateProject(ctx, "synced", "Synced", "//synced/...")
 	require.NoError(t, err)
-	assert.Equal(t, "synced", detail.Key)
 
-	fetched, err := cli.FetchProject(ctx, "synced")
+	fetched, err := cli.FindProject(ctx, "synced")
 	require.NoError(t, err)
-	assert.Equal(t, detail.ID, fetched.ID)
+	assert.Equal(t, created, fetched)
 }
 
 func TestServerMode_FilePleading(t *testing.T) {
@@ -324,9 +327,12 @@ func TestServerMode_FilePleading(t *testing.T) {
 	_, err := cli.CreateProject(ctx, "prtest", "PR Test", "//pr/...")
 	require.NoError(t, err)
 
-	pleadingID, err := cli.FilePleading(ctx, "prtest", 42, "Fix the bug", "dev", "feature/fix", "main", "abc123")
+	err = cli.FilePleading(ctx, sendtoserver.PleadingFiling{
+		Project: "prtest", Number: 42, Title: "Fix the bug", Petitioner: "dev",
+		SourceBranch: "feature/fix", TargetBranch: "main", CommitSHA: "abc123",
+	})
 	require.NoError(t, err)
-	require.NotEmpty(t, pleadingID)
+
 }
 
 func TestServerMode_PrecomputedVerdictFail(t *testing.T) {
@@ -335,30 +341,30 @@ func TestServerMode_PrecomputedVerdictFail(t *testing.T) {
 	cli, _ := gavelserver.New(testServer.URL, token)
 	ctx := context.Background()
 
-	detail, err := cli.CreateProject(ctx, "precomp", "Precomputed", "//precomp/...")
+	projectID, err := cli.CreateProject(ctx, "precomp", "Precomputed", "//precomp/...")
 	require.NoError(t, err)
 
-	caseFileID, err := cli.OpenCaseFile(ctx, detail.ID, "abc123", "main", false)
+	caseFileID, err := cli.OpenCaseFile(ctx, projectID, "abc123", "main")
 	require.NoError(t, err)
 
-	evidence := gavelserver.EvidenceToWire(evidencedto.Evidence{
+	evidence := evidencedto.Evidence{
 		Subtype: "code_quality", Source: "golangci-lint", CollectedAt: testNow,
 		Findings: []evidencedto.Finding{{
 			Tool: "golangci-lint", RuleID: "errcheck", Severity: "error",
 			FilePath: "main.go", Line: 42, Message: "unchecked error", FingerprintID: "fp-001",
 		}},
-	})
-	_, err = cli.IngestCaseFileEvidence(ctx, caseFileID, evidence)
+	}
+	err = cli.IngestEvidence(ctx, caseFileID, evidence)
 	require.NoError(t, err)
 
-	verdict := gavelserver.VerdictResult{
+	verdict := sendtoserver.Verdict{
 		Outcome:     "fail",
 		EvaluatedAt: testNow,
-		Rulings: []gavelserver.RulingResult{
+		Rulings: []sendtoserver.Ruling{
 			{Subtype: "code_quality", Passed: false, Detail: "1 error (max 0)"},
 		},
 	}
-	counters := gavelserver.CountersResult{
+	counters := sendtoserver.Counters{
 		FindingsCount:   1,
 		CoveragePercent: 0,
 		NewCount:        1,
@@ -366,15 +372,15 @@ func TestServerMode_PrecomputedVerdictFail(t *testing.T) {
 		ResolvedCount:   0,
 		HasTracking:     false,
 	}
-	result, err := cli.FinalizeCaseFileWithVerdict(ctx, caseFileID, verdict, counters)
-	require.NoError(t, err)
+	require.NoError(t, cli.Finalize(ctx, caseFileID, verdict, counters))
 
-	assert.Equal(t, "fail", result.Verdict.Outcome, "server must store the pre-computed verdict, not re-evaluate")
-	require.Len(t, result.Verdict.Rulings, 1)
-	assert.Equal(t, "code_quality", result.Verdict.Rulings[0].Subtype)
-	assert.False(t, result.Verdict.Rulings[0].Passed)
-	assert.Equal(t, "1 error (max 0)", result.Verdict.Rulings[0].Detail)
-	assert.Equal(t, 1, result.Counters.FindingsCount)
+	stored := fetchCaseFile(t, testServer, token, caseFileID)
+	assert.Equal(t, "fail", stored.VerdictOutcome, "server must store the pre-computed verdict, not re-evaluate")
+	require.Len(t, stored.Rulings, 1)
+	assert.Equal(t, "code_quality", stored.Rulings[0].Subtype)
+	assert.False(t, stored.Rulings[0].Passed)
+	assert.Equal(t, "1 error (max 0)", stored.Rulings[0].Detail)
+	assert.Equal(t, 1, stored.TotalFindings)
 }
 
 func TestServerMode_RoundTrip_DashboardSeesPrecomputedVerdict(t *testing.T) {
@@ -383,38 +389,38 @@ func TestServerMode_RoundTrip_DashboardSeesPrecomputedVerdict(t *testing.T) {
 	cli, _ := gavelserver.New(testServer.URL, token)
 	ctx := context.Background()
 
-	detail, err := cli.CreateProject(ctx, "roundtrip", "Round Trip", "//rt/...")
+	projectID, err := cli.CreateProject(ctx, "roundtrip", "Round Trip", "//rt/...")
 	require.NoError(t, err)
 
-	caseFileID, err := cli.OpenCaseFile(ctx, detail.ID, "commit-rt", "main", false)
+	caseFileID, err := cli.OpenCaseFile(ctx, projectID, "commit-rt", "main")
 	require.NoError(t, err)
 
-	evidence := gavelserver.EvidenceToWire(evidencedto.Evidence{
+	evidence := evidencedto.Evidence{
 		Subtype: "code_quality", Source: "golangci-lint", CollectedAt: testNow,
 		Findings: []evidencedto.Finding{
 			{Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "main.go", Line: 10, Message: "unchecked error", FingerprintID: "fp-rt-1"},
 			{Tool: "golangci-lint", RuleID: "unused", Severity: "warning", FilePath: "util.go", Line: 5, Message: "unused var", FingerprintID: "fp-rt-2"},
 		},
-	})
-	_, err = cli.IngestCaseFileEvidence(ctx, caseFileID, evidence)
+	}
+	err = cli.IngestEvidence(ctx, caseFileID, evidence)
 	require.NoError(t, err)
 
-	covEv := gavelserver.EvidenceToWire(evidencedto.Evidence{
+	covEv := evidencedto.Evidence{
 		Subtype: "coverage", Source: "go-coverage", CollectedAt: testNow,
 		Coverage: &evidencedto.Coverage{TotalLines: 200, CoveredLines: 170},
-	})
-	_, err = cli.IngestCaseFileEvidence(ctx, caseFileID, covEv)
+	}
+	err = cli.IngestEvidence(ctx, caseFileID, covEv)
 	require.NoError(t, err)
 
-	verdict := gavelserver.VerdictResult{
+	verdict := sendtoserver.Verdict{
 		Outcome:     "fail",
 		EvaluatedAt: testNow,
-		Rulings: []gavelserver.RulingResult{
+		Rulings: []sendtoserver.Ruling{
 			{Subtype: "code_quality", Passed: false, Detail: "2 errors (max 0)"},
 			{Subtype: "coverage", Passed: true, Detail: "85.0% (min 80%)"},
 		},
 	}
-	counters := gavelserver.CountersResult{
+	counters := sendtoserver.Counters{
 		FindingsCount:   2,
 		CoveragePercent: 85.0,
 		NewCount:        1,
@@ -422,8 +428,7 @@ func TestServerMode_RoundTrip_DashboardSeesPrecomputedVerdict(t *testing.T) {
 		ResolvedCount:   3,
 		HasTracking:     true,
 	}
-	_, err = cli.FinalizeCaseFileWithVerdict(ctx, caseFileID, verdict, counters)
-	require.NoError(t, err)
+	require.NoError(t, cli.Finalize(ctx, caseFileID, verdict, counters))
 
 	req, _ := http.NewRequest("GET", testServer.URL+"/api/v1/casefiles/"+caseFileID, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -471,34 +476,87 @@ func TestServerMode_BaselineDelta(t *testing.T) {
 	cli, _ := gavelserver.New(testServer.URL, token)
 	ctx := context.Background()
 
-	detail, err := cli.CreateProject(ctx, "deltatest", "Delta", "//delta/...")
+	projectID, err := cli.CreateProject(ctx, "deltatest", "Delta", "//delta/...")
 	require.NoError(t, err)
 
-	evidence := gavelserver.EvidenceToWire(evidencedto.Evidence{
+	evidence := evidencedto.Evidence{
 		Subtype: "code_quality", Source: "lint", CollectedAt: testNow,
 		Findings: []evidencedto.Finding{{
 			Tool: "lint", RuleID: "err", Severity: "warning",
 			FilePath: "main.go", Line: 10, Message: "x", FingerprintID: "fp-100",
 		}},
+	}
+
+	passVerdict := sendtoserver.Verdict{Outcome: "pass", EvaluatedAt: testNow}
+	zeroCounts := sendtoserver.Counters{FindingsCount: 1}
+
+	cfID1, err := cli.OpenCaseFile(ctx, projectID, "commit1", "main")
+	require.NoError(t, err)
+	err = cli.IngestEvidence(ctx, cfID1, evidence)
+	require.NoError(t, err)
+	require.NoError(t, cli.Finalize(ctx, cfID1, passVerdict, zeroCounts))
+	assert.Equal(t, "pass", fetchCaseFile(t, testServer, token, cfID1).VerdictOutcome)
+
+	cfID2, err := cli.OpenCaseFile(ctx, projectID, "commit2", "main")
+	require.NoError(t, err)
+	err = cli.IngestEvidence(ctx, cfID2, evidence)
+	require.NoError(t, err)
+	second := finalizeAndReadDelta(t, testServer, token, cfID2, passVerdict, zeroCounts)
+	assert.Equal(t, 0, second.NewCount)
+	assert.Equal(t, 1, second.ExistingCount)
+}
+
+type storedCaseFile struct {
+	VerdictOutcome string `json:"verdict_outcome"`
+	TotalFindings  int    `json:"total_findings"`
+	Rulings        []struct {
+		Subtype string `json:"subtype"`
+		Passed  bool   `json:"passed"`
+		Detail  string `json:"detail"`
+	} `json:"rulings"`
+}
+
+func fetchCaseFile(t *testing.T, server *httptest.Server, token, caseFileID string) storedCaseFile {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/casefiles/"+caseFileID, nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var stored storedCaseFile
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&stored))
+	return stored
+}
+
+type finalizedDelta struct {
+	NewCount      int `json:"new_count"`
+	ExistingCount int `json:"existing_count"`
+}
+
+func finalizeAndReadDelta(t *testing.T, server *httptest.Server, token, caseFileID string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) finalizedDelta {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{
+		"verdict": map[string]any{"outcome": verdict.Outcome, "evaluated_at": verdict.EvaluatedAt},
+		"counters": map[string]any{
+			"findings_count": counters.FindingsCount, "coverage_percent": counters.CoveragePercent,
+			"new_count": counters.NewCount, "existing_count": counters.ExistingCount,
+			"resolved_count": counters.ResolvedCount, "has_tracking": counters.HasTracking,
+		},
 	})
-
-	passVerdict := gavelserver.VerdictResult{Outcome: "pass", EvaluatedAt: testNow}
-	zeroCounts := gavelserver.CountersResult{FindingsCount: 1}
-
-	cfID1, err := cli.OpenCaseFile(ctx, detail.ID, "commit1", "main", false)
 	require.NoError(t, err)
-	_, err = cli.IngestCaseFileEvidence(ctx, cfID1, evidence)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewReader(body))
 	require.NoError(t, err)
-	res1, err := cli.FinalizeCaseFileWithVerdict(ctx, cfID1, passVerdict, zeroCounts)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := server.Client().Do(req)
 	require.NoError(t, err)
-	assert.Equal(t, "pass", res1.Verdict.Outcome)
-
-	cfID2, err := cli.OpenCaseFile(ctx, detail.ID, "commit2", "main", false)
-	require.NoError(t, err)
-	_, err = cli.IngestCaseFileEvidence(ctx, cfID2, evidence)
-	require.NoError(t, err)
-	res2, err := cli.FinalizeCaseFileWithVerdict(ctx, cfID2, passVerdict, zeroCounts)
-	require.NoError(t, err)
-	assert.Equal(t, 0, res2.Counters.NewCount)
-	assert.Equal(t, 1, res2.Counters.ExistingCount)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var finalized struct {
+		Counters finalizedDelta `json:"counters"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&finalized))
+	return finalized.Counters
 }

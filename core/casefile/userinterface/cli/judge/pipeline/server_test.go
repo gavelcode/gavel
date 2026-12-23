@@ -1,13 +1,10 @@
 package pipeline
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"errors"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
@@ -30,105 +27,295 @@ import (
 const (
 	testProjectID  = "550e8400-e29b-41d4-a716-446655440000"
 	testCaseFileID = "660e8400-e29b-41d4-a716-446655440000"
-	testPleadingID = "770e8400-e29b-41d4-a716-446655440000"
 )
 
-func newMockServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	mux := http.NewServeMux()
+var errServerDown = errors.New("server down")
 
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//backend/...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/projects", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{
-			"case_file_id": testCaseFileID,
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{
-			"evidence_id": "880e8400-e29b-41d4-a716-446655440000",
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"case_file_id": testCaseFileID,
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
-			"counters": map[string]any{
-				"findings_count": 0, "coverage_percent": 85.0,
-				"new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false,
-			},
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/projects/{key}/pleadings", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{
-			"pleading_id": testPleadingID,
-		})
-	})
-
-	mux.HandleFunc("POST /api/v1/projects/{key}/source", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	return httptest.NewServer(mux)
+type recordingServer struct {
+	mu       sync.Mutex
+	calls    []string
+	failAt   map[string]error
+	ingested []evidencedto.Evidence
+	verdicts []sendtoserver.Verdict
+	counters []sendtoserver.Counters
+	filings  []sendtoserver.PleadingFiling
 }
 
-func newFailServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
+func newRecordingServer() *recordingServer {
+	return &recordingServer{failAt: map[string]error{}}
 }
 
-func writeJSON(t *testing.T, w http.ResponseWriter, status int, v any) {
-	t.Helper()
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		t.Fatalf("encode json: %v", err)
+func (s *recordingServer) record(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, name)
+	return s.failAt[name]
+}
+
+func (s *recordingServer) FindProject(_ context.Context, _ string) (string, error) {
+	return testProjectID, s.record("find")
+}
+
+func (s *recordingServer) CreateProject(_ context.Context, _, _, _ string) (string, error) {
+	return testProjectID, s.record("create")
+}
+
+func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string) (string, error) {
+	return testCaseFileID, s.record("open")
+}
+
+func (s *recordingServer) IngestEvidence(_ context.Context, _ string, evidence evidencedto.Evidence) error {
+	s.mu.Lock()
+	s.ingested = append(s.ingested, evidence)
+	s.mu.Unlock()
+	return s.record("ingest")
+}
+
+func (s *recordingServer) Finalize(_ context.Context, _ string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
+	s.mu.Lock()
+	s.verdicts = append(s.verdicts, verdict)
+	s.counters = append(s.counters, counters)
+	s.mu.Unlock()
+	return s.record("finalize")
+}
+
+func (s *recordingServer) UploadSource(_ context.Context, _, _ string, _ []sendtoserver.SourceFile) error {
+	return s.record("upload")
+}
+
+func (s *recordingServer) FilePleading(_ context.Context, filing sendtoserver.PleadingFiling) error {
+	s.mu.Lock()
+	s.filings = append(s.filings, filing)
+	s.mu.Unlock()
+	return s.record("pleading")
+}
+
+func (s *recordingServer) architecture() []evidencedto.Evidence {
+	var found []evidencedto.Evidence
+	for _, evidence := range s.ingested {
+		if evidence.Subtype == "architecture" {
+			found = append(found, evidence)
+		}
 	}
+	return found
 }
 
-func serverDeps(t *testing.T, serverURL string) Deps {
+type noSources struct{}
+
+func (noSources) ReadSource(_, _ string) ([]byte, error) {
+	return nil, errors.New("no sources")
+}
+
+func serverDeps(t *testing.T, server *recordingServer) (Deps, *projectmemory.ProjectRepository, *bytes.Buffer) {
 	t.Helper()
-	deps, _ := newTestDeps(t)
-	client, err := gavelserver.New(serverURL, "test-token")
+	deps, projectRepo := newTestDeps(t)
+	logs := &bytes.Buffer{}
+	deps.Log = slog.New(slog.NewTextHandler(logs, nil))
+	deps.Server = sendtoserver.NewHandler(
+		server,
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}),
+		noSources{},
+	)
+	return deps, projectRepo, logs
+}
+
+func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggregates.Project {
+	t.Helper()
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
 	require.NoError(t, err)
-	deps.ServerClient = client
-	return deps
+	require.NoError(t, repo.Save(context.Background(), project))
+	return project
+}
+
+func runServer(t *testing.T, server *recordingServer, collected collectevidence.Result, opts Options) (Result, *bytes.Buffer, error) {
+	t.Helper()
+	deps, projectRepo, logs := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+	result, err := RunServer(
+		context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	return result, logs, err
+}
+
+func withMinimalEvidence() collectevidence.Result {
+	return collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
 }
 
 func TestRunServer_SubmitsToServer(t *testing.T) {
-	srv := newMockServer(t)
-	t.Cleanup(srv.Close)
+	server := newRecordingServer()
 
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
+	result, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+
 	require.NoError(t, err)
-	deps.ServerClient = client
+	assert.Equal(t, "pass", result.Verdict)
+	assert.False(t, result.ServerFailed)
+	assert.Equal(t, []string{"find", "open", "ingest", "finalize"}, server.calls)
+}
 
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
+func TestRunServer_SendsTheLocalVerdictRulingsAndCounters(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
 
 	result, err := RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
 		time.Now(), Options{Quick: true},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, server.verdicts, 1)
+	assert.Equal(t, result.Verdict, server.verdicts[0].Outcome)
+	require.Len(t, server.verdicts[0].Rulings, len(result.Rulings))
+	for index, ruling := range result.Rulings {
+		assert.Equal(t, finalizeRuling(ruling), server.verdicts[0].Rulings[index])
+	}
+	assert.Equal(t, sendtoserver.Counters{
+		FindingsCount:   result.FindingsCount,
+		CoveragePercent: result.CoveragePercent,
+		HasTracking:     result.Delta.HasPrevious,
+		NewCount:        result.Delta.NewCount,
+		ExistingCount:   result.Delta.ExistingCount,
+		ResolvedCount:   result.Delta.FixedCount,
+	}, server.counters[0])
+}
+
+func finalizeRuling(ruling finalize.RulingView) sendtoserver.Ruling {
+	return sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail}
+}
+
+func TestRunServer_ServerFailureNonRequired(t *testing.T) {
+	server := newRecordingServer()
+	server.failAt["open"] = errServerDown
+
+	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.True(t, result.ServerFailed)
+	assert.Contains(t, logs.String(), `level=WARN msg="server submission failed" project=backend error="open case file: server down"`)
+}
+
+func TestRunServer_ServerFailureRequired(t *testing.T) {
+	server := newRecordingServer()
+	server.failAt["open"] = errServerDown
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, RequireSubmit: true})
+
+	require.ErrorIs(t, err, errServerDown)
+	assert.Contains(t, err.Error(), "submit to server")
+}
+
+func TestRunServer_FilesPleading(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(),
+		Options{Quick: true, PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []sendtoserver.PleadingFiling{{
+		Project: "backend", Number: 42, Title: "fix", Petitioner: "user",
+		SourceBranch: "feat/fix", TargetBranch: "main", CommitSHA: "abc123",
+	}}, server.filings)
+}
+
+func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Empty(t, server.filings)
+}
+
+func TestRunServer_FilePleadingWarning(t *testing.T) {
+	server := newRecordingServer()
+	server.failAt["pleading"] = errServerDown
+
+	result, logs, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, PRNumber: 42})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.False(t, result.ServerFailed)
+	assert.Contains(t, logs.String(), `level=WARN msg="failed to file pleading" project=backend error="server down"`)
+}
+
+func TestRunServer_FilesThePleadingEvenWhenTheSubmissionFailsUnlessItIsRequired(t *testing.T) {
+	tolerant := newRecordingServer()
+	tolerant.failAt["open"] = errServerDown
+	required := newRecordingServer()
+	required.failAt["open"] = errServerDown
+
+	_, _, tolerantErr := runServer(t, tolerant, withMinimalEvidence(), Options{Quick: true, PRNumber: 42})
+	_, _, requiredErr := runServer(t, required, withMinimalEvidence(), Options{Quick: true, PRNumber: 42, RequireSubmit: true})
+
+	require.NoError(t, tolerantErr)
+	assert.Len(t, tolerant.filings, 1)
+	require.Error(t, requiredErr)
+	assert.Empty(t, required.filings)
+}
+
+func TestRunServer_RunLocalError(t *testing.T) {
+	server := newRecordingServer()
+	deps, _, _ := serverDeps(t, server)
+
+	_, err := RunServer(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, "not-a-uuid", "backend", "abc123", "main",
+		time.Now(), Options{Quick: true},
+	)
+
+	require.Error(t, err)
+	assert.Empty(t, server.calls)
+}
+
+func runProjectWithServer(t *testing.T, opts Options) (Result, *recordingServer, error) {
+	t.Helper()
+	server := newRecordingServer()
+	deps, projectRepo, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	result, err := RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), opts,
+	)
+	return result, server, err
+}
+
+func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
+	result, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Empty(t, server.calls)
+}
+
+func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
+	result, server, err := runProjectWithServer(t, Options{Quick: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Verdict)
+	assert.Empty(t, server.calls)
+}
+
+func TestRunProject_FullRunSubmits(t *testing.T) {
+	_, server, err := runProjectWithServer(t, Options{})
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, server.calls)
+}
+
+func TestRunProject_WithoutServerRunsLocally(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project := newTestProject(t, projectRepo)
+
+	result, err := RunProject(
+		context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{},
 	)
 
 	require.NoError(t, err)
@@ -136,746 +323,12 @@ func TestRunServer_SubmitsToServer(t *testing.T) {
 	assert.False(t, result.ServerFailed)
 }
 
-func TestRunServer_ServerFailureNonRequired(t *testing.T) {
-	srv := newFailServer(t)
-	t.Cleanup(srv.Close)
-
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	result, err := RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true, RequireSubmit: false},
-	)
-
-	require.NoError(t, err)
-	assert.True(t, result.ServerFailed)
-}
-
-func TestRunServer_ServerFailureRequired(t *testing.T) {
-	srv := newFailServer(t)
-	t.Cleanup(srv.Close)
-
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	_, err = RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true, RequireSubmit: true},
-	)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "submit to server")
-}
-
-func TestRunServer_FilesPleading(t *testing.T) {
-	pleadingCalled := false
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"case_file_id": testCaseFileID,
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
-			"counters":     map[string]any{"findings_count": 0, "coverage_percent": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false},
-		})
-	})
-	mux.HandleFunc("POST /api/v1/projects/{key}/pleadings", func(w http.ResponseWriter, _ *http.Request) {
-		pleadingCalled = true
-		writeJSON(t, w, http.StatusCreated, map[string]any{"pleading_id": testPleadingID})
-	})
-	mux.HandleFunc("POST /api/v1/projects/{key}/source", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	_, err = RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true, PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"},
-	)
-
-	require.NoError(t, err)
-	assert.True(t, pleadingCalled)
-}
-
-func TestRunProject_WithServerDelegatesToServer(t *testing.T) {
-	srv := newMockServer(t)
-	t.Cleanup(srv.Close)
-
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	result, err := RunProject(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
-	)
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-}
-
-func countingServer(t *testing.T) (*httptest.Server, *int) {
-	t.Helper()
-	inner := newMockServer(t)
-	count := new(int)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		*count++
-		inner.Config.Handler.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
-	t.Cleanup(inner.Close)
-	return srv, count
-}
-
-func runProjectWithServer(t *testing.T, opts Options) (Result, int, error) {
-	t.Helper()
-	srv, count := countingServer(t)
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	result, runErr := RunProject(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), opts,
-	)
-	return result, *count, runErr
-}
-
-func TestRunProject_NoBaselineUpdateDoesNotSubmit(t *testing.T) {
-	result, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.Zero(t, requests)
-}
-
-func TestRunProject_QuickRunDoesNotSubmit(t *testing.T) {
-	result, requests, err := runProjectWithServer(t, Options{Quick: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-	assert.Zero(t, requests)
-}
-
-func TestRunProject_FullRunSubmits(t *testing.T) {
-	_, requests, err := runProjectWithServer(t, Options{})
-
-	require.NoError(t, err)
-	assert.Positive(t, requests)
-}
-
 func TestRunProject_RequireSubmitWithNoBaselineUpdateFails(t *testing.T) {
-	_, requests, err := runProjectWithServer(t, Options{NoBaselineUpdate: true, RequireSubmit: true})
+	_, server, err := runProjectWithServer(t, Options{NoBaselineUpdate: true, RequireSubmit: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--require-submit")
-	assert.Zero(t, requests)
-}
-
-func TestTryCreateProject_DefaultsTargetPattern(t *testing.T) {
-	var receivedBody map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch {
-		case request.Method == http.MethodPost && request.URL.Path == "/api/v1/projects":
-			if err := json.NewDecoder(request.Body).Decode(&receivedBody); err != nil {
-				t.Fatalf("decode: %v", err)
-			}
-			writeJSON(t, writer, http.StatusCreated, map[string]any{"id": testProjectID, "key": "new", "name": "new"})
-		case request.Method == http.MethodGet:
-			writeJSON(t, writer, http.StatusOK, map[string]any{
-				"id": testProjectID, "key": "new", "name": "new",
-				"target_pattern": "//...", "default_branch": "main",
-				"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-			})
-		default:
-			writer.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-
-	detail, err := tryCreateProject(context.Background(), deps, "new", "")
-
-	require.NoError(t, err)
-	assert.NotNil(t, detail)
-	assert.Equal(t, "//...", receivedBody["target_pattern"])
-}
-
-func TestUploadSourceFiles_UploadsReferencedFiles(t *testing.T) {
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o644))
-
-	var uploadCalled bool
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodPost {
-			uploadCalled = true
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		writer.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	findings := []evidencedto.Finding{
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, workspace)
-
-	assert.True(t, uploadCalled)
-}
-
-func TestUploadSourceFiles_SkipsWhenNoWorkspace(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	findings := []evidencedto.Finding{
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, "")
-}
-
-func TestUploadSourceFiles_SkipsWhenNoFindings(t *testing.T) {
-	deps, _ := newTestDeps(t)
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", nil, "/workspace")
-}
-
-func TestUploadSourceFiles_DeduplicatesFiles(t *testing.T) {
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o644))
-
-	var uploadCount int
-	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodPost {
-			var body map[string]any
-			if err := json.NewDecoder(request.Body).Decode(&body); err == nil {
-				if files, ok := body["files"].([]any); ok {
-					uploadCount = len(files)
-				}
-			}
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		writer.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	findings := []evidencedto.Finding{
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R2", Severity: "warning", Line: 2, Message: "m", FingerprintID: "fp2"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, workspace)
-
-	assert.Equal(t, 1, uploadCount)
-}
-
-func TestUploadSourceFiles_SkipsMissingFiles(t *testing.T) {
-	workspace := t.TempDir()
-
-	var uploadCalled bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			uploadCalled = true
-			w.WriteHeader(http.StatusNoContent)
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	findings := []evidencedto.Finding{
-		{FilePath: "nonexistent.go", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, workspace)
-
-	assert.False(t, uploadCalled)
-}
-
-func TestSubmitToServer_FetchProjectFallsBackToCreate(t *testing.T) {
-	fetchCalled := false
-	createCalled := false
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(writer http.ResponseWriter, _ *http.Request) {
-		fetchCalled = true
-		if !createCalled {
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		writeJSON(t, writer, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "newproj", "name": "newproj",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/projects", func(writer http.ResponseWriter, _ *http.Request) {
-		createCalled = true
-		writeJSON(t, writer, http.StatusCreated, map[string]any{"id": testProjectID, "key": "newproj", "name": "newproj"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(writer http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, writer, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(writer http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, writer, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(writer http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, writer, http.StatusOK, map[string]any{
-			"case_file_id": testCaseFileID,
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
-			"counters":     map[string]any{"findings_count": 0, "coverage_percent": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false},
-		})
-	})
-	mux.HandleFunc("POST /api/v1/projects/{key}/source", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}}
-	localResult := Result{Verdict: "pass"}
-
-	err := submitToServer(
-		context.Background(), deps,
-		"newproj", "abc123", "main",
-		collected, localResult, Options{TargetPattern: "//newproj/..."},
-	)
-
-	require.NoError(t, err)
-	assert.True(t, fetchCalled)
-	assert.True(t, createCalled)
-}
-
-func TestRunServer_RunLocalError(t *testing.T) {
-	srv := newMockServer(t)
-	t.Cleanup(srv.Close)
-
-	deps, _ := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	_, err = RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, "not-a-uuid", "backend", "abc123", "main",
-		time.Now(), Options{Quick: true},
-	)
-
-	require.Error(t, err)
-}
-
-func TestRunServer_FilePleadingWarning(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"case_file_id": testCaseFileID,
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
-			"counters":     map[string]any{"findings_count": 0, "coverage_percent": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false},
-		})
-	})
-	mux.HandleFunc("POST /api/v1/projects/{key}/pleadings", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-	mux.HandleFunc("POST /api/v1/projects/{key}/source", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-
-	project, pErr := newTestProject(t, projectRepo)
-	require.NoError(t, pErr)
-
-	result, err := RunServer(
-		context.Background(), deps, "/workspace",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true, PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"},
-	)
-
-	require.NoError(t, err)
-	assert.Equal(t, "pass", result.Verdict)
-}
-
-func TestSubmitToServer_OpenCaseFileError(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		Result{Verdict: "pass"}, Options{})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "open case file")
-}
-
-func TestSubmitToServer_IngestEvidenceError(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		Result{Verdict: "pass"}, Options{})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "ingest sarif evidence")
-}
-
-func TestSubmitToServer_FinalizeError(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		Result{Verdict: "pass"}, Options{})
-
-	require.Error(t, err)
-}
-
-func TestSubmitToServer_WithRulings(t *testing.T) {
-	srv := newMockServer(t)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	localResult := Result{
-		Verdict: "pass",
-		Rulings: []finalize.RulingView{
-			{Subtype: "code_quality", Passed: true, Detail: "0 findings"},
-			{Subtype: "coverage", Passed: true, Detail: "90%"},
-		},
-	}
-
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		localResult, Options{})
-
-	require.NoError(t, err)
-}
-
-func TestSubmitToServer_FetchAndCreateBothFail(t *testing.T) {
-	srv := newFailServer(t)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}},
-		Result{Verdict: "pass"}, Options{})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "fetch project")
-}
-
-func TestUploadSourceFiles_EmptyFilePath(t *testing.T) {
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o644))
-
-	var uploadCalled bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			uploadCalled = true
-			w.WriteHeader(http.StatusNoContent)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	findings := []evidencedto.Finding{
-		{FilePath: "", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R2", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp2"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, workspace)
-
-	assert.True(t, uploadCalled)
-}
-
-func TestUploadSourceFiles_UploadServerError(t *testing.T) {
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o644))
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	findings := []evidencedto.Finding{
-		{FilePath: "a.go", Tool: "PMD", RuleID: "R1", Severity: "error", Line: 1, Message: "m", FingerprintID: "fp1"},
-	}
-
-	uploadSourceFiles(context.Background(), deps, "backend", "abc123", findings, workspace)
-}
-
-type failingFindingsParser struct{}
-
-func (p failingFindingsParser) Parse(_ context.Context, _ []byte) ([]parsefind.Parsed, error) {
-	return nil, fmt.Errorf("parser failed")
-}
-
-type failingCoverageParser struct{}
-
-func (p failingCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed, error) {
-	return parsecov.Parsed{}, fmt.Errorf("coverage parser failed")
-}
-
-func TestSubmitToServer_ParseEvidenceError(t *testing.T) {
-	srv := newMockServer(t)
-	t.Cleanup(srv.Close)
-
-	deps := serverDeps(t, srv.URL)
-	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": failingFindingsParser{}})
-
-	collected := collectevidence.Result{
-		RawSARIF: []collectevidence.RawFile{
-			{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)},
-		},
-	}
-
-	err := submitToServer(context.Background(), deps, "backend", "abc123", "main",
-		collected, Result{Verdict: "pass"}, Options{})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse sarif evidence")
-}
-
-func TestParseEvidence_SARIFNewCommandError(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{Format: "sarif", Source: "tool.sarif", Data: nil}
-
-	_, err := parseEvidence(context.Background(), deps, file)
-
-	require.Error(t, err)
-}
-
-func TestParseEvidence_SARIFExecuteError(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": failingFindingsParser{}})
-
-	file := evidenceFile{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)}
-
-	_, err := parseEvidence(context.Background(), deps, file)
-
-	require.Error(t, err)
-}
-
-func TestParseEvidence_LCOVNewCommandError(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{Format: "lcov", Source: "coverage.lcov", Data: nil}
-
-	_, err := parseEvidence(context.Background(), deps, file)
-
-	require.Error(t, err)
-}
-
-func TestParseEvidence_LCOVExecuteError(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	deps.Coverage = parsecov.NewHandler(map[string]parsecov.Parser{"lcov": failingCoverageParser{}})
-
-	file := evidenceFile{Format: "lcov", Source: "coverage.lcov", Data: []byte("SF:a.go\nDA:1,1\nend_of_record\n")}
-
-	_, err := parseEvidence(context.Background(), deps, file)
-
-	require.Error(t, err)
-}
-
-func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) (aggregates.Project, error) {
-	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
-	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
-	}
-	if err := repo.Save(context.Background(), project); err != nil {
-		return aggregates.Project{}, fmt.Errorf("save project: %w", err)
-	}
-	return project, nil
-}
-
-type recordedEvidence struct {
-	mu     sync.Mutex
-	bodies []map[string]any
-}
-
-func (r *recordedEvidence) architecture() []map[string]any {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var found []map[string]any
-	for _, body := range r.bodies {
-		if body["subtype"] == "architecture" {
-			found = append(found, body)
-		}
-	}
-	return found
-}
-
-func submitWithRecordedEvidence(t *testing.T, collected collectevidence.Result) *recordedEvidence {
-	t.Helper()
-	recorded := &recordedEvidence{}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"id": testProjectID, "key": "backend", "name": "backend",
-			"target_pattern": "//backend/...", "default_branch": "main",
-			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(writer http.ResponseWriter, request *http.Request) {
-		var body map[string]any
-		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
-		recorded.mu.Lock()
-		recorded.bodies = append(recorded.bodies, body)
-		recorded.mu.Unlock()
-		writeJSON(t, writer, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
-	})
-	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"case_file_id": testCaseFileID,
-			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
-			"counters":     map[string]any{"findings_count": 0, "coverage_percent": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false},
-		})
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	deps, projectRepo := newTestDeps(t)
-	client, err := gavelserver.New(srv.URL, "test-token")
-	require.NoError(t, err)
-	deps.ServerClient = client
-	project, err := newTestProject(t, projectRepo)
-	require.NoError(t, err)
-
-	_, err = RunServer(
-		context.Background(), deps, "/workspace", collected,
-		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), Options{Quick: true, RequireSubmit: true},
-	)
-
-	require.NoError(t, err)
-	return recorded
+	assert.Empty(t, server.calls)
 }
 
 func architectureEvidence(violations ...evidencedto.Violation) *evidencedto.Evidence {
@@ -887,15 +340,6 @@ func architectureEvidence(violations ...evidencedto.Violation) *evidencedto.Evid
 	}
 }
 
-func violationsSent(t *testing.T, body map[string]any) []any {
-	t.Helper()
-	architecture, ok := body["architecture"].(map[string]any)
-	require.True(t, ok, "architecture payload missing")
-	violations, ok := architecture["violations"].([]any)
-	require.True(t, ok, "violations must be a list, even when empty")
-	return violations
-}
-
 func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t *testing.T) {
 	known := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "known"}
 	fresh := evidencedto.Violation{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "new"}
@@ -904,26 +348,49 @@ func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t
 		ArchEvidence: architectureEvidence(known, fresh),
 		ArchIDs:      []string{"layer:api:domain", "layer:ui:infra"},
 	}
+	server := newRecordingServer()
 
-	recorded := submitWithRecordedEvidence(t, collected)
+	_, _, err := runServer(t, server, collected, Options{Quick: true, RequireSubmit: true})
 
-	sent := recorded.architecture()
+	require.NoError(t, err)
+	sent := server.architecture()
 	require.Len(t, sent, 1)
-	assert.Len(t, violationsSent(t, sent[0]), 2)
+	assert.Len(t, sent[0].Architecture.Violations, 2)
 }
 
 func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedAndFoundNone(t *testing.T) {
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, ArchEvidence: architectureEvidence(), ArchIDs: []string{}}
+	server := newRecordingServer()
 
-	recorded := submitWithRecordedEvidence(t, collected)
+	_, _, err := runServer(t, server, collected, Options{Quick: true, RequireSubmit: true})
 
-	sent := recorded.architecture()
+	require.NoError(t, err)
+	sent := server.architecture()
 	require.Len(t, sent, 1)
-	assert.Empty(t, violationsSent(t, sent[0]))
+	assert.Empty(t, sent[0].Architecture.Violations)
 }
 
 func TestRunServer_SendsNoArchitectureEvidenceWhenArchitectureWasNotEvaluated(t *testing.T) {
-	recorded := submitWithRecordedEvidence(t, collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}})
+	server := newRecordingServer()
 
-	assert.Empty(t, recorded.architecture())
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{Quick: true, RequireSubmit: true})
+
+	require.NoError(t, err)
+	assert.Empty(t, server.architecture())
+}
+
+func TestRunServer_SendsTheRawFilesTheCollectorsProduced(t *testing.T) {
+	collected := collectevidence.Result{
+		Evidences: []evidencedto.Evidence{minimalEvidence()},
+		RawSARIF:  []collectevidence.RawFile{{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)}},
+		RawLCOV:   []byte("SF:a.go\nDA:1,1\nend_of_record\n"),
+	}
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, collected, Options{Quick: true})
+
+	require.NoError(t, err)
+	require.Len(t, server.ingested, 2)
+	assert.Equal(t, "tool.sarif", server.ingested[0].Source)
+	assert.Equal(t, "coverage.lcov", server.ingested[1].Source)
 }

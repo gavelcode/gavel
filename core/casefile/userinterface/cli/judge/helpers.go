@@ -9,7 +9,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
@@ -94,7 +93,7 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 	var opts []preparebaseline.HandlerOption
 	opts = append(opts, preparebaseline.WithBaselineLogger(deps.log))
 	if deps.serverClient != nil {
-		opts = append(opts, preparebaseline.WithFetcher(&clientBaselineFetcher{client: deps.serverClient}))
+		opts = append(opts, preparebaseline.WithFetcher(deps.serverClient))
 	}
 
 	handler := preparebaseline.NewHandler(deps.baselines, opts...)
@@ -104,23 +103,6 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 		return preparebaseline.Result{}
 	}
 	return result
-}
-
-type clientBaselineFetcher struct {
-	client *gavelserver.Client
-}
-
-func (f *clientBaselineFetcher) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	baseline, err := f.client.FetchBaseline(ctx, projectKey, branch)
-	if err != nil {
-		return nil, err
-	}
-	return &preparebaseline.RemoteBaseline{
-		Fingerprints:        baseline.Fingerprints,
-		ArchViolationIDs:    baseline.ArchViolationIDs,
-		ArchViolationsKnown: baseline.ArchViolationsKnown,
-		HasPrevious:         baseline.HasPrevious,
-	}, nil
 }
 
 func previousViolations(result preparebaseline.Result) map[string][]string {

@@ -266,67 +266,6 @@ func TestPrepareBaselines_WithServerClient(t *testing.T) {
 	assert.True(t, baselineCalled)
 }
 
-func TestClientBaselineFetcher_FetchBaseline(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"has_previous":     true,
-			"fingerprints":     []string{"fp1", "fp2"},
-			"architecture_ids": []string{"rule:a:b"},
-		})
-	}))
-	t.Cleanup(srv.Close)
-
-	client, err := gavelserver.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	fetcher := &clientBaselineFetcher{client: client}
-	baseline, err := fetcher.FetchBaseline(context.Background(), "core", "main")
-
-	require.NoError(t, err)
-	require.NotNil(t, baseline)
-	assert.True(t, baseline.HasPrevious)
-	assert.Equal(t, []string{"fp1", "fp2"}, baseline.Fingerprints)
-	assert.Equal(t, []string{"rule:a:b"}, baseline.ArchViolationIDs)
-}
-
-func TestClientBaselineFetcher_FetchBaselinePassesOnThatTheViolationsAreKnown(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
-			"has_previous":       true,
-			"fingerprints":       []string{"fp1"},
-			"architecture_ids":   []string{},
-			"architecture_known": true,
-		}))
-	}))
-	t.Cleanup(srv.Close)
-	client, err := gavelserver.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	baseline, err := (&clientBaselineFetcher{client: client}).FetchBaseline(context.Background(), "core", "main")
-
-	require.NoError(t, err)
-	assert.True(t, baseline.ArchViolationsKnown)
-	assert.Empty(t, baseline.ArchViolationIDs)
-}
-
-func TestClientBaselineFetcher_FetchBaselineError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	t.Cleanup(srv.Close)
-
-	client, err := gavelserver.New(srv.URL, "token")
-	require.NoError(t, err)
-
-	fetcher := &clientBaselineFetcher{client: client}
-	_, err = fetcher.FetchBaseline(context.Background(), "core", "main")
-
-	require.Error(t, err)
-}
-
 func TestBridgeSpecsMapsProjectBridgesToCollectSpecs(t *testing.T) {
 	project := loadgavelspace.ProjectView{Bridges: []loadgavelspace.BridgeView{
 		{Name: "shellcheck", Aspect: "//t:s.bzl%s", SARIFSuffix: ".shellcheck.sarif", BuildFlags: []string{"--f"}},

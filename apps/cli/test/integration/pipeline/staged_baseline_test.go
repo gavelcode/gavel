@@ -14,14 +14,10 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -54,10 +50,8 @@ func newFileFixture(t *testing.T) fileFixture {
 
 	return fileFixture{
 		deps: pipeline.Deps{
-			Log:      slog.Default(),
-			Submit:   submit.NewHandler(createCF, ingestEv, finalizeH),
-			Findings: parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
-			Coverage: parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcov.NewParser()}),
+			Log:    slog.Default(),
+			Submit: submit.NewHandler(createCF, ingestEv, finalizeH),
 		},
 		baselines: baselines,
 		projRepo:  projRepo,

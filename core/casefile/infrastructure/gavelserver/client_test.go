@@ -12,7 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+)
+
+var (
+	_ sendtoserver.Server             = (*gavelserver.Client)(nil)
+	_ preparebaseline.BaselineFetcher = (*gavelserver.Client)(nil)
 )
 
 func TestNew_SetsAuthorizationHeader(t *testing.T) {
@@ -28,7 +35,7 @@ func TestNew_SetsAuthorizationHeader(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "my-secret-token")
 	require.NoError(t, err)
 
-	_, _ = apiClient.FetchProject(context.Background(), "any")
+	_, _ = apiClient.FindProject(context.Background(), "any")
 	assert.Equal(t, "Bearer my-secret-token", gotAuth)
 }
 
@@ -45,11 +52,11 @@ func TestNew_NoTokenOmitsHeader(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "")
 	require.NoError(t, err)
 
-	_, _ = apiClient.FetchProject(context.Background(), "any")
+	_, _ = apiClient.FindProject(context.Background(), "any")
 	assert.Empty(t, gotAuth)
 }
 
-func TestFetchProject_ReturnsDetail(t *testing.T) {
+func TestFindProject_ReturnsTheID(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)
 
@@ -69,16 +76,13 @@ func TestFetchProject_ReturnsDetail(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	detail, err := apiClient.FetchProject(context.Background(), "core")
+	projectID, err := apiClient.FindProject(context.Background(), "core")
 
 	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000001", detail.ID)
-	assert.Equal(t, "core", detail.Key)
-	assert.Equal(t, "Core Module", detail.Name)
-	assert.Equal(t, "main", detail.DefaultBranch)
+	assert.Equal(t, "00000000-0000-0000-0000-000000000001", projectID)
 }
 
-func TestFetchProject_NotFound(t *testing.T) {
+func TestFindProject_NotFound(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)
 		_, _ = writer.Write([]byte(`{"detail":"not found"}`))
@@ -88,12 +92,12 @@ func TestFetchProject_NotFound(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FetchProject(context.Background(), "missing")
+	_, err = apiClient.FindProject(context.Background(), "missing")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 }
 
-func TestCreateProject_ReturnsDetail(t *testing.T) {
+func TestCreateProject_ReturnsTheIDOfTheFetchedProject(t *testing.T) {
 	callCount := 0
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		callCount++
@@ -121,11 +125,10 @@ func TestCreateProject_ReturnsDetail(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	detail, err := apiClient.CreateProject(context.Background(), "new-proj", "New Project", "//new/...")
+	projectID, err := apiClient.CreateProject(context.Background(), "new-proj", "New Project", "//new/...")
 
 	require.NoError(t, err)
-	require.NotNil(t, detail)
-	assert.Equal(t, "new-proj", detail.Key)
+	assert.Equal(t, "00000000-0000-0000-0000-000000000002", projectID)
 	assert.Equal(t, 2, callCount)
 }
 
@@ -160,7 +163,7 @@ func TestOpenCaseFile_ReturnsID(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	caseFileID, err := apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", false)
+	caseFileID, err := apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main")
 
 	require.NoError(t, err)
 	assert.Equal(t, "00000000-0000-0000-0000-000000000003", caseFileID)
@@ -176,12 +179,12 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", false)
+	_, err = apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "400")
 }
 
-func TestIngestCaseFileEvidence_ReturnsEvidenceID(t *testing.T) {
+func TestIngestEvidence_PostsTheEvidence(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Contains(t, req.URL.Path, "/evidence")
@@ -198,39 +201,31 @@ func TestIngestCaseFileEvidence_ReturnsEvidenceID(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	evidenceID, err := apiClient.IngestCaseFileEvidence(context.Background(),
+	err = apiClient.IngestEvidence(context.Background(),
 		"00000000-0000-0000-0000-000000000003",
-		gavelserver.EvidenceToWire(evidencedto.Evidence{
+		evidencedto.Evidence{
 			Subtype:     "code_quality",
 			Source:      "golangci-lint",
 			CollectedAt: time.Now().UTC(),
-		}),
+		},
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000004", evidenceID)
 }
 
-func TestFinalizeCaseFileWithVerdict_ReturnsResult(t *testing.T) {
+func TestFinalize_SendsTheVerdictAndTheCounters(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		rulings := []map[string]any{
-			{"subtype": "code_quality", "passed": true, "detail": "0 new findings"},
-		}
+	var gotBody map[string]any
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		assert.Contains(t, req.URL.Path, "/finalize")
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&gotBody))
 		resp := map[string]any{
 			"case_file_id": "00000000-0000-0000-0000-000000000003",
-			"verdict": map[string]any{
-				"outcome":      "pass",
-				"rulings":      rulings,
-				"evaluated_at": now.Format(time.RFC3339),
-			},
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": now.Format(time.RFC3339)},
 			"counters": map[string]any{
-				"findings_count":   10,
-				"coverage_percent": 92.5,
-				"new_count":        2,
-				"existing_count":   7,
-				"resolved_count":   1,
-				"has_tracking":     true,
+				"findings_count": 10, "coverage_percent": 92.5, "new_count": 2,
+				"existing_count": 7, "resolved_count": 1, "has_tracking": true,
 			},
 		}
 		writer.Header().Set("Content-Type", "application/json")
@@ -241,28 +236,29 @@ func TestFinalizeCaseFileWithVerdict_ReturnsResult(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	result, err := apiClient.FinalizeCaseFileWithVerdict(context.Background(),
+	err = apiClient.Finalize(context.Background(),
 		"00000000-0000-0000-0000-000000000003",
-		gavelserver.VerdictResult{
+		sendtoserver.Verdict{
 			Outcome:     "pass",
 			EvaluatedAt: now,
-			Rulings:     []gavelserver.RulingResult{{Subtype: "code_quality", Passed: true, Detail: "0 new findings"}},
+			Rulings:     []sendtoserver.Ruling{{Subtype: "code_quality", Passed: true, Detail: "0 new findings"}},
 		},
-		gavelserver.CountersResult{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
+		sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000003", result.CaseFileID)
-	assert.Equal(t, "pass", result.Verdict.Outcome)
-	require.Len(t, result.Verdict.Rulings, 1)
-	assert.True(t, result.Verdict.Rulings[0].Passed)
-	assert.Equal(t, 10, result.Counters.FindingsCount)
-	assert.InDelta(t, 92.5, result.Counters.CoveragePercent, 0.01)
-	assert.Equal(t, 2, result.Counters.NewCount)
-	assert.True(t, result.Counters.HasTracking)
+	verdict, ok := gotBody["verdict"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "pass", verdict["outcome"])
+	assert.Equal(t, now.Format(time.RFC3339), verdict["evaluated_at"])
+	assert.Equal(t, []any{map[string]any{"subtype": "code_quality", "passed": true, "detail": "0 new findings"}}, verdict["rulings"])
+	assert.Equal(t, map[string]any{
+		"findings_count": float64(10), "coverage_percent": 92.5, "new_count": float64(2),
+		"existing_count": float64(7), "resolved_count": float64(1), "has_tracking": true,
+	}, gotBody["counters"])
 }
 
-func TestFinalizeCaseFile_ServerError(t *testing.T) {
+func TestFinalize_ServerError(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)
 		_, _ = writer.Write([]byte(`{"detail":"fail"}`))
@@ -272,12 +268,13 @@ func TestFinalizeCaseFile_ServerError(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FinalizeCaseFileWithVerdict(context.Background(),
+	err = apiClient.Finalize(context.Background(),
 		"00000000-0000-0000-0000-000000000003",
-		gavelserver.VerdictResult{Outcome: "pass", EvaluatedAt: time.Now()},
-		gavelserver.CountersResult{},
+		sendtoserver.Verdict{Outcome: "pass", EvaluatedAt: time.Now()},
+		sendtoserver.Counters{},
 	)
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "finalize: status 500")
 }
 
 func TestFetchBaseline_ReturnsData(t *testing.T) {
@@ -306,7 +303,7 @@ func TestFetchBaseline_ReturnsData(t *testing.T) {
 	assert.True(t, baseline.HasPrevious)
 }
 
-func fetchBaselineFrom(t *testing.T, resp map[string]any) *gavelserver.Baseline {
+func fetchBaselineFrom(t *testing.T, resp map[string]any) *preparebaseline.RemoteBaseline {
 	t.Helper()
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -369,7 +366,7 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestFilePleading_ReturnsID(t *testing.T) {
+func TestFilePleading_Posts(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Equal(t, http.MethodPost, req.Method)
 		assert.Contains(t, req.URL.Path, "/pleadings")
@@ -386,10 +383,12 @@ func TestFilePleading_ReturnsID(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	pleadingID, err := apiClient.FilePleading(context.Background(), "core", 42, "Fix bug", "jorge", "fix/bug", "main", "abc123")
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{
+		Project: "core", Number: 42, Title: "Fix bug", Petitioner: "jorge",
+		SourceBranch: "fix/bug", TargetBranch: "main", CommitSHA: "abc123",
+	})
 
 	require.NoError(t, err)
-	assert.Equal(t, "00000000-0000-0000-0000-000000000005", pleadingID)
 }
 
 func TestFilePleading_ServerRejects(t *testing.T) {
@@ -402,7 +401,7 @@ func TestFilePleading_ServerRejects(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FilePleading(context.Background(), "core", 1, "t", "a", "b", "c", "d")
+	err = apiClient.FilePleading(context.Background(), sendtoserver.PleadingFiling{Project: "core", Number: 1, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "c", CommitSHA: "d"})
 	assert.Error(t, err)
 }
 
@@ -419,7 +418,7 @@ func TestUploadSource_Success(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "core", "abc123", []gavelserver.SourceFile{
+	err = apiClient.UploadSource(context.Background(), "core", "abc123", []sendtoserver.SourceFile{
 		{Path: "main.go", Content: "package main"},
 	})
 
@@ -444,7 +443,7 @@ func TestUploadSource_ServerError(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	err = apiClient.UploadSource(context.Background(), "core", "abc", []gavelserver.SourceFile{
+	err = apiClient.UploadSource(context.Background(), "core", "abc", []sendtoserver.SourceFile{
 		{Path: "x.go", Content: "x"},
 	})
 	assert.Error(t, err)

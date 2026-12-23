@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
@@ -30,31 +32,18 @@ func New(baseURL, token string) (*Client, error) {
 	return &Client{api: api, token: token}, nil
 }
 
-type ProjectDetail struct {
-	ID            string
-	Key           string
-	Name          string
-	DefaultBranch string
-}
-
-func (c *Client) FetchProject(ctx context.Context, projectKey string) (*ProjectDetail, error) {
+func (c *Client) FindProject(ctx context.Context, projectKey string) (string, error) {
 	resp, err := c.api.GetProjectWithResponse(ctx, gavelapi.ProjectKey(projectKey))
 	if err != nil {
-		return nil, fmt.Errorf("fetch project: %w", err)
+		return "", fmt.Errorf("fetch project: %w", err)
 	}
 	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("fetch project: status %d", resp.StatusCode())
+		return "", fmt.Errorf("fetch project: status %d", resp.StatusCode())
 	}
-	p := resp.JSON200
-	return &ProjectDetail{
-		ID:            p.Id.String(),
-		Key:           string(p.Key),
-		Name:          p.Name,
-		DefaultBranch: p.DefaultBranch,
-	}, nil
+	return resp.JSON200.Id.String(), nil
 }
 
-func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern string) (*ProjectDetail, error) {
+func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern string) (string, error) {
 	tp := targetPattern
 	body := gavelapi.CreateProjectJSONRequestBody{
 		Key:           key,
@@ -63,16 +52,16 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern str
 	}
 	resp, err := c.api.CreateProjectWithResponse(ctx, body)
 	if err != nil {
-		return nil, fmt.Errorf("create project: %w", err)
+		return "", fmt.Errorf("create project: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return nil, fmt.Errorf("create project: status %d", resp.StatusCode())
+		return "", fmt.Errorf("create project: status %d", resp.StatusCode())
 	}
-	return c.FetchProject(ctx, key)
+	return c.FindProject(ctx, key)
 }
 
-func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, freshEvaluation bool) (string, error) {
-	fresh := freshEvaluation
+func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string) (string, error) {
+	fresh := false
 	body := gavelapi.CreateCaseFileJSONRequestBody{
 		ProjectId:       mustUUID(projectID),
 		CommitSha:       commitSHA,
@@ -89,47 +78,19 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 	return resp.JSON201.CaseFileId.String(), nil
 }
 
-func (c *Client) IngestCaseFileEvidence(ctx context.Context, caseFileID string, ev gavelapi.IngestEvidenceRequest) (string, error) {
-	body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(ev)
+func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence evidencedto.Evidence) error {
+	body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(evidence))
 	resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, mustUUID(caseFileID), body)
 	if err != nil {
-		return "", fmt.Errorf("ingest evidence: %w", err)
+		return fmt.Errorf("ingest evidence: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", fmt.Errorf("ingest evidence: status %d", resp.StatusCode())
+		return fmt.Errorf("ingest evidence: status %d", resp.StatusCode())
 	}
-	return resp.JSON201.EvidenceId.String(), nil
+	return nil
 }
 
-type SubmitResult struct {
-	CaseFileID string
-	Verdict    VerdictResult
-	Counters   CountersResult
-}
-
-type VerdictResult struct {
-	Outcome     string
-	Rulings     []RulingResult
-	EvaluatedAt time.Time
-}
-
-type RulingResult struct {
-	Subtype string
-	Passed  bool
-	Detail  string
-}
-
-type CountersResult struct {
-	FindingsCount   int
-	CoveragePercent float64
-	NewCount        int
-	ExistingCount   int
-	ResolvedCount   int
-	HasTracking     bool
-}
-
-func (c *Client) FinalizeCaseFileWithVerdict(ctx context.Context, caseFileID string, verdict VerdictResult, counters CountersResult) (*SubmitResult, error) {
-	outcome := gavelapi.VerdictOutcome(verdict.Outcome)
+func (c *Client) Finalize(ctx context.Context, caseFileID string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
 	rulings := make([]gavelapi.Ruling, 0, len(verdict.Rulings))
 	for _, raw := range verdict.Rulings {
 		rulings = append(rulings, gavelapi.Ruling{
@@ -140,7 +101,7 @@ func (c *Client) FinalizeCaseFileWithVerdict(ctx context.Context, caseFileID str
 	}
 	body := gavelapi.FinalizeCaseFileJSONRequestBody{
 		Verdict: gavelapi.Verdict{
-			Outcome:     outcome,
+			Outcome:     gavelapi.VerdictOutcome(verdict.Outcome),
 			Rulings:     &rulings,
 			EvaluatedAt: verdict.EvaluatedAt,
 		},
@@ -153,54 +114,17 @@ func (c *Client) FinalizeCaseFileWithVerdict(ctx context.Context, caseFileID str
 			HasTracking:     counters.HasTracking,
 		},
 	}
-	return c.finalizeCaseFileWithBody(ctx, caseFileID, body)
-}
-
-func (c *Client) finalizeCaseFileWithBody(ctx context.Context, caseFileID string, body gavelapi.FinalizeCaseFileJSONRequestBody) (*SubmitResult, error) {
 	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, mustUUID(caseFileID), body)
 	if err != nil {
-		return nil, fmt.Errorf("finalize: %w", err)
+		return fmt.Errorf("finalize: %w", err)
 	}
 	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("finalize: status %d", resp.StatusCode())
+		return fmt.Errorf("finalize: status %d", resp.StatusCode())
 	}
-	raw := resp.JSON200
-	result := &SubmitResult{
-		CaseFileID: raw.CaseFileId.String(),
-		Verdict: VerdictResult{
-			Outcome:     string(raw.Verdict.Outcome),
-			EvaluatedAt: raw.Verdict.EvaluatedAt,
-		},
-		Counters: CountersResult{
-			FindingsCount:   int(raw.Counters.FindingsCount),
-			CoveragePercent: raw.Counters.CoveragePercent,
-			NewCount:        int(raw.Counters.NewCount),
-			ExistingCount:   int(raw.Counters.ExistingCount),
-			ResolvedCount:   int(raw.Counters.ResolvedCount),
-			HasTracking:     raw.Counters.HasTracking,
-		},
-	}
-	if raw.Verdict.Rulings != nil {
-		for _, rl := range *raw.Verdict.Rulings {
-			result.Verdict.Rulings = append(result.Verdict.Rulings, RulingResult{
-				Subtype: rl.Subtype,
-				Passed:  rl.Passed,
-				Detail:  rl.Detail,
-			})
-		}
-	}
-	return result, nil
+	return nil
 }
 
-type Baseline struct {
-	Fingerprints     []string
-	ArchViolationIDs []string
-
-	ArchViolationsKnown bool
-	HasPrevious         bool
-}
-
-func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*Baseline, error) {
+func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
 	params := &gavelapi.GetProjectBaselineParams{Branch: &branch}
 	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
 	if err != nil {
@@ -211,7 +135,7 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	}
 	payload := resp.JSON200
 	flagged := payload.ArchitectureKnown != nil && *payload.ArchitectureKnown
-	return &Baseline{
+	return &preparebaseline.RemoteBaseline{
 		Fingerprints:        payload.Fingerprints,
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
@@ -219,23 +143,23 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	}, nil
 }
 
-func (c *Client) FilePleading(ctx context.Context, projectKey string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA string) (string, error) {
+func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingFiling) error {
 	body := gavelapi.FileProjectPleadingJSONRequestBody{
-		Number:       int32(number),
-		Title:        title,
-		Petitioner:   petitioner,
-		SourceBranch: sourceBranch,
-		TargetBranch: targetBranch,
-		CommitSha:    commitSHA,
+		Number:       int32(filing.Number),
+		Title:        filing.Title,
+		Petitioner:   filing.Petitioner,
+		SourceBranch: filing.SourceBranch,
+		TargetBranch: filing.TargetBranch,
+		CommitSha:    filing.CommitSHA,
 	}
-	resp, err := c.api.FileProjectPleadingWithResponse(ctx, gavelapi.ProjectKey(projectKey), nil, body)
+	resp, err := c.api.FileProjectPleadingWithResponse(ctx, gavelapi.ProjectKey(filing.Project), nil, body)
 	if err != nil {
-		return "", fmt.Errorf("file pleading: %w", err)
+		return fmt.Errorf("file pleading: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return "", fmt.Errorf("file pleading: status %d", resp.HTTPResponse.StatusCode)
+		return fmt.Errorf("file pleading: status %d", resp.HTTPResponse.StatusCode)
 	}
-	return resp.JSON201.PleadingId.String(), nil
+	return nil
 }
 
 func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
@@ -348,12 +272,7 @@ func (c *Client) ListProjectCaseFiles(ctx context.Context, projectKey string, li
 	return entries, nil
 }
 
-type SourceFile struct {
-	Path    string
-	Content string
-}
-
-func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string, files []SourceFile) error {
+func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string, files []sendtoserver.SourceFile) error {
 	if len(files) == 0 {
 		return nil
 	}

@@ -63,22 +63,14 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	projectRepo := projectmemory.NewProjectRepository()
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
-	findingsParser := stubFindingsParser{}
-	coverageParser := stubCoverageParser{}
-
-	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
-	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
-
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	deps := Deps{
-		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Submit:   submitHandler,
-		Findings: findingsHandler,
-		Coverage: coverageHandler,
+		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Submit: submitHandler,
 	}
 	return deps, projectRepo, baselines
 }
@@ -206,103 +198,6 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	assert.Equal(t, []int{3, 4}, result.PreviousCoverageByFile[0].Uncovered)
 }
 
-func TestCollectEvidenceFiles_WithSARIF(t *testing.T) {
-	collected := collectevidence.Result{
-		RawSARIF: []collectevidence.RawFile{
-			{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)},
-		},
-	}
-
-	got := collectEvidenceFiles(collected, "backend")
-
-	require.Len(t, got, 1)
-	assert.Equal(t, "sarif", got[0].Format)
-	assert.Equal(t, "tool.sarif", got[0].Source)
-}
-
-func TestCollectEvidenceFiles_WithSARIFAndLCOV(t *testing.T) {
-	collected := collectevidence.Result{
-		RawSARIF: []collectevidence.RawFile{
-			{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)},
-		},
-		RawLCOV: []byte("SF:a.go\nend_of_record"),
-	}
-
-	got := collectEvidenceFiles(collected, "backend")
-
-	require.Len(t, got, 2)
-	assert.Equal(t, "sarif", got[0].Format)
-	assert.Equal(t, "lcov", got[1].Format)
-}
-
-func TestCollectEvidenceFiles_EmptyReturnsEmptyFindingsEvidence(t *testing.T) {
-	collected := collectevidence.Result{}
-
-	got := collectEvidenceFiles(collected, "backend")
-
-	require.Len(t, got, 1)
-	assert.Equal(t, "sarif", got[0].Format)
-	assert.Contains(t, got[0].Source, "backend.empty.sarif")
-}
-
-func TestEmptyFindingsEvidence_ProducesValidSARIF(t *testing.T) {
-	got := emptyFindingsEvidence("myproject")
-
-	assert.Equal(t, "sarif", got.Format)
-	assert.Equal(t, "myproject.empty.sarif", got.Source)
-	assert.Contains(t, string(got.Data), `"version":"2.1.0"`)
-}
-
-func TestParseEvidence_SARIF(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{
-		Format: "sarif",
-		Source: "tool.sarif",
-		Data:   []byte(`{"runs":[{"tool":{"driver":{"name":"test"}},"results":[]}]}`),
-	}
-
-	got, err := parseEvidence(context.Background(), deps, file)
-
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	assert.Equal(t, "code_quality", got.Subtype)
-}
-
-func TestParseEvidence_LCOV(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{
-		Format: "lcov",
-		Source: "coverage.lcov",
-		Data:   []byte("SF:a.go\nDA:1,1\nDA:2,0\nend_of_record\n"),
-	}
-
-	got, err := parseEvidence(context.Background(), deps, file)
-
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	assert.Equal(t, "coverage", got.Subtype)
-}
-
-func TestParseEvidence_SourceReturnsNil(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{Format: "source", Source: "source.go", Data: nil}
-
-	got, err := parseEvidence(context.Background(), deps, file)
-
-	require.NoError(t, err)
-	assert.Nil(t, got)
-}
-
-func TestParseEvidence_UnknownFormatReturnsError(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	file := evidenceFile{Format: "xml", Source: "report.xml", Data: []byte("<xml/>")}
-
-	_, err := parseEvidence(context.Background(), deps, file)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unknown evidence format")
-}
-
 func TestRunLocal_SubmitNewCommandError(t *testing.T) {
 	deps, _ := newTestDeps(t)
 
@@ -366,23 +261,6 @@ func TestMapSubmitResult_ExposesToolFailuresWithProvenance(t *testing.T) {
 	require.Len(t, result.ToolFailures, 1)
 	assert.Equal(t, "shellcheck", result.ToolFailures[0].Tool)
 	assert.Equal(t, "bridge", result.ToolFailures[0].Provenance)
-}
-
-func TestParseEvidence_KeepsBridgeProvenanceOfRawSARIF(t *testing.T) {
-	deps, _ := newTestDeps(t)
-	fingerprint, err := finding.NewFingerprintID("fp")
-	require.NoError(t, err)
-	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{results: []parsefind.Parsed{
-		{RuleID: "r", Severity: finding.SeverityWarning, FilePath: "a.sh", Line: 1, FingerprintID: fingerprint},
-	}}})
-	file := evidenceFile{Format: "sarif", Source: "shellcheck", Data: []byte(`{}`), Provenance: "bridge"}
-
-	got, err := parseEvidence(context.Background(), deps, file)
-
-	require.NoError(t, err)
-	require.Len(t, got.Findings, 1)
-	assert.Equal(t, "bridge", got.Findings[0].Provenance)
-	assert.Equal(t, "shellcheck", got.Findings[0].Tool)
 }
 
 func runLocalWithOptions(t *testing.T, opts Options) Result {

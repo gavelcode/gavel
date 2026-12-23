@@ -362,6 +362,7 @@ func (r *Repository) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
+		ORDER BY collected_at, id
 	`, caseFileID)
 	if err != nil {
 		return nil, err
@@ -500,6 +501,7 @@ func (r *Repository) loadCoverageContent(ctx context.Context, evidenceID uuid.UU
 	langRows, err := r.db.QueryContext(ctx, `
 		SELECT language, total_lines, covered_lines
 		FROM coverage_by_language WHERE evidence_id = ?
+		ORDER BY id
 	`, evidenceID)
 	if err != nil {
 		return nil, err
@@ -548,6 +550,7 @@ func (r *Repository) loadArchitectureContent(ctx context.Context, evidenceID uui
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT rule, source_pkg, target_pkg, message
 		FROM architecture_violations WHERE evidence_id = ?
+		ORDER BY id
 	`, evidenceID)
 	if err != nil {
 		return nil, err

@@ -42,7 +42,7 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 		LEFT JOIN evidences e ON f.evidence_id = e.id
 		LEFT JOIN casefiles cf ON cf.id = f.casefile_id
 		LEFT JOIN projects p ON p.id = cf.project_id` + where + `
-		ORDER BY f.created_at DESC
+		ORDER BY f.created_at DESC, f.id
 		LIMIT ? OFFSET ?`
 	dataArgs := append(args, limit, offset)
 
@@ -78,7 +78,7 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, fi
 		LEFT JOIN casefiles cf ON cf.id = f.casefile_id
 		LEFT JOIN projects p ON p.id = cf.project_id
 		WHERE f.casefile_id = ? AND f.file_path = ? AND cf.tenant_id = ?
-		ORDER BY f.line ASC
+		ORDER BY f.line ASC, f.id
 	`, caseFileID, filePath, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list findings by file: %w", err)

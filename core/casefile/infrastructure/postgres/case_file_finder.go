@@ -45,7 +45,7 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 		       c.created_at
 		FROM casefiles c`+join+`
 		`+coverageJoin+where+`
-		ORDER BY c.created_at DESC
+		ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
 	if err != nil {
@@ -142,6 +142,7 @@ func (q *CaseFileFinder) loadEvidenceSummaries(ctx context.Context, caseFileID s
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
+		ORDER BY collected_at, id
 	`, caseFileID)
 	if err != nil {
 		return nil, err

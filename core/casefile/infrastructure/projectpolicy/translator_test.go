@@ -41,7 +41,7 @@ func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {
 	t.Helper()
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.NoError(t, err)
-	project.UpdateGatePolicy(policy, time.Now().UTC())
+	project.EnforceGate(policy, time.Now().UTC())
 	project.ClearEvents()
 	require.NoError(t, w.repo.Save(context.Background(), project))
 	return project
@@ -179,16 +179,6 @@ func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
 	require.NoError(t, err)
 	rule, _ := policy.Gate().RuleForSubtype(evidence.SubtypeCodeQuality)
 	assert.True(t, expected.Equal(rule.Strategy()))
-}
-
-func TestForProjectRejectsRuleWithoutSubtype(t *testing.T) {
-	source, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
-	require.NoError(t, err)
-
-	_, err = newWorld().policyFor(t, source)
-
-	require.Error(t, err)
-	assert.ErrorIs(t, err, evidence.ErrInvalidSubtype)
 }
 
 func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {

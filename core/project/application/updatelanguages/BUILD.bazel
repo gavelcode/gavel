@@ -12,6 +12,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/reviseproject",
+        "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/language",

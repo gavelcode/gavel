@@ -457,7 +457,7 @@ func projectWithCoverageGate(t *testing.T, projectRepo *projectmemory.ProjectRep
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	return project
 }

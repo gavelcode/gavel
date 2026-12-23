@@ -72,3 +72,10 @@ func TestPolicyEqualIsOrderInsensitive(t *testing.T) {
 		})
 	}
 }
+
+func TestNewPolicyRejectsRuleWithoutSubjectOrStrategy(t *testing.T) {
+	_, err := gatepolicy.NewPolicy([]gatepolicy.Rule{{}})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, gatepolicy.ErrInvalidPolicy)
+}

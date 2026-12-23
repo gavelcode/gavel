@@ -135,7 +135,7 @@ func TestExecuteUpdatesBaselineWhenVerdictPasses(t *testing.T) {
 	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
+	project.EnforceGate(gatepolicy.Policy{}, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1"}, 85.0)
@@ -194,7 +194,7 @@ func TestExecuteSeedsBaselineOnFirstFailure(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", []string{"fp-1", "fp-2"}, 85.0)
@@ -227,7 +227,7 @@ func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 	cov := 75.0
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, &cov, nil)
 	gate := mustFailingGate()
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
@@ -315,7 +315,7 @@ func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *tes
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, []string{"a1", "a-resolved"}, nil, nil)
-	project.UpdateGatePolicy(mustFailingGate(), time.Now())
+	project.EnforceGate(mustFailingGate(), time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing", "fp-new"})
@@ -376,7 +376,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, err)
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	now := time.Now().UTC()
@@ -451,7 +451,7 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
 	gate := mustFailingGate()
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
@@ -580,7 +580,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
@@ -612,7 +612,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
@@ -643,7 +643,7 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 75.0)
@@ -674,7 +674,7 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	prevCov := 80.0
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", nil, nil, &prevCov, nil)
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "main", nil, 80.0)
@@ -752,7 +752,7 @@ func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
 
 	project := mustProject(t, "test", "test", "//test/...")
 	gate := mustFailingGate()
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithCoverage(t, project.ID(), "feature-x", []string{"fp-1", "fp-2"}, 85.0)
@@ -786,7 +786,7 @@ func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"original-fp"}, []string{"original-arch"}, nil, nil)
 	gate := mustFailingGate()
-	project.UpdateGatePolicy(gate, time.Now())
+	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "feature-y", []string{"fp-new"})
@@ -813,7 +813,7 @@ func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
 	env := newEnvironment()
 
 	project := mustProject(t, "test", "test", "//test/...")
-	project.UpdateGatePolicy(gatepolicy.Policy{}, time.Now())
+	project.EnforceGate(gatepolicy.Policy{}, time.Now())
 	env.seed(t, project)
 
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
@@ -1367,7 +1367,7 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newEnvironment()
 			project := mustProject(t, "test", "test", "//test/...")
-			project.UpdateGatePolicy(coverageGate(t), time.Now())
+			project.EnforceGate(coverageGate(t), time.Now())
 			env.seed(t, project)
 
 			result := executeUnmeasured(t, project, env, opts...)

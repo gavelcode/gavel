@@ -1,0 +1,65 @@
+package postgres_test
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/project/application/updatelanguages"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
+)
+
+func TestConcurrentUseCasesOnTheSameProjectKeepBothChanges(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	changeGate := updatequalitygate.NewHandler(repo)
+	changeLanguages := updatelanguages.NewHandler(repo)
+
+	for round := 0; round < 10; round++ {
+		created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, fmt.Sprintf("round-%d", round)), projecttest.Name(t, fmt.Sprintf("Round %d", round)), projecttest.TargetPattern(t, "//round/..."))
+		require.NoError(t, err)
+		require.NoError(t, repo.Save(ctx, created))
+
+		gateCommand, err := updatequalitygate.NewCommand(testTenantID.String(), created.ID().String(), updatequalitygate.Input{
+			Rules: []updatequalitygate.RuleInput{{
+				Subtype:  "code_quality",
+				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+			}},
+		})
+		require.NoError(t, err)
+		languagesCommand, err := updatelanguages.NewCommand(testTenantID.String(), created.ID().String(), []string{"go", "java"})
+		require.NoError(t, err)
+
+		start := make(chan struct{})
+		var running sync.WaitGroup
+		errs := make([]error, 2)
+		running.Add(2)
+		go func() {
+			defer running.Done()
+			<-start
+			_, errs[0] = changeGate.Execute(ctx, gateCommand)
+		}()
+		go func() {
+			defer running.Done()
+			<-start
+			_, errs[1] = changeLanguages.Execute(ctx, languagesCommand)
+		}()
+		close(start)
+		running.Wait()
+
+		require.NoError(t, errs[0])
+		require.NoError(t, errs[1])
+		found, err := repo.FindByID(ctx, testTenantID, created.ID())
+		require.NoError(t, err)
+		assert.Len(t, found.GatePolicy().Rules(), 1, "round %d: the gate change survives", round)
+		assert.Len(t, found.Languages(), 2, "round %d: the language change survives", round)
+	}
+}

@@ -621,7 +621,7 @@ func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 
 	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
-	p.UpdateGatePolicy(gate, time.Now())
+	p.EnforceGate(gate, time.Now())
 	return p
 }
 
@@ -1182,7 +1182,7 @@ func projectWithCoverageRule(t *testing.T) projectagg.Project {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 	p := newProject(t, "web", "//apps/web/...")
-	p.UpdateGatePolicy(gate, time.Now())
+	p.EnforceGate(gate, time.Now())
 	return p
 }
 

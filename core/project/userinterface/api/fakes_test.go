@@ -99,6 +99,14 @@ func (r *conflictRepo) FindByKey(ctx context.Context, tenantID tenant.TenantID, 
 	return r.inner.FindByKey(ctx, tenantID, key)
 }
 
+type staleRepo struct {
+	*memproject.ProjectRepository
+}
+
+func (r *staleRepo) Save(_ context.Context, _ aggregates.Project) error {
+	return aggregates.ErrConcurrentUpdate
+}
+
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {

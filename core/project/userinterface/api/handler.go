@@ -129,6 +129,8 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 			return gen.UpdateProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
 			return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.UpdateProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}
@@ -161,6 +163,8 @@ func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProj
 			return gen.UpdateProjectLanguages404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		case apperr.Validation:
 			return gen.UpdateProjectLanguages400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.UpdateProjectLanguages409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}

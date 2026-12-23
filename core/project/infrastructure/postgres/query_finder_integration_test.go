@@ -69,11 +69,8 @@ func TestProjectQueryGetByID(t *testing.T) {
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "detailed"), projecttest.Name(t, "Detailed Project"), projecttest.TargetPattern(t, "//detailed/..."))
 	require.NoError(t, err)
-	project, err = projectagg.ReconstituteProject(
-		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
-	)
-	require.NoError(t, err)
+	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
@@ -250,11 +247,8 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "qg-key"), projecttest.Name(t, "QG Key Project"), projecttest.TargetPattern(t, "//qg/..."))
 	require.NoError(t, err)
-	project, err = projectagg.ReconstituteProject(
-		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
-	)
-	require.NoError(t, err)
+	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	caseFile := newTestCaseFile(t, project.ID(), "qgkey123", "main")
@@ -288,11 +282,8 @@ func TestProjectQueryGetByIDWithoutCasefiles(t *testing.T) {
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "no-cases"), projecttest.Name(t, "No CaseFiles"), projecttest.TargetPattern(t, "//nocase/..."))
 	require.NoError(t, err)
-	project, err = projectagg.ReconstituteProject(
-		project.ID(), testTenantID, project.Key(), project.Name(), project.TargetPattern(),
-		project.DefaultBranch(), []language.Language{java}, qualityGate, nil,
-	)
-	require.NoError(t, err)
+	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 
 	detail, err := query.GetByID(ctx, testTenantID, project.ID().String())

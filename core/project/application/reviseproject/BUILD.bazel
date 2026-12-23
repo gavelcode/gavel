@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "reviseproject",
+    srcs = ["reviser.go"],
+    importpath = "github.com/usegavel/gavel/core/project/application/reviseproject",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/repositories",
+        "//core/project/domain/valueobjects",
+        "//core/shared/application/event",
+    ],
+)
+
+go_test(
+    name = "reviseproject_test",
+    srcs = ["reviser_test.go"],
+    deps = [
+        ":reviseproject",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/domain/valueobjects/language",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

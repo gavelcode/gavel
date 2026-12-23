@@ -33,18 +33,8 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) error
 	}
 	defer func() { _ = transaction.Rollback() }()
 
-	_, err = transaction.ExecContext(ctx, `
-		INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-		    name = excluded.name,
-		    target_pattern = excluded.target_pattern,
-		    default_branch = excluded.default_branch,
-		    updated_at = ?
-	`, project.ID().UUID(), project.Key(), project.Name(),
-		project.TargetPattern(), project.DefaultBranch(), project.TenantID().UUID(), database.Now())
-	if err != nil {
-		return fmt.Errorf("upsert project: %w", err)
+	if err := r.writeProject(ctx, transaction, project); err != nil {
+		return err
 	}
 
 	if err := r.replaceLanguages(ctx, transaction, project); err != nil {
@@ -56,6 +46,37 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) error
 	}
 
 	return transaction.Commit()
+}
+
+func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
+	var result sql.Result
+	var err error
+	if project.Version() == 0 {
+		result, err = transaction.ExecContext(ctx, `
+			INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+			VALUES (?, ?, ?, ?, ?, ?, 1)
+			ON CONFLICT (id) DO NOTHING
+		`, project.ID().UUID(), project.Key(), project.Name(),
+			project.TargetPattern(), project.DefaultBranch(), project.TenantID().UUID())
+	} else {
+		result, err = transaction.ExecContext(ctx, `
+			UPDATE projects
+			SET name = ?, target_pattern = ?, default_branch = ?, updated_at = ?, version = version + 1
+			WHERE id = ? AND tenant_id = ? AND version = ?
+		`, project.Name(), project.TargetPattern(), project.DefaultBranch(), database.Now(),
+			project.ID().UUID(), project.TenantID().UUID(), project.Version())
+	}
+	if err != nil {
+		return fmt.Errorf("upsert project: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("upsert project: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s at version %d", aggregates.ErrConcurrentUpdate, project.ID(), project.Version())
+	}
+	return nil
 }
 
 func (r *Repository) replaceLanguages(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
@@ -100,21 +121,22 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 }
 
 func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE id = ? AND tenant_id = ?", tenantID, id.UUID(), id.String())
+	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?", tenantID, id.UUID(), id.String())
 }
 
 func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name string) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE name = ? AND tenant_id = ?", tenantID, name, name)
+	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE name = ? AND tenant_id = ?", tenantID, name, name)
 }
 
 func (r *Repository) FindByKey(ctx context.Context, tenantID tenant.TenantID, key string) (aggregates.Project, error) {
-	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch FROM projects WHERE key = ? AND tenant_id = ?", tenantID, key, key)
+	return r.findProject(ctx, "SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE key = ? AND tenant_id = ?", tenantID, key, key)
 }
 
 func (r *Repository) findProject(ctx context.Context, query string, tenantID tenant.TenantID, param any, label string) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
-	err := r.db.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch)
+	var version int
+	err := r.db.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, label)
@@ -134,7 +156,19 @@ func (r *Repository) findProject(ctx context.Context, query string, tenantID ten
 		return aggregates.Project{}, fmt.Errorf("load quality gate: %w", err)
 	}
 
-	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, targetPattern, branch, languages, gatePolicy, nil)
+	pattern, err := valueobjects.NewTargetPattern(targetPattern)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
+	}
+	scope, err := valueobjects.NewScope(pattern, nil)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
+	}
+	tooling, err := valueobjects.NewTooling(languages, nil, nil)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
+	}
+	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, branch, scope, tooling, gatePolicy, nil, version)
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}

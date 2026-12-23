@@ -11,9 +11,8 @@ const (
 	EventNameLanguagesUpdated          = "project.languages_updated"
 	EventNameArchitecturePolicyUpdated = "project.architecture_policy_updated"
 	EventNameTargetPatternUpdated      = "project.target_pattern_updated"
-	EventNameExcludePatternsUpdated    = "project.exclude_patterns_updated"
-	EventNameToolSelectionUpdated      = "project.tool_selection_updated"
-	EventNameBridgesUpdated            = "project.bridges_updated"
+	EventNameScopeUpdated              = "project.scope_updated"
+	EventNameToolingUpdated            = "project.tooling_updated"
 )
 
 type QualityGateUpdated struct {
@@ -42,18 +41,18 @@ func (e LanguagesUpdated) EventName() string                 { return EventNameL
 func (e LanguagesUpdated) OccurredAt() time.Time             { return e.occurredAt }
 func (e LanguagesUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
 
-type ToolSelectionUpdated struct {
+type ToolingUpdated struct {
 	projectID  valueobjects.ProjectID
 	occurredAt time.Time
 }
 
-func NewToolSelectionUpdated(projectID valueobjects.ProjectID, occurredAt time.Time) ToolSelectionUpdated {
-	return ToolSelectionUpdated{projectID: projectID, occurredAt: occurredAt}
+func NewToolingUpdated(projectID valueobjects.ProjectID, occurredAt time.Time) ToolingUpdated {
+	return ToolingUpdated{projectID: projectID, occurredAt: occurredAt}
 }
 
-func (e ToolSelectionUpdated) EventName() string                 { return EventNameToolSelectionUpdated }
-func (e ToolSelectionUpdated) OccurredAt() time.Time             { return e.occurredAt }
-func (e ToolSelectionUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
+func (e ToolingUpdated) EventName() string                 { return EventNameToolingUpdated }
+func (e ToolingUpdated) OccurredAt() time.Time             { return e.occurredAt }
+func (e ToolingUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
 
 type TargetPatternUpdated struct {
 	projectID  valueobjects.ProjectID
@@ -68,18 +67,18 @@ func (e TargetPatternUpdated) EventName() string                 { return EventN
 func (e TargetPatternUpdated) OccurredAt() time.Time             { return e.occurredAt }
 func (e TargetPatternUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
 
-type ExcludePatternsUpdated struct {
+type ScopeUpdated struct {
 	projectID  valueobjects.ProjectID
 	occurredAt time.Time
 }
 
-func NewExcludePatternsUpdated(projectID valueobjects.ProjectID, occurredAt time.Time) ExcludePatternsUpdated {
-	return ExcludePatternsUpdated{projectID: projectID, occurredAt: occurredAt}
+func NewScopeUpdated(projectID valueobjects.ProjectID, occurredAt time.Time) ScopeUpdated {
+	return ScopeUpdated{projectID: projectID, occurredAt: occurredAt}
 }
 
-func (e ExcludePatternsUpdated) EventName() string                 { return EventNameExcludePatternsUpdated }
-func (e ExcludePatternsUpdated) OccurredAt() time.Time             { return e.occurredAt }
-func (e ExcludePatternsUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
+func (e ScopeUpdated) EventName() string                 { return EventNameScopeUpdated }
+func (e ScopeUpdated) OccurredAt() time.Time             { return e.occurredAt }
+func (e ScopeUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
 
 type ArchitecturePolicyUpdated struct {
 	projectID  valueobjects.ProjectID
@@ -93,16 +92,3 @@ func NewArchitecturePolicyUpdated(projectID valueobjects.ProjectID, occurredAt t
 func (e ArchitecturePolicyUpdated) EventName() string                 { return EventNameArchitecturePolicyUpdated }
 func (e ArchitecturePolicyUpdated) OccurredAt() time.Time             { return e.occurredAt }
 func (e ArchitecturePolicyUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
-
-type BridgesUpdated struct {
-	projectID  valueobjects.ProjectID
-	occurredAt time.Time
-}
-
-func NewBridgesUpdated(projectID valueobjects.ProjectID, occurredAt time.Time) BridgesUpdated {
-	return BridgesUpdated{projectID: projectID, occurredAt: occurredAt}
-}
-
-func (e BridgesUpdated) EventName() string                 { return EventNameBridgesUpdated }
-func (e BridgesUpdated) OccurredAt() time.Time             { return e.occurredAt }
-func (e BridgesUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }

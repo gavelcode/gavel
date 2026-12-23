@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -327,6 +328,50 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	require.NoError(t, err)
 	_, ok := resp.(gen.UpdateProjectLanguages204Response)
 	assert.True(t, ok, "expected 204 response, got %T", resp)
+}
+
+func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
+	t.Helper()
+	detail := testProjectDetail()
+	inner := memproject.NewProjectRepository()
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	require.NoError(t, err)
+	require.NoError(t, inner.Save(context.Background(), proj))
+	repo := &staleRepo{ProjectRepository: inner}
+	return project.New(project.Deps{
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detailWithID(proj.ID().String())}),
+		CreateProject:            projectcreate.NewHandler(repo),
+		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
+		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
+	})
+}
+
+func TestUpdateProjectQualityGate_ConcurrentChangeReturns409(t *testing.T) {
+	handler := newHandlerOverStaleRepo(t)
+	rule := gen.QualityGateRule{Subtype: "code_quality", Strategy: gen.QualityGateStrategy{Type: "zero_tolerance"}}
+	body := gen.QualityGate{Rules: []gen.QualityGateRule{rule}}
+
+	resp, err := handler.UpdateProjectQualityGate(authContext(), gen.UpdateProjectQualityGateRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.UpdateProjectQualityGate409JSONResponse)
+	require.True(t, ok, "expected 409 response, got %T", resp)
+	assert.Equal(t, int32(http.StatusConflict), conflict.Status)
+}
+
+func TestUpdateProjectLanguages_ConcurrentChangeReturns409(t *testing.T) {
+	handler := newHandlerOverStaleRepo(t)
+	body := gen.UpdateLanguagesRequest{Languages: []string{"go"}}
+
+	resp, err := handler.UpdateProjectLanguages(authContext(), gen.UpdateProjectLanguagesRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.UpdateProjectLanguages409JSONResponse)
+	require.True(t, ok, "expected 409 response, got %T", resp)
+	assert.Equal(t, int32(http.StatusConflict), conflict.Status)
 }
 
 func TestListProjects_FinderError(t *testing.T) {

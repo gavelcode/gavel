@@ -23,6 +23,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
@@ -66,11 +67,13 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	require.NoError(t, err)
 	proj, err := projectagg.ReconstituteProject(
 		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
-		name+"-key", name, pattern, "main",
-		nil, gate, nil,
+		name+"-key", name, "main",
+		scope, projectvo.Tooling{}, gate, nil, 1,
 	)
 	require.NoError(t, err)
 	return proj
@@ -86,11 +89,13 @@ func newProjectWithArchPolicy(t *testing.T, name, pattern string) projectagg.Pro
 	require.NoError(t, err)
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{domainLayer, infraLayer}, []archpolicy.DenyRule{denyRule}, false)
 	require.NoError(t, err)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	require.NoError(t, err)
 	proj, err := projectagg.ReconstituteProject(
 		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
-		name+"-key", name, pattern, "main",
-		nil, gatepolicy.Policy{}, &policy,
+		name+"-key", name, "main",
+		scope, projectvo.Tooling{}, gatepolicy.Policy{}, &policy, 1,
 	)
 	require.NoError(t, err)
 	return proj

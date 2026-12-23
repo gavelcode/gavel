@@ -14,9 +14,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -36,18 +36,18 @@ import (
 const localTenantID = "11111111-1111-1111-1111-111111111111"
 
 type stubFindingsParser struct {
-	results []ingestfind.Parsed
+	results []parsefind.Parsed
 }
 
-func (p stubFindingsParser) Parse(_ context.Context, _ []byte) ([]ingestfind.Parsed, error) {
+func (p stubFindingsParser) Parse(_ context.Context, _ []byte) ([]parsefind.Parsed, error) {
 	return p.results, nil
 }
 
 type stubCoverageParser struct {
-	result ingestcov.Parsed
+	result parsecov.Parsed
 }
 
-func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (ingestcov.Parsed, error) {
+func (p stubCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed, error) {
 	return p.result, nil
 }
 
@@ -66,8 +66,8 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	findingsParser := stubFindingsParser{}
 	coverageParser := stubCoverageParser{}
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
@@ -372,7 +372,7 @@ func TestParseEvidence_KeepsBridgeProvenanceOfRawSARIF(t *testing.T) {
 	deps, _ := newTestDeps(t)
 	fingerprint, err := finding.NewFingerprintID("fp")
 	require.NoError(t, err)
-	deps.Findings = ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": stubFindingsParser{results: []ingestfind.Parsed{
+	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{results: []parsefind.Parsed{
 		{RuleID: "r", Severity: finding.SeverityWarning, FilePath: "a.sh", Line: 1, FingerprintID: fingerprint},
 	}}})
 	file := evidenceFile{Format: "sarif", Source: "shellcheck", Data: []byte(`{}`), Provenance: "bridge"}

@@ -18,8 +18,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -731,14 +731,14 @@ func TestUploadSourceFiles_UploadServerError(t *testing.T) {
 
 type failingFindingsParser struct{}
 
-func (p failingFindingsParser) Parse(_ context.Context, _ []byte) ([]ingestfind.Parsed, error) {
+func (p failingFindingsParser) Parse(_ context.Context, _ []byte) ([]parsefind.Parsed, error) {
 	return nil, fmt.Errorf("parser failed")
 }
 
 type failingCoverageParser struct{}
 
-func (p failingCoverageParser) Parse(_ context.Context, _ []byte) (ingestcov.Parsed, error) {
-	return ingestcov.Parsed{}, fmt.Errorf("coverage parser failed")
+func (p failingCoverageParser) Parse(_ context.Context, _ []byte) (parsecov.Parsed, error) {
+	return parsecov.Parsed{}, fmt.Errorf("coverage parser failed")
 }
 
 func TestSubmitToServer_ParseEvidenceError(t *testing.T) {
@@ -746,7 +746,7 @@ func TestSubmitToServer_ParseEvidenceError(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deps := serverDeps(t, srv.URL)
-	deps.Findings = ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": failingFindingsParser{}})
+	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": failingFindingsParser{}})
 
 	collected := collectevidence.Result{
 		RawSARIF: []collectevidence.RawFile{
@@ -772,7 +772,7 @@ func TestParseEvidence_SARIFNewCommandError(t *testing.T) {
 
 func TestParseEvidence_SARIFExecuteError(t *testing.T) {
 	deps, _ := newTestDeps(t)
-	deps.Findings = ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": failingFindingsParser{}})
+	deps.Findings = parsefind.NewHandler(map[string]parsefind.Parser{"sarif": failingFindingsParser{}})
 
 	file := evidenceFile{Format: "sarif", Source: "tool.sarif", Data: []byte(`{}`)}
 
@@ -792,7 +792,7 @@ func TestParseEvidence_LCOVNewCommandError(t *testing.T) {
 
 func TestParseEvidence_LCOVExecuteError(t *testing.T) {
 	deps, _ := newTestDeps(t)
-	deps.Coverage = ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": failingCoverageParser{}})
+	deps.Coverage = parsecov.NewHandler(map[string]parsecov.Parser{"lcov": failingCoverageParser{}})
 
 	file := evidenceFile{Format: "lcov", Source: "coverage.lcov", Data: []byte("SF:a.go\nDA:1,1\nend_of_record\n")}
 

@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
@@ -37,12 +37,12 @@ func (f *fakeBridgeRunner) RunBridge(_ context.Context, config runner.BridgeConf
 }
 
 type recordingFindingsParser struct {
-	commands []ingestfind.Command
+	commands []parsefind.Query
 }
 
-func (p *recordingFindingsParser) Execute(_ context.Context, cmd ingestfind.Command) (ingestfind.Result, error) {
+func (p *recordingFindingsParser) Execute(_ context.Context, cmd parsefind.Query) (parsefind.Result, error) {
 	p.commands = append(p.commands, cmd)
-	return ingestfind.Result{Evidence: evidencedto.Evidence{
+	return parsefind.Result{Evidence: evidencedto.Evidence{
 		Subtype:  "code_quality",
 		Source:   cmd.Source(),
 		Findings: []evidencedto.Finding{{Tool: cmd.Source(), RuleID: "todo:found", Provenance: cmd.Provenance().String()}},

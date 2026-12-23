@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
@@ -38,11 +38,11 @@ type fakeFindingsParser struct {
 	err         error
 }
 
-func (f *fakeFindingsParser) Execute(_ context.Context, _ ingestfind.Command) (ingestfind.Result, error) {
+func (f *fakeFindingsParser) Execute(_ context.Context, _ parsefind.Query) (parsefind.Result, error) {
 	if f.err != nil {
-		return ingestfind.Result{}, f.err
+		return parsefind.Result{}, f.err
 	}
-	return ingestfind.Result{Evidence: evidencedto.Evidence{Subtype: "code_quality"}}, nil
+	return parsefind.Result{Evidence: evidencedto.Evidence{Subtype: "code_quality"}}, nil
 }
 
 func namedFiles(docs map[string][][]byte) map[string][]runner.SARIFFile {

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 )
 
@@ -37,7 +37,7 @@ type Parser struct {
 	source SourceReader
 }
 
-var _ ingestfindings.Parser = (*Parser)(nil)
+var _ parsefindings.Parser = (*Parser)(nil)
 
 func NewParser(opts ...ParserOption) *Parser {
 	p := &Parser{}
@@ -47,7 +47,7 @@ func NewParser(opts ...ParserOption) *Parser {
 	return p
 }
 
-func (p *Parser) Parse(_ context.Context, data []byte) ([]ingestfindings.Parsed, error) {
+func (p *Parser) Parse(_ context.Context, data []byte) ([]parsefindings.Parsed, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
@@ -57,7 +57,7 @@ func (p *Parser) Parse(_ context.Context, data []byte) ([]ingestfindings.Parsed,
 		return nil, fmt.Errorf("%w: %w", ErrDecodeSARIF, err)
 	}
 
-	var out []ingestfindings.Parsed
+	var out []parsefindings.Parsed
 	seen := make(map[string]int)
 	for _, run := range doc.Runs {
 		toolName := run.Tool.Driver.Name
@@ -92,9 +92,9 @@ func indexRuleLevels(rules []ruleDescriptor) map[string]string {
 	return idx
 }
 
-func toParsed(toolName string, ruleLevels map[string]string, result result, src SourceReader) (ingestfindings.Parsed, error) {
+func toParsed(toolName string, ruleLevels map[string]string, result result, src SourceReader) (parsefindings.Parsed, error) {
 	if strings.TrimSpace(result.RuleID) == "" {
-		return ingestfindings.Parsed{}, fmt.Errorf("%w: missing ruleId", ErrInvalidResult)
+		return parsefindings.Parsed{}, fmt.Errorf("%w: missing ruleId", ErrInvalidResult)
 	}
 
 	level := result.Level
@@ -107,10 +107,10 @@ func toParsed(toolName string, ruleLevels map[string]string, result result, src 
 	fpValue := extractFingerprintValue(result, toolName, filePath, line, src)
 	fingerprint, err := finding.NewFingerprintID(fpValue)
 	if err != nil {
-		return ingestfindings.Parsed{}, fmt.Errorf("fingerprint: %w", err)
+		return parsefindings.Parsed{}, fmt.Errorf("fingerprint: %w", err)
 	}
 
-	return ingestfindings.Parsed{
+	return parsefindings.Parsed{
 		RuleID:        result.RuleID,
 		Severity:      severity,
 		FilePath:      filePath,

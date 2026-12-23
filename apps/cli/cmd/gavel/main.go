@@ -13,10 +13,10 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
+	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -61,8 +61,8 @@ func main() {
 	sarifParser := sarif.NewParser(sarifOpts...)
 	lcovParser := lcov.NewParser()
 
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser})
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser})
 
 	logLevel := new(slog.LevelVar)
 	logLevel.Set(slog.LevelWarn)
@@ -72,7 +72,7 @@ func main() {
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
-	nccHandler := ingestncc.NewHandler(lcovParser)
+	nccHandler := measurenewcode.NewHandler(lcovParser)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)

@@ -11,9 +11,9 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
+	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
@@ -81,9 +81,9 @@ func newHandlerWith(findings *fakeFindingsCollector, opts ...collectevidence.Han
 	lcovParser := lcov.NewParser()
 	return collectevidence.NewHandler(
 		findings, &fakeCoverageCollector{}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 		opts...,
 	)
 }
@@ -91,9 +91,9 @@ func newHandlerWith(findings *fakeFindingsCollector, opts ...collectevidence.Han
 func newHandler(findings *fakeFindingsCollector, coverage *fakeCoverageCollector, arch *fakeArchCollector) *collectevidence.Handler {
 	sarifParser := sarif.NewParser()
 	lcovParser := lcov.NewParser()
-	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser})
-	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser})
-	nccHandler := ingestncc.NewHandler(lcovParser)
+	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser})
+	nccHandler := measurenewcode.NewHandler(lcovParser)
 
 	return collectevidence.NewHandler(
 		findings, coverage, arch,
@@ -384,9 +384,9 @@ func TestExecute_WithScopedTargets_PassesToCollectors(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		capturing, &fakeCoverageCollector{}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 	)
 
 	scoped := []string{"//core/domain:model", "//core/application:app"}
@@ -408,9 +408,9 @@ func TestExecute_WithBazelConfigs_PassesToCollectors(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		capturing, &fakeCoverageCollector{}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 	)
 
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil,
@@ -434,9 +434,9 @@ func TestExecute_WithChangedLinesSource_InvokesNCC(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: lcovData}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 		collectevidence.WithChangedLinesSource(cls),
 	)
 
@@ -456,9 +456,9 @@ func TestExecute_WithPerLineParser_PopulatesCoverageByFile(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: lcovData}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 		collectevidence.WithPerLineParser(lcovParser),
 	)
 
@@ -543,9 +543,9 @@ func TestExecute_NilFindingsCollector(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		nil, &fakeCoverageCollector{}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 	)
 
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
@@ -561,9 +561,9 @@ func TestExecute_NilCoverageCollector(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, nil, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 	)
 
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
@@ -579,9 +579,9 @@ func TestExecute_NilArchCollector(t *testing.T) {
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{}, nil,
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 	)
 
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
@@ -600,9 +600,9 @@ func TestExecute_CoverageByFileParserError(t *testing.T) {
 	failParser := &fakePerLineParser{err: errors.New("parse failed")}
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: lcovData}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarifParser}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 		collectevidence.WithPerLineParser(failParser),
 	)
 
@@ -764,9 +764,9 @@ func executeWithChangedLines(t *testing.T, cls *fakeChangedLinesSource) (collect
 	lcovParser := lcov.NewParser()
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
-		ingestncc.NewHandler(lcovParser),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
+		measurenewcode.NewHandler(lcovParser),
 		collectevidence.WithChangedLinesSource(cls),
 	)
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
@@ -807,9 +807,9 @@ func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
 func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
 	handler := collectevidence.NewHandler(
 		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
-		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
-		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcov.NewParser()}),
-		ingestncc.NewHandler(failingPerLineParser{}),
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcov.NewParser()}),
+		measurenewcode.NewHandler(failingPerLineParser{}),
 		collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{lines: map[string][]int{"main.go": {1}}}),
 	)
 	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)

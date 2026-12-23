@@ -5,8 +5,8 @@ import (
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -33,8 +33,8 @@ type StructureVerifier interface {
 type WorkspaceResolver func() (string, error)
 
 type deps struct {
-	findings         *ingestfind.Handler
-	coverage         *ingestcov.Handler
+	findings         *parsefind.Handler
+	coverage         *parsecov.Handler
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	loadWorkspace    *loadgavelspace.Handler

@@ -6,24 +6,22 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
+	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 )
-
-const percentageMultiplier = 100
 
 type Handler struct {
 	findings      FindingsCollector
 	coverage      CoverageCollector
 	architecture  ArchitectureCollector
-	ingestFind    *ingestfind.Handler
-	ingestCov     *ingestcov.Handler
-	ingestNCC     *ingestncc.Handler
+	parseFindings    *parsefind.Handler
+	parseCoverage     *parsecov.Handler
+	measureNewCode     *measurenewcode.Handler
 	changedLines  ChangedLinesSource
-	perLine       ingestncc.PerLineParser
+	perLine       measurenewcode.PerLineParser
 	toolExecution ToolExecutionParser
 	bridges       BridgeCollector
 	batcher       Batcher
@@ -35,7 +33,7 @@ func WithChangedLinesSource(cls ChangedLinesSource) HandlerOption {
 	return func(h *Handler) { h.changedLines = cls }
 }
 
-func WithPerLineParser(p ingestncc.PerLineParser) HandlerOption {
+func WithPerLineParser(p measurenewcode.PerLineParser) HandlerOption {
 	return func(h *Handler) { h.perLine = p }
 }
 
@@ -55,18 +53,18 @@ func NewHandler(
 	findings FindingsCollector,
 	coverage CoverageCollector,
 	architecture ArchitectureCollector,
-	ingestFind *ingestfind.Handler,
-	ingestCov *ingestcov.Handler,
-	ingestNCC *ingestncc.Handler,
+	parseFindings *parsefind.Handler,
+	parseCoverage *parsecov.Handler,
+	measureNewCode *measurenewcode.Handler,
 	opts ...HandlerOption,
 ) *Handler {
 	handler := &Handler{
 		findings:     findings,
 		coverage:     coverage,
 		architecture: architecture,
-		ingestFind:   ingestFind,
-		ingestCov:    ingestCov,
-		ingestNCC:    ingestNCC,
+		parseFindings:   parseFindings,
+		parseCoverage:    parseCoverage,
+		measureNewCode:    measureNewCode,
 	}
 	for _, o := range opts {
 		o(handler)
@@ -186,7 +184,7 @@ type newCodeOutcome struct {
 }
 
 func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
-	if cmd.Quick() || rawLCOV == nil || h.ingestNCC == nil || h.changedLines == nil {
+	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
 	changed, known := h.knownChangedLines(ctx, cmd)
@@ -196,11 +194,11 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	if len(changed) == 0 {
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := ingestncc.NewCommand(rawLCOV, changed)
+	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed)
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
-	nccRes, err := h.ingestNCC.Execute(ctx, nccCmd)
+	nccRes, err := h.measureNewCode.Execute(ctx, nccCmd)
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
@@ -267,25 +265,17 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []st
 		return 0, nil, collected.Warning, collected.Tests, nil
 	}
 
-	covCmd, err := ingestcov.NewCommand(data, "lcov", "bazel")
+	covCmd, err := parsecov.NewQuery(data, "lcov", "bazel")
 	if err != nil {
 		return 0, nil, CoverageWarningNone, TestsNotRun, err
 	}
-	covRes, err := h.ingestCov.Execute(ctx, covCmd)
+	covRes, err := h.parseCoverage.Execute(ctx, covCmd)
 	if err != nil {
 		return 0, nil, CoverageWarningNone, TestsNotRun, err
 	}
 
-	var percent float64
-	if covRes.Evidence.Coverage != nil {
-		total := covRes.Evidence.Coverage.TotalLines
-		covered := covRes.Evidence.Coverage.CoveredLines
-		if total > 0 {
-			percent = float64(covered) / float64(total) * percentageMultiplier
-		}
-	}
 	*evidences = append(*evidences, covRes.Evidence)
-	return percent, data, collected.Warning, collected.Tests, nil
+	return covRes.Percent, data, collected.Warning, collected.Tests, nil
 }
 
 func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, error) {

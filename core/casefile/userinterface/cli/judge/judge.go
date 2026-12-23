@@ -13,8 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
@@ -41,8 +41,8 @@ type Runner struct {
 }
 
 func NewRunner(
-	findings *ingestfind.Handler,
-	coverage *ingestcov.Handler,
+	findings *parsefind.Handler,
+	coverage *parsecov.Handler,
 	submitHandler *submit.Handler,
 	collectEvHandler *collectevidence.Handler,
 	loadWsHandler *loadgavelspace.Handler,

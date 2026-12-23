@@ -9,14 +9,14 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
+	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 type Parser struct{}
 
-var _ ingestcoverage.Parser = (*Parser)(nil)
+var _ parsecoverage.Parser = (*Parser)(nil)
 
 func NewParser() *Parser {
 	return &Parser{}
@@ -26,21 +26,21 @@ func (p *Parser) ParsePerLine(data []byte) (map[string]map[int]int, error) {
 	return ParsePerLine(data)
 }
 
-func (p *Parser) Parse(_ context.Context, data []byte) (ingestcoverage.Parsed, error) {
+func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, error) {
 	if len(data) == 0 {
-		return ingestcoverage.Parsed{}, nil
+		return parsecoverage.Parsed{}, nil
 	}
 
 	perLine, err := ParsePerLine(data)
 	if err != nil {
-		return ingestcoverage.Parsed{}, err
+		return parsecoverage.Parsed{}, err
 	}
 
 	totalLines, coveredLines, langAccum, langOrder := tallyFromPerLine(perLine)
 
 	suppTotal, suppCovered, suppLangs, suppOrder, err := supplementFromLFLH(data, perLine)
 	if err != nil {
-		return ingestcoverage.Parsed{}, err
+		return parsecoverage.Parsed{}, err
 	}
 	totalLines += suppTotal
 	coveredLines += suppCovered
@@ -48,10 +48,10 @@ func (p *Parser) Parse(_ context.Context, data []byte) (ingestcoverage.Parsed, e
 
 	byLanguage, err := buildLanguageStats(langAccum, langOrder)
 	if err != nil {
-		return ingestcoverage.Parsed{}, err
+		return parsecoverage.Parsed{}, err
 	}
 
-	return ingestcoverage.Parsed{
+	return parsecoverage.Parsed{
 		TotalLines:   totalLines,
 		CoveredLines: coveredLines,
 		ByLanguage:   byLanguage,

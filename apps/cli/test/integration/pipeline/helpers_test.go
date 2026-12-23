@@ -13,9 +13,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -61,10 +61,10 @@ func newLocalFixture(t *testing.T) localFixture {
 	sarifParser := sarif.NewParser()
 	lcovParser := lcov.NewParser()
 
-	findingsH := ingestfind.NewHandler(map[string]ingestfind.Parser{
+	findingsH := parsefind.NewHandler(map[string]parsefind.Parser{
 		"sarif": sarifParser,
 	})
-	coverageH := ingestcov.NewHandler(map[string]ingestcov.Parser{
+	coverageH := parsecov.NewHandler(map[string]parsecov.Parser{
 		"lcov": lcovParser,
 	})
 

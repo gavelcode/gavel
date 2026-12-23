@@ -13,9 +13,9 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -56,8 +56,8 @@ func newFileFixture(t *testing.T) fileFixture {
 		deps: pipeline.Deps{
 			Log:      slog.Default(),
 			Submit:   submit.NewHandler(createCF, ingestEv, finalizeH),
-			Findings: ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
-			Coverage: ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcov.NewParser()}),
+			Findings: parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+			Coverage: parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcov.NewParser()}),
 		},
 		baselines: baselines,
 		projRepo:  projRepo,

@@ -9,8 +9,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 )
 
@@ -193,7 +193,7 @@ func emptyFindingsEvidence(projectName string) evidenceFile {
 func parseEvidence(ctx context.Context, deps Deps, file evidenceFile) (*evidencedto.Evidence, error) {
 	switch file.Format {
 	case "sarif":
-		cmd, err := ingestfind.NewCommand(file.Data, "sarif", file.Source, "code_quality")
+		cmd, err := parsefind.NewQuery(file.Data, "sarif", file.Source, "code_quality")
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +207,7 @@ func parseEvidence(ctx context.Context, deps Deps, file evidenceFile) (*evidence
 		}
 		return &res.Evidence, nil
 	case "lcov":
-		cmd, err := ingestcov.NewCommand(file.Data, "lcov", file.Source)
+		cmd, err := parsecov.NewQuery(file.Data, "lcov", file.Source)
 		if err != nil {
 			return nil, err
 		}

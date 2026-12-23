@@ -8,8 +8,8 @@ import (
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
-	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
-	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
+	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
+	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
@@ -32,8 +32,8 @@ type Deps struct {
 	Logger            *slog.Logger
 	LogLevel          *slog.LevelVar
 
-	FindingsHandler    *ingestfind.Handler
-	CoverageHandler    *ingestcov.Handler
+	FindingsHandler    *parsefind.Handler
+	CoverageHandler    *parsecov.Handler
 	SubmitHandler      *submit.Handler
 	CollectEvHandler   *collectevidence.Handler
 	LoadWsHandler      *loadgavelspace.Handler

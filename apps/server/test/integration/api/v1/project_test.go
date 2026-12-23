@@ -128,9 +128,14 @@ func TestListProjectPleadings_Empty(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 }
 
-func TestFileProjectPleading_RequiresIngestScope(t *testing.T) {
+func TestFileProjectPleading_RequiresAdminSessionOrIngestToken(t *testing.T) {
 	fixture := newTestFixture(t)
+	viewer := fixture.loginCookie(t, viewerEmail, viewerPassword)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+
+	viewerSession := fixture.call(http.MethodPost, "/projects/core/pleadings", func(req *http.Request) { req.AddCookie(viewer) })
+	require.Equal(t, http.StatusForbidden, viewerSession.Code)
+
 	withToken := func(secret string) credential {
 		return func(req *http.Request) { req.Header.Set("Authorization", "Bearer "+secret) }
 	}

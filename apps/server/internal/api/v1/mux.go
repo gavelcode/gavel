@@ -70,7 +70,12 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)
 			ingest.Post("/casefiles/{id}/finalize", wrap.FinalizeCaseFile)
 			ingest.Post("/projects/{key}/source", wrap.UploadProjectSource)
-			ingest.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
+		})
+
+		authed.Group(func(pullRequest chi.Router) {
+			pullRequest.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeIngest.String(), user.RoleAdmin.String()))
+			pullRequest.Use(httpx.MaxBody(maxIngestBodyBytes))
+			pullRequest.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
 		})
 
 		authed.Group(func(projectSync chi.Router) {

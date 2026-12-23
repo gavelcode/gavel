@@ -57,8 +57,9 @@
   `admin` scope; `POST /me/tokens`, `DELETE /me/tokens/{id}` and
   `POST /me/password` need a session or a token with the `admin` scope; only
   administrators may create tokens with the `admin` or `project_sync` scope.
-  Filing a pleading (`POST /projects/{key}/pleadings`) now needs the `ingest`
-  scope, so a CI job needs only `ingest` and `project_sync`. **Action
+  An API token files a pleading (`POST /projects/{key}/pleadings`) with the
+  `ingest` scope, so a CI job needs only `ingest` and `project_sync`; sessions
+  still need the administrator role. **Action
   required:** administration scripts that use a token need one with the
   `admin` scope; review existing tokens, which are not migrated.
 - **Fixed: the stored quality gate keeps `min_resolved` and `min_delta`.**

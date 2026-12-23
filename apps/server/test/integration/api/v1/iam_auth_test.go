@@ -163,6 +163,7 @@ const (
 	authenticated
 	ingest
 	projectSync
+	pullRequest
 	credentials
 	administrator
 )
@@ -191,7 +192,7 @@ var routePermissions = map[string]level{
 	"POST /projects/{key}/source":      ingest,
 	"PUT /projects/{key}/quality-gate": administrator,
 	"PUT /projects/{key}/languages":    administrator,
-	"POST /projects/{key}/pleadings":   ingest,
+	"POST /projects/{key}/pleadings":   pullRequest,
 	"GET /pleadings":                   authenticated,
 	"GET /pleadings/{id}":              authenticated,
 	"PATCH /pleadings/{id}":            administrator,
@@ -229,6 +230,8 @@ func (l level) allows(who caller) bool {
 		return who.session || who.scope == "ingest"
 	case projectSync:
 		return (who.session && who.role == scopeAdmin) || who.scope == "project_sync"
+	case pullRequest:
+		return (who.session && who.role == scopeAdmin) || who.scope == "ingest"
 	case credentials:
 		return who.session || who.scope == scopeAdmin
 	case administrator:
@@ -266,7 +269,7 @@ func TestEveryRouteDeclaresItsPermissions(t *testing.T) {
 
 	assert.Empty(t, undeclared, "these routes have no entry in routePermissions (iam_auth_test.go): "+
 		"add one line per route with the lowest level that may call it "+
-		"(open, authenticated, ingest, projectSync, credentials or administrator); "+
+		"(open, authenticated, ingest, projectSync, pullRequest, credentials or administrator); "+
 		"the permission table then checks it against every kind of caller")
 	assert.Empty(t, stale, "these entries in routePermissions match no route of the mux: remove them")
 }

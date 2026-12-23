@@ -199,7 +199,7 @@ func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithAnEmptyArchitecture
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
 
-	stored.ApplyVerdict(failed, standing.New(standing.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()))
+	stored.ApplyVerdict(failed, standing.New(standing.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()), time.Time{})
 	require.NoError(t, repo.Save(context.Background(), stored))
 
 	assert.Equal(t, "", env.read(t, "architecture"))
@@ -321,7 +321,7 @@ func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	cleared, err := baseline.Reconstitute(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp1"}, nil), loaded.Version())
+	cleared, err := baseline.Reconstitute(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp1"}, nil), time.Time{}, loaded.Version())
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), cleared))
 

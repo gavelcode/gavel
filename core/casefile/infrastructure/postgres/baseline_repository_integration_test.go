@@ -194,7 +194,7 @@ func TestBaselineRepositoryUpdateClearsCoverageWhenTheNewStandingHasNone(t *test
 	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), coverageOf(t, 70, fileOf(t, "a.go", []int{1}, nil))))
 	loaded := loadBaseline(t, repo, project, "main")
 
-	cleared, err := baseline.Reconstitute(loaded.TenantID(), loaded.ProjectID(), loaded.Branch(), standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()), loaded.Version())
+	cleared, err := baseline.Reconstitute(loaded.TenantID(), loaded.ProjectID(), loaded.Branch(), standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}, loaded.Version())
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), cleared))
 
@@ -225,7 +225,7 @@ func TestBaselineRepositoryRejectsAnUpdateFromAnotherTenant(t *testing.T) {
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
 	seedBaseline(t, repo, project, "main", standing.New(standing.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
-	foreign, err := baseline.Reconstitute(tenant.NewTenantID(uuid.New()), project.ID(), branchOf(t, "main"), standing.New(standing.KnownFindings([]string{"hijack"}), standing.UnknownViolations(), standing.Unmeasured()), 1)
+	foreign, err := baseline.Reconstitute(tenant.NewTenantID(uuid.New()), project.ID(), branchOf(t, "main"), standing.New(standing.KnownFindings([]string{"hijack"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{}, 1)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), foreign)

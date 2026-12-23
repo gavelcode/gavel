@@ -13,6 +13,7 @@ go_library(
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/domain/valueobjects/verdict",
         "//core/casefile/infrastructure/memory",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",

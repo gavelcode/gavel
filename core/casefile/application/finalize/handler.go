@@ -159,7 +159,7 @@ func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Co
 		return false
 	}
 	current := h.currentStanding(ctx, observed, cmd)
-	seeded := h.recordBaseline(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch, judged, current, reference)
+	seeded := h.recordBaseline(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch, run.caseFile.StartedAt(), judged, current, reference)
 	return seeded && !delta.HasPrevious
 }
 

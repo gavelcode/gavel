@@ -83,11 +83,29 @@ func measuring(fingerprints ...string) standing.Standing {
 
 func record(t *testing.T, repository *scriptedBaselines, branch string, judged verdict.Result, current, reference standing.Standing) (casefilevo.BaselineRecording, error) {
 	t.Helper()
-	recording, err := services.RecordBaseline(context.Background(), repository, testTenant, testProject, casefiletest.Branch(t, branch), casefiletest.Branch(t, "main"), judged, current, reference)
+	recording, err := services.RecordBaseline(context.Background(), repository, testTenant, testProject, casefiletest.Branch(t, branch), casefiletest.Branch(t, "main"), time.Time{}, judged, current, reference)
 	if err != nil {
 		return recording, fmt.Errorf("record: %w", err)
 	}
 	return recording, nil
+}
+
+func recordAt(t *testing.T, repository *scriptedBaselines, branch string, startedAt time.Time, judged verdict.Result, current standing.Standing) {
+	t.Helper()
+	_, err := services.RecordBaseline(context.Background(), repository, testTenant, testProject, casefiletest.Branch(t, branch), casefiletest.Branch(t, "main"), startedAt, judged, current, standing.Standing{})
+	require.NoError(t, err)
+}
+
+func TestRecordBaselineDoesNotGoBackInTimeWhenAnEarlierRunIsJudgedLater(t *testing.T) {
+	repository := newScriptedBaselines()
+	earlier := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	casefiletest.SeedBaseline(t, repository, testTenant, testProject, "main", measuring("x"))
+
+	recordAt(t, repository, "main", earlier.Add(time.Hour), passed(t), measuring())
+	recordAt(t, repository, "main", earlier, passed(t), measuring("x"))
+
+	stored := casefiletest.LoadBaseline(t, repository, testTenant, testProject, "main")
+	assert.Empty(t, stored.Standing().Fingerprints())
 }
 
 func TestRecordBaselineRecordsNothingWhenTheAnalysisDidNotComplete(t *testing.T) {

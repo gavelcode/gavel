@@ -1,6 +1,7 @@
 package memory_test
 
 import (
+	"time"
 	"context"
 	"testing"
 
@@ -135,7 +136,7 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 
 func TestBaselineRepositoryRejectsAnUpdateOfAMissingBaseline(t *testing.T) {
 	repo := memory.NewBaselineRepository()
-	stored, err := baseline.Reconstitute(testTenantID, baselineProject, baselineBranch(t, "main"), standing.Standing{}, 3)
+	stored, err := baseline.Reconstitute(testTenantID, baselineProject, baselineBranch(t, "main"), standing.Standing{}, time.Time{}, 3)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), stored)

@@ -1,6 +1,7 @@
 package finalize
 
 import (
+	"time"
 	"context"
 	"errors"
 	"fmt"
@@ -91,12 +92,13 @@ func (h *Handler) recordBaseline(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
 	branch, defaultBranch casefilevo.Branch,
+	startedAt time.Time,
 	result verdict.Result,
 	current standing.Standing,
 	reference standing.Standing,
 ) bool {
 	for attempt := 0; attempt < maxBaselineAttempts; attempt++ {
-		recording, err := services.RecordBaseline(ctx, h.baselines, tenantID, projectID, branch, defaultBranch, result, current, reference)
+		recording, err := services.RecordBaseline(ctx, h.baselines, tenantID, projectID, branch, defaultBranch, startedAt, result, current, reference)
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
 			continue
 		}

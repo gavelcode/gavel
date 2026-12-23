@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
@@ -20,6 +21,7 @@ func RecordBaseline(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
 	branch, defaultBranch casefilevo.Branch,
+	startedAt time.Time,
 	judged verdict.Result,
 	current, reference standing.Standing,
 ) (casefilevo.BaselineRecording, error) {
@@ -28,12 +30,12 @@ func RecordBaseline(
 	}
 	own, err := baselines.FindByBranch(ctx, tenantID, projectID, branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
-		return seedBranch(ctx, baselines, tenantID, projectID, branch, defaultBranch, current, reference)
+		return seedBranch(ctx, baselines, tenantID, projectID, branch, defaultBranch, startedAt, current, reference)
 	}
 	if err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
 	}
-	own.ApplyVerdict(judged, current)
+	own.ApplyVerdict(judged, current, startedAt)
 	if err := baselines.Save(ctx, own); err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
@@ -46,10 +48,11 @@ func seedBranch(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
 	branch, defaultBranch casefilevo.Branch,
+	startedAt time.Time,
 	current, reference standing.Standing,
 ) (casefilevo.BaselineRecording, error) {
 	first := current.KeepingViolationsOf(reference).KeepingCoverageOf(reference)
-	seed, err := baseline.Seed(tenantID, projectID, branch, first)
+	seed, err := baseline.SeedFromRun(tenantID, projectID, branch, first, startedAt)
 	if err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
 	}
@@ -59,7 +62,7 @@ func seedBranch(
 	if branch.Equal(defaultBranch) {
 		return casefilevo.NewBaselineRecording(true, false, nil), nil
 	}
-	seeded, failure := seedDefaultBranch(ctx, baselines, tenantID, projectID, defaultBranch, first)
+	seeded, failure := seedDefaultBranch(ctx, baselines, tenantID, projectID, defaultBranch, startedAt, first)
 	return casefilevo.NewBaselineRecording(true, seeded, failure), nil
 }
 
@@ -69,6 +72,7 @@ func seedDefaultBranch(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
 	defaultBranch casefilevo.Branch,
+	startedAt time.Time,
 	first standing.Standing,
 ) (bool, error) {
 	_, err := baselines.FindByBranch(ctx, tenantID, projectID, defaultBranch)
@@ -78,7 +82,7 @@ func seedDefaultBranch(
 	if !errors.Is(err, baseline.ErrBaselineNotFound) {
 		return false, fmt.Errorf("load baseline of %s: %w", defaultBranch, err)
 	}
-	seed, err := baseline.Seed(tenantID, projectID, defaultBranch, first)
+	seed, err := baseline.SeedFromRun(tenantID, projectID, defaultBranch, first, startedAt)
 	if err != nil {
 		return false, fmt.Errorf("seed baseline of %s: %w", defaultBranch, err)
 	}

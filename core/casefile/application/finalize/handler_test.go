@@ -1692,3 +1692,32 @@ func addEmptyFindingsEvidence(t *testing.T, caseF *casefileagg.CaseFile) {
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(ev, now))
 }
+
+func startedAt(t *testing.T, caseF casefileagg.CaseFile, started time.Time) casefileagg.CaseFile {
+	t.Helper()
+	earlier, err := casefileagg.ReconstituteCaseFile(caseF.ID(), testTenant, caseF.ProjectID(), caseF.CommitSHA(), caseF.Branch(), started, caseF.Evidences(), nil, false, 1)
+	require.NoError(t, err)
+	return earlier
+}
+
+func TestExecuteARunThatStartedBeforeTheLastRecordedOneDoesNotMoveTheBaselineBack(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"x"}, nil, nil, nil)
+	env.seed(t, project)
+	fixed := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	addEmptyFindingsEvidence(t, &fixed)
+	stale := startedAt(t, mustCaseFileWithFindings(t, project.ID(), "main", []string{"x"}), time.Now().UTC().Add(-time.Hour))
+	require.NoError(t, cfRepo.Save(context.Background(), fixed))
+	require.NoError(t, cfRepo.Save(context.Background(), stale))
+
+	for _, caseF := range []casefileagg.CaseFile{fixed, stale} {
+		cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+		require.NoError(t, err)
+		_, err = newHandler(cfRepo, env).Execute(context.Background(), cmd)
+		require.NoError(t, err)
+	}
+
+	assert.Empty(t, env.loaded(t, project, "main").Standing().Fingerprints())
+}

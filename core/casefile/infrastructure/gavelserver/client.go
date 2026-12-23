@@ -351,18 +351,44 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	return out
 }
 
+const maxRunsPerRequest = 200
+
 func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]listserverruns.RunView, error) {
+	if limit <= 0 {
+		runs, _, err := c.listRunsPage(ctx, projectKey, limit, nil)
+		return runs, err
+	}
+	runs := make([]listserverruns.RunView, 0, min(limit, maxRunsPerRequest))
+	var cursor *string
+	for len(runs) < limit {
+		page, next, err := c.listRunsPage(ctx, projectKey, min(limit-len(runs), maxRunsPerRequest), cursor)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, page...)
+		if len(page) == 0 || next == nil || *next == "" || (cursor != nil && *cursor == *next) {
+			break
+		}
+		cursor = next
+	}
+	if len(runs) > limit {
+		runs = runs[:limit]
+	}
+	return runs, nil
+}
+
+func (c *Client) listRunsPage(ctx context.Context, projectKey string, limit int, cursor *string) ([]listserverruns.RunView, *string, error) {
 	lim := gavelapi.Limit(limit)
-	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim}
+	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim, Cursor: cursor}
 	resp, err := c.api.ListProjectCaseFilesWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
 	if err != nil {
-		return nil, fmt.Errorf("list project casefiles: %w", err)
+		return nil, nil, fmt.Errorf("list project casefiles: %w", err)
 	}
 	if resp.StatusCode() == http.StatusForbidden {
-		return nil, fmt.Errorf("list project casefiles: status 403%s: %w", problemText(resp.Body), listserverruns.ErrForbidden)
+		return nil, nil, fmt.Errorf("list project casefiles: status 403%s: %w", problemText(resp.Body), listserverruns.ErrForbidden)
 	}
 	if resp.JSON200 == nil {
-		return nil, fmt.Errorf("list project casefiles: status %d", resp.StatusCode())
+		return nil, nil, fmt.Errorf("list project casefiles: status %d", resp.StatusCode())
 	}
 	runs := make([]listserverruns.RunView, 0, len(resp.JSON200.Items))
 	for _, caseF := range resp.JSON200.Items {
@@ -377,7 +403,7 @@ func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]
 			CreatedAt:        caseF.CreatedAt,
 		})
 	}
-	return runs, nil
+	return runs, resp.JSON200.NextCursor, nil
 }
 
 func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string, files []sendtoserver.SourceFile) error {

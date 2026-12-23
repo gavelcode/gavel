@@ -20,6 +20,7 @@ type gavelspaceStore struct {
 	byName    map[string]aggregates.Gavelspace
 	createdAt map[string]time.Time
 	clock     func() time.Time
+	limits    *limitRecorder
 }
 
 func newGavelspaceStore(clock func() time.Time) *gavelspaceStore {
@@ -52,6 +53,7 @@ func (s *gavelspaceStore) FindByName(_ context.Context, _ tenant.TenantID, name 
 }
 
 func (s *gavelspaceStore) List(_ context.Context, _ tenant.TenantID, limit, offset int) ([]gslist.GavelspaceSummary, int, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	names := make([]string, 0, len(s.byName))

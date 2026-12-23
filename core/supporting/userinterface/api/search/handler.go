@@ -36,10 +36,7 @@ func (h *Handler) Search(ctx context.Context, req gen.SearchRequestObject) (gen.
 	if strings.TrimSpace(query) == "" {
 		return gen.Search200JSONResponse{Results: []gen.SearchResult{}}, nil
 	}
-	limit := defaultLimit
-	if req.Params.Limit != nil && *req.Params.Limit > 0 {
-		limit = *req.Params.Limit
-	}
+	limit := httpx.PageLimit(req.Params.Limit, defaultLimit)
 	searchRequest, err := searchquery.NewQuery(principal.TenantID, query, limit)
 	if err != nil {
 		return nil, err

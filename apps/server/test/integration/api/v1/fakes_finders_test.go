@@ -31,6 +31,7 @@ type projectStore struct {
 	byID    map[string]*projectgetbykey.ProjectDetail
 	created map[string]time.Time
 	clock   func() time.Time
+	limits  *limitRecorder
 }
 
 func newProjectStore(clock func() time.Time) *projectStore {
@@ -63,6 +64,7 @@ func (s *projectStore) GetByKey(_ context.Context, _ tenant.TenantID, key string
 }
 
 func (s *projectStore) List(_ context.Context, _ tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keys := make([]string, 0, len(s.byKey))
@@ -99,6 +101,7 @@ type casefileStore struct {
 	byID      map[string]*casefileget.CaseFileDetail
 	byProject map[string][]string
 	findings  []findinglist.FindingView
+	limits    *limitRecorder
 }
 
 func newCaseFileStore() *casefileStore {
@@ -132,6 +135,7 @@ func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, id string)
 }
 
 func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID string, _ []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.byProject[projectID]
@@ -157,6 +161,7 @@ func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, proj
 }
 
 func (s *casefileStore) List(_ context.Context, _ tenant.TenantID, filters findinglist.Filters, limit, offset int) ([]findinglist.FindingView, int, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	matches := make([]findinglist.FindingView, 0, len(s.findings))
@@ -184,6 +189,7 @@ type pleadingStore struct {
 	mu        sync.Mutex
 	byID      map[string]*pleadingget.PleadingDetail
 	byProject map[string][]string
+	limits    *limitRecorder
 }
 
 func newPleadingStore() *pleadingStore {
@@ -211,6 +217,7 @@ func (s *pleadingStore) GetByID(_ context.Context, _ tenant.TenantID, id string)
 }
 
 func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID, status string, _ []string, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.byProject[projectID]
@@ -261,6 +268,7 @@ func (s *pleadingStore) VerdictsOf(context.Context, tenant.TenantID, []pleadingl
 type searchStore struct {
 	mu       sync.Mutex
 	byTenant map[string][]searchquery.SearchResult
+	limits   *limitRecorder
 }
 
 func newSearchStore() *searchStore {
@@ -274,6 +282,7 @@ func (s *searchStore) add(tenantID string, result searchquery.SearchResult) {
 }
 
 func (s *searchStore) Find(_ context.Context, tenantID, _ string, limit int) ([]searchquery.SearchResult, error) {
+	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	results := s.byTenant[tenantID]
@@ -390,4 +399,27 @@ type noProjectKeys struct{}
 
 func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []string) (map[string]string, error) {
 	return map[string]string{}, nil
+}
+
+type limitRecorder struct {
+	mu     sync.Mutex
+	limits []int
+}
+
+func (r *limitRecorder) record(limit int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.limits = append(r.limits, limit)
+}
+
+func (r *limitRecorder) reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.limits = nil
+}
+
+func (r *limitRecorder) seen() []int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]int(nil), r.limits...)
 }

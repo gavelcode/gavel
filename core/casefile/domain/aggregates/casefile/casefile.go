@@ -50,6 +50,9 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	if createdAt.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: createdAt must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
+	if startedAt.After(createdAt) {
+		startedAt = createdAt
+	}
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 	return CaseFile{
 		id:        caseFileID,

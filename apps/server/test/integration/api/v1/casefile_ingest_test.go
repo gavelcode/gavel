@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -46,6 +48,32 @@ func TestCreateCaseFile_Success(t *testing.T) {
 	require.NotEmpty(t, body.CaseFileID)
 	_, err := uuid.Parse(body.CaseFileID)
 	require.NoError(t, err)
+}
+
+func TestCreateCaseFile_AStartInTheFutureCountsAsTheMomentOfOpening(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, f)
+	before := time.Now().UTC().Add(-time.Second)
+
+	res := f.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+		"started_at": "2099-01-01T00:00:00Z",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	var body struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+
+	id, err := valueobjects.ParseCaseFileID(body.CaseFileID)
+	require.NoError(t, err)
+	stored, err := f.cfRepo.FindByID(context.Background(), project.TenantID(), id)
+	require.NoError(t, err)
+	assert.True(t, stored.StartedAt().After(before))
+	assert.False(t, stored.StartedAt().After(time.Now().UTC().Add(time.Second)))
 }
 
 func TestCreateCaseFile_ProjectNotFound(t *testing.T) {

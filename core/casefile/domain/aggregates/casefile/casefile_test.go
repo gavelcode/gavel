@@ -1603,3 +1603,19 @@ func TestCaseFileCountsAFindingReportedTwiceOnceWhenComparing(t *testing.T) {
 	assert.Len(t, compared.Findings().NewFindings(), 1)
 	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 }
+
+func TestNewCaseFileCannotStartAfterItWasOpened(t *testing.T) {
+	opened := testTime
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), opened.Add(24*time.Hour), opened)
+
+	require.NoError(t, err)
+	assert.Equal(t, opened, caseF.StartedAt())
+}
+
+func TestNewCaseFileKeepsAStartBeforeItWasOpened(t *testing.T) {
+	started := testTime.Add(-time.Hour)
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), started, testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, started, caseF.StartedAt())
+}

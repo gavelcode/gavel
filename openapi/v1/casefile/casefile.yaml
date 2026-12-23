@@ -266,8 +266,9 @@ paths:
         `gavelspace`, and the metadata filters (`tool`, `severity`,
         `status`, `file_path`, `fingerprint`) to scope the result.
         Without `casefile_id` the index is what is true now: the findings of
-        the latest run of each project in scope, the metadata filters applying
-        to those findings. With `casefile_id` it is the findings of that run.
+        the latest judged run of each project in scope (a run still receiving
+        evidence has no verdict and does not count), the metadata filters
+        applying to those findings. With `casefile_id` it is the findings of that run.
         Every parameter is optional.
       operationId: listFindings
       tags: [findings]
@@ -533,7 +534,9 @@ components:
           format: date-time
           description: |
             Optional explicit start time. Defaults to the server's `Now()`
-            when omitted, which is normally what the CLI wants.
+            when omitted, which is normally what the CLI wants. A start
+            later than the moment the server opens the case file counts as
+            that moment.
         fresh_evaluation:
           type: boolean
           description: |

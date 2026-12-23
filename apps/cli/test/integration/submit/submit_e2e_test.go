@@ -90,7 +90,8 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
-	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
+	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
 	finalizeRes, err := finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err)
 
@@ -118,7 +119,8 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
-	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
+	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
 	_, err = finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err)
 

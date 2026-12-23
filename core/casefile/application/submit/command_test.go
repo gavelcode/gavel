@@ -1,12 +1,12 @@
 package submit_test
 
 import (
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
 

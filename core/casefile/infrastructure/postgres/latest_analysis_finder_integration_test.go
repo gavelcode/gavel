@@ -88,7 +88,7 @@ func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing
 	assert.NotContains(t, analyses, gamma.ID().String())
 }
 
-func TestLatestAnalysisFinderReportsALatestCaseFileThatIsNotJudgedYet(t *testing.T) {
+func TestLatestAnalysisFinderIgnoresANewerRunThatIsNotJudgedYet(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "pending")
@@ -100,9 +100,38 @@ func TestLatestAnalysisFinderReportsALatestCaseFileThatIsNotJudgedYet(t *testing
 	require.NoError(t, err)
 	analysis, found := analyses[project.ID().String()]
 	require.True(t, found)
-	assert.Empty(t, analysis.Verdict)
-	assert.Zero(t, analysis.TotalFindings)
-	assert.Empty(t, analysis.SeverityCounts)
+	assert.Equal(t, "fail", analysis.Verdict)
+	assert.Equal(t, 1, analysis.TotalFindings)
+	assert.Equal(t, map[string]int{"error": 1}, analysis.SeverityCounts)
+}
+
+func TestLatestAnalysisFinderAnswersNothingForAProjectWithoutAJudgedRun(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "open")
+	saveAnalysis(t, testDB, project, "pending", analysisEpoch, false)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
+
+	require.NoError(t, err)
+	assert.NotContains(t, analyses, project.ID().String())
+}
+
+func TestLatestAnalysisFinderCountsAFindingReportedTwiceOnce(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "twice")
+	caseFile := newCaseFileAt(t, project.ID(), "twice", "main", analysisEpoch)
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "pmd", "fp-same"), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "checkstyle", "fp-same"), time.Now().UTC()))
+	saveJudgedRun(t, testDB, caseFile)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
+
+	require.NoError(t, err)
+	analysis := analyses[project.ID().String()]
+	assert.Equal(t, 1, analysis.TotalFindings)
+	assert.Equal(t, map[string]int{"warning": 1}, analysis.SeverityCounts)
 }
 
 func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T) {

@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectrefs",
+    srcs = ["projectrefs.go"],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/gavelspace/application/get",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/getsummaries",
+    ],
+)
+
+go_test(
+    name = "projectrefs_test",
+    srcs = ["projectrefs_test.go"],
+    deps = [
+        ":projectrefs",
+        "//core/gavelspace/application/get",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/getsummaries",
+        "//core/project/application/latestanalysis",
+        "//core/project/application/list",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

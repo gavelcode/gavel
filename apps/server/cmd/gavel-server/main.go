@@ -43,6 +43,7 @@ import (
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
 	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
@@ -79,6 +80,7 @@ import (
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
@@ -343,7 +345,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts)
 	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
-	gsGetH := gsget.NewHandler(sqlGavelspaceQuery)
+	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{

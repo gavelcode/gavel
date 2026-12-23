@@ -6,6 +6,7 @@ go_library(
         "errors.go",
         "finder.go",
         "handler.go",
+        "latest_analysis.go",
         "project_summary.go",
         "query.go",
         "result.go",

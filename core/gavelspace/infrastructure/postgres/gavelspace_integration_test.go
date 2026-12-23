@@ -18,12 +18,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -283,29 +286,50 @@ func TestFinderGetByName(t *testing.T) {
 	project := insertProject(t, testDB, "core", "Core")
 	insertGavelspaceWithProjects(t, testDB, "detail-test", []projectagg.Project{project})
 
-	detail, err := finder.GetByName(ctx, testTenantID, "detail-test")
+	record, err := finder.GetByName(ctx, testTenantID, "detail-test")
 	require.NoError(t, err)
-	assert.Equal(t, "detail-test", detail.Name)
-	assert.False(t, detail.CreatedAt.IsZero())
-	require.Len(t, detail.Projects, 1)
-	assert.Equal(t, project.ID().String(), detail.Projects[0].ID)
-	assert.Equal(t, "core", detail.Projects[0].Key)
-	assert.Equal(t, "Core", detail.Projects[0].Name)
+	assert.Equal(t, "detail-test", record.Name)
+	assert.False(t, record.CreatedAt.IsZero())
+	assert.Equal(t, []string{project.ID().String()}, record.ProjectIDs)
 }
 
-func TestFinderGetByNameWithLatestVerdict(t *testing.T) {
+func TestFinderGetByNameIgnoresTheProjectsOfAnotherGavelspace(t *testing.T) {
 	testDB := setupDB(t)
 	finder := gspostgres.NewGavelspaceFinder(testDB)
+
+	mine := insertProject(t, testDB, "mine", "Mine")
+	other := insertProject(t, testDB, "other", "Other")
+	insertGavelspaceWithProjects(t, testDB, "first", []projectagg.Project{mine})
+	insertGavelspaceWithProjects(t, testDB, "second", []projectagg.Project{other})
+
+	record, err := finder.GetByName(context.Background(), testTenantID, "first")
+	require.NoError(t, err)
+	assert.Equal(t, []string{mine.ID().String()}, record.ProjectIDs)
+}
+
+func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByName(t *testing.T) {
+	testDB := setupDB(t)
 	ctx := context.Background()
 
-	project := insertProject(t, testDB, "judged", "Judged")
-	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectagg.Project{project})
-	insertCaseFileWithPassingVerdict(t, testDB, project.ID(), "sha-pass")
-
-	detail, err := finder.GetByName(ctx, testTenantID, "verdict-test")
+	zeta := insertProject(t, testDB, "a-key", "Zeta")
+	judged := insertProject(t, testDB, "z-key", "Judged")
+	insertGavelspaceWithProjects(t, testDB, "verdict-test", []projectagg.Project{zeta, judged})
+	insertCaseFileWithPassingVerdict(t, testDB, judged.ID(), "sha-pass")
+	handler := gsget.NewHandler(
+		gspostgres.NewGavelspaceFinder(testDB),
+		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), casefilepostgres.NewLatestAnalysisFinder(testDB))),
+	)
+	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)
-	require.Len(t, detail.Projects, 1)
-	assert.Equal(t, "pass", detail.Projects[0].LatestVerdict)
+
+	detail, err := handler.Execute(ctx, query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "verdict-test", detail.Name)
+	assert.Equal(t, []gsget.ProjectRefView{
+		{ID: judged.ID().String(), Key: "z-key", Name: "Judged", LatestVerdict: "pass"},
+		{ID: zeta.ID().String(), Key: "a-key", Name: "Zeta"},
+	}, detail.Projects)
 }
 
 func TestFinderGetByNameNotFound(t *testing.T) {
@@ -330,41 +354,6 @@ func TestFinderGetByNameReturnsErrorOnCancelledContext(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestFinderFindGavelspaceNameByProjectID(t *testing.T) {
-	testDB := setupDB(t)
-	finder := gspostgres.NewGavelspaceFinder(testDB)
-	ctx := context.Background()
-
-	project := insertProject(t, testDB, "linked", "Linked")
-	insertGavelspaceWithProjects(t, testDB, "find-by-proj", []projectagg.Project{project})
-
-	name, found, err := finder.FindGavelspaceNameByProjectID(ctx, project.ID().String())
-	require.NoError(t, err)
-	assert.True(t, found)
-	assert.Equal(t, "find-by-proj", name)
-}
-
-func TestFinderFindGavelspaceNameByProjectIDNotFound(t *testing.T) {
-	testDB := setupDB(t)
-	finder := gspostgres.NewGavelspaceFinder(testDB)
-
-	name, found, err := finder.FindGavelspaceNameByProjectID(context.Background(), "00000000-0000-0000-0000-000000000000")
-	require.NoError(t, err)
-	assert.False(t, found)
-	assert.Equal(t, "", name)
-}
-
-func TestFinderFindGavelspaceNameByProjectIDReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	finder := gspostgres.NewGavelspaceFinder(testDB)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, _, err := finder.FindGavelspaceNameByProjectID(ctx, "00000000-0000-0000-0000-000000000000")
-	assert.Error(t, err)
-}
-
 func TestFinderGetByNameWithEmptyProjects(t *testing.T) {
 	testDB := setupDB(t)
 	finder := gspostgres.NewGavelspaceFinder(testDB)
@@ -374,7 +363,7 @@ func TestFinderGetByNameWithEmptyProjects(t *testing.T) {
 	detail, err := finder.GetByName(context.Background(), testTenantID, "no-projects")
 	require.NoError(t, err)
 	assert.Equal(t, "no-projects", detail.Name)
-	assert.Empty(t, detail.Projects)
+	assert.Empty(t, detail.ProjectIDs)
 }
 
 func TestFinderListReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
@@ -429,7 +418,7 @@ func TestFinderListReturnsErrorOnDataQuerySchemaCorruption(t *testing.T) {
 	assert.Contains(t, err.Error(), "list gavelspaces")
 }
 
-func TestFinderGetByNameReturnsErrorOnProjectRefQueryFailure(t *testing.T) {
+func TestFinderGetByNameReturnsErrorWhenItsProjectsCannotBeRead(t *testing.T) {
 	testDB := setupDB(t)
 	ctx := context.Background()
 
@@ -437,11 +426,11 @@ func TestFinderGetByNameReturnsErrorOnProjectRefQueryFailure(t *testing.T) {
 	insertGavelspaceWithProjects(t, testDB, "proj-ref-break", []projectagg.Project{project})
 
 	_, err := testDB.ExecContext(ctx,
-		"ALTER TABLE projects RENAME TO projects_corrupted")
+		"ALTER TABLE gavelspace_projects RENAME TO gavelspace_projects_corrupted")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = testDB.ExecContext(context.Background(),
-			"ALTER TABLE projects_corrupted RENAME TO projects")
+			"ALTER TABLE gavelspace_projects_corrupted RENAME TO gavelspace_projects")
 	})
 
 	finder := gspostgres.NewGavelspaceFinder(testDB)

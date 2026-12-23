@@ -295,3 +295,51 @@ func TestProjectFinderKeysOfReturnsErrorOnCancelledContext(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing.T) {
+	database := setupDB(t)
+	projRepo := projectpostgres.NewRepository(database)
+	ctx := context.Background()
+	zeta, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "a-key"), projecttest.Name(t, "Zeta"), projecttest.TargetPattern(t, "//zeta/..."))
+	require.NoError(t, err)
+	alpha, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "z-key"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
+	require.NoError(t, err)
+	unasked, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gamma"), projecttest.Name(t, "Gamma"), projecttest.TargetPattern(t, "//gamma/..."))
+	require.NoError(t, err)
+	for _, project := range []projectagg.Project{zeta, alpha, unasked} {
+		require.NoError(t, projRepo.Save(ctx, project))
+	}
+
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, testTenantID, []string{zeta.ID().String(), alpha.ID().String(), mustGenerateProjectID(t).String()})
+
+	require.NoError(t, err)
+	require.Len(t, summaries, 2)
+	assert.Equal(t, alpha.ID().String(), summaries[0].ID)
+	assert.Equal(t, "z-key", summaries[0].Key)
+	assert.Equal(t, "Alpha", summaries[0].Name)
+	assert.False(t, summaries[0].CreatedAt.IsZero())
+	assert.Equal(t, zeta.ID().String(), summaries[1].ID)
+}
+
+func TestProjectFinderSummariesOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
+	database := setupDB(t)
+	ctx := context.Background()
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
+	require.NoError(t, err)
+	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
+
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
+
+	require.NoError(t, err)
+	assert.Empty(t, summaries)
+}
+
+func TestProjectFinderSummariesOfReturnsErrorOnCancelledContext(t *testing.T) {
+	db := setupDB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, []string{mustGenerateProjectID(t).String()})
+
+	require.Error(t, err)
+}

@@ -39,21 +39,18 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { get.NewHandler(nil) })
+	assert.Panics(t, func() { get.NewHandler(nil, &fakeProjectRefs{}) })
+	assert.Panics(t, func() { get.NewHandler(&fakeGavelspaceGetter{}, nil) })
 }
 
-func TestExecuteReturnsResult(t *testing.T) {
+func TestExecuteReturnsTheGavelspaceWithTheRefsOfItsProjectsAskedInOneCall(t *testing.T) {
 	now := time.Now()
-	expected := &get.GavelspaceDetail{
-		Name: "my-monorepo",
-		Projects: []get.ProjectRefView{
-			{ID: "p-1", Key: "backend", Name: "Backend Service", LatestVerdict: "pass"},
-			{ID: "p-2", Key: "frontend", Name: "Frontend App", LatestVerdict: "fail"},
-		},
-		CreatedAt: now,
-	}
-	fake := &fakeGavelspaceGetter{result: expected}
-	h := get.NewHandler(fake)
+	fake := &fakeGavelspaceGetter{result: &get.Record{Name: "my-monorepo", ProjectIDs: []string{"p-1", "p-2"}, CreatedAt: now}}
+	refs := &fakeProjectRefs{refs: []get.ProjectRefView{
+		{ID: "p-1", Key: "backend", Name: "Backend Service", LatestVerdict: "pass"},
+		{ID: "p-2", Key: "frontend", Name: "Frontend App", LatestVerdict: "fail"},
+	}}
+	h := get.NewHandler(fake, refs)
 
 	query, err := get.NewQuery(testTenant, "my-monorepo")
 	require.NoError(t, err)
@@ -62,15 +59,30 @@ func TestExecuteReturnsResult(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "my-monorepo", result.Name)
+	assert.Equal(t, now, result.CreatedAt)
 	require.Len(t, result.Projects, 2)
 	assert.Equal(t, "backend", result.Projects[0].Key)
 	assert.Equal(t, "pass", result.Projects[0].LatestVerdict)
+	assert.Equal(t, [][]string{{"p-1", "p-2"}}, refs.calls)
+}
+
+func TestExecuteDoesNotAskForProjectsWhenTheGavelspaceHasNone(t *testing.T) {
+	fake := &fakeGavelspaceGetter{result: &get.Record{Name: "empty"}}
+	refs := &fakeProjectRefs{}
+	query, err := get.NewQuery(testTenant, "empty")
+	require.NoError(t, err)
+
+	result, err := get.NewHandler(fake, refs).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Projects)
+	assert.Empty(t, refs.calls)
 }
 
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("gavelspace not found")
 	fake := &fakeGavelspaceGetter{err: queryErr}
-	h := get.NewHandler(fake)
+	h := get.NewHandler(fake, &fakeProjectRefs{})
 
 	query, err := get.NewQuery(testTenant, "missing-repo")
 	require.NoError(t, err)
@@ -78,6 +90,18 @@ func TestExecutePropagatesError(t *testing.T) {
 	_, err = h.Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, queryErr)
+}
+
+func TestExecuteSaysThatTheProjectsOfTheGavelspaceCouldNotBeRead(t *testing.T) {
+	refsErr := errors.New("boom")
+	fake := &fakeGavelspaceGetter{result: &get.Record{Name: "mono", ProjectIDs: []string{"p-1"}}}
+	query, err := get.NewQuery(testTenant, "mono")
+	require.NoError(t, err)
+
+	_, err = get.NewHandler(fake, &fakeProjectRefs{err: refsErr}).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, refsErr)
+	assert.Contains(t, err.Error(), "projects of gavelspace")
 }
 
 func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
@@ -92,7 +116,7 @@ func TestNewQueryRejectsEmptyTenant(t *testing.T) {
 }
 
 func TestExecuteInvalidTenant(t *testing.T) {
-	h := get.NewHandler(&fakeGavelspaceGetter{})
+	h := get.NewHandler(&fakeGavelspaceGetter{}, &fakeProjectRefs{})
 	query, err := get.NewQuery("not-a-uuid", "my-monorepo")
 	require.NoError(t, err)
 

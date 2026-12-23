@@ -8,14 +8,18 @@ import (
 )
 
 type Handler struct {
-	getter Finder
+	getter   Finder
+	projects ProjectRefs
 }
 
-func NewHandler(getter Finder) *Handler {
+func NewHandler(getter Finder, projects ProjectRefs) *Handler {
 	if getter == nil {
 		panic("query/gavelspace/get: getter must not be nil")
 	}
-	return &Handler{getter: getter}
+	if projects == nil {
+		panic("query/gavelspace/get: projects must not be nil")
+	}
+	return &Handler{getter: getter, projects: projects}
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (*GavelspaceDetail, error) {
@@ -23,5 +27,17 @@ func (h *Handler) Execute(ctx context.Context, q Query) (*GavelspaceDetail, erro
 	if err != nil {
 		return nil, fmt.Errorf("tenant id: %w", err)
 	}
-	return h.getter.GetByName(ctx, tenantID, q.Name())
+	record, err := h.getter.GetByName(ctx, tenantID, q.Name())
+	if err != nil {
+		return nil, err
+	}
+	detail := &GavelspaceDetail{Name: record.Name, CreatedAt: record.CreatedAt}
+	if len(record.ProjectIDs) == 0 {
+		return detail, nil
+	}
+	detail.Projects, err = h.projects.RefsOf(ctx, tenantID, record.ProjectIDs)
+	if err != nil {
+		return nil, fmt.Errorf("projects of gavelspace %s: %w", record.Name, err)
+	}
+	return detail, nil
 }

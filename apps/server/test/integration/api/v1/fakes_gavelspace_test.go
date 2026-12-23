@@ -83,25 +83,24 @@ func (s *gavelspaceStore) List(_ context.Context, _ tenant.TenantID, limit, offs
 	return out, total, nil
 }
 
-func (s *gavelspaceStore) GetByName(_ context.Context, _ tenant.TenantID, name string) (*gsget.GavelspaceDetail, error) {
+func (s *gavelspaceStore) GetByName(_ context.Context, _ tenant.TenantID, name string) (*gsget.Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	gs, ok := s.byName[name]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", failure.New("gavelspace not found", failure.NotFound), name)
 	}
-	projects := make([]gsget.ProjectRefView, 0, len(gs.Projects()))
+	ids := make([]string, 0, len(gs.Projects()))
 	for _, p := range gs.Projects() {
-		projects = append(projects, gsget.ProjectRefView{
-			ID:            p.ID().String(),
-			Key:           p.ID().String(),
-			Name:          p.ID().String(),
-			LatestVerdict: "",
-		})
+		ids = append(ids, p.ID().String())
 	}
-	return &gsget.GavelspaceDetail{
-		Name:      name,
-		Projects:  projects,
-		CreatedAt: s.createdAt[name],
-	}, nil
+	return &gsget.Record{Name: name, ProjectIDs: ids, CreatedAt: s.createdAt[name]}, nil
+}
+
+func (s *gavelspaceStore) RefsOf(_ context.Context, _ tenant.TenantID, projectIDs []string) ([]gsget.ProjectRefView, error) {
+	refs := make([]gsget.ProjectRefView, 0, len(projectIDs))
+	for _, id := range projectIDs {
+		refs = append(refs, gsget.ProjectRefView{ID: id, Key: id, Name: id})
+	}
+	return refs, nil
 }

@@ -4,11 +4,11 @@ go_library(
     name = "search",
     srcs = [
         "errors.go",
-        "finder.go",
         "handler.go",
         "query.go",
         "result.go",
         "search_result.go",
+        "source.go",
     ],
     importpath = "github.com/usegavel/gavel/core/supporting/application/search",
     visibility = ["//visibility:public"],

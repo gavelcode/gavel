@@ -12,6 +12,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
         "//core/supporting/application/search",
     ],
 )
@@ -22,6 +24,7 @@ go_test(
     deps = [
         ":search",
         "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx/auth",
         "//core/supporting/application/search",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

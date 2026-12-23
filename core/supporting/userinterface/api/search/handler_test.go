@@ -9,98 +9,152 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	"github.com/usegavel/gavel/core/supporting/userinterface/api/search"
 )
 
-const testQuery = "core"
+const (
+	testQuery  = "core"
+	testTenant = "22222222-2222-2222-2222-222222222222"
+)
 
-type fakeFinder struct {
-	items []searchquery.SearchResult
-	err   error
+type asked struct {
+	tenantID string
+	text     string
+	limit    int
 }
 
-func (f *fakeFinder) Search(_ context.Context, _ string, _ int) ([]searchquery.SearchResult, error) {
+type fakeSource struct {
+	items []searchquery.SearchResult
+	err   error
+	asks  []asked
+}
+
+func (f *fakeSource) Find(_ context.Context, tenantID, text string, limit int) ([]searchquery.SearchResult, error) {
+	f.asks = append(f.asks, asked{tenantID: tenantID, text: text, limit: limit})
 	return f.items, f.err
 }
 
-func newTestHandler(finder *fakeFinder) *search.Handler {
+func newTestHandler(source *fakeSource) *search.Handler {
 	return search.New(search.Deps{
-		Search: searchquery.NewHandler(finder),
+		Search: searchquery.NewHandler(source),
 	})
 }
 
-func TestSearchEmptyQueryReturnsEmptyResults(t *testing.T) {
-	handler := newTestHandler(&fakeFinder{})
+func authenticated() context.Context {
+	return auth.WithPrincipal(context.Background(), &auth.Principal{UserID: "u-1", TenantID: testTenant})
+}
 
-	resp, err := handler.Search(context.Background(), gen.SearchRequestObject{
+func search200(t *testing.T, resp gen.SearchResponseObject) gen.Search200JSONResponse {
+	t.Helper()
+	jsonResp, ok := resp.(gen.Search200JSONResponse)
+	require.True(t, ok)
+	return jsonResp
+}
+
+func TestSearchWithoutPrincipalIsUnauthorized(t *testing.T) {
+	source := &fakeSource{}
+	query := testQuery
+
+	resp, err := newTestHandler(source).Search(context.Background(), gen.SearchRequestObject{
+		Params: gen.SearchParams{Q: &query},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.Search401JSONResponse)
+	assert.True(t, ok)
+	assert.Empty(t, source.asks)
+}
+
+func TestSearchEmptyQueryReturnsEmptyResults(t *testing.T) {
+	source := &fakeSource{}
+
+	resp, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
 		Params: gen.SearchParams{},
 	})
 
 	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.Search200JSONResponse)
-	require.True(t, ok)
-	assert.Empty(t, jsonResp.Results)
+	assert.Empty(t, search200(t, resp).Results)
+	assert.Empty(t, source.asks)
 }
 
 func TestSearchWhitespaceOnlyQueryReturnsEmptyResults(t *testing.T) {
-	handler := newTestHandler(&fakeFinder{})
+	source := &fakeSource{}
 	query := "   "
 
-	resp, err := handler.Search(context.Background(), gen.SearchRequestObject{
+	resp, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
 		Params: gen.SearchParams{Q: &query},
 	})
 
 	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.Search200JSONResponse)
-	require.True(t, ok)
-	assert.Empty(t, jsonResp.Results)
+	assert.Empty(t, search200(t, resp).Results)
+	assert.Empty(t, source.asks)
 }
 
 func TestSearchReturnsItems(t *testing.T) {
-	finder := &fakeFinder{items: []searchquery.SearchResult{
+	source := &fakeSource{items: []searchquery.SearchResult{
 		{Type: "project", ID: "1", Title: "Core", Subtitle: "core project", URL: "/projects/core"},
 	}}
-	handler := newTestHandler(finder)
 	query := testQuery
 
-	resp, err := handler.Search(context.Background(), gen.SearchRequestObject{
+	resp, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
 		Params: gen.SearchParams{Q: &query},
 	})
 
 	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.Search200JSONResponse)
-	require.True(t, ok)
-	require.Len(t, jsonResp.Results, 1)
-	assert.Equal(t, "project", jsonResp.Results[0].Type)
-	assert.Equal(t, "Core", jsonResp.Results[0].Title)
-	assert.Equal(t, "/projects/core", jsonResp.Results[0].Url)
+	results := search200(t, resp).Results
+	require.Len(t, results, 1)
+	assert.Equal(t, "project", results[0].Type)
+	assert.Equal(t, "Core", results[0].Title)
+	assert.Equal(t, "/projects/core", results[0].Url)
+}
+
+func TestSearchAsksOnlyInsideTheTenantOfThePrincipal(t *testing.T) {
+	source := &fakeSource{}
+	query := testQuery
+
+	_, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
+		Params: gen.SearchParams{Q: &query},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []asked{{tenantID: testTenant, text: testQuery, limit: 10}}, source.asks)
 }
 
 func TestSearchWithCustomLimit(t *testing.T) {
-	finder := &fakeFinder{items: []searchquery.SearchResult{
-		{Type: "project", ID: "1", Title: "Core"},
-	}}
-	handler := newTestHandler(finder)
+	source := &fakeSource{}
 	query := testQuery
 	limit := 5
 
-	resp, err := handler.Search(context.Background(), gen.SearchRequestObject{
+	_, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
 		Params: gen.SearchParams{Q: &query, Limit: &limit},
 	})
 
 	require.NoError(t, err)
-	jsonResp, ok := resp.(gen.Search200JSONResponse)
-	require.True(t, ok)
-	assert.Len(t, jsonResp.Results, 1)
+	require.Len(t, source.asks, 1)
+	assert.Equal(t, 5, source.asks[0].limit)
 }
 
-func TestSearchFinderError(t *testing.T) {
-	finder := &fakeFinder{err: errors.New("db error")}
-	handler := newTestHandler(finder)
+func TestSearchIgnoresANonPositiveLimit(t *testing.T) {
+	source := &fakeSource{}
+	query := testQuery
+	limit := 0
+
+	_, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
+		Params: gen.SearchParams{Q: &query, Limit: &limit},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, source.asks, 1)
+	assert.Equal(t, 10, source.asks[0].limit)
+}
+
+func TestSearchSourceError(t *testing.T) {
+	source := &fakeSource{err: errors.New("db error")}
 	query := testQuery
 
-	resp, err := handler.Search(context.Background(), gen.SearchRequestObject{
+	resp, err := newTestHandler(source).Search(authenticated(), gen.SearchRequestObject{
 		Params: gen.SearchParams{Q: &query},
 	})
 

@@ -244,18 +244,28 @@ func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, proj
 }
 
 type searchStore struct {
-	results []searchquery.SearchResult
+	mu       sync.Mutex
+	byTenant map[string][]searchquery.SearchResult
 }
 
 func newSearchStore() *searchStore {
-	return &searchStore{}
+	return &searchStore{byTenant: make(map[string][]searchquery.SearchResult)}
 }
 
-func (s *searchStore) Search(_ context.Context, _ string, limit int) ([]searchquery.SearchResult, error) {
-	if limit > len(s.results) {
-		limit = len(s.results)
+func (s *searchStore) add(tenantID string, result searchquery.SearchResult) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byTenant[tenantID] = append(s.byTenant[tenantID], result)
+}
+
+func (s *searchStore) Find(_ context.Context, tenantID, _ string, limit int) ([]searchquery.SearchResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	results := s.byTenant[tenantID]
+	if limit > len(results) {
+		limit = len(results)
 	}
-	return s.results[:limit], nil
+	return results[:limit], nil
 }
 
 type pleadingMemRepo struct {

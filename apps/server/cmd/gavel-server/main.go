@@ -28,6 +28,8 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
+	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
@@ -75,6 +77,7 @@ import (
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
@@ -299,7 +302,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	sqlFindingQuery := casefilepostgres.NewFindingFinder(dbConn)
 	sqlProjectQuery := projectpostgres.NewProjectFinder(dbConn)
 	sqlLatestAnalysisQuery := casefilepostgres.NewLatestAnalysisFinder(dbConn)
-	sqlSearchQuery := search.NewFinder(dbConn)
+	sqlProjectSearch := projectpostgres.NewProjectSearchFinder(dbConn)
+	sqlCaseFileSearch := casefilepostgres.NewCaseFileSearchFinder(dbConn)
+	sqlFindingSearch := casefilepostgres.NewFindingSearchFinder(dbConn)
 	sqlPleadingQuery := pleadingpostgres.NewPleadingFinder(dbConn)
 	sqlGavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 
@@ -324,7 +329,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
 	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys)
-	searchH := searchquery.NewHandler(sqlSearchQuery)
+	searchH := searchquery.NewHandler(
+		search.NewProjectSource(searchprojects.NewHandler(sqlProjectSearch)),
+		search.NewCaseFileSource(searchcasefiles.NewHandler(sqlCaseFileSearch)),
+		search.NewFindingSource(searchfindings.NewHandler(sqlFindingSearch)),
+	)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	plListH := pleadinglist.NewHandler(sqlPleadingQuery)

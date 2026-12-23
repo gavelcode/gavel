@@ -9,75 +9,110 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 
-func TestNewQuery(t *testing.T) {
-	tests := []struct {
-		name    string
-		query   string
-		limit   int
-		wantErr bool
-	}{
-		{name: "validQuery", query: "findbugs", limit: 10, wantErr: false},
-		{name: "emptyQuery", query: "", limit: 10, wantErr: true},
-		{name: "whitespaceQuery", query: "  ", limit: 10, wantErr: true},
-		{name: "zeroLimit", query: "findbugs", limit: 0, wantErr: true},
-		{name: "negativeLimit", query: "findbugs", limit: -1, wantErr: true},
-	}
+const testTenant = "22222222-2222-2222-2222-222222222222"
 
+func resultsOf(kind string, count int) []search.SearchResult {
+	results := make([]search.SearchResult, 0, count)
+	for range count {
+		results = append(results, search.SearchResult{Type: kind, ID: kind, Title: kind})
+	}
+	return results
+}
+
+func TestNewQueryRejectsWhatCannotBeSearched(t *testing.T) {
+	tests := []struct {
+		name     string
+		tenantID string
+		text     string
+		limit    int
+	}{
+		{name: "blankTenant", tenantID: " ", text: "findbugs", limit: 10},
+		{name: "emptyText", tenantID: testTenant, text: "", limit: 10},
+		{name: "whitespaceText", tenantID: testTenant, text: "  ", limit: 10},
+		{name: "zeroLimit", tenantID: testTenant, text: "findbugs", limit: 0},
+		{name: "negativeLimit", tenantID: testTenant, text: "findbugs", limit: -1},
+	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
-			query, err := search.NewQuery(testCase.query, testCase.limit)
-			if testCase.wantErr {
-				assert.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, testCase.query, query.Text())
-			assert.Equal(t, testCase.limit, query.Limit())
+			_, err := search.NewQuery(testCase.tenantID, testCase.text, testCase.limit)
+			require.ErrorIs(t, err, search.ErrInvalidQuery)
+			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}
 }
 
-func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { search.NewHandler(nil) })
+func TestNewQueryKeepsWhatItWasGiven(t *testing.T) {
+	query, err := search.NewQuery(testTenant, "findbugs", 10)
+
+	require.NoError(t, err)
+	assert.Equal(t, testTenant, query.TenantID())
+	assert.Equal(t, "findbugs", query.Text())
+	assert.Equal(t, 10, query.Limit())
 }
 
-func TestExecuteReturnsResults(t *testing.T) {
-	expected := []search.SearchResult{
-		{Type: "project", ID: "p-1", Title: "My Project", Subtitle: "key-1", URL: "/projects/key-1"},
+func TestNewHandlerPanicsWithoutSources(t *testing.T) {
+	assert.Panics(t, func() { search.NewHandler() })
+	assert.Panics(t, func() { search.NewHandler(&fakeSource{}, nil) })
+}
+
+func TestExecuteAsksEverySourceInsideTheTenantWithTheTextTyped(t *testing.T) {
+	first, second := &fakeSource{}, &fakeSource{}
+	query, err := search.NewQuery(testTenant, "core", 10)
+	require.NoError(t, err)
+
+	result, err := search.NewHandler(first, second).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Items)
+	assert.Equal(t, []asked{{tenantID: testTenant, text: "core", limit: 10}}, first.asks)
+	assert.Equal(t, []asked{{tenantID: testTenant, text: "core", limit: 10}}, second.asks)
+}
+
+func TestExecuteKeepsTheOrderOfTheSourcesAndAsksOnlyForWhatIsLeft(t *testing.T) {
+	projects := &fakeSource{results: resultsOf("project", 2)}
+	caseFiles := &fakeSource{results: resultsOf("casefile", 5)}
+	findings := &fakeSource{results: resultsOf("finding", 5)}
+	query, err := search.NewQuery(testTenant, "core", 6)
+	require.NoError(t, err)
+
+	result, err := search.NewHandler(projects, caseFiles, findings).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	kinds := make([]string, 0, len(result.Items))
+	for _, item := range result.Items {
+		kinds = append(kinds, item.Type)
 	}
-	fake := &fakeSearchQuery{results: expected}
-	h := search.NewHandler(fake)
-
-	query, err := search.NewQuery("my", 10)
-	require.NoError(t, err)
-
-	result, err := h.Execute(context.Background(), query)
-
-	require.NoError(t, err)
-	require.Len(t, result.Items, 1)
-	assert.Equal(t, "project", result.Items[0].Type)
-	assert.Equal(t, "My Project", result.Items[0].Title)
+	assert.Equal(t, []string{"project", "project", "casefile", "casefile", "casefile", "casefile"}, kinds)
+	assert.Equal(t, 6, projects.asks[0].limit)
+	assert.Equal(t, 4, caseFiles.asks[0].limit)
+	assert.Empty(t, findings.asks)
 }
 
-func TestExecutePropagatesError(t *testing.T) {
-	queryErr := errors.New("search engine down")
-	fake := &fakeSearchQuery{err: queryErr}
-	h := search.NewHandler(fake)
-
-	query, err := search.NewQuery("findbugs", 10)
+func TestExecuteDoesNotAskTheNextSourceOnceTheLimitIsFull(t *testing.T) {
+	projects := &fakeSource{results: resultsOf("project", 3)}
+	caseFiles := &fakeSource{results: resultsOf("casefile", 3)}
+	query, err := search.NewQuery(testTenant, "core", 3)
 	require.NoError(t, err)
 
-	_, err = h.Execute(context.Background(), query)
+	result, err := search.NewHandler(projects, caseFiles).Execute(context.Background(), query)
 
-	assert.ErrorIs(t, err, queryErr)
+	require.NoError(t, err)
+	assert.Len(t, result.Items, 3)
+	assert.Empty(t, caseFiles.asks)
 }
 
-func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
-	_, err := search.NewQuery("", 10)
-	require.Error(t, err)
-	assert.Equal(t, failure.Validation, failure.Of(err))
+func TestExecuteFailsWhenASourceFailsInsteadOfAnsweringPartially(t *testing.T) {
+	cause := errors.New("search engine down")
+	projects := &fakeSource{results: resultsOf("project", 1)}
+	caseFiles := &fakeSource{err: cause}
+	query, err := search.NewQuery(testTenant, "core", 10)
+	require.NoError(t, err)
+
+	result, err := search.NewHandler(projects, caseFiles).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, cause)
+	assert.Empty(t, result.Items)
 }

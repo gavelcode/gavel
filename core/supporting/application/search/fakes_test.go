@@ -2,22 +2,29 @@ package search_test
 
 import (
 	"context"
-	"sync"
 
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 
-type fakeSearchQuery struct {
-	mu      sync.Mutex
-	results []search.SearchResult
-	err     error
+type asked struct {
+	tenantID string
+	text     string
+	limit    int
 }
 
-func (f *fakeSearchQuery) Search(_ context.Context, _ string, _ int) ([]search.SearchResult, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+type fakeSource struct {
+	results []search.SearchResult
+	err     error
+	asks    []asked
+}
+
+func (f *fakeSource) Find(_ context.Context, tenantID, text string, limit int) ([]search.SearchResult, error) {
+	f.asks = append(f.asks, asked{tenantID: tenantID, text: text, limit: limit})
 	if f.err != nil {
 		return nil, f.err
+	}
+	if limit < len(f.results) {
+		return f.results[:limit], nil
 	}
 	return f.results, nil
 }

@@ -80,7 +80,23 @@ func TestResponseErrorHandlerAnswersTheKindOfTheError(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 	assert.Equal(t, "nothing here", decodeProblem(t, rec)["detail"])
-	assert.Empty(t, logs.String())
+	assert.Contains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "status=404")
+	assert.Contains(t, logs.String(), "method=GET")
+	assert.Contains(t, logs.String(), "path=/x")
+	assert.Contains(t, logs.String(), "nothing here")
+}
+
+func TestResponseErrorHandlerLogsTheWholeErrorOfAKnownKind(t *testing.T) {
+	logger, logs := newLogger()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger)(rec, req, fmt.Errorf("load stored project row 42: %w", failure.New("invalid project", failure.Validation)))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "row 42")
+	assert.Contains(t, logs.String(), "load stored project row 42")
 }
 
 func TestResponseErrorHandlerHidesUnexpectedErrorsBehindAReference(t *testing.T) {

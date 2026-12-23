@@ -38,6 +38,7 @@ func ResponseErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.R
 	requireLogger(logger)
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if status, detail, ok := StatusOf(err); ok {
+			logger.Warn("request refused", "status", status, "method", req.Method, "path", req.URL.Path, "err", err)
 			WriteProblem(writer, status, detail)
 			return
 		}

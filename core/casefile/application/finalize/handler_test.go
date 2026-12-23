@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/classify"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -266,7 +267,7 @@ func TestExecuteArchDeltaIncludedInResult(t *testing.T) {
 	handler := newHandler(cfRepo, env)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(finalize.ArchDeltaInput{
+		finalize.WithArchDelta(evidencedto.ViolationsDelta{
 			NewCount:   2,
 			FixedCount: 1,
 			NewIDs:     map[string]bool{"v1": true, "v2": true},
@@ -398,7 +399,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithArchDelta(finalize.ArchDeltaInput{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
+		finalize.WithArchDelta(evidencedto.ViolationsDelta{NewCount: 1, NewIDs: map[string]bool{"v1": true}}),
 		finalize.WithQuick(true),
 	)
 	require.NoError(t, err)

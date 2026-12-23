@@ -1,6 +1,6 @@
-package classifyarch
+package evidencedto
 
-type Result struct {
+type ViolationsDelta struct {
 	NewCount      int
 	FixedCount    int
 	ExistingCount int

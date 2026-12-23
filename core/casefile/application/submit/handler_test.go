@@ -44,7 +44,7 @@ func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
 		[]string{"fp-new", "fp-existing"},
 		nil,
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -73,7 +73,7 @@ func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
 		[]string{"fp-1"},
 		[]string{"arch-1"},
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -98,7 +98,7 @@ func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"}, nil, finalize.ArchDeltaInput{},
+		[]string{"fp-1"}, nil, evidencedto.ViolationsDelta{},
 		[]evidencedto.FileCoverage{{FilePath: "file.go", Covered: []int{1, 2}, Uncovered: []int{3}}},
 		false, false, time.Now().UTC())
 	require.NoError(t, err)
@@ -115,7 +115,7 @@ func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 }
 
 func TestExecuteInvalidCommandRejected(t *testing.T) {
-	_, err := submit.NewCommand("", "", "sha", "main", nil, nil, nil, finalize.ArchDeltaInput{}, nil, false, false, time.Now())
+	_, err := submit.NewCommand("", "", "sha", "main", nil, nil, nil, evidencedto.ViolationsDelta{}, nil, false, false, time.Now())
 	assert.ErrorIs(t, err, submit.ErrInvalidCommand)
 }
 
@@ -131,7 +131,7 @@ func TestExecuteCreateCaseFileCommandError(t *testing.T) {
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"}, nil, finalize.ArchDeltaInput{}, nil, false, false, time.Time{})
+		[]string{"fp-1"}, nil, evidencedto.ViolationsDelta{}, nil, false, false, time.Time{})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -150,7 +150,7 @@ func TestExecuteCreateCaseFileError(t *testing.T) {
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
 		[]string{"fp-1"},
 		nil,
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -173,7 +173,7 @@ func TestExecuteIngestCommandError(t *testing.T) {
 		nil,
 		nil,
 		nil,
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -196,7 +196,7 @@ func TestExecuteIngestExecuteError(t *testing.T) {
 		[]evidencedto.Evidence{{Subtype: "INVALID", Source: "test", CollectedAt: time.Now().UTC()}},
 		nil,
 		nil,
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -222,7 +222,7 @@ func TestExecuteFinalizeError(t *testing.T) {
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
 		[]string{"fp-1"},
 		nil,
-		finalize.ArchDeltaInput{},
+		evidencedto.ViolationsDelta{},
 		false,
 	)
 
@@ -267,7 +267,7 @@ func mustProject(t *testing.T) aggregates.Project {
 	return p
 }
 
-func mustCommand(t *testing.T, projectID, commitSHA, branch string, evidences []evidencedto.Evidence, fps, archIDs []string, archDelta finalize.ArchDeltaInput, quick bool) submit.Command {
+func mustCommand(t *testing.T, projectID, commitSHA, branch string, evidences []evidencedto.Evidence, fps, archIDs []string, archDelta evidencedto.ViolationsDelta, quick bool) submit.Command {
 	t.Helper()
 	cmd, err := submit.NewCommand(testTenant.String(), projectID, commitSHA, branch, evidences, fps, archIDs, archDelta, nil, quick, false, time.Now().UTC())
 	require.NoError(t, err)

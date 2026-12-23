@@ -10,7 +10,6 @@ import (
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
 	"github.com/usegavel/gavel/core/casefile/application/classify"
-	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -78,7 +77,6 @@ func main() {
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
 	nccHandler := ingestncc.NewHandler(lcovParser)
-	classifyArchHandler := classifyarch.NewHandler()
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
@@ -92,7 +90,7 @@ func main() {
 	collectEvHandler := collectevidence.NewHandler(
 		findingsCollector, coverageCollector, archCollector,
 		findingsHandler, coverageHandler,
-		classifyArchHandler, nccHandler,
+		nccHandler,
 		collectevidence.WithChangedLinesSource(sourceContext),
 		collectevidence.WithPerLineParser(lcovParser),
 		collectevidence.WithToolExecutionParser(sarifParser),

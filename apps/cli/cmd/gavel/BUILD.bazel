@@ -8,7 +8,6 @@ go_library(
     deps = [
         "//apps/cli/internal/app",
         "//core/casefile/application/classify",
-        "//core/casefile/application/classifyarch",
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/finalize",

@@ -348,7 +348,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 
 	collectEvH := collectevidence.NewHandler(
 		stubFindingsCollector{}, nil, nil,
-		findingsHandler, coverageHandler, nil, nil,
+		findingsHandler, coverageHandler, nil,
 	)
 
 	loadWsH := loadgavelspace.NewHandler(finder)
@@ -646,7 +646,7 @@ func TestRun_VerdictFail_ReturnsError(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&findingsCollectorWithData{findings: findingsParser.results, parser: findingsHandler},
-		nil, nil, findingsHandler, dependencies.coverage, nil, nil,
+		nil, nil, findingsHandler, dependencies.coverage, nil,
 	)
 
 	cmd := newQuickCommand(dependencies)
@@ -805,7 +805,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	require.NoError(t, projectRepo.Save(context.Background(), proj))
 
-	collectEvH := collectevidence.NewHandler(stubFindingsCollector{}, nil, nil, findingsHandler, coverageHandler, nil, nil)
+	collectEvH := collectevidence.NewHandler(stubFindingsCollector{}, nil, nil, findingsHandler, coverageHandler, nil)
 
 	dependencies := deps{
 		findings:   findingsHandler,
@@ -862,7 +862,7 @@ func TestRun_CollectEvidenceError(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&failingCollector{err: errors.New("collect failed")},
-		nil, nil, dependencies.findings, dependencies.coverage, nil, nil,
+		nil, nil, dependencies.findings, dependencies.coverage, nil,
 	)
 
 	workspace := t.TempDir()
@@ -896,7 +896,7 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	dependencies.collectEvH = collectevidence.NewHandler(
 		&buildWarningCollector{},
-		nil, nil, dependencies.findings, dependencies.coverage, nil, nil,
+		nil, nil, dependencies.findings, dependencies.coverage, nil,
 	)
 
 	workspace := t.TempDir()
@@ -1246,7 +1246,7 @@ func runJudgeWithCoverage(t *testing.T, proj projectagg.Project, coverage collec
 	dependencies := newRunDeps(t, finder)
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, coverage, nil,
-		dependencies.findings, dependencies.coverage, nil, nil,
+		dependencies.findings, dependencies.coverage, nil,
 	)
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

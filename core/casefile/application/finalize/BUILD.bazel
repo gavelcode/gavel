@@ -45,6 +45,7 @@ go_test(
     deps = [
         ":finalize",
         "//core/casefile/application/classify",
+        "//core/casefile/application/evidencedto",
         "//core/casefile/application/judge",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",

@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 )
 
 const percentageMultiplier = 100
@@ -21,7 +21,6 @@ type Handler struct {
 	architecture  ArchitectureCollector
 	ingestFind    *ingestfind.Handler
 	ingestCov     *ingestcov.Handler
-	classifyArch  *classifyarch.Handler
 	ingestNCC     *ingestncc.Handler
 	changedLines  ChangedLinesSource
 	perLine       ingestncc.PerLineParser
@@ -58,7 +57,6 @@ func NewHandler(
 	architecture ArchitectureCollector,
 	ingestFind *ingestfind.Handler,
 	ingestCov *ingestcov.Handler,
-	classifyArch *classifyarch.Handler,
 	ingestNCC *ingestncc.Handler,
 	opts ...HandlerOption,
 ) *Handler {
@@ -68,7 +66,6 @@ func NewHandler(
 		architecture: architecture,
 		ingestFind:   ingestFind,
 		ingestCov:    ingestCov,
-		classifyArch: classifyArch,
 		ingestNCC:    ingestNCC,
 	}
 	for _, o := range opts {
@@ -321,7 +318,7 @@ type architectureOutcome struct {
 	full         *evidencedto.Evidence
 	newCount     int
 	ids          []string
-	delta        classifyarch.Result
+	delta        evidencedto.ViolationsDelta
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
@@ -346,13 +343,16 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 	}
 
 	if !cmd.Absolute() {
-		classified, err := h.classifyArch.Execute(ctx, classifyarch.NewCommand(outcome.ids, cmd.BaselineArchIDs()))
-		if err != nil {
-			return architectureOutcome{}, fmt.Errorf("classify architecture: %w", err)
+		classified := tracking.ClassifyIdentifiers(outcome.ids, cmd.BaselineArchIDs())
+		newIDs := classified.NewIdentifiers()
+		outcome.newOnly = evidencedto.FilterNewViolations(archEv, newIDs)
+		outcome.newCount = len(newIDs)
+		outcome.delta = evidencedto.ViolationsDelta{
+			NewCount:      classified.NewCount(),
+			FixedCount:    classified.ResolvedCount(),
+			ExistingCount: classified.ExistingCount(),
+			NewIDs:        newIDs,
 		}
-		outcome.newOnly = evidencedto.FilterNewViolations(archEv, classified.NewIDs)
-		outcome.newCount = len(classified.NewIDs)
-		outcome.delta = classified
 	}
 
 	*evidences = append(*evidences, *outcome.newOnly)

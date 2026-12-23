@@ -49,7 +49,7 @@ func (ref referenceBaseline) compare(fingerprints []string) tracking.IdentifierR
 	return ref.baseline.Compare(fingerprints)
 }
 
-func (ref referenceBaseline) deltaOf(fingerprints []string, archDelta ArchDeltaInput) Delta {
+func (ref referenceBaseline) deltaOf(fingerprints []string, archDelta evidencedto.ViolationsDelta) Delta {
 	classified := ref.compare(fingerprints)
 	previous := ref.standing().Coverage()
 

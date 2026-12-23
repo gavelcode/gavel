@@ -1,7 +1,6 @@
 package collectevidence
 
 import (
-	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
@@ -21,7 +20,7 @@ type Result struct {
 	Violations        []evidencedto.Violation
 	ArchIDs           []string
 	ArchEvidence      *evidencedto.Evidence
-	ArchDelta         classifyarch.Result
+	ArchDelta         evidencedto.ViolationsDelta
 	BuildWarning      string
 	CoverageWarning   CoverageWarning
 	NoCoverageData    bool

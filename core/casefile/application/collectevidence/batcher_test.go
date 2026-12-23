@@ -44,7 +44,7 @@ func TestExecute_FullRunAnnouncesThePlanBeforeAnyCollectorAndEndsAfterThem(t *te
 	batcher := &recordingBatcher{}
 	handler := collectevidence.NewHandler(
 		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
-		nil, nil, nil, nil, collectevidence.WithBatcher(batcher))
+		nil, nil, nil, collectevidence.WithBatcher(batcher))
 
 	_, err := handler.Execute(context.Background(), batchCommand(t, false))
 
@@ -64,7 +64,7 @@ func TestExecute_QuickRunAnnouncesThePlanSoItsCollectorsShareOneBuild(t *testing
 	batcher := &recordingBatcher{}
 	handler := collectevidence.NewHandler(
 		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
-		nil, nil, nil, nil, collectevidence.WithBatcher(batcher))
+		nil, nil, nil, collectevidence.WithBatcher(batcher))
 
 	_, err := handler.Execute(context.Background(), batchCommand(t, true))
 

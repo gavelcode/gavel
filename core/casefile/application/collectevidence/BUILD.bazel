@@ -12,13 +12,13 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/collectevidence",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/application/classifyarch",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/ingestcoverage",
         "//core/casefile/application/ingestfindings",
         "//core/casefile/application/ingestncc",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/tracking",
         "//core/shared/domain/failure",
     ],
 )
@@ -34,7 +34,6 @@ go_test(
     ],
     embed = [":collectevidence"],
     deps = [
-        "//core/casefile/application/classifyarch",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/ingestcoverage",
         "//core/casefile/application/ingestfindings",

@@ -46,7 +46,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 		buildCoverageEvidence(100, 85),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -98,7 +98,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	firstCmd := mustSubmitCommand(t, project.ID().String(), "abc111", "main", firstEvidences,
-		[]string{"fp-1", "fp-2"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1", "fp-2"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	firstResult, err := handler.Execute(context.Background(), firstCmd)
 	require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-2", "fp-3"),
 	}
 	secondCmd := mustSubmitCommand(t, project.ID().String(), "abc222", "main", secondEvidences,
-		[]string{"fp-2", "fp-3"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-2", "fp-3"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	secondResult, err := handler.Execute(context.Background(), secondCmd)
 	require.NoError(t, err)
@@ -182,7 +182,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 		buildFindingEvidence("fp-existing", "fp-new"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-existing", "fp-new"}, nil, finalize.ArchDeltaInput{}, false, true)
+		[]string{"fp-existing", "fp-new"}, nil, evidencedto.ViolationsDelta{}, false, true)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -206,7 +206,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 		buildFindingEvidence("fp-1"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1"}, nil, finalize.ArchDeltaInput{}, false, false)
+		[]string{"fp-1"}, nil, evidencedto.ViolationsDelta{}, false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -246,7 +246,7 @@ func mustSubmitCommand(
 	projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
 	fingerprints, archIDs []string,
-	archDelta finalize.ArchDeltaInput,
+	archDelta evidencedto.ViolationsDelta,
 	quick, absolute bool,
 ) submit.Command {
 	t.Helper()

@@ -98,13 +98,16 @@ func TestRuleEqual(t *testing.T) {
 		return rule
 	}
 	coverage := func(t *testing.T, min float64, delta float64) gatepolicy.Rule {
+		t.Helper()
 		return build(t, "coverage", gatepolicy.StrategyMinPercentage,
 			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, min), gatepolicy.WithMinDelta(delta))
 	}
 	licenses := func(t *testing.T, values ...string) gatepolicy.Rule {
+		t.Helper()
 		return build(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden(values))
 	}
 	findings := func(t *testing.T, subtype string, resolved int) gatepolicy.Rule {
+		t.Helper()
 		return build(t, subtype, gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(resolved))
 	}
 

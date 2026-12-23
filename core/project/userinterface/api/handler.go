@@ -259,11 +259,11 @@ func (h *Handler) fetchProjectDetail(ctx context.Context, tenantID, key string) 
 func (h *Handler) projectID(ctx context.Context, tenantID, key string) (string, error) {
 	q, err := getid.NewQuery(tenantID, key)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("project id query: %w", err)
 	}
 	result, err := h.deps.GetProjectID.Execute(ctx, q)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("project id of %q: %w", key, err)
 	}
 	return result.ID, nil
 }

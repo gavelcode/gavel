@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/supporting/application/projectids"
 	"github.com/usegavel/gavel/core/project/application/getid"
+	"github.com/usegavel/gavel/core/supporting/application/projectids"
 )
 
 var _ projectids.ProjectIDs = (*Resolver)(nil)

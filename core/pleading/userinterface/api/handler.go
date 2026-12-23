@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -175,7 +176,7 @@ func (h *Handler) FileProjectPleading(ctx context.Context, req gen.FileProjectPl
 		case apperr.Validation:
 			return gen.FileProjectPleading400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("file the pleading: %w", err)
 		}
 	}
 	return gen.FileProjectPleading201JSONResponse{PleadingId: httpx.ParseUUIDOrZero(res.PleadingID)}, nil

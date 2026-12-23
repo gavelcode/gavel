@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
@@ -181,7 +182,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectBaseline404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("get the baseline of the project: %w", err)
 	}
 	return gen.GetProjectBaseline200JSONResponse{
 		Fingerprints:      res.Fingerprints,

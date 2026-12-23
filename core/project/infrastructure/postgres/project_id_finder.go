@@ -14,13 +14,13 @@ import (
 var _ getid.Finder = (*ProjectFinder)(nil)
 
 func (q *ProjectFinder) IDOf(ctx context.Context, tenantID tenant.TenantID, key string) (string, error) {
-	var id string
-	err := q.db.QueryRowContext(ctx, "SELECT id FROM projects WHERE tenant_id = ? AND key = ?", tenantID.UUID(), key).Scan(&id)
+	var projectID string
+	err := q.db.QueryRowContext(ctx, "SELECT id FROM projects WHERE tenant_id = ? AND key = ?", tenantID.UUID(), key).Scan(&projectID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, key)
 	}
 	if err != nil {
 		return "", fmt.Errorf("query project id: %w", err)
 	}
-	return id, nil
+	return projectID, nil
 }

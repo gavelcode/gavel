@@ -177,16 +177,16 @@ func TestForProjectAppliesRuleOptions(t *testing.T) {
 
 	policy, err := newWorld().policyFor(t, source)
 	require.NoError(t, err)
-	rule, ok := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
-	require.True(t, ok)
+	rule, found := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
+	require.True(t, found)
 	require.NotNil(t, rule.MinDelta())
 	assert.InDelta(t, -0.5, *rule.MinDelta(), 0)
 	assert.Nil(t, rule.MinResolved())
 
 	policy, err = newWorld().policyFor(t, findings)
 	require.NoError(t, err)
-	rule, ok = policy.Gate().RuleForSubtype(evidence.SubtypeSAST)
-	require.True(t, ok)
+	rule, found = policy.Gate().RuleForSubtype(evidence.SubtypeSAST)
+	require.True(t, found)
 	require.NotNil(t, rule.MinResolved())
 	assert.Equal(t, 3, *rule.MinResolved())
 }

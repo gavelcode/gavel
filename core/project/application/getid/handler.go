@@ -18,14 +18,14 @@ func NewHandler(finder Finder) *Handler {
 	return &Handler{finder: finder}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+	tenantID, err := tenant.ParseTenantID(query.TenantID())
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	id, err := h.finder.IDOf(ctx, tenantID, q.Key())
+	id, err := h.finder.IDOf(ctx, tenantID, query.Key())
 	if err != nil {
-		return Result{}, fmt.Errorf("project id of key %q: %w", q.Key(), err)
+		return Result{}, fmt.Errorf("project id of key %q: %w", query.Key(), err)
 	}
 	return Result{ID: id}, nil
 }

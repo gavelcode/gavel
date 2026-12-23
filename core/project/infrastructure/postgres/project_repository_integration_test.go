@@ -65,7 +65,7 @@ func TestCoreProjectRepoFindByIDOfAStoredProjectThatCannotBeBuiltIsAFaultOfTheDa
 
 	require.Error(t, err)
 	assert.Equal(t, failure.Internal, failure.Of(err))
-	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
 }
 

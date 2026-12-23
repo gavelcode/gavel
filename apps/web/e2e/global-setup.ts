@@ -6,8 +6,7 @@ const PG_CONTAINER = "gavel-e2e-postgres";
 const PG_USER = "gavel";
 const PG_DB = "gaveltest";
 
-const SEED_EMAIL = "admin@local";
-const ADMIN_EMAIL = "admin@local.dev";
+const ADMIN_EMAIL = "admin@gavel.local";
 const SEED_PASSWORD = "changeme";
 const E2E_PASSWORD = "E2eTestPass1!";
 
@@ -57,7 +56,6 @@ function psql(sql: string): void {
 
 function resetDatabase(): void {
   psql(TRUNCATE_DATA_SQL.replace(/\n/g, " "));
-  psql(`UPDATE iam_users SET email = '${ADMIN_EMAIL}' WHERE email = '${SEED_EMAIL}'`);
 }
 
 async function seedTestData(cookie: string): Promise<void> {
@@ -165,7 +163,17 @@ async function seedTestData(cookie: string): Promise<void> {
 
   const finalizeRes = await apiPost(
     `/api/v1/casefiles/${casefileId}/finalize`,
-    {},
+    {
+      verdict: { outcome: "pass", rulings: [], evaluated_at: now },
+      counters: {
+        findings_count: 2,
+        coverage_percent: 85,
+        new_count: 2,
+        existing_count: 0,
+        resolved_count: 0,
+        has_tracking: true,
+      },
+    },
     cookie,
   );
   if (finalizeRes.status !== 200) {

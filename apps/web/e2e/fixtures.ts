@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
-const ADMIN_EMAIL = "admin@local.dev";
+const ADMIN_EMAIL = "admin@gavel.local";
 const E2E_PASSWORD = "E2eTestPass1!";
 
 async function loginViaAPI(page: Page, baseURL: string): Promise<void> {

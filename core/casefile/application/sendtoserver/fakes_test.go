@@ -142,5 +142,9 @@ func (p *recordingCoverageParser) Parse(_ context.Context, data []byte) (parseco
 type directoryReader struct{}
 
 func (directoryReader) ReadSource(workspace, path string) ([]byte, error) {
-	return os.ReadFile(filepath.Join(workspace, path))
+	content, err := os.ReadFile(filepath.Join(workspace, path))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return content, nil
 }

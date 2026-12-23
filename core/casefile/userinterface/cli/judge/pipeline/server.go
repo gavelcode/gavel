@@ -25,35 +25,24 @@ func RunServer(
 		return Result{}, err
 	}
 
-	sent, err := sendToServer(ctx, deps, projectName, commitSHA, branch, collected, localResult, opts)
+	var sent sendtoserver.Result
+	cmd, err := sendCommand(projectName, commitSHA, branch, collected, localResult, opts)
+	if err == nil {
+		sent, err = deps.Server.Execute(ctx, cmd)
+	}
 	if err != nil {
 		if opts.RequireSubmit {
 			return Result{}, fmt.Errorf("submit to server: %w", err)
 		}
-		log.Warn("server submission failed", "error", err)
+		log.WarnContext(ctx, "server submission failed", "error", err)
 		localResult.ServerFailed = true
 	}
 	if sent.PleadingFailure != nil {
-		log.Warn("failed to file pleading", "error", sent.PleadingFailure)
+		log.WarnContext(ctx, "failed to file pleading", "error", sent.PleadingFailure)
 	}
 
-	log.Debug("results submitted to server", "project", projectName)
+	log.DebugContext(ctx, "results submitted to server", "project", projectName)
 	return localResult, nil
-}
-
-func sendToServer(
-	ctx context.Context,
-	deps Deps,
-	projectName, commitSHA, branch string,
-	collected collectevidence.Result,
-	localResult Result,
-	opts Options,
-) (sendtoserver.Result, error) {
-	cmd, err := sendCommand(projectName, commitSHA, branch, collected, localResult, opts)
-	if err != nil {
-		return sendtoserver.Result{}, err
-	}
-	return deps.Server.Execute(ctx, cmd)
 }
 
 func sendCommand(
@@ -97,5 +86,9 @@ func sendCommand(
 	if !opts.RequireSubmit {
 		cmdOpts = append(cmdOpts, sendtoserver.WithPleadingAfterFailure())
 	}
-	return sendtoserver.NewCommand(projectName, commitSHA, branch, evidence, verdict, counters, cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, evidence, verdict, counters, cmdOpts...)
+	if err != nil {
+		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
+	}
+	return cmd, nil
 }

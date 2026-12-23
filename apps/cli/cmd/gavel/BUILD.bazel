@@ -17,7 +17,6 @@ go_library(
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
         "//core/casefile/application/preparebaseline",
-        "//core/casefile/application/reportchecks",
         "//core/casefile/application/submit",
         "//core/casefile/infrastructure/baselinefile",
         "//core/casefile/infrastructure/gavelserver",

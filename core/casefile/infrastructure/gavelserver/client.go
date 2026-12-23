@@ -61,9 +61,13 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern str
 }
 
 func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string) (string, error) {
+	parsedID, err := parseID(projectID)
+	if err != nil {
+		return "", fmt.Errorf("open case file: %w", err)
+	}
 	fresh := false
 	body := gavelapi.CreateCaseFileJSONRequestBody{
-		ProjectId:       mustUUID(projectID),
+		ProjectId:       parsedID,
 		CommitSha:       commitSHA,
 		Branch:          branch,
 		FreshEvaluation: &fresh,
@@ -79,8 +83,12 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 }
 
 func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence evidencedto.Evidence) error {
+	parsedID, err := parseID(caseFileID)
+	if err != nil {
+		return fmt.Errorf("ingest evidence: %w", err)
+	}
 	body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(EvidenceToWire(evidence))
-	resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, mustUUID(caseFileID), body)
+	resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, parsedID, body)
 	if err != nil {
 		return fmt.Errorf("ingest evidence: %w", err)
 	}
@@ -91,6 +99,10 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 }
 
 func (c *Client) Finalize(ctx context.Context, caseFileID string, verdict sendtoserver.Verdict, counters sendtoserver.Counters) error {
+	parsedID, err := parseID(caseFileID)
+	if err != nil {
+		return fmt.Errorf("finalize: %w", err)
+	}
 	rulings := make([]gavelapi.Ruling, 0, len(verdict.Rulings))
 	for _, raw := range verdict.Rulings {
 		rulings = append(rulings, gavelapi.Ruling{
@@ -114,7 +126,7 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, verdict sendto
 			HasTracking:     counters.HasTracking,
 		},
 	}
-	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, mustUUID(caseFileID), body)
+	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, parsedID, body)
 	if err != nil {
 		return fmt.Errorf("finalize: %w", err)
 	}
@@ -294,8 +306,10 @@ func toInt32Slice(ints []int) []int32 {
 	return out
 }
 
-func mustUUID(s string) gavelapi.CaseFileID {
+func parseID(s string) (gavelapi.CaseFileID, error) {
 	var id gavelapi.CaseFileID
-	_ = id.UnmarshalText([]byte(s))
-	return id
+	if err := id.UnmarshalText([]byte(s)); err != nil {
+		return gavelapi.CaseFileID{}, fmt.Errorf("invalid id %q: %w", s, err)
+	}
+	return id, nil
 }

@@ -31,14 +31,15 @@ func TestNew_SetsAuthorizationHeader(t *testing.T) {
 		gotAuth = req.Header.Get("Authorization")
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusNotFound)
-		_, _ = writer.Write([]byte(`{"detail":"not found"}`))
+		writeBody(t, writer, `{"detail":"not found"}`)
 	}))
 	defer testSrv.Close()
 
 	apiClient, err := gavelserver.New(testSrv.URL, "my-secret-token")
 	require.NoError(t, err)
 
-	_, _ = apiClient.FindProject(context.Background(), "any")
+	_, err = apiClient.FindProject(context.Background(), "any")
+	require.Error(t, err)
 	assert.Equal(t, "Bearer my-secret-token", gotAuth)
 }
 
@@ -48,14 +49,15 @@ func TestNew_NoTokenOmitsHeader(t *testing.T) {
 		gotAuth = req.Header.Get("Authorization")
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusNotFound)
-		_, _ = writer.Write([]byte(`{"detail":"not found"}`))
+		writeBody(t, writer, `{"detail":"not found"}`)
 	}))
 	defer testSrv.Close()
 
 	apiClient, err := gavelserver.New(testSrv.URL, "")
 	require.NoError(t, err)
 
-	_, _ = apiClient.FindProject(context.Background(), "any")
+	_, err = apiClient.FindProject(context.Background(), "any")
+	require.Error(t, err)
 	assert.Empty(t, gotAuth)
 }
 
@@ -88,7 +90,7 @@ func TestFindProject_ReturnsTheID(t *testing.T) {
 func TestFindProject_NotFound(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)
-		_, _ = writer.Write([]byte(`{"detail":"not found"}`))
+		writeBody(t, writer, `{"detail":"not found"}`)
 	}))
 	defer testSrv.Close()
 
@@ -96,7 +98,7 @@ func TestFindProject_NotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = apiClient.FindProject(context.Background(), "missing")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 }
 
@@ -138,7 +140,7 @@ func TestCreateProject_ReturnsTheIDOfTheFetchedProject(t *testing.T) {
 func TestCreateProject_ServerError(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)
-		_, _ = writer.Write([]byte(`{"detail":"internal"}`))
+		writeBody(t, writer, `{"detail":"internal"}`)
 	}))
 	defer testSrv.Close()
 
@@ -175,7 +177,7 @@ func TestOpenCaseFile_ReturnsID(t *testing.T) {
 func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusBadRequest)
-		_, _ = writer.Write([]byte(`{"detail":"bad"}`))
+		writeBody(t, writer, `{"detail":"bad"}`)
 	}))
 	defer testSrv.Close()
 
@@ -183,7 +185,7 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = apiClient.OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main")
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "400")
 }
 
@@ -264,7 +266,7 @@ func TestFinalize_SendsTheVerdictAndTheCounters(t *testing.T) {
 func TestFinalize_ServerError(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)
-		_, _ = writer.Write([]byte(`{"detail":"fail"}`))
+		writeBody(t, writer, `{"detail":"fail"}`)
 	}))
 	defer testSrv.Close()
 
@@ -358,7 +360,7 @@ func TestFetchBaseline_AFalseFlagWithAnEmptyListDoesNotKnowTheViolations(t *test
 func TestFetchBaseline_NotFound(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)
-		_, _ = writer.Write([]byte(`{"detail":"not found"}`))
+		writeBody(t, writer, `{"detail":"not found"}`)
 	}))
 	defer testSrv.Close()
 
@@ -397,7 +399,7 @@ func TestFilePleading_Posts(t *testing.T) {
 func TestFilePleading_ServerRejects(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusBadRequest)
-		_, _ = writer.Write([]byte(`{"detail":"bad"}`))
+		writeBody(t, writer, `{"detail":"bad"}`)
 	}))
 	defer testSrv.Close()
 
@@ -707,4 +709,10 @@ func TestListRuns_AnUnreachableServerKeepsTheURLError(t *testing.T) {
 
 	var urlErr *url.Error
 	require.ErrorAs(t, err, &urlErr)
+}
+
+func writeBody(t *testing.T, writer http.ResponseWriter, body string) {
+	t.Helper()
+	_, err := writer.Write([]byte(body))
+	assert.NoError(t, err)
 }

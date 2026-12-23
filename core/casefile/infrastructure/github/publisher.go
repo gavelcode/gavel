@@ -77,6 +77,10 @@ func NewPublisher(config Config, options ...Option) (*Publisher, error) {
 	return publisher, nil
 }
 
+func NewChecksPublisher(token, repo string) (reportchecks.Publisher, error) {
+	return NewPublisher(Config{Token: token, Repo: repo})
+}
+
 func (p *Publisher) Publish(ctx context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
 	batches := batchAnnotations(checkRun.Annotations, maxAnnotationsPerRequest)
 
@@ -152,7 +156,7 @@ func (p *Publisher) send(ctx context.Context, method, endpoint string, payload a
 	return decoded, nil
 }
 
-func (p *Publisher) request(ctx context.Context, method, endpoint string, payload any) ([]byte, error) {
+func (p *Publisher) request(ctx context.Context, method, endpoint string, payload any) (body []byte, err error) {
 	var reader io.Reader
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
@@ -176,7 +180,7 @@ func (p *Publisher) request(ctx context.Context, method, endpoint string, payloa
 	if err != nil {
 		return nil, fmt.Errorf("call github: %w", err)
 	}
-	defer func() { _ = response.Body.Close() }()
+	defer closeBody(response.Body, &err)
 
 	bodyBytes, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -221,6 +225,12 @@ func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error
 		}
 	}
 	return 0, nil
+}
+
+func closeBody(body io.Closer, err *error) {
+	if closeErr := body.Close(); closeErr != nil && *err == nil {
+		*err = fmt.Errorf("close response: %w", closeErr)
+	}
 }
 
 func isSuccessStatus(status int) bool {

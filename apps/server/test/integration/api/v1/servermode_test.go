@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -264,7 +265,7 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 func TestServerMode_SubmitAndFinalize(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	projectID, err := cli.CreateProject(ctx, "myapp", "My App", "//app/...")
@@ -304,7 +305,7 @@ func TestServerMode_SubmitAndFinalize(t *testing.T) {
 func TestServerMode_AutoCreateAndFetch(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	_, err := cli.FindProject(ctx, "nonexistent")
@@ -321,7 +322,7 @@ func TestServerMode_AutoCreateAndFetch(t *testing.T) {
 func TestServerMode_FilePleading(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	_, err := cli.CreateProject(ctx, "prtest", "PR Test", "//pr/...")
@@ -338,7 +339,7 @@ func TestServerMode_FilePleading(t *testing.T) {
 func TestServerMode_PrecomputedVerdictFail(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	projectID, err := cli.CreateProject(ctx, "precomp", "Precomputed", "//precomp/...")
@@ -386,7 +387,7 @@ func TestServerMode_PrecomputedVerdictFail(t *testing.T) {
 func TestServerMode_RoundTrip_DashboardSeesPrecomputedVerdict(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	projectID, err := cli.CreateProject(ctx, "roundtrip", "Round Trip", "//rt/...")
@@ -473,7 +474,7 @@ func TestServerMode_RoundTrip_DashboardSeesPrecomputedVerdict(t *testing.T) {
 func TestServerMode_BaselineDelta(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
 	token := serverModeLogin(t, testServer)
-	cli, _ := gavelserver.New(testServer.URL, token)
+	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 
 	projectID, err := cli.CreateProject(ctx, "deltatest", "Delta", "//delta/...")
@@ -518,12 +519,12 @@ type storedCaseFile struct {
 
 func fetchCaseFile(t *testing.T, server *httptest.Server, token, caseFileID string) storedCaseFile {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/casefiles/"+caseFileID, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/api/v1/casefiles/"+caseFileID, nil)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := server.Client().Do(req)
 	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
+	defer closeBody(t, resp.Body)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	var stored storedCaseFile
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&stored))
@@ -546,17 +547,29 @@ func finalizeAndReadDelta(t *testing.T, server *httptest.Server, token, caseFile
 		},
 	})
 	require.NoError(t, err)
-	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewReader(body))
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := server.Client().Do(req)
 	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
+	defer closeBody(t, resp.Body)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	var finalized struct {
 		Counters finalizedDelta `json:"counters"`
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&finalized))
 	return finalized.Counters
+}
+
+func closeBody(t *testing.T, body io.Closer) {
+	t.Helper()
+	assert.NoError(t, body.Close())
+}
+
+func newServerClient(t *testing.T, serverURL, token string) *gavelserver.Client {
+	t.Helper()
+	client, err := gavelserver.New(serverURL, token)
+	require.NoError(t, err)
+	return client
 }

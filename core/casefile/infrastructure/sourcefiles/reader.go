@@ -15,18 +15,18 @@ func NewReader() Reader {
 	return Reader{}
 }
 
-func (Reader) ReadSource(workspace, path string) ([]byte, error) {
+func (Reader) ReadSource(workspace, path string) (content []byte, err error) {
 	root, err := os.OpenRoot(workspace)
 	if err != nil {
 		return nil, fmt.Errorf("open workspace: %w", err)
 	}
-	defer func() { _ = root.Close() }()
+	defer closeAll(root, &err)
 
 	file, err := root.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s: %w", path, err)
 	}
-	defer func() { _ = file.Close() }()
+	defer closeAll(file, &err)
 
 	info, err := file.Stat()
 	if err != nil {
@@ -35,9 +35,15 @@ func (Reader) ReadSource(workspace, path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("read source %s: %w", path, errNotRegular)
 	}
-	content, err := io.ReadAll(file)
+	content, err = io.ReadAll(file)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s: %w", path, err)
 	}
 	return content, nil
+}
+
+func closeAll(closer io.Closer, err *error) {
+	if closeErr := closer.Close(); closeErr != nil && *err == nil {
+		*err = fmt.Errorf("close source: %w", closeErr)
+	}
 }

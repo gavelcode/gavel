@@ -50,7 +50,8 @@ func TestHandler_ReturnsTheFinderErrorUnchanged(t *testing.T) {
 
 	_, err = listserverruns.NewHandler(&fakeFinder{err: failure}).Execute(context.Background(), query)
 
-	assert.Equal(t, failure, err)
+	require.ErrorIs(t, err, failure)
+	assert.Equal(t, failure.Error(), err.Error())
 }
 
 func TestNewHandler_RejectsAMissingFinder(t *testing.T) {

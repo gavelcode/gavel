@@ -55,7 +55,7 @@ func NewHandler(server Server, findings *parsefind.Handler, coverage *parsecov.H
 	if sources == nil {
 		panic("sendtoserver: source reader must not be nil")
 	}
-	h := &Handler{
+	handler := &Handler{
 		server:   server,
 		findings: findings,
 		coverage: coverage,
@@ -64,9 +64,9 @@ func NewHandler(server Server, findings *parsefind.Handler, coverage *parsecov.H
 		now:      time.Now,
 	}
 	for _, opt := range opts {
-		opt(h)
+		opt(handler)
 	}
-	return h
+	return handler
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -74,13 +74,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if submitErr != nil && !cmd.PleadingAfterFailure() {
 		return Result{}, submitErr
 	}
-	return Result{PleadingFailure: h.filePleading(ctx, cmd)}, submitErr
+	return h.filePleading(ctx, cmd), submitErr
 }
 
 func (h *Handler) submit(ctx context.Context, cmd Command) error {
 	projectID, err := h.server.FindProject(ctx, cmd.Project())
 	if err != nil {
-		projectID, err = h.createProject(ctx, cmd)
+		h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
+		projectID, err = h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd))
 		if err != nil {
 			return fmt.Errorf("fetch project: %w", err)
 		}
@@ -98,20 +99,18 @@ func (h *Handler) submit(ctx context.Context, cmd Command) error {
 	verdict := cmd.Verdict()
 	verdict.EvaluatedAt = h.now().UTC()
 	if err := h.server.Finalize(ctx, caseFileID, verdict, cmd.Counters()); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	h.uploadSources(ctx, cmd)
 	return nil
 }
 
-func (h *Handler) createProject(ctx context.Context, cmd Command) (string, error) {
-	targetPattern := cmd.TargetPattern()
-	if targetPattern == "" {
-		targetPattern = defaultTargetPattern
+func targetPatternOf(cmd Command) string {
+	if cmd.TargetPattern() == "" {
+		return defaultTargetPattern
 	}
-	h.log.Info("project not found on server, creating", "project", cmd.Project())
-	return h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPattern)
+	return cmd.TargetPattern()
 }
 
 func (h *Handler) ingest(ctx context.Context, caseFileID string, cmd Command) error {
@@ -153,25 +152,25 @@ func (h *Handler) parse(ctx context.Context, file RawEvidence) (*evidencedto.Evi
 	case formatSARIF:
 		query, err := parsefind.NewQuery(file.Data, formatSARIF, file.Source, subtypeCodeQuality)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("findings query: %w", err)
 		}
 		query, err = query.WithProvenanceName(file.Provenance)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("findings provenance: %w", err)
 		}
 		result, err := h.findings.Execute(ctx, query)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parse findings: %w", err)
 		}
 		return &result.Evidence, nil
 	case formatLCOV:
 		query, err := parsecov.NewQuery(file.Data, formatLCOV, file.Source)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("coverage query: %w", err)
 		}
 		result, err := h.coverage.Execute(ctx, query)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("parse coverage: %w", err)
 		}
 		return &result.Evidence, nil
 	case formatSource:
@@ -198,7 +197,7 @@ func (h *Handler) uploadSources(ctx context.Context, cmd Command) {
 		seen[finding.FilePath] = struct{}{}
 		content, err := h.sources.ReadSource(workspace, finding.FilePath)
 		if err != nil {
-			h.log.Debug("skip source upload", "file", finding.FilePath, "error", err)
+			h.log.DebugContext(ctx, "skip source upload", "file", finding.FilePath, "error", err)
 			continue
 		}
 		files = append(files, SourceFile{Path: finding.FilePath, Content: string(content)})
@@ -207,16 +206,16 @@ func (h *Handler) uploadSources(ctx context.Context, cmd Command) {
 		return
 	}
 	if err := h.server.UploadSource(ctx, cmd.Project(), cmd.CommitSHA(), files); err != nil {
-		h.log.Warn("source upload failed", "error", err)
+		h.log.WarnContext(ctx, "source upload failed", "error", err)
 	}
 }
 
-func (h *Handler) filePleading(ctx context.Context, cmd Command) error {
+func (h *Handler) filePleading(ctx context.Context, cmd Command) Result {
 	pleading, ok := cmd.Pleading()
 	if !ok {
-		return nil
+		return Result{}
 	}
-	return h.server.FilePleading(ctx, PleadingFiling{
+	err := h.server.FilePleading(ctx, PleadingFiling{
 		Project:      cmd.Project(),
 		Number:       pleading.Number,
 		Title:        pleading.Title,
@@ -225,4 +224,5 @@ func (h *Handler) filePleading(ctx context.Context, cmd Command) error {
 		TargetBranch: cmd.Branch(),
 		CommitSHA:    cmd.CommitSHA(),
 	})
+	return Result{PleadingFailure: err}
 }

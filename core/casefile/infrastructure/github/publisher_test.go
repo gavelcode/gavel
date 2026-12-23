@@ -21,10 +21,9 @@ func TestPublishCreatesCheckRun(t *testing.T) {
 	requestBody := map[string]any{}
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		method, calledPath, authorization = request.Method, request.URL.Path, request.Header.Get("Authorization")
-		rawBody, _ := io.ReadAll(request.Body)
-		_ = json.Unmarshal(rawBody, &requestBody)
+		readJSON(t, request, &requestBody)
 		writer.WriteHeader(http.StatusCreated)
-		_, _ = writer.Write([]byte(`{"id": 42, "html_url": "https://github.com/octo/repo/runs/42"}`))
+		writeBody(t, writer, `{"id": 42, "html_url": "https://github.com/octo/repo/runs/42"}`)
 	}))
 	defer server.Close()
 
@@ -63,11 +62,10 @@ func TestPublishBatchesAnnotationsAcrossCreateAndPatch(t *testing.T) {
 				Annotations []any `json:"annotations"`
 			} `json:"output"`
 		}
-		rawBody, _ := io.ReadAll(request.Body)
-		_ = json.Unmarshal(rawBody, &payload)
+		readJSON(t, request, &payload)
 		captured = append(captured, capturedRequest{request.Method, request.URL.Path, len(payload.Output.Annotations)})
 		writer.WriteHeader(http.StatusCreated)
-		_, _ = writer.Write([]byte(`{"id": 7, "html_url": "https://example.test/7"}`))
+		writeBody(t, writer, `{"id": 7, "html_url": "https://example.test/7"}`)
 	}))
 	defer server.Close()
 
@@ -95,7 +93,7 @@ func TestPublishBatchesAnnotationsAcrossCreateAndPatch(t *testing.T) {
 func TestPublishReturnsErrorOnFailureStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusUnprocessableEntity)
-		_, _ = writer.Write([]byte(`{"message":"invalid"}`))
+		writeBody(t, writer, `{"message":"invalid"}`)
 	}))
 	defer server.Close()
 
@@ -109,7 +107,7 @@ func TestPublishReturnsErrorOnFailureStatus(t *testing.T) {
 func TestPublishReturnsErrorOnMalformedResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusCreated)
-		_, _ = writer.Write([]byte(`not json`))
+		writeBody(t, writer, `not json`)
 	}))
 	defer server.Close()
 
@@ -135,13 +133,14 @@ func TestUpsertCommentCreatesWhenNoneExists(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodGet {
 			writer.WriteHeader(http.StatusOK)
-			_, _ = writer.Write([]byte(`[]`))
+			writeBody(t, writer, `[]`)
 			return
 		}
-		rawBody, _ := io.ReadAll(request.Body)
+		rawBody, readErr := io.ReadAll(request.Body)
+		assert.NoError(t, readErr)
 		method, calledPath, requestBody = request.Method, request.URL.Path, string(rawBody)
 		writer.WriteHeader(http.StatusCreated)
-		_, _ = writer.Write([]byte(`{"id": 1}`))
+		writeBody(t, writer, `{"id": 1}`)
 	}))
 	defer server.Close()
 
@@ -160,12 +159,12 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodGet {
 			writer.WriteHeader(http.StatusOK)
-			_, _ = writer.Write([]byte(`[{"id": 42, "body": "<!-- gavel-report -->\nold"}]`))
+			writeBody(t, writer, `[{"id": 42, "body": "<!-- gavel-report -->\nold"}]`)
 			return
 		}
 		method, calledPath = request.Method, request.URL.Path
 		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte(`{"id": 42}`))
+		writeBody(t, writer, `{"id": 42}`)
 	}))
 	defer server.Close()
 
@@ -180,7 +179,7 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 func TestUpsertCommentErrorsWhenListingFails(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusForbidden)
-		_, _ = writer.Write([]byte(`{"message":"forbidden"}`))
+		writeBody(t, writer, `{"message":"forbidden"}`)
 	}))
 	defer server.Close()
 
@@ -194,7 +193,7 @@ func TestUpsertCommentErrorsWhenListingFails(t *testing.T) {
 func TestUpsertCommentErrorsOnMalformedList(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte(`not json`))
+		writeBody(t, writer, `not json`)
 	}))
 	defer server.Close()
 
@@ -231,7 +230,7 @@ func TestPublishErrorsWhenResponseBodyUnreadable(t *testing.T) {
 
 func TestNewPublisherRejectsInvalidConfig(t *testing.T) {
 	_, err := github.NewPublisher(github.Config{Token: "secret", Repo: "noslash"})
-	assert.Error(t, err, "repo without owner/name must be rejected")
+	require.Error(t, err, "repo without owner/name must be rejected")
 
 	_, err = github.NewPublisher(github.Config{Repo: "octo/repo"})
 	assert.Error(t, err, "empty token must be rejected")
@@ -248,11 +247,10 @@ func annotationCounts(t *testing.T, annotationTotal int) []int {
 				Annotations []any `json:"annotations"`
 			} `json:"output"`
 		}
-		rawBody, _ := io.ReadAll(request.Body)
-		_ = json.Unmarshal(rawBody, &payload)
+		readJSON(t, request, &payload)
 		counts = append(counts, len(payload.Output.Annotations))
 		writer.WriteHeader(http.StatusCreated)
-		_, _ = writer.Write([]byte(`{"id": 7, "html_url": "https://example.test/7"}`))
+		writeBody(t, writer, `{"id": 7, "html_url": "https://example.test/7"}`)
 	}))
 	defer server.Close()
 	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
@@ -278,4 +276,31 @@ func TestPublishFitsFiftyAnnotationsInTheCreateRequest(t *testing.T) {
 
 func TestPublishSplitsTheAnnotationsInBatchesOfFifty(t *testing.T) {
 	assert.Equal(t, []int{50, 50, 1}, annotationCounts(t, 101))
+}
+
+func TestNewChecksPublisherValidatesTheCredentials(t *testing.T) {
+	publisher, err := github.NewChecksPublisher("secret", "octo/repo")
+	require.NoError(t, err)
+	assert.NotNil(t, publisher)
+
+	_, err = github.NewChecksPublisher("", "octo/repo")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "token is required")
+
+	_, err = github.NewChecksPublisher("secret", "noslash")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "owner/name")
+}
+
+func writeBody(t *testing.T, writer http.ResponseWriter, body string) {
+	t.Helper()
+	_, err := writer.Write([]byte(body))
+	assert.NoError(t, err)
+}
+
+func readJSON(t *testing.T, request *http.Request, target any) {
+	t.Helper()
+	rawBody, err := io.ReadAll(request.Body)
+	assert.NoError(t, err)
+	assert.NoError(t, json.Unmarshal(rawBody, target))
 }

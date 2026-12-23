@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -236,7 +237,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			UpdateProjectDefaultBranch: projUpdDefaultBranchH,
 		}),
 	}
-	mux := apiv1.NewMux(server, authMw)
+	mux := apiv1.NewMux(server, authMw, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	root := chi.NewRouter()
 	root.Mount("/api/v1", mux)

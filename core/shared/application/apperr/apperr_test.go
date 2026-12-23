@@ -40,3 +40,19 @@ func TestKindConstants(t *testing.T) {
 	assert.Equal(t, apperr.Kind(3), apperr.Conflict)
 	assert.Equal(t, apperr.Kind(4), apperr.Forbidden)
 }
+
+func TestReasonOfSaysOnlyWhatTheClassifiedErrorSays(t *testing.T) {
+	wrapped := fmt.Errorf("query secret_table: %w", failure.New("project not found", failure.NotFound))
+
+	kind, reason, ok := apperr.ReasonOf(wrapped)
+
+	assert.True(t, ok)
+	assert.Equal(t, apperr.NotFound, kind)
+	assert.Equal(t, "project not found", reason)
+}
+
+func TestReasonOfRefusesUnclassifiedErrors(t *testing.T) {
+	_, _, ok := apperr.ReasonOf(errors.New("plain"))
+
+	assert.False(t, ok)
+}

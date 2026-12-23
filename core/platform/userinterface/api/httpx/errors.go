@@ -1,0 +1,93 @@
+package httpx
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+
+	"github.com/usegavel/gavel/core/shared/application/apperr"
+)
+
+const statusClientClosedRequest = 499
+
+func StatusOf(err error) (int, string, bool) {
+	kind, reason, ok := apperr.ReasonOf(err)
+	if !ok {
+		return 0, "", false
+	}
+	switch kind {
+	case apperr.Validation:
+		return http.StatusBadRequest, reason, true
+	case apperr.NotFound:
+		return http.StatusNotFound, reason, true
+	case apperr.Conflict:
+		return http.StatusConflict, reason, true
+	case apperr.Forbidden:
+		return http.StatusForbidden, reason, true
+	case apperr.Internal:
+		return 0, "", false
+	}
+	return 0, "", false
+}
+
+func ResponseErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
+	requireLogger(logger)
+	return func(writer http.ResponseWriter, req *http.Request, err error) {
+		if status, detail, ok := StatusOf(err); ok {
+			WriteProblem(writer, status, detail)
+			return
+		}
+		if errors.Is(err, context.Canceled) && req.Context().Err() != nil {
+			logger.Debug("request cancelled", "method", req.Method, "path", req.URL.Path)
+			WriteProblem(writer, statusClientClosedRequest, "request cancelled")
+			return
+		}
+		reference := newReference()
+		logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
+		writeInternal(writer, reference)
+	}
+}
+
+func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
+	requireLogger(logger)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			defer func() {
+				recovered := recover()
+				if recovered == nil {
+					return
+				}
+				if aborted, isError := recovered.(error); isError && errors.Is(aborted, http.ErrAbortHandler) {
+					panic(recovered)
+				}
+				reference := newReference()
+				logger.Error("panic in handler", "reference", reference, "method", req.Method, "path", req.URL.Path,
+					"panic", recovered, "stack", string(debug.Stack()))
+				writeInternal(writer, reference)
+			}()
+			next.ServeHTTP(writer, req)
+		})
+	}
+}
+
+func writeInternal(writer http.ResponseWriter, reference string) {
+	WriteProblem(writer, http.StatusInternalServerError, "internal error, reference "+reference)
+}
+
+func requireLogger(logger *slog.Logger) {
+	if logger == nil {
+		panic("httpx: logger is required")
+	}
+}
+
+func newReference() string {
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		panic("httpx: random reference: " + err.Error())
+	}
+	return hex.EncodeToString(raw)
+}

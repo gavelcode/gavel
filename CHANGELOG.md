@@ -22,6 +22,9 @@
 - **Fixed: `GET /me/tokens` answers pages.** It ignored `limit` and `cursor`
   and answered every token; now it answers 50 by default, at most 200, newest
   first, with a `next_cursor` to go on.
+- **Fixed: every route that takes a body limits it to 1 MiB**, and answers
+  `413` when it is bigger. Ingest, source upload and pull requests keep
+  their 10 MiB.
 - **Fixed: `limit` is capped at 200 on every list and on `GET /search`**, as
   the contract says. A bigger number answers 200 items and a `next_cursor`
   to go on, not an error.

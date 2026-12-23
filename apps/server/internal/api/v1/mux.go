@@ -14,7 +14,10 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
-const maxIngestBodyBytes = 10 << 20
+const (
+	maxBodyBytes       = 1 << 20
+	maxIngestBodyBytes = 10 << 20
+)
 
 func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, logger *slog.Logger) http.Handler {
 	wrap := &gen.ServerInterfaceWrapper{
@@ -28,6 +31,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 	router := chi.NewRouter()
 	router.Use(httpx.Recoverer(logger))
 	router.Use(auth.ExposeRawRequest)
+	router.Use(httpx.MaxBody(maxBodyBytes))
 
 	router.Group(func(public chi.Router) {
 		public.Get("/health", wrap.GetHealth)

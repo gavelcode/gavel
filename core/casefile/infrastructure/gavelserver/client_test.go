@@ -476,6 +476,21 @@ func TestListRuns_NotFound(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusForbidden)
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]string{"title": "Forbidden", "detail": "missing scope: read"}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+
+	require.ErrorIs(t, err, listserverruns.ErrForbidden)
+	assert.Contains(t, err.Error(), "missing scope: read")
+}
+
 func TestListRuns_SendsTheLimit(t *testing.T) {
 	var gotLimit string
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {

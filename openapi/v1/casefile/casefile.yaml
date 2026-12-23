@@ -28,7 +28,8 @@ paths:
       description: |
         Returns the fingerprints and architecture-violation IDs from the most
         recent case file on the given branch. The CLI uses this to mark a
-        finding as `new` versus `existing` when judging a new commit.
+        finding as `new` versus `existing` when judging a new commit. An API
+        token needs the `read` or the `ingest` scope.
       operationId: getProjectBaseline
       tags: [casefiles]
       parameters:

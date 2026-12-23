@@ -37,6 +37,9 @@ paths:
   /me:
     get:
       summary: Get the currently authenticated user
+      description: |
+        Answers any valid session or API token, whatever its scopes, so a
+        client can check the credential it holds.
       operationId: getMe
       tags: [me]
       responses:
@@ -77,6 +80,8 @@ paths:
   /me/tokens:
     get:
       summary: List the current user's API tokens
+      description: |
+        An API token needs the `read` scope.
       operationId: listMyTokens
       tags: [tokens]
       parameters:
@@ -245,7 +250,7 @@ components:
           type: array
           items:
             type: string
-            enum: [ingest, admin]
+            enum: [ingest, read, project_sync, admin]
         expires_in_days:
           type: integer
           minimum: 1

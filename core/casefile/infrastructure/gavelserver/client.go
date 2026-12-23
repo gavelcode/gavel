@@ -358,6 +358,9 @@ func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list project casefiles: %w", err)
 	}
+	if resp.StatusCode() == http.StatusForbidden {
+		return nil, fmt.Errorf("list project casefiles: status 403%s: %w", problemText(resp.Body), listserverruns.ErrForbidden)
+	}
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("list project casefiles: status %d", resp.StatusCode())
 	}

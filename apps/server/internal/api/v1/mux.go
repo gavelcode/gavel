@@ -39,24 +39,29 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 
 		authed.Delete("/sessions/current", wrap.DeleteCurrentSession)
 		authed.Get("/me", wrap.GetMe)
-		authed.Get("/me/tokens", wrap.ListMyTokens)
 
-		authed.Get("/gavelspaces", wrap.ListGavelspaces)
-		authed.Get("/gavelspaces/{name}", wrap.GetGavelspace)
+		authed.Group(func(reader chi.Router) {
+			reader.Use(authMiddleware.RequireScope(apitoken.ScopeRead.String()))
+			reader.Get("/me/tokens", wrap.ListMyTokens)
+			reader.Get("/gavelspaces", wrap.ListGavelspaces)
+			reader.Get("/gavelspaces/{name}", wrap.GetGavelspace)
+			reader.Get("/projects", wrap.ListProjects)
+			reader.Get("/projects/{key}/casefiles", wrap.ListProjectCaseFiles)
+			reader.Get("/projects/{key}/pleadings", wrap.ListProjectPleadings)
+			reader.Get("/projects/{key}/source", wrap.GetProjectSource)
+			reader.Get("/pleadings", wrap.ListPleadings)
+			reader.Get("/pleadings/{id}", wrap.GetPleading)
+			reader.Get("/casefiles", wrap.ListCaseFiles)
+			reader.Get("/casefiles/{id}", wrap.GetCaseFile)
+			reader.Get("/findings", wrap.ListFindings)
+			reader.Get("/search", wrap.Search)
+		})
 
-		authed.Get("/projects", wrap.ListProjects)
-		authed.Get("/projects/{key}", wrap.GetProject)
-		authed.Get("/projects/{key}/casefiles", wrap.ListProjectCaseFiles)
-		authed.Get("/projects/{key}/pleadings", wrap.ListProjectPleadings)
-		authed.Get("/projects/{key}/baseline", wrap.GetProjectBaseline)
-		authed.Get("/projects/{key}/source", wrap.GetProjectSource)
-
-		authed.Get("/pleadings", wrap.ListPleadings)
-		authed.Get("/pleadings/{id}", wrap.GetPleading)
-		authed.Get("/casefiles", wrap.ListCaseFiles)
-		authed.Get("/casefiles/{id}", wrap.GetCaseFile)
-		authed.Get("/findings", wrap.ListFindings)
-		authed.Get("/search", wrap.Search)
+		authed.Group(func(submitter chi.Router) {
+			submitter.Use(authMiddleware.RequireAnyScope(apitoken.ScopeRead.String(), apitoken.ScopeIngest.String()))
+			submitter.Get("/projects/{key}", wrap.GetProject)
+			submitter.Get("/projects/{key}/baseline", wrap.GetProjectBaseline)
+		})
 
 		authed.Group(func(credentials chi.Router) {
 			credentials.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))

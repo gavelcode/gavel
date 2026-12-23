@@ -161,6 +161,8 @@ type level int
 const (
 	open level = iota
 	authenticated
+	reader
+	readerOrSubmitter
 	ingest
 	projectSync
 	pullRequest
@@ -174,37 +176,37 @@ var routePermissions = map[string]level{
 	"DELETE /sessions/current":          authenticated,
 	"GET /me":                           authenticated,
 	"POST /me/password":                 credentials,
-	"GET /me/tokens":                    authenticated,
+	"GET /me/tokens":                    reader,
 	"POST /me/tokens":                   credentials,
 	"DELETE /me/tokens/{id}":            credentials,
-	"GET /gavelspaces":                  authenticated,
-	"GET /gavelspaces/{name}":           authenticated,
+	"GET /gavelspaces":                  reader,
+	"GET /gavelspaces/{name}":           reader,
 	"POST /gavelspaces":                 administrator,
 	"POST /gavelspaces/{name}/projects": administrator,
 	"DELETE /gavelspaces/{name}/projects/{project_id}": administrator,
-	"GET /projects":                      authenticated,
+	"GET /projects":                      reader,
 	"POST /projects":                     projectSync,
-	"GET /projects/{key}":                authenticated,
-	"GET /projects/{key}/casefiles":      authenticated,
-	"GET /projects/{key}/pleadings":      authenticated,
-	"GET /projects/{key}/baseline":       authenticated,
-	"GET /projects/{key}/source":         authenticated,
+	"GET /projects/{key}":                readerOrSubmitter,
+	"GET /projects/{key}/casefiles":      reader,
+	"GET /projects/{key}/pleadings":      reader,
+	"GET /projects/{key}/baseline":       readerOrSubmitter,
+	"GET /projects/{key}/source":         reader,
 	"POST /projects/{key}/source":        ingest,
 	"PUT /projects/{key}/quality-gate":   administrator,
 	"POST /projects/{key}/quality-gate":  projectSync,
 	"PUT /projects/{key}/default-branch": administrator,
 	"PUT /projects/{key}/languages":      administrator,
 	"POST /projects/{key}/pleadings":     pullRequest,
-	"GET /pleadings":                     authenticated,
-	"GET /pleadings/{id}":                authenticated,
+	"GET /pleadings":                     reader,
+	"GET /pleadings/{id}":                reader,
 	"PATCH /pleadings/{id}":              administrator,
-	"GET /casefiles":                     authenticated,
+	"GET /casefiles":                     reader,
 	"POST /casefiles":                    ingest,
-	"GET /casefiles/{id}":                authenticated,
+	"GET /casefiles/{id}":                reader,
 	"POST /casefiles/{id}/evidence":      ingest,
 	"POST /casefiles/{id}/finalize":      ingest,
-	"GET /findings":                      authenticated,
-	"GET /search":                        authenticated,
+	"GET /findings":                      reader,
+	"GET /search":                        reader,
 	"POST /admin/users":                  administrator,
 }
 
@@ -243,6 +245,10 @@ func (l level) allows(who caller) bool {
 	switch l {
 	case authenticated:
 		return true
+	case reader:
+		return who.session || who.holds("read") || who.holds(scopeAdmin)
+	case readerOrSubmitter:
+		return who.session || who.holds("read") || who.holds(scopeAdmin) || who.holds("ingest")
 	case ingest:
 		return (who.session && who.canWrite()) || who.holds("ingest")
 	case projectSync:
@@ -286,9 +292,34 @@ func TestEveryRouteDeclaresItsPermissions(t *testing.T) {
 
 	assert.Empty(t, undeclared, "these routes have no entry in routePermissions (iam_auth_test.go): "+
 		"add one line per route with the lowest level that may call it "+
-		"(open, authenticated, ingest, projectSync, pullRequest, credentials or administrator); "+
+		"(open, authenticated, reader, readerOrSubmitter, ingest, projectSync, pullRequest, credentials or administrator); "+
 		"the permission table then checks it against every kind of caller")
 	assert.Empty(t, stale, "these entries in routePermissions match no route of the mux: remove them")
+}
+
+func TestOnlyAReadingTokenReads(t *testing.T) {
+	submits := map[string]bool{
+		"GET /projects/{key}":          true,
+		"GET /projects/{key}/baseline": true,
+	}
+	fixture := newTestFixture(t)
+	callers := seedCallers(t, fixture)
+
+	for key := range routePermissions {
+		if !strings.HasPrefix(key, http.MethodGet+" ") || key == "GET /health" || key == "GET /me" {
+			continue
+		}
+		_, pattern, _ := strings.Cut(key, " ")
+		for _, who := range callers.list {
+			if !who.token || who.holds("read") || who.holds(scopeAdmin) || (submits[key] && who.holds("ingest")) {
+				continue
+			}
+			res := fixture.call(http.MethodGet, concretePath(pattern), callers.credentials[who.name])
+			assert.Equal(t, http.StatusForbidden, res.Code,
+				"%s holds neither read nor admin and must not read on %s: only GET /me, GET /health and, for a token that submits runs, the project and its baseline do not need the read scope",
+				who.name, key)
+		}
+	}
 }
 
 func TestViewersNeverWrite(t *testing.T) {

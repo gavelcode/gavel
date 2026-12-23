@@ -71,7 +71,7 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 		return Principal{}, ErrUnauthenticated
 	}
 
-	scopes := token.Scopes().GrantableTo(foundUser.Role())
+	scopes := token.Scopes().GrantableTo(foundUser.Role()).Effective()
 	scopeStrings := make([]string, 0, len(scopes))
 	for _, s := range scopes {
 		scopeStrings = append(scopeStrings, s.String())

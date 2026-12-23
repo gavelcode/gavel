@@ -188,6 +188,17 @@ func issueToken(t *testing.T, serverURL string) string {
 	return createToken(t, serverURL, adminSession(t, serverURL), `["ingest","project_sync"]`)
 }
 
+func issueReadToken(t *testing.T, serverURL string) string {
+	t.Helper()
+	return createToken(t, serverURL, adminSession(t, serverURL), `["read"]`)
+}
+
+func issueSubmitAndReadTokens(t *testing.T, serverURL string) (submits, reads string) {
+	t.Helper()
+	session := adminSession(t, serverURL)
+	return createToken(t, serverURL, session, `["ingest","project_sync"]`), createToken(t, serverURL, session, `["read"]`)
+}
+
 func sendJSON(t *testing.T, method, url, body string, cookie *http.Cookie, bearer string) (int, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(method, url, bytes.NewBufferString(body))
@@ -288,7 +299,7 @@ func TestServer_CLIJudgeSubmitsToServer(t *testing.T) {
 
 func TestServer_TrendsAfterJudge(t *testing.T) {
 	srv := startRealServer(t)
-	token := issueToken(t, srv.URL)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
 
 	root := projectRoot(t)
 	workspace := filepath.Join(root, "examples", "go-repo")
@@ -300,13 +311,13 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 
 	text, textStderr, textExit := runGavel(t, workspace,
 		"trends", "--project=api-gateway",
-		"--server="+srv.URL, "--token="+token)
+		"--server="+srv.URL, "--token="+readToken)
 	require.Equal(t, 0, textExit, "trends should succeed; stderr: %s", textStderr)
 	assert.Contains(t, text, "api-gateway")
 
 	stdout, _, trendsExit := runGavel(t, workspace,
 		"trends", "--project=api-gateway",
-		"--server="+srv.URL, "--token="+token, "--json")
+		"--server="+srv.URL, "--token="+readToken, "--json")
 	require.Equal(t, 0, trendsExit, "trends should succeed")
 
 	var entries []map[string]any
@@ -319,7 +330,7 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 
 func TestServer_BaselineTracking(t *testing.T) {
 	srv := startRealServer(t)
-	token := issueToken(t, srv.URL)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
 
 	root := projectRoot(t)
 	workspace := filepath.Join(root, "examples", "go-repo")
@@ -336,7 +347,7 @@ func TestServer_BaselineTracking(t *testing.T) {
 
 	stdout, _, trendsExit := runGavel(t, workspace,
 		"trends", "--project=api-gateway",
-		"--server="+srv.URL, "--token="+token, "--json")
+		"--server="+srv.URL, "--token="+readToken, "--json")
 	require.Equal(t, 0, trendsExit)
 
 	var entries []map[string]any
@@ -373,9 +384,23 @@ func TestServer_TrendsRequiresProject(t *testing.T) {
 	assert.Contains(t, stderr+stdout, "project")
 }
 
-func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
+func TestServer_TrendsNeedsTheReadScope(t *testing.T) {
 	srv := startRealServer(t)
 	token := issueToken(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	_, stderr, exitCode := runGavel(t, workspace,
+		"trends", "--project=nonexistent",
+		"--server="+srv.URL, "--token="+token)
+
+	assert.NotEqual(t, 0, exitCode)
+	assert.Contains(t, stderr, "read scope")
+}
+
+func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueReadToken(t, srv.URL)
 
 	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
 

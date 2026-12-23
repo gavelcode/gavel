@@ -157,6 +157,20 @@ func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
 	assert.Contains(t, err.Error(), "connection refused")
 }
 
+func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
+	connect := connectorOver(&fakeFinder{err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
+	cmd := trends.NewCommand(connect)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the token needs the read scope")
+	assert.ErrorIs(t, err, listserverruns.ErrForbidden)
+}
+
 func TestTrends_TableOutput(t *testing.T) {
 	connect, _ := connectorFor(t, sampleItems())
 

@@ -53,6 +53,8 @@ paths:
       - $ref: '#/components/parameters/ProjectKey'
     get:
       summary: Get a project by key
+      description: |
+        An API token needs the `read` or the `ingest` scope.
       operationId: getProject
       tags: [projects]
       responses:

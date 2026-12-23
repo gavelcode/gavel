@@ -22,8 +22,10 @@ const (
 )
 
 const (
-	CreateTokenRequestScopesAdmin  CreateTokenRequestScopes = "admin"
-	CreateTokenRequestScopesIngest CreateTokenRequestScopes = "ingest"
+	CreateTokenRequestScopesAdmin       CreateTokenRequestScopes = "admin"
+	CreateTokenRequestScopesIngest      CreateTokenRequestScopes = "ingest"
+	CreateTokenRequestScopesProjectSync CreateTokenRequestScopes = "project_sync"
+	CreateTokenRequestScopesRead        CreateTokenRequestScopes = "read"
 )
 
 func (e CreateTokenRequestScopes) Valid() bool {
@@ -31,6 +33,10 @@ func (e CreateTokenRequestScopes) Valid() bool {
 	case CreateTokenRequestScopesAdmin:
 		return true
 	case CreateTokenRequestScopesIngest:
+		return true
+	case CreateTokenRequestScopesProjectSync:
+		return true
+	case CreateTokenRequestScopesRead:
 		return true
 	default:
 		return false

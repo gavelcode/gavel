@@ -30,9 +30,12 @@ func (sc *SourceContext) ChangedLines(ctx context.Context, workspace, baseRef st
 }
 
 func resolveMergeBase(ctx context.Context, workspace, baseRef string) (string, error) {
-	candidates := []string{baseRef, "origin/" + baseRef}
+	candidates := []string{"refs/heads/" + baseRef, "refs/remotes/origin/" + baseRef}
 	for _, ref := range candidates {
-		out, err := exec.CommandContext(ctx, "git", "-C", workspace, "merge-base", ref, "HEAD").Output()
+		if err := exec.CommandContext(ctx, "git", "-C", workspace, "show-ref", "--verify", "--quiet", ref).Run(); err != nil {
+			continue
+		}
+		out, err := exec.CommandContext(ctx, "git", "-C", workspace, "merge-base", "--end-of-options", ref, "HEAD").Output()
 		if err == nil {
 			return strings.TrimSpace(string(out)), nil
 		}

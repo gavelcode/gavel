@@ -222,3 +222,25 @@ func TestChangedLinesErrorOnShallowCloneWithoutCommonHistory(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestChangedLinesRejectsBaseRefsThatAreNotBranches(t *testing.T) {
+	for _, base := range []string{"HEAD", "--octopus", "main~3", "main^", "feature", "@"} {
+		t.Run(base, func(t *testing.T) {
+			dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+			for _, line := range []string{"two", "three", "four", "five"} {
+				writeFile(t, dir, "a.go", line+"\n")
+				commitAll(t, dir, line)
+			}
+			runGit(t, dir, "update-ref", "refs/remotes/origin/main", "main")
+
+			got, err := git.NewSourceContext().ChangedLines(context.Background(), dir, base)
+
+			if base == "feature" {
+				require.NoError(t, err, "a real local branch is accepted")
+				return
+			}
+			require.Error(t, err)
+			assert.Nil(t, got)
+		})
+	}
+}

@@ -55,7 +55,7 @@ func (baseline *Baseline) ApplyVerdict(outcome verdict.Outcome, current standing
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published
+	baseline.standing = published.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
 }
 
 func (baseline Baseline) Compare(fingerprints []string) tracking.IdentifierResult {

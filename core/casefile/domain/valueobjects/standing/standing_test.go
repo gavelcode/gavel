@@ -120,6 +120,34 @@ func TestKeepingCoverageOfStaysUnmeasuredWhenNeitherMeasured(t *testing.T) {
 	assert.False(t, got.Coverage().IsMeasured())
 }
 
+func TestKeepingViolationsOfTakesPreviousWhenNoneListed(t *testing.T) {
+	previous := standing.New([]string{"old"}, []string{"old-v"}, measured(t, 75))
+	current := standing.New([]string{"new"}, nil, measured(t, 90))
+
+	got := current.KeepingViolationsOf(previous)
+
+	assert.Equal(t, []string{"new"}, got.Fingerprints())
+	assert.Equal(t, []string{"old-v"}, got.ViolationIDs())
+	percent, _ := got.Coverage().Percent()
+	assert.InDelta(t, 90, percent, 0.001)
+	assert.Empty(t, current.ViolationIDs(), "the receiver is not changed")
+}
+
+func TestKeepingViolationsOfKeepsOwnWhenListed(t *testing.T) {
+	previous := standing.New(nil, []string{"old-v"}, standing.Unmeasured())
+	current := standing.New(nil, []string{"new-v"}, standing.Unmeasured())
+
+	got := current.KeepingViolationsOf(previous)
+
+	assert.Equal(t, []string{"new-v"}, got.ViolationIDs())
+}
+
+func TestKeepingViolationsOfStaysEmptyWhenNeitherListsAny(t *testing.T) {
+	got := standing.New([]string{"a"}, nil, standing.Unmeasured()).KeepingViolationsOf(standing.New(nil, nil, standing.Unmeasured()))
+
+	assert.Empty(t, got.ViolationIDs())
+}
+
 func TestRetainingOnlyIntersectsFingerprints(t *testing.T) {
 	previous := standing.New([]string{"fp1", "fp2", "fp3"}, nil, standing.Unmeasured())
 

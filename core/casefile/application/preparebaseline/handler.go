@@ -79,38 +79,39 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 
 func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input ProjectInput, remote *RemoteBaseline) ProjectBaseline {
 	published := standing.New(remote.Fingerprints, remote.ArchViolationIDs, standing.Unmeasured())
-	if err := h.adopt(ctx, tenantID, projectID, branch, published); err != nil {
-		h.log.WarnContext(ctx, "failed to save server baseline", "error", err)
+	adopted, err := h.adopt(ctx, tenantID, projectID, branch, published)
+	if err != nil {
+		h.log.WarnContext(ctx, "failed to stage server baseline", "error", err)
 	}
 	return ProjectBaseline{
 		ProjectName:      input.Name,
-		FingerprintCount: len(published.Fingerprints()),
-		ArchIDs:          published.ViolationIDs(),
+		FingerprintCount: len(adopted.Fingerprints()),
+		ArchIDs:          adopted.ViolationIDs(),
 		HasPrevious:      true,
 		Source:           "server",
 	}
 }
 
-func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, published standing.Standing) error {
+func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, published standing.Standing) (standing.Standing, error) {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
 		seeded, seedErr := baseline.Seed(tenantID, projectID, branch, published)
 		if seedErr != nil {
-			return fmt.Errorf("seed baseline: %w", seedErr)
+			return published, fmt.Errorf("seed baseline: %w", seedErr)
 		}
-		if saveErr := h.baselines.Save(ctx, seeded); saveErr != nil {
-			return fmt.Errorf("save baseline: %w", saveErr)
+		if saveErr := h.baselines.Stage(ctx, seeded); saveErr != nil {
+			return published, fmt.Errorf("stage baseline: %w", saveErr)
 		}
-		return nil
+		return published, nil
 	}
 	if err != nil {
-		return fmt.Errorf("find baseline: %w", err)
+		return published, fmt.Errorf("find baseline: %w", err)
 	}
 	own.Adopt(published)
-	if err := h.baselines.Save(ctx, own); err != nil {
-		return fmt.Errorf("save baseline: %w", err)
+	if err := h.baselines.Stage(ctx, own); err != nil {
+		return own.Standing(), fmt.Errorf("stage baseline: %w", err)
 	}
-	return nil
+	return own.Standing(), nil
 }
 
 func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input ProjectInput) ProjectBaseline {

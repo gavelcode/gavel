@@ -49,6 +49,10 @@ func (r *BaselineRepository) Save(_ context.Context, toSave baseline.Baseline) e
 	return nil
 }
 
+func (r *BaselineRepository) Stage(ctx context.Context, staged baseline.Baseline) error {
+	return r.Save(ctx, staged)
+}
+
 func (r *BaselineRepository) FindByBranch(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -32,6 +32,14 @@ func NewRepository(workspace string, policies *getpolicy.Handler) *Repository {
 }
 
 func (r *Repository) Save(ctx context.Context, toSave baseline.Baseline) error {
+	return r.persist(ctx, toSave, true)
+}
+
+func (r *Repository) Stage(ctx context.Context, staged baseline.Baseline) error {
+	return r.persist(ctx, staged, false)
+}
+
+func (r *Repository) persist(ctx context.Context, toSave baseline.Baseline, record bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -50,6 +58,9 @@ func (r *Repository) Save(ctx context.Context, toSave baseline.Baseline) error {
 	}
 	if err := r.process.Save(ctx, toSave); err != nil {
 		return fmt.Errorf("save baseline: %w", err)
+	}
+	if !record {
+		return nil
 	}
 	if err := writeFiles(r.workspace, projectName, toSave.Standing()); err != nil {
 		return fmt.Errorf("write baseline files of %s: %w", projectName, err)

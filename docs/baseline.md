@@ -25,6 +25,11 @@ A baseline is a snapshot stored in `.gavel/baseline/<project>/`:
 The `findings`, `architecture`, and `coverage` files are plain text and can be
 inspected directly; `coverage.json` is JSON.
 
+An empty `findings` or `architecture` file is a clean baseline: the project was
+analysed and had none. A file that does not exist means the baseline never
+measured it, which is not the same thing: nothing is compared against it and
+nothing counts as fixed.
+
 ## When it is created
 
 The baseline is created automatically on the **first `gavel judge` run**,
@@ -58,10 +63,21 @@ the verdict: a tool failed to run or some targets failed to build (a failed
 read as resolved. Failed tests do not count; "incomplete analysis" passes
 (degraded tools) still update it.
 
+A run that submitted no findings evidence (for instance one that only
+evaluated the architecture) never empties the findings of the baseline, and a
+run that never evaluated the architecture never empties its violations. Only a
+run that analysed them records a list, an empty one included: a clean run is
+what turns a baseline into a clean one.
+
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage
 percent and per-file coverage are kept, a first baseline is seeded without
 coverage, and no coverage delta is reported.
+
+On the server a baseline also remembers the start of the run it stands for, and
+a run that started before it changes nothing, so two runs judged out of order
+cannot bring back what the later one fixed. A start later than the moment the
+server opened the case file counts as that moment.
 
 ## Baselines and branches
 

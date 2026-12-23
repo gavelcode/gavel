@@ -55,7 +55,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		} else {
 			now := time.Now().UTC()
 			for i := range projects {
-				projects[i].UpdateArchitecturePolicy(policy, now)
+				projects[i].EnforceArchitecture(policy, now)
 			}
 			h.log.Debug("architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
 		}

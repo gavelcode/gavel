@@ -6,20 +6,21 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/reviseproject"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	projects repositories.ProjectRepository
+	reviser *reviseproject.Reviser
 }
 
 func NewHandler(projects repositories.ProjectRepository) *Handler {
 	if projects == nil {
 		panic("updatequalitygate: projects repository must not be nil")
 	}
-	return &Handler{projects: projects}
+	return &Handler{reviser: reviseproject.NewReviser(projects)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -33,23 +34,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}
 
-	project, err := h.projects.FindByID(ctx, tenantID, projectID)
+	revision, err := h.reviser.Revise(ctx, tenantID, projectID, func(project *aggregates.Project, now time.Time) (bool, error) {
+		return project.EnforceGate(cmd.GatePolicy(), now), nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("load project: %w", err)
+		return Result{}, fmt.Errorf("revise project: %w", err)
 	}
 
-	if project.GatePolicy().Equal(cmd.GatePolicy()) {
-		return Result{Changed: false}, nil
-	}
-
-	project.UpdateGatePolicy(cmd.GatePolicy(), time.Now().UTC())
-
-	events := project.Events()
-	project.ClearEvents()
-
-	if err := h.projects.Save(ctx, project); err != nil {
-		return Result{}, fmt.Errorf("save project: %w", err)
-	}
-
-	return Result{Changed: true, Events: event.EventsFromDomain(events)}, nil
+	return Result{Changed: revision.Changed, Events: revision.Events}, nil
 }

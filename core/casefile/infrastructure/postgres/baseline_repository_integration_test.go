@@ -19,6 +19,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func branchOf(t *testing.T, name string) casefilevo.Branch {
@@ -290,7 +291,7 @@ func TestSavingABaselineKeepsTheGatePolicyChangedMeanwhile(t *testing.T) {
 	require.NoError(t, err)
 	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
-	editor.UpdateGatePolicy(policy, time.Now())
+	editor.EnforceGate(policy, time.Now())
 	require.NoError(t, projects.Save(ctx, editor))
 
 	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, nil, standing.Unmeasured()))
@@ -309,7 +310,10 @@ func TestSavingAProjectKeepsItsBaselines(t *testing.T) {
 	seedBaseline(t, repo, project, "main", standing.New([]string{"fp-1"}, nil, standing.Unmeasured()))
 	seedBaseline(t, repo, project, "feature", standing.New([]string{"fp-2"}, nil, standing.Unmeasured()))
 
-	require.NoError(t, projects.Save(ctx, project))
+	stored, err := projects.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	require.NoError(t, stored.Retarget(projecttest.TargetPattern(t, "//moved/..."), time.Now()))
+	require.NoError(t, projects.Save(ctx, stored))
 
 	assert.Equal(t, []string{"fp-1"}, loadBaseline(t, repo, project, "main").Standing().Fingerprints())
 	assert.Equal(t, []string{"fp-2"}, loadBaseline(t, repo, project, "feature").Standing().Fingerprints())

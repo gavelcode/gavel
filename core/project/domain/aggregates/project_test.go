@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -21,42 +22,57 @@ var (
 	testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 )
 
-func TestUpdateExcludePatterns_StoresValidPatternsWithinScope(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+func newProject(t *testing.T, pattern string) aggregates.Project {
+	t.Helper()
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, pattern))
 	require.NoError(t, err)
-
-	require.NoError(t, p.UpdateExcludePatterns([]string{"//core/gen/..."}, testTime))
-
-	assert.Equal(t, []string{"//core/gen/..."}, p.ExcludePatterns())
+	project.ClearEvents()
+	return project
 }
 
-func TestUpdateExcludePatterns_RejectsPatternOutsideScope(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+func scopeOf(t *testing.T, pattern string, excludes ...string) valueobjects.Scope {
+	t.Helper()
+	parsed := make([]valueobjects.TargetPattern, 0, len(excludes))
+	for _, exclude := range excludes {
+		parsed = append(parsed, projecttest.TargetPattern(t, exclude))
+	}
+	scope, err := valueobjects.NewScope(projecttest.TargetPattern(t, pattern), parsed)
 	require.NoError(t, err)
-
-	err = p.UpdateExcludePatterns([]string{"//apps/cli/..."}, testTime)
-
-	require.Error(t, err)
+	return scope
 }
 
-func TestUpdateExcludePatterns_RejectsMalformedPattern(t *testing.T) {
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+func mustBridge(t *testing.T, name string) valueobjects.Bridge {
+	t.Helper()
+	bridge, err := valueobjects.NewBridge(name, "//tools/lint:"+name+".bzl%"+name, "."+name+".sarif", nil)
 	require.NoError(t, err)
-
-	err = p.UpdateExcludePatterns([]string{"not a pattern"}, testTime)
-
-	require.Error(t, err)
+	return bridge
 }
 
-func TestExcludePatterns_ReturnsDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+func mustLanguage(t *testing.T, name string) language.Language {
+	t.Helper()
+	lang, err := language.NewLanguage(name)
 	require.NoError(t, err)
-	require.NoError(t, project.UpdateExcludePatterns([]string{"//core/gen/..."}, testTime))
+	return lang
+}
 
-	got := project.ExcludePatterns()
-	got[0] = "tampered"
+func toolingOf(t *testing.T, languages []language.Language, selection map[string][]string, bridges ...valueobjects.Bridge) valueobjects.Tooling {
+	t.Helper()
+	tooling, err := valueobjects.NewTooling(languages, selection, bridges)
+	require.NoError(t, err)
+	return tooling
+}
 
-	assert.Equal(t, []string{"//core/gen/..."}, project.ExcludePatterns())
+func policyOf(t *testing.T, subtypes ...string) gatepolicy.Policy {
+	t.Helper()
+	rules := make([]gatepolicy.Rule, 0, len(subtypes))
+	for _, subtype := range subtypes {
+		rule, err := gatepolicy.NewRule(subtype, gatepolicy.StrategyZeroTolerance)
+		require.NoError(t, err)
+		rules = append(rules, rule)
+	}
+	policy, err := gatepolicy.NewPolicy(rules)
+	require.NoError(t, err)
+	return policy
 }
 
 func TestNewProject(t *testing.T) {
@@ -95,124 +111,29 @@ func TestNewProject(t *testing.T) {
 			assert.Equal(t, "My Service", project.Name())
 			assert.Equal(t, "//my-service/...", project.TargetPattern())
 			assert.Equal(t, "main", project.DefaultBranch())
-		})
-	}
-}
-
-func TestReconstituteProjectRevalidatesThroughValueObjects(t *testing.T) {
-	tests := []struct {
-		name    string
-		key     string
-		pname   string
-		pattern string
-	}{
-		{name: "bad key", key: "Bad Key", pname: "n", pattern: "//a/..."},
-		{name: "empty name", key: "k", pname: " ", pattern: "//a/..."},
-		{name: "bad pattern", key: "k", pname: "n", pattern: "a/..."},
-	}
-
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, tcase.key, tcase.pname, tcase.pattern, "main", nil, gatepolicy.Policy{}, nil)
-
-			require.Error(t, err)
-			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+			assert.Empty(t, project.ExcludePatterns())
+			assert.Empty(t, project.Languages())
+			assert.Empty(t, project.ToolSelection())
+			assert.Empty(t, project.Bridges())
+			assert.Equal(t, 0, project.Version())
+			assert.Empty(t, project.Events())
 		})
 	}
 }
 
 func TestNewProjectGeneratesUniqueIDs(t *testing.T) {
-	proj1, err := aggregates.NewProject(testTenant, projecttest.Key(t, "service-a"), projecttest.Name(t, "service-a"), projecttest.TargetPattern(t, "//service-a/..."))
-	require.NoError(t, err)
+	first := newProject(t, "//service-a/...")
+	second := newProject(t, "//service-b/...")
 
-	p2, err := aggregates.NewProject(testTenant, projecttest.Key(t, "service-b"), projecttest.Name(t, "service-b"), projecttest.TargetPattern(t, "//service-b/..."))
-	require.NoError(t, err)
-
-	assert.False(t, proj1.ID().Equal(p2.ID()))
+	assert.False(t, first.ID().Equal(second.ID()))
 }
 
-func TestProjectUpdateGatePolicy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
-	project.ClearEvents()
+func TestRetargetMovesTheAnalysedPartOfTheRepository(t *testing.T) {
+	project := newProject(t, "//my-service/...")
 
-	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyZeroTolerance)
-	require.NoError(t, err)
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
-	require.NoError(t, err)
-
-	project.UpdateGatePolicy(policy, testTime)
-
-	assert.True(t, policy.Equal(project.GatePolicy()))
-
-	events := project.Events()
-	require.Len(t, events, 1)
-	evt, ok := events[0].(aggregates.QualityGateUpdated)
-	require.True(t, ok)
-	assert.True(t, project.ID().Equal(evt.ProjectID()))
-}
-
-func TestProjectUpdateLanguages(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
-	project.ClearEvents()
-
-	java, err := language.NewLanguage("java")
-	require.NoError(t, err)
-	golang, err := language.NewLanguage("go")
-	require.NoError(t, err)
-
-	languages := []language.Language{java, golang}
-	project.UpdateLanguages(languages, testTime)
-
-	got := project.Languages()
-	assert.Equal(t, languages, got)
-
-	events := project.Events()
-	require.Len(t, events, 1)
-	evt, ok := events[0].(aggregates.LanguagesUpdated)
-	require.True(t, ok)
-	assert.True(t, project.ID().Equal(evt.ProjectID()))
-}
-
-func TestProjectUpdateToolSelection(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
-	project.ClearEvents()
-
-	selection := map[string][]string{"go": {"golangci-lint", "archtest"}}
-	project.UpdateToolSelection(selection, testTime)
-
-	assert.Equal(t, selection, project.ToolSelection())
-
-	events := project.Events()
-	require.Len(t, events, 1)
-	evt, ok := events[0].(aggregates.ToolSelectionUpdated)
-	require.True(t, ok)
-	assert.True(t, project.ID().Equal(evt.ProjectID()))
-}
-
-func TestProjectToolSelectionReturnsDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
-	project.UpdateToolSelection(map[string][]string{"go": {"golangci-lint"}}, testTime)
-
-	mutated := project.ToolSelection()
-	mutated["go"][0] = "tampered"
-	mutated["java"] = []string{"pmd"}
-
-	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, project.ToolSelection())
-}
-
-func TestProjectUpdateTargetPattern(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
-	project.ClearEvents()
-
-	require.NoError(t, project.UpdateTargetPattern("//my-service/viol2/...", testTime))
+	require.NoError(t, project.Retarget(projecttest.TargetPattern(t, "//my-service/viol2/..."), testTime))
 
 	assert.Equal(t, "//my-service/viol2/...", project.TargetPattern())
-
 	events := project.Events()
 	require.Len(t, events, 1)
 	evt, ok := events[0].(aggregates.TargetPatternUpdated)
@@ -222,177 +143,249 @@ func TestProjectUpdateTargetPattern(t *testing.T) {
 	assert.Equal(t, aggregates.EventNameTargetPatternUpdated, evt.EventName())
 }
 
-func TestProjectUpdateTargetPatternRejectsInvalid(t *testing.T) {
-	tests := []struct {
-		name    string
-		pattern string
-	}{
-		{name: "empty", pattern: ""},
-		{name: "whitespace", pattern: "   "},
-		{name: "missing leading slashes", pattern: "foo/..."},
-		{name: "bare double slash", pattern: "//"},
-	}
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-			require.NoError(t, err)
-			project.ClearEvents()
+func TestRetargetKeepsExcludesThatStillResolveWithin(t *testing.T) {
+	project := newProject(t, "//core/...")
+	require.NoError(t, project.Rescope(scopeOf(t, "//core/...", "//core/gen/..."), testTime))
 
-			err = project.UpdateTargetPattern(tcase.pattern, testTime)
-			require.Error(t, err)
-			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	require.NoError(t, project.Retarget(projecttest.TargetPattern(t, "//core/..."), testTime))
 
-			assert.Equal(t, "//my-service/...", project.TargetPattern(),
-				"invalid update leaves prior pattern intact")
-			assert.Empty(t, project.Events(), "no event recorded on invalid update")
-		})
-	}
+	assert.Equal(t, []string{"//core/gen/..."}, project.ExcludePatterns())
 }
 
-func TestProjectLanguagesDefensiveCopy(t *testing.T) {
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "my-service"), projecttest.TargetPattern(t, "//my-service/..."))
-	require.NoError(t, err)
+func TestRetargetRejectsPatternThatLeavesAnExcludeOutside(t *testing.T) {
+	project := newProject(t, "//core/...")
+	require.NoError(t, project.Rescope(scopeOf(t, "//core/...", "//core/gen/..."), testTime))
+	project.ClearEvents()
 
-	java, err := language.NewLanguage("java")
-	require.NoError(t, err)
-	golang, err := language.NewLanguage("go")
-	require.NoError(t, err)
+	err := project.Retarget(projecttest.TargetPattern(t, "//apps/..."), testTime)
 
-	input := []language.Language{java, golang}
-	project.UpdateLanguages(input, testTime)
-
-	returned := project.Languages()
-	returned[0] = golang
-
-	assert.Equal(t, java, project.Languages()[0])
-}
-
-func TestReconstituteProject(t *testing.T) {
-	java, err := language.NewLanguage("java")
-	require.NoError(t, err)
-
-	policy0, err := gatepolicy.NewPolicy(nil)
-	require.NoError(t, err)
-	validID := valueobjects.NewProjectID(uuid.New())
-
-	tests := []struct {
-		name          string
-		id            valueobjects.ProjectID
-		key           string
-		projectName   string
-		targetPattern string
-		defaultBranch string
-		languages     []language.Language
-		gatePolicy    gatepolicy.Policy
-		expectErr     bool
-	}{
-		{
-			name:          "valid reconstitution",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			defaultBranch: "develop",
-			languages:     []language.Language{java},
-			gatePolicy:    policy0,
-			expectErr:     false,
-		},
-		{
-			name:          "empty target pattern rejected",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "",
-			defaultBranch: "main",
-			languages:     []language.Language{},
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-		{
-			name:          "invalid target pattern rejected",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "foo/bar",
-			defaultBranch: "main",
-			languages:     []language.Language{},
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-		{
-			name:          "empty key rejected",
-			id:            validID,
-			key:           "",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			defaultBranch: "main",
-			languages:     nil,
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-		{
-			name:          "empty name rejected",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "",
-			targetPattern: "//my-service/...",
-			defaultBranch: "main",
-			languages:     nil,
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-		{
-			name:          "empty branch rejected",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			defaultBranch: "",
-			languages:     nil,
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-		{
-			name:          "blank branch rejected",
-			id:            validID,
-			key:           "my-service",
-			projectName:   "my-service",
-			targetPattern: "//my-service/...",
-			defaultBranch: "   ",
-			languages:     nil,
-			gatePolicy:    gatepolicy.Policy{},
-			expectErr:     true,
-		},
-	}
-
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.ReconstituteProject(
-				tcase.id, testTenant, tcase.key, tcase.projectName, tcase.targetPattern,
-				tcase.defaultBranch, tcase.languages, tcase.gatePolicy, nil,
-			)
-
-			if tcase.expectErr {
-				require.Error(t, err)
-				assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
-				return
-			}
-
-			require.NoError(t, err)
-			assert.True(t, tcase.id.Equal(project.ID()))
-			assert.True(t, testTenant.Equal(project.TenantID()))
-			assert.Equal(t, tcase.key, project.Key())
-			assert.Equal(t, tcase.projectName, project.Name())
-			assert.Equal(t, tcase.targetPattern, project.TargetPattern())
-			assert.Equal(t, tcase.defaultBranch, project.DefaultBranch())
-			assert.Equal(t, tcase.languages, project.Languages())
-			assert.Equal(t, tcase.gatePolicy, project.GatePolicy())
-		})
-	}
-}
-
-func TestNewProjectRejectsZeroTenant(t *testing.T) {
-	_, err := aggregates.NewProject(tenant.TenantID{}, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Equal(t, "//core/...", project.TargetPattern())
+	assert.Empty(t, project.Events(), "a rejected retarget records no event")
+}
+
+func TestRetargetRejectsZeroPattern(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	err := project.Retarget(valueobjects.TargetPattern{}, testTime)
+
+	require.Error(t, err)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Equal(t, "//my-service/...", project.TargetPattern())
+	assert.Empty(t, project.Events())
+}
+
+func TestRescopeReplacesPatternAndExcludes(t *testing.T) {
+	project := newProject(t, "//core/...")
+
+	require.NoError(t, project.Rescope(scopeOf(t, "//apps/...", "//apps/gen/..."), testTime))
+
+	assert.Equal(t, "//apps/...", project.TargetPattern())
+	assert.Equal(t, []string{"//apps/gen/..."}, project.ExcludePatterns())
+	events := project.Events()
+	require.Len(t, events, 1)
+	assert.Equal(t, aggregates.EventNameScopeUpdated, events[0].EventName())
+	assert.Equal(t, testTime, events[0].OccurredAt())
+}
+
+func TestExcludePatternsReturnsDefensiveCopy(t *testing.T) {
+	project := newProject(t, "//core/...")
+	require.NoError(t, project.Rescope(scopeOf(t, "//core/...", "//core/gen/..."), testTime))
+
+	project.ExcludePatterns()[0] = "tampered"
+
+	assert.Equal(t, []string{"//core/gen/..."}, project.ExcludePatterns())
+}
+
+func TestEquipReplacesTheToolingAsOne(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	tooling := toolingOf(t,
+		[]language.Language{mustLanguage(t, "go")},
+		map[string][]string{"go": {"golangci-lint", "archtest"}},
+		mustBridge(t, "shellcheck"),
+	)
+
+	project.Equip(tooling, testTime)
+
+	assert.Equal(t, []language.Language{mustLanguage(t, "go")}, project.Languages())
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint", "archtest"}}, project.ToolSelection())
+	require.Len(t, project.Bridges(), 1)
+	assert.Equal(t, "shellcheck", project.Bridges()[0].Name())
+	events := project.Events()
+	require.Len(t, events, 1, "one event for the whole tooling")
+	assert.Equal(t, aggregates.EventNameToolingUpdated, events[0].EventName())
+	assert.Equal(t, testTime, events[0].OccurredAt())
+}
+
+func TestToolSelectionAndBridgesReturnDefensiveCopies(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.Equip(toolingOf(t, nil, map[string][]string{"go": {"golangci-lint"}}, mustBridge(t, "shellcheck")), testTime)
+
+	mutated := project.ToolSelection()
+	mutated["go"][0] = "tampered"
+	mutated["java"] = []string{"pmd"}
+	project.Bridges()[0] = mustBridge(t, "tampered")
+
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, project.ToolSelection())
+	assert.Equal(t, "shellcheck", project.Bridges()[0].Name())
+}
+
+func TestAdoptLanguagesKeepsSelectionAndBridges(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.Equip(toolingOf(t, []language.Language{mustLanguage(t, "go")}, map[string][]string{"go": {"golangci-lint"}}, mustBridge(t, "shellcheck")), testTime)
+	project.ClearEvents()
+
+	project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+
+	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
+	assert.Equal(t, map[string][]string{"go": {"golangci-lint"}}, project.ToolSelection())
+	require.Len(t, project.Bridges(), 1)
+	events := project.Events()
+	require.Len(t, events, 1)
+	evt, ok := events[0].(aggregates.LanguagesUpdated)
+	require.True(t, ok)
+	assert.True(t, project.ID().Equal(evt.ProjectID()))
+}
+
+func TestAdoptLanguagesCopiesTheInputAndTheOutput(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	input := []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}
+	project.AdoptLanguages(input, testTime)
+
+	input[0] = mustLanguage(t, "rust")
+	project.Languages()[1] = mustLanguage(t, "rust")
+
+	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
+}
+
+func TestEnforceGateAdoptsANewPolicy(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	policy := policyOf(t, "code_quality")
+
+	changed := project.EnforceGate(policy, testTime)
+
+	assert.True(t, changed)
+	assert.True(t, policy.Equal(project.GatePolicy()))
+	events := project.Events()
+	require.Len(t, events, 1)
+	evt, ok := events[0].(aggregates.QualityGateUpdated)
+	require.True(t, ok)
+	assert.True(t, project.ID().Equal(evt.ProjectID()))
+}
+
+func TestEnforceGateIsANoOpForThePolicyAlreadyInForce(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.EnforceGate(policyOf(t, "code_quality", "sast"), testTime)
+	project.ClearEvents()
+
+	changed := project.EnforceGate(policyOf(t, "sast", "code_quality"), testTime)
+
+	assert.False(t, changed)
+	assert.Empty(t, project.Events())
+}
+
+func TestEnforceGateReplacesADifferentPolicy(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.EnforceGate(policyOf(t, "code_quality"), testTime)
+	project.ClearEvents()
+
+	changed := project.EnforceGate(gatepolicy.Policy{}, testTime)
+
+	assert.True(t, changed)
+	assert.Empty(t, project.GatePolicy().Rules())
+	assert.Len(t, project.Events(), 1)
+}
+
+func TestEnforceArchitectureAdoptsThePolicy(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	require.Nil(t, project.Policy())
+	layer, err := archpolicy.NewLayer("domain", []string{"//core/domain/..."})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
+	require.NoError(t, err)
+
+	project.EnforceArchitecture(policy, testTime)
+
+	require.NotNil(t, project.Policy())
+	assert.Len(t, project.Policy().Layers(), 1)
+	events := project.Events()
+	require.Len(t, events, 1)
+	assert.Equal(t, aggregates.EventNameArchitecturePolicyUpdated, events[0].EventName())
+}
+
+func TestReconstituteProjectRestoresEveryField(t *testing.T) {
+	projectID := valueobjects.NewProjectID(uuid.New())
+	scope := scopeOf(t, "//my-service/...", "//my-service/gen/...")
+	tooling := toolingOf(t,
+		[]language.Language{mustLanguage(t, "java")},
+		map[string][]string{"java": {"pmd"}},
+		mustBridge(t, "shellcheck"),
+	)
+	gate := policyOf(t, "code_quality")
+	layer, err := archpolicy.NewLayer("domain", []string{"//core/domain/..."})
+	require.NoError(t, err)
+	architecture, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, false)
+	require.NoError(t, err)
+
+	project, err := aggregates.ReconstituteProject(projectID, testTenant, "my-service", "My Service", "develop", scope, tooling, gate, &architecture, 4)
+
+	require.NoError(t, err)
+	assert.True(t, projectID.Equal(project.ID()))
+	assert.True(t, testTenant.Equal(project.TenantID()))
+	assert.Equal(t, "my-service", project.Key())
+	assert.Equal(t, "My Service", project.Name())
+	assert.Equal(t, "//my-service/...", project.TargetPattern())
+	assert.Equal(t, []string{"//my-service/gen/..."}, project.ExcludePatterns())
+	assert.Equal(t, "develop", project.DefaultBranch())
+	assert.Equal(t, []language.Language{mustLanguage(t, "java")}, project.Languages())
+	assert.Equal(t, map[string][]string{"java": {"pmd"}}, project.ToolSelection())
+	require.Len(t, project.Bridges(), 1)
+	assert.Equal(t, "shellcheck", project.Bridges()[0].Name())
+	assert.True(t, gate.Equal(project.GatePolicy()))
+	require.NotNil(t, project.Policy())
+	assert.Len(t, project.Policy().Layers(), 1)
+	assert.Equal(t, 4, project.Version())
+	assert.Empty(t, project.Events())
+}
+
+func TestReconstituteProjectRejectsWhatAStoredProjectCannotBe(t *testing.T) {
+	projectID := valueobjects.NewProjectID(uuid.New())
+	scope := scopeOf(t, "//a/...")
+	tests := []struct {
+		name    string
+		tenant  tenant.TenantID
+		key     string
+		pname   string
+		branch  string
+		scope   valueobjects.Scope
+		version int
+	}{
+		{name: "bad key", tenant: testTenant, key: "Bad Key", pname: "n", branch: "main", scope: scope, version: 1},
+		{name: "empty name", tenant: testTenant, key: "k", pname: " ", branch: "main", scope: scope, version: 1},
+		{name: "empty branch", tenant: testTenant, key: "k", pname: "n", branch: "", scope: scope, version: 1},
+		{name: "blank branch", tenant: testTenant, key: "k", pname: "n", branch: "   ", scope: scope, version: 1},
+		{name: "zero scope", tenant: testTenant, key: "k", pname: "n", branch: "main", scope: valueobjects.Scope{}, version: 1},
+		{name: "version zero", tenant: testTenant, key: "k", pname: "n", branch: "main", scope: scope, version: 0},
+		{name: "negative version", tenant: testTenant, key: "k", pname: "n", branch: "main", scope: scope, version: -1},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := aggregates.ReconstituteProject(projectID, tcase.tenant, tcase.key, tcase.pname, tcase.branch, tcase.scope, valueobjects.Tooling{}, gatepolicy.Policy{}, nil, tcase.version)
+
+			require.Error(t, err)
+			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+		})
+	}
+}
+
+func TestRescopeRejectsZeroScope(t *testing.T) {
+	project := newProject(t, "//core/...")
+
+	err := project.Rescope(valueobjects.Scope{}, testTime)
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Equal(t, "//core/...", project.TargetPattern())
+	assert.Empty(t, project.Events(), "a rejected rescope records no event")
 }

@@ -24,7 +24,7 @@ func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gat
 	t.Helper()
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."))
 	require.NoError(t, err)
-	project.UpdateGatePolicy(policy, testTime)
+	project.EnforceGate(policy, testTime)
 	project.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project

@@ -22,14 +22,12 @@ type Project struct {
 	tenantID           tenant.TenantID
 	key                valueobjects.Key
 	name               valueobjects.Name
-	targetPattern      valueobjects.TargetPattern
-	excludePatterns    []string
-	languages          []language.Language
-	toolSelection      map[string][]string
-	bridges            []valueobjects.Bridge
+	scope              valueobjects.Scope
+	tooling            valueobjects.Tooling
 	defaultBranch      string
 	gatePolicy         gatepolicy.Policy
 	architecturePolicy *archpolicy.Policy
+	version            int
 	events             []event.DomainEvent
 }
 
@@ -43,25 +41,26 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 	if name.IsZero() {
 		return Project{}, fmt.Errorf("%w: name must not be empty", valueobjects.ErrInvalidProject)
 	}
-	if targetPattern.IsZero() {
-		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
+	scope, err := valueobjects.NewScope(targetPattern, nil)
+	if err != nil {
+		return Project{}, err
 	}
-	id := valueobjects.NewProjectID(uuid.New())
 	return Project{
-		id:            id,
+		id:            valueobjects.NewProjectID(uuid.New()),
 		tenantID:      tenantID,
 		key:           key,
 		name:          name,
-		targetPattern: targetPattern,
+		scope:         scope,
 		defaultBranch: defaultBranch,
 	}, nil
 }
 
 func ReconstituteProject(
-	projectID valueobjects.ProjectID, tenantID tenant.TenantID, key, name, targetPattern, branch string,
-	languages []language.Language,
+	projectID valueobjects.ProjectID, tenantID tenant.TenantID, key, name, branch string,
+	scope valueobjects.Scope, tooling valueobjects.Tooling,
 	gatePolicy gatepolicy.Policy,
 	architecturePolicy *archpolicy.Policy,
+	version int,
 ) (Project, error) {
 	keyVO, err := valueobjects.NewKey(key)
 	if err != nil {
@@ -71,121 +70,94 @@ func ReconstituteProject(
 	if err != nil {
 		return Project{}, err
 	}
-	targetPatternVO, err := valueobjects.NewTargetPattern(targetPattern)
-	if err != nil {
-		return Project{}, err
+	if scope.Pattern().IsZero() {
+		return Project{}, fmt.Errorf("%w: scope must have a target pattern", valueobjects.ErrInvalidProject)
 	}
 	if strings.TrimSpace(branch) == "" {
 		return Project{}, fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)
 	}
-	copied := make([]language.Language, len(languages))
-	copy(copied, languages)
+	if version < 1 {
+		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
+	}
 	return Project{
 		id:                 projectID,
 		tenantID:           tenantID,
 		key:                keyVO,
 		name:               nameVO,
-		targetPattern:      targetPatternVO,
+		scope:              scope,
+		tooling:            tooling,
 		defaultBranch:      branch,
-		languages:          copied,
 		gatePolicy:         gatePolicy,
 		architecturePolicy: architecturePolicy,
+		version:            version,
 	}, nil
 }
 
-func (p *Project) UpdateGatePolicy(policy gatepolicy.Policy, occurredAt time.Time) {
-	p.gatePolicy = policy
-	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
-}
-
-func (p *Project) UpdateTargetPattern(targetPattern string, occurredAt time.Time) error {
-	pattern, err := valueobjects.NewTargetPattern(targetPattern)
+func (p *Project) Retarget(pattern valueobjects.TargetPattern, occurredAt time.Time) error {
+	retargeted, err := p.scope.Retarget(pattern)
 	if err != nil {
 		return err
 	}
-	p.targetPattern = pattern
+	p.scope = retargeted
 	p.events = append(p.events, NewTargetPatternUpdated(p.id, occurredAt))
 	return nil
 }
 
-func (p *Project) UpdateLanguages(languages []language.Language, occurredAt time.Time) {
-	copied := make([]language.Language, len(languages))
-	copy(copied, languages)
-	p.languages = copied
+func (p *Project) Rescope(scope valueobjects.Scope, occurredAt time.Time) error {
+	if scope.Pattern().IsZero() {
+		return fmt.Errorf("%w: scope must have a target pattern", valueobjects.ErrInvalidProject)
+	}
+	p.scope = scope
+	p.events = append(p.events, NewScopeUpdated(p.id, occurredAt))
+	return nil
+}
+
+func (p *Project) Equip(tooling valueobjects.Tooling, occurredAt time.Time) {
+	p.tooling = tooling
+	p.events = append(p.events, NewToolingUpdated(p.id, occurredAt))
+}
+
+func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) {
+	p.tooling = p.tooling.ForLanguages(languages)
 	p.events = append(p.events, NewLanguagesUpdated(p.id, occurredAt))
 }
 
-func (p *Project) UpdateToolSelection(selection map[string][]string, occurredAt time.Time) {
-	p.toolSelection = copyToolSelection(selection)
-	p.events = append(p.events, NewToolSelectionUpdated(p.id, occurredAt))
+func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bool {
+	if p.gatePolicy.Equal(policy) {
+		return false
+	}
+	p.gatePolicy = policy
+	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
+	return true
 }
 
-func (p Project) ToolSelection() map[string][]string {
-	return copyToolSelection(p.toolSelection)
+func (p *Project) EnforceArchitecture(policy archpolicy.Policy, occurredAt time.Time) {
+	p.architecturePolicy = &policy
+	p.events = append(p.events, NewArchitecturePolicyUpdated(p.id, occurredAt))
 }
 
-func (p *Project) UpdateBridges(bridges []valueobjects.Bridge, occurredAt time.Time) error {
-	catalogTools := make(map[string]bool)
-	for _, tools := range p.toolSelection {
-		for _, tool := range tools {
-			catalogTools[tool] = true
-		}
+func (p Project) Scope() valueobjects.Scope { return p.scope }
+
+func (p Project) Tooling() valueobjects.Tooling { return p.tooling }
+
+func (p Project) ToolSelection() map[string][]string { return p.tooling.Selection() }
+
+func (p Project) Bridges() []valueobjects.Bridge { return p.tooling.Bridges() }
+
+func (p Project) Languages() []language.Language { return p.tooling.Languages() }
+
+func (p Project) TargetPattern() string { return p.scope.Pattern().String() }
+
+func (p Project) ExcludePatterns() []string {
+	excludes := p.scope.Excludes()
+	patterns := make([]string, len(excludes))
+	for index, exclude := range excludes {
+		patterns[index] = exclude.String()
 	}
-	seen := make(map[string]bool, len(bridges))
-	for _, bridge := range bridges {
-		if seen[bridge.Name()] {
-			return fmt.Errorf("%w: duplicate bridge name %q", valueobjects.ErrInvalidBridge, bridge.Name())
-		}
-		seen[bridge.Name()] = true
-		if catalogTools[bridge.Name()] {
-			return fmt.Errorf("%w: bridge name %q clashes with the catalog tool of the same name in this project's tooling", valueobjects.ErrInvalidBridge, bridge.Name())
-		}
-	}
-	p.bridges = append([]valueobjects.Bridge(nil), bridges...)
-	p.events = append(p.events, NewBridgesUpdated(p.id, occurredAt))
-	return nil
+	return patterns
 }
 
-func (p Project) Bridges() []valueobjects.Bridge {
-	return append([]valueobjects.Bridge(nil), p.bridges...)
-}
-
-func copyToolSelection(selection map[string][]string) map[string][]string {
-	if selection == nil {
-		return nil
-	}
-	copied := make(map[string][]string, len(selection))
-	for language, tools := range selection {
-		toolsCopy := make([]string, len(tools))
-		copy(toolsCopy, tools)
-		copied[language] = toolsCopy
-	}
-	return copied
-}
-
-func (p *Project) UpdateExcludePatterns(excludePatterns []string, occurredAt time.Time) error {
-	if err := validateExcludePatterns(p.targetPattern.String(), excludePatterns); err != nil {
-		return err
-	}
-	copied := make([]string, len(excludePatterns))
-	copy(copied, excludePatterns)
-	p.excludePatterns = copied
-	p.events = append(p.events, NewExcludePatternsUpdated(p.id, occurredAt))
-	return nil
-}
-
-func validateExcludePatterns(targetPattern string, excludePatterns []string) error {
-	scope := strings.TrimSuffix(targetPattern, "...")
-	for _, pattern := range excludePatterns {
-		if _, err := valueobjects.NewTargetPattern(pattern); err != nil {
-			return fmt.Errorf("%w: exclude %q is not a valid Bazel pattern", valueobjects.ErrInvalidProject, pattern)
-		}
-		if !strings.HasPrefix(pattern, scope) {
-			return fmt.Errorf("%w: exclude %q must resolve within %q", valueobjects.ErrInvalidProject, pattern, targetPattern)
-		}
-	}
-	return nil
-}
+func (p Project) Version() int { return p.version }
 
 func (p Project) ID() valueobjects.ProjectID {
 	return p.id
@@ -203,33 +175,12 @@ func (p Project) Name() string {
 	return p.name.String()
 }
 
-func (p Project) TargetPattern() string {
-	return p.targetPattern.String()
-}
-
-func (p Project) ExcludePatterns() []string {
-	copied := make([]string, len(p.excludePatterns))
-	copy(copied, p.excludePatterns)
-	return copied
-}
-
 func (p Project) DefaultBranch() string {
 	return p.defaultBranch
 }
 
-func (p Project) Languages() []language.Language {
-	copied := make([]language.Language, len(p.languages))
-	copy(copied, p.languages)
-	return copied
-}
-
 func (p Project) GatePolicy() gatepolicy.Policy {
 	return p.gatePolicy
-}
-
-func (p *Project) UpdateArchitecturePolicy(policy archpolicy.Policy, occurredAt time.Time) {
-	p.architecturePolicy = &policy
-	p.events = append(p.events, NewArchitecturePolicyUpdated(p.id, occurredAt))
 }
 
 func (p Project) Policy() *archpolicy.Policy {

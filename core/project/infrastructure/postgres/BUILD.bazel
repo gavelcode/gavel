@@ -29,6 +29,7 @@ go_library(
 go_test(
     name = "postgres_test",
     srcs = [
+        "concurrent_use_cases_integration_test.go",
         "gate_rule_codec_internal_test.go",
         "project_repository_integration_test.go",
         "query_finder_integration_test.go",
@@ -45,6 +46,8 @@ go_test(
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
+        "//core/project/application/updatelanguages",
+        "//core/project/application/updatequalitygate",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",

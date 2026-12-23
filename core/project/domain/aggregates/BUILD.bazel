@@ -25,13 +25,13 @@ go_test(
     name = "aggregates_test",
     srcs = [
         "events_test.go",
-        "project_bridge_test.go",
         "project_test.go",
     ],
     deps = [
         ":aggregates",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
+        "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/project/projecttest",

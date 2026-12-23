@@ -260,12 +260,14 @@ func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
 func TestExecute_ViewExposesProjectBridges(t *testing.T) {
 	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, "myrepo"))
 	require.NoError(t, err)
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
 	require.NoError(t, err)
 	bridge, err := projectvo.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--flag"})
 	require.NoError(t, err)
-	require.NoError(t, p.UpdateBridges([]projectvo.Bridge{bridge}, time.Now()))
-	h := loadgavelspace.NewHandler(&fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{p}})
+	tooling, err := projectvo.NewTooling(nil, nil, []projectvo.Bridge{bridge})
+	require.NoError(t, err)
+	project.Equip(tooling, time.Now())
+	h := loadgavelspace.NewHandler(&fakeFinder{gavelspace: gavelspace, projects: []projectagg.Project{project}})
 	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
 	require.NoError(t, err)
 

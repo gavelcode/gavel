@@ -6,20 +6,21 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/reviseproject"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	projects repositories.ProjectRepository
+	reviser *reviseproject.Reviser
 }
 
 func NewHandler(projects repositories.ProjectRepository) *Handler {
 	if projects == nil {
 		panic("updatelanguages: projects repository must not be nil")
 	}
-	return &Handler{projects: projects}
+	return &Handler{reviser: reviseproject.NewReviser(projects)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -33,19 +34,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("project id: %w", err)
 	}
 
-	project, err := h.projects.FindByID(ctx, tenantID, projectID)
+	revision, err := h.reviser.Revise(ctx, tenantID, projectID, func(project *aggregates.Project, now time.Time) (bool, error) {
+		project.AdoptLanguages(cmd.Languages(), now)
+		return true, nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("load project: %w", err)
+		return Result{}, fmt.Errorf("revise project: %w", err)
 	}
 
-	project.UpdateLanguages(cmd.Languages(), time.Now().UTC())
-
-	events := project.Events()
-	project.ClearEvents()
-
-	if err := h.projects.Save(ctx, project); err != nil {
-		return Result{}, fmt.Errorf("save project: %w", err)
-	}
-
-	return Result{Events: event.EventsFromDomain(events)}, nil
+	return Result{Events: revision.Events}, nil
 }

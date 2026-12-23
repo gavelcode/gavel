@@ -133,38 +133,51 @@ func buildProject(dto projectDTO, now time.Time) (projectagg.Project, error) {
 	if err != nil {
 		return projectagg.Project{}, fmt.Errorf("tooling: %w", err)
 	}
-	if len(languages) > 0 {
-		project.UpdateLanguages(languages, now)
-	}
-	if len(selection) > 0 {
-		project.UpdateToolSelection(selection, now)
-	}
-
 	bridges, err := buildBridges(dto.Bridges)
 	if err != nil {
 		return projectagg.Project{}, err
 	}
-	if len(bridges) > 0 {
-		if err := project.UpdateBridges(bridges, now); err != nil {
-			return projectagg.Project{}, fmt.Errorf("bridges[]: %w", err)
-		}
+	tooling, err := projectvo.NewTooling(languages, selection, bridges)
+	if err != nil {
+		return projectagg.Project{}, fmt.Errorf("bridges[]: %w", err)
+	}
+	if len(languages) > 0 || len(selection) > 0 || len(bridges) > 0 {
+		project.Equip(tooling, now)
 	}
 
 	policy, err := buildGatePolicy(dto.Gate)
 	if err != nil {
 		return projectagg.Project{}, err
 	}
-	if len(policy.Rules()) > 0 {
-		project.UpdateGatePolicy(policy, now)
-	}
+	project.EnforceGate(policy, now)
 
 	if len(dto.Exclude) > 0 {
-		if err := project.UpdateExcludePatterns(dto.Exclude, now); err != nil {
+		excludes, err := buildExcludes(dto.Exclude)
+		if err != nil {
+			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
+		}
+		scope, err := projectvo.NewScope(pattern, excludes)
+		if err != nil {
+			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
+		}
+		if err := project.Rescope(scope, now); err != nil {
 			return projectagg.Project{}, fmt.Errorf("exclude: %w", err)
 		}
 	}
 
 	return project, nil
+}
+
+func buildExcludes(exclude []string) ([]projectvo.TargetPattern, error) {
+	excludes := make([]projectvo.TargetPattern, 0, len(exclude))
+	for _, value := range exclude {
+		parsed, err := projectvo.NewTargetPattern(value)
+		if err != nil {
+			return nil, fmt.Errorf("%w: exclude %q is not a valid Bazel pattern", projectvo.ErrInvalidProject, value)
+		}
+		excludes = append(excludes, parsed)
+	}
+	return excludes, nil
 }
 
 func buildBridges(dtos []bridgeDTO) ([]projectvo.Bridge, error) {

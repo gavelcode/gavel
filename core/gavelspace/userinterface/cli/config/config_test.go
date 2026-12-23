@@ -63,11 +63,13 @@ func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
 	require.NoError(t, err)
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	require.NoError(t, err)
 	project, err := projectagg.ReconstituteProject(
 		projectvo.NewProjectID(testUUID),
 		tenant.LocalTenantID,
-		name+"-key", name, pattern, "main",
-		nil, gate, nil,
+		name+"-key", name, "main",
+		scope, projectvo.Tooling{}, gate, nil, 1,
 	)
 	require.NoError(t, err)
 	return project

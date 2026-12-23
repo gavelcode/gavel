@@ -89,6 +89,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The project was changed by another request; try again.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /projects/{key}/languages:
     parameters:
@@ -114,6 +120,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The project was changed by another request; try again.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
 components:
   parameters:

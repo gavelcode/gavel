@@ -12,6 +12,9 @@ type Policy struct {
 func NewPolicy(rules []Rule) (Policy, error) {
 	seen := make(map[string]struct{}, len(rules))
 	for _, rule := range rules {
+		if rule.subtype == "" || rule.strategy == "" {
+			return Policy{}, fmt.Errorf("%w: every rule needs a subtype and a strategy", ErrInvalidPolicy)
+		}
 		if _, duplicate := seen[rule.subtype]; duplicate {
 			return Policy{}, fmt.Errorf("%w: duplicate subtype %q", ErrInvalidPolicy, rule.subtype)
 		}

@@ -4367,6 +4367,7 @@ type UpdateProjectLanguagesResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *NotFound
+	JSON409      *Problem
 }
 
 func (r UpdateProjectLanguagesResponse) Status() string {
@@ -4457,6 +4458,7 @@ type UpdateProjectQualityGateResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *NotFound
+	JSON409      *Problem
 }
 
 func (r UpdateProjectQualityGateResponse) Status() string {
@@ -6148,6 +6150,13 @@ func ParseUpdateProjectLanguagesResponse(rsp *http.Response) (*UpdateProjectLang
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6285,6 +6294,13 @@ func ParseUpdateProjectQualityGateResponse(rsp *http.Response) (*UpdateProjectQu
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -9856,6 +9872,20 @@ func (response UpdateProjectLanguages404JSONResponse) VisitUpdateProjectLanguage
 	return err
 }
 
+type UpdateProjectLanguages409JSONResponse Problem
+
+func (response UpdateProjectLanguages409JSONResponse) VisitUpdateProjectLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectPleadingsRequestObject struct {
 	Key    ProjectKey `json:"key"`
 	Params ListProjectPleadingsParams
@@ -10056,6 +10086,20 @@ func (response UpdateProjectQualityGate404JSONResponse) VisitUpdateProjectQualit
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectQualityGate409JSONResponse Problem
+
+func (response UpdateProjectQualityGate409JSONResponse) VisitUpdateProjectQualityGateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

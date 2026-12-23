@@ -51,9 +51,23 @@ func (r *ProjectRepository) Save(_ context.Context, project aggregates.Project) 
 		scoped = newTenantProjects()
 		r.byTenant[tenantKey] = scoped
 	}
-	scoped.byID[project.ID().String()] = project
-	scoped.byName[project.Name()] = project
-	scoped.byKey[project.Key()] = project
+	current, exists := scoped.byID[project.ID().String()]
+	if project.Version() == 0 && exists {
+		return fmt.Errorf("%w: %s", aggregates.ErrConcurrentUpdate, project.ID())
+	}
+	if project.Version() > 0 && (!exists || current.Version() != project.Version()) {
+		return fmt.Errorf("%w: %s at version %d", aggregates.ErrConcurrentUpdate, project.ID(), project.Version())
+	}
+	next, err := aggregates.ReconstituteProject(
+		project.ID(), project.TenantID(), project.Key(), project.Name(), project.DefaultBranch(),
+		project.Scope(), project.Tooling(), project.GatePolicy(), project.Policy(), project.Version()+1,
+	)
+	if err != nil {
+		return fmt.Errorf("advance project version: %w", err)
+	}
+	scoped.byID[project.ID().String()] = next
+	scoped.byName[project.Name()] = next
+	scoped.byKey[project.Key()] = next
 	return nil
 }
 

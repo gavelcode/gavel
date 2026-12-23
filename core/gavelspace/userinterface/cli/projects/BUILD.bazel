@@ -28,6 +28,7 @@ go_test(
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
+        "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_stretchr_testify//assert",

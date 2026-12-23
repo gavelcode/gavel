@@ -6,7 +6,8 @@ import { AuthContext } from "@/entities/user/use-auth";
 import { ThemeProvider } from "@/shared/lib/theme";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render";
-import "@/test/msw-server";
+import { server } from "@/test/msw-server";
+import { pagedHandler, wireGavelspaces } from "@/test/paged-handler";
 import { GavelspacesPage } from "./gavelspaces";
 import { GavelspaceDetailPage } from "./gavelspace-detail";
 import { OverviewTab } from "./gavelspace/overview";
@@ -71,6 +72,19 @@ describe("GavelspacesPage", () => {
     renderApp(<GavelspacesPage />, { route: "/gavelspaces" });
     const card = await screen.findByText("acme-corp");
     await user.click(card);
+  });
+});
+
+describe("GavelspacesPage — pagination", () => {
+  it("reads every gavelspace with Load more", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/gavelspaces", wireGavelspaces(75)));
+    renderApp(<GavelspacesPage />);
+
+    await screen.findByText("space-000");
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    expect(await screen.findByText("space-074")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });
 

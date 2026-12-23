@@ -4,6 +4,7 @@ import { Routes, Route } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/msw-server";
+import { pagedHandler, wireGavelspaces } from "@/test/paged-handler";
 import { HomePage } from "./home";
 
 function gavelspaceListResponse(names: string[]) {
@@ -87,5 +88,34 @@ describe("HomePage (Phase 14)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("gs-detail-stub")).toBeInTheDocument();
     });
+  });
+
+  it("does not redirect when the first page holds one gavelspace and there is more", async () => {
+    server.use(
+      http.get("/api/v1/gavelspaces", () =>
+        HttpResponse.json({
+          items: [{ name: "first", project_count: 1, created_at: "2025-01-15T10:00:00Z" }],
+          next_cursor: "o1",
+        }),
+      ),
+    );
+
+    renderHome();
+
+    expect(await screen.findByText("first")).toBeInTheDocument();
+    expect(screen.queryByTestId("gs-detail-stub")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /load more/i })).toBeInTheDocument();
+  });
+
+  it("reads every gavelspace with Load more", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/gavelspaces", wireGavelspaces(75)));
+
+    renderHome();
+
+    await screen.findByText("space-000");
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    expect(await screen.findByText("space-074")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });

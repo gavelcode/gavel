@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { renderApp } from "@/test/render";
-import "@/test/msw-server";
+import { server } from "@/test/msw-server";
+import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { GavelspaceDetailPage } from "../gavelspace-detail";
 import { FindingsTab } from "./findings";
 
@@ -103,5 +104,26 @@ describe("FindingsTab (Phase 11)", () => {
     await user.click(nullPtrLinks[0]);
 
     expect(screen.getAllByText("NP_NULL_ON_SOME_PATH").length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("FindingsTab — pagination", () => {
+  it("says 50+ while there is more and the plain number at the end", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/findings", wireFindings(120)));
+    renderFindingsTab("/gavelspaces/alpha/findings");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("finding-count")).toHaveTextContent("50+ findings"),
+    );
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() =>
+      expect(screen.getByTestId("finding-count")).toHaveTextContent("100+ findings"),
+    );
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() =>
+      expect(screen.getByTestId("finding-count")).toHaveTextContent(/^120 findings$/),
+    );
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });

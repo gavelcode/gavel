@@ -1,13 +1,16 @@
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as casefileApi from "@/entities/casefile/api";
-import * as findingApi from "@/entities/finding/api";
+import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
 import type { Finding } from "@/entities/finding/model";
 import { Severity } from "@/shared/ui/severity";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/shared/ui/card";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
+import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 
 function diffFindings(
   baseFindings: Finding[],
@@ -24,6 +27,7 @@ function diffFindings(
 }
 
 function FindingsList({ findings, label }: { findings: Finding[]; label: string }) {
+  const rows = useVisibleRows(findings, label);
   if (findings.length === 0) {
     return (
       <p className="py-3 text-xs text-muted-foreground">
@@ -34,7 +38,7 @@ function FindingsList({ findings, label }: { findings: Finding[]; label: string 
 
   return (
     <div className="divide-y divide-border">
-      {findings.map((f) => (
+      {rows.visible.map((f) => (
         <div key={f.fingerprint} className="flex items-start justify-between py-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -51,6 +55,11 @@ function FindingsList({ findings, label }: { findings: Finding[]; label: string 
           </div>
         </div>
       ))}
+      <LoadMore
+        shown={rows.visible.length}
+        hasMore={rows.hasMore}
+        onLoadMore={rows.showMore}
+      />
     </div>
   );
 }
@@ -58,36 +67,44 @@ function FindingsList({ findings, label }: { findings: Finding[]; label: string 
 export function CaseFileDiffPage() {
   const { id, compareId } = useParams();
 
-  const { data: baseCaseFile } = useQuery({
+  const baseCaseFileQuery = useQuery({
     queryKey: ["casefile", id],
     queryFn: () => casefileApi.getCaseFile(id!),
     enabled: !!id,
   });
 
-  const { data: compareCaseFile } = useQuery({
+  const compareCaseFileQuery = useQuery({
     queryKey: ["casefile", compareId],
     queryFn: () => casefileApi.getCaseFile(compareId!),
     enabled: !!compareId,
   });
 
-  const { data: baseFindings, isLoading: loadingBase } = useQuery({
-    queryKey: ["findings", { casefileId: id }],
-    queryFn: () => findingApi.listFindings(id!),
-    enabled: !!id,
-  });
+  const baseFindingsQuery = useCaseFileFindings(id);
+  const compareFindingsQuery = useCaseFileFindings(compareId);
 
-  const { data: compareFindings, isLoading: loadingCompare } = useQuery({
-    queryKey: ["findings", { casefileId: compareId }],
-    queryFn: () => findingApi.listFindings(compareId!),
-    enabled: !!compareId,
-  });
+  const queries = [baseCaseFileQuery, compareCaseFileQuery, baseFindingsQuery, compareFindingsQuery];
+  if (queries.some((q) => q.isError)) {
+    return (
+      <LoadError
+        what="findings to compare"
+        onRetry={() => queries.filter((q) => q.isError).forEach((q) => void q.refetch())}
+      />
+    );
+  }
+
+  const baseCaseFile = baseCaseFileQuery.data;
+  const compareCaseFile = compareCaseFileQuery.data;
+  const baseFindings = baseFindingsQuery.data;
+  const compareFindings = compareFindingsQuery.data;
+  const loadingBase = baseFindingsQuery.isLoading;
+  const loadingCompare = compareFindingsQuery.isLoading;
 
   if (loadingBase || loadingCompare || !baseCaseFile || !compareCaseFile) {
     return <Spinner />;
   }
 
-  const base = baseFindings?.items ?? [];
-  const compare = compareFindings?.items ?? [];
+  const base = baseFindings ?? [];
+  const compare = compareFindings ?? [];
   const { added, resolved, unchanged } = diffFindings(base, compare);
 
   return (

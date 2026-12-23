@@ -34,3 +34,27 @@ export async function listResource<TDTO, T>(
   const items = wire.items.map(transform);
   return { items, nextCursor: wire.next_cursor };
 }
+
+export const MAX_PAGE_SIZE = 200;
+
+export interface ListAllOptions<T> {
+  until?: (item: T) => boolean;
+}
+
+export async function listAll<T>(
+  fetchPage: (cursor?: string) => Promise<PaginatedResponse<T>>,
+  options: ListAllOptions<T> = {},
+): Promise<T[]> {
+  const items: T[] = [];
+  const requested = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await fetchPage(cursor);
+    items.push(...page.items);
+    if (options.until && page.items.some(options.until)) return items;
+    const next = page.nextCursor;
+    if (!next || requested.has(next)) return items;
+    requested.add(next);
+    cursor = next;
+  }
+}

@@ -126,7 +126,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 
-	loaded.Adopt(standing.New([]string{"fp-new"}, nil, standing.Unmeasured()))
+	loaded.Adopt(standing.New([]string{"fp-new"}, standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)

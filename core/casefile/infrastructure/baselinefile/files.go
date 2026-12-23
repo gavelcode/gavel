@@ -49,7 +49,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool) {
 			coverage = measured
 		}
 	}
-	return standing.New(fingerprints, violations, coverage), true
+	return standing.New(fingerprints, standing.KnownViolations(violations), coverage), true
 }
 
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {

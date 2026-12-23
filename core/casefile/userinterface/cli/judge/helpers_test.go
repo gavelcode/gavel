@@ -291,6 +291,27 @@ func TestClientBaselineFetcher_FetchBaseline(t *testing.T) {
 	assert.Equal(t, []string{"rule:a:b"}, baseline.ArchViolationIDs)
 }
 
+func TestClientBaselineFetcher_FetchBaselinePassesOnThatTheViolationsAreKnown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+			"has_previous":       true,
+			"fingerprints":       []string{"fp1"},
+			"architecture_ids":   []string{},
+			"architecture_known": true,
+		}))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := apiclient.New(srv.URL, "token")
+	require.NoError(t, err)
+
+	baseline, err := (&clientBaselineFetcher{client: client}).FetchBaseline(context.Background(), "core", "main")
+
+	require.NoError(t, err)
+	assert.True(t, baseline.ArchViolationsKnown)
+	assert.Empty(t, baseline.ArchViolationIDs)
+}
+
 func TestClientBaselineFetcher_FetchBaselineError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

@@ -116,9 +116,10 @@ func (f *clientBaselineFetcher) FetchBaseline(ctx context.Context, projectKey, b
 		return nil, err
 	}
 	return &preparebaseline.RemoteBaseline{
-		Fingerprints:     baseline.Fingerprints,
-		ArchViolationIDs: baseline.ArchViolationIDs,
-		HasPrevious:      baseline.HasPrevious,
+		Fingerprints:        baseline.Fingerprints,
+		ArchViolationIDs:    baseline.ArchViolationIDs,
+		ArchViolationsKnown: baseline.ArchViolationsKnown,
+		HasPrevious:         baseline.HasPrevious,
 	}, nil
 }
 

@@ -36,7 +36,10 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 }
 
 func snap(fingerprints, violations []string, coverage standing.Coverage) standing.Standing {
-	return standing.New(fingerprints, violations, coverage)
+	if violations == nil {
+		return standing.New(fingerprints, standing.UnknownViolations(), coverage)
+	}
+	return standing.New(fingerprints, standing.KnownViolations(violations), coverage)
 }
 
 func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
@@ -131,6 +134,50 @@ func TestApplyVerdictPassKeepsKnownCoverageWhenTheRunCouldNotMeasureIt(t *testin
 	percent, measured := current.Standing().Coverage().Percent()
 	assert.True(t, measured)
 	assert.InDelta(t, 70, percent, 0.001)
+}
+
+func TestApplyVerdictPassKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *testing.T) {
+	current := seeded(t, snap([]string{"old"}, []string{"old-v"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, nil, standing.Unmeasured()))
+
+	assert.True(t, current.Standing().Violations().IsKnown())
+	assert.Equal(t, []string{"old-v"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictPassRecordsAnEvaluatedEmptyListOfViolations(t *testing.T) {
+	current := seeded(t, snap([]string{"old"}, []string{"old-v"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, []string{}, standing.Unmeasured()))
+
+	assert.True(t, current.Standing().Violations().IsKnown())
+	assert.Empty(t, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *testing.T) {
+	current := seeded(t, snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, nil, standing.Unmeasured()))
+
+	assert.Equal(t, []string{"v1"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailNeverMakesUnknownViolationsKnown(t *testing.T) {
+	current := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
+
+	assert.False(t, current.Standing().Violations().IsKnown())
+	assert.Empty(t, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictPassMakesUnknownViolationsKnown(t *testing.T) {
+	current := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
+
+	assert.True(t, current.Standing().Violations().IsKnown())
+	assert.Equal(t, []string{"v1"}, current.Standing().ViolationIDs())
 }
 
 func TestApplyVerdictFailOnlyShrinksTheStanding(t *testing.T) {

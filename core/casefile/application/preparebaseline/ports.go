@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 type BaselineFetcher interface {
@@ -14,7 +15,16 @@ type BaselineFetcher interface {
 type RemoteBaseline struct {
 	Fingerprints     []string
 	ArchViolationIDs []string
-	HasPrevious      bool
+
+	ArchViolationsKnown bool
+	HasPrevious         bool
+}
+
+func (remote RemoteBaseline) archViolations() standing.Violations {
+	if remote.ArchViolationsKnown || len(remote.ArchViolationIDs) > 0 {
+		return standing.KnownViolations(remote.ArchViolationIDs)
+	}
+	return standing.UnknownViolations()
 }
 
 type BaselineRepository interface {

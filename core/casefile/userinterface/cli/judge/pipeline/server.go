@@ -86,6 +86,13 @@ func submitToServer(
 		}
 	}
 
+	if collected.ArchEvidence != nil {
+		wire := apiclient.EvidenceToWire(*collected.ArchEvidence)
+		if _, err := deps.ServerClient.IngestCaseFileEvidence(ctx, caseFileID, wire); err != nil {
+			return fmt.Errorf("ingest architecture evidence: %w", err)
+		}
+	}
+
 	verdict := apiclient.VerdictResult{
 		Outcome:     localResult.Verdict,
 		EvaluatedAt: time.Now().UTC(),

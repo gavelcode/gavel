@@ -30,7 +30,7 @@ func baselineBranch(t *testing.T, name string) casefilevo.Branch {
 
 func seedOf(t *testing.T, branch string, fingerprints ...string) baseline.Baseline {
 	t.Helper()
-	seeded, err := baseline.Seed(testTenantID, baselineProject, baselineBranch(t, branch), standing.New(fingerprints, nil, standing.Unmeasured()))
+	seeded, err := baseline.Seed(testTenantID, baselineProject, baselineBranch(t, branch), standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, err)
 	return seeded
 }
@@ -103,7 +103,7 @@ func TestBaselineRepositoryUpdateBumpsTheVersion(t *testing.T) {
 	loaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	loaded.Adopt(standing.New([]string{"fp-2"}, nil, standing.Unmeasured()))
+	loaded.Adopt(standing.New([]string{"fp-2"}, standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	reloaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
@@ -121,8 +121,8 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 	second, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	first.Adopt(standing.New([]string{"from-first"}, nil, standing.Unmeasured()))
-	second.Adopt(standing.New([]string{"from-second"}, nil, standing.Unmeasured()))
+	first.Adopt(standing.New([]string{"from-first"}, standing.UnknownViolations(), standing.Unmeasured()))
+	second.Adopt(standing.New([]string{"from-second"}, standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(ctx, first))
 	err = repo.Save(ctx, second)
 

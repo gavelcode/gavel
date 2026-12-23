@@ -1543,3 +1543,171 @@ func TestExecuteIgnoresAConflictSeedingTheDefaultBranch(t *testing.T) {
 	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "feature-z").Standing().Fingerprints())
 	assert.False(t, casefiletest.HasBaseline(t, env.baselines, testTenant, project.ID(), "main"))
 }
+
+func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cfRepo := newFakeCaseFileRepo()
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{finalize.WithFingerprints([]string{"fp-1"})}, opts...)...)
+	require.NoError(t, err)
+	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return res
+}
+
+func caseFileWithArchitectureEvidence(t *testing.T, project projectagg.Project, violations ...architecture.Violation) casefileagg.CaseFile {
+	t.Helper()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	now := time.Now().UTC()
+	content, err := architecture.NewContent(violations)
+	require.NoError(t, err)
+	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(archEv, now))
+	return caseF
+}
+
+func projectWithArchBaseline(t *testing.T, env *environment, failing bool) projectagg.Project {
+	t.Helper()
+	project := mustProject(t, "test", "test", "//test/...")
+	if failing {
+		project.EnforceGate(mustFailingGate(), time.Now())
+	}
+	env.baseline(t, project, "main", []string{"fp-1"}, []string{"arch-old"}, nil, nil)
+	env.seed(t, project)
+	return project
+}
+
+func TestExecuteAnEvaluatedEmptyListOfViolationsClearsTheBaselineOnes(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, false)
+
+	executeFinalize(t, env, project, finalize.WithArchIDs([]string{}))
+
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Empty(t, stored.ViolationIDs())
+}
+
+func TestExecuteArchitectureEvidenceWithoutViolationsClearsTheBaselineOnes(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, false)
+
+	executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project))
+
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Empty(t, stored.ViolationIDs())
+}
+
+func TestExecuteWithoutArchitectureInformationKeepsTheBaselineViolationsOnAPass(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, false)
+
+	result := executeFinalize(t, env, project)
+
+	assert.Equal(t, "pass", result.Verdict.Outcome)
+	assert.Equal(t, []string{"arch-old"}, env.loaded(t, project, "main").Standing().ViolationIDs())
+}
+
+func failingRunWithANewFinding(t *testing.T, env *environment, project projectagg.Project, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1", "fp-new"})
+	return executeFinalizeOutcome(t, env, project, caseF, append([]finalize.Option{finalize.WithFingerprints([]string{"fp-1", "fp-new"})}, opts...)...)
+}
+
+func TestExecuteWithoutArchitectureInformationKeepsTheBaselineViolationsOnAFailure(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, true)
+
+	result := failingRunWithANewFinding(t, env, project)
+
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Equal(t, []string{"arch-old"}, stored.ViolationIDs())
+}
+
+func TestExecuteAFailingRunKeepsTheViolationsKnownWhenItListsOnlyNewOnes(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, true)
+
+	failingRunWithANewFinding(t, env, project, finalize.WithArchIDs([]string{"arch-new"}))
+
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Empty(t, stored.ViolationIDs())
+}
+
+func TestExecuteABrokenArchitectureRunKeepsTheKnownViolationsOnAFailure(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, true)
+
+	failingRunWithANewFinding(t, env, project)
+
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Equal(t, []string{"arch-old"}, stored.ViolationIDs())
+}
+
+func TestExecuteAPreviousCleanBaselineWithKnownViolationsCountsAsPrevious(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", nil, []string{}, nil, nil)
+	env.seed(t, project)
+
+	result := executeFinalize(t, env, project)
+
+	assert.True(t, result.Delta.HasPrevious)
+}
+
+func TestExecuteAFailingRunDoesNotMakeUnknownViolationsKnownButAPassingOneDoes(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	project.EnforceGate(mustFailingGate(), time.Now())
+	env.baseline(t, project, "main", []string{"fp-1"}, nil, nil, nil)
+	env.seed(t, project)
+
+	failed := failingRunWithANewFinding(t, env, project, finalize.WithArchIDs([]string{"arch-1", "arch-2"}))
+
+	assert.Equal(t, "fail", failed.Verdict.Outcome)
+	assert.False(t, env.loaded(t, project, "main").Standing().Violations().IsKnown())
+
+	passed := executeFinalize(t, env, project, finalize.WithArchIDs([]string{"arch-1", "arch-2"}))
+
+	assert.Equal(t, "pass", passed.Verdict.Outcome)
+	stored := env.loaded(t, project, "main").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Equal(t, []string{"arch-1", "arch-2"}, stored.ViolationIDs())
+}
+
+func TestExecuteSeedingABaselineWithoutArchitectureInformationLeavesTheViolationsUnknown(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+
+	executeFinalize(t, env, project)
+
+	assert.False(t, env.loaded(t, project, "main").Standing().Violations().IsKnown())
+}
+
+func TestExecuteSeedingABaselineWithAnEvaluatedEmptyListRecordsThemAsKnown(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+
+	executeFinalize(t, env, project, finalize.WithArchIDs([]string{}))
+
+	assert.True(t, env.loaded(t, project, "main").Standing().Violations().IsKnown())
+}
+
+func TestExecuteSeedingAFeatureBranchWithoutArchitectureInformationTakesTheReferenceViolations(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithArchBaseline(t, env, false)
+
+	finalizeBranch(t, env, project, "feature", "fp-1")
+
+	stored := env.loaded(t, project, "feature").Standing()
+	assert.True(t, stored.Violations().IsKnown())
+	assert.Equal(t, []string{"arch-old"}, stored.ViolationIDs())
+}

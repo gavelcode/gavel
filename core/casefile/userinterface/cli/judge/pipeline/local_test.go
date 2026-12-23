@@ -183,7 +183,7 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
-	previous := standing.New(nil, nil, casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
+	previous := standing.New(nil, standing.UnknownViolations(), casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", previous)
 
 	collected := collectevidence.Result{
@@ -524,7 +524,7 @@ func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
 func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 	project := projectWithCoverageGate(t, projectRepo)
-	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(nil, nil, casefiletest.Measured(t, 85.0)))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(nil, standing.UnknownViolations(), casefiletest.Measured(t, 85.0)))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true}
 
 	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})

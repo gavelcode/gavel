@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
@@ -112,8 +113,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		fingerprints = extractFingerprintStrings(findings)
 	}
 	archIDs := cmd.ArchIDs()
+	archEvaluated := archIDs != nil
 	if archIDs == nil {
-		archIDs = extractArchIDStrings(caseFile.Evidences())
+		archIDs, archEvaluated = extractArchIDStrings(caseFile.Evidences())
+	}
+	archViolations := standing.UnknownViolations()
+	if archEvaluated {
+		archViolations = standing.KnownViolations(archIDs)
 	}
 
 	coveragePercent := extractCoveragePercent(caseFile.Evidences())
@@ -180,7 +186,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	baselineCreated := false
 	if !cmd.Absolute() && !cmd.NoBaselineUpdate() {
-		current := h.currentStanding(ctx, fingerprints, archIDs, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage())
+		current := h.currentStanding(ctx, fingerprints, archViolations, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage())
 		seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, verdictView.Outcome, current, reference)
 		baselineCreated = seeded && !delta.HasPrevious
 	}
@@ -308,7 +314,7 @@ func extractFingerprintStrings(findings []finding.Finding) []string {
 	return fps
 }
 
-func extractArchIDStrings(evidences []evidence.Evidence) []string {
+func extractArchIDStrings(evidences []evidence.Evidence) ([]string, bool) {
 	for _, ev := range evidences {
 		ac, ok := ev.Content().(architecture.Content)
 		if !ok {
@@ -318,9 +324,9 @@ func extractArchIDStrings(evidences []evidence.Evidence) []string {
 		for _, v := range ac.Violations() {
 			ids = append(ids, v.Rule()+":"+v.SourcePkg()+":"+v.TargetPkg())
 		}
-		return ids
+		return ids, true
 	}
-	return nil
+	return nil, false
 }
 
 func buildCounters(evidences []evidence.Evidence, fingerprints []string, tracking *evidencedto.Tracking, delta Delta) Counters {

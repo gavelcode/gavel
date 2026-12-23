@@ -91,16 +91,16 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 	return out
 }
 
-func (h *Handler) currentStanding(ctx context.Context, fingerprints, archIDs []string, quick, coverageMeasured bool, coveragePercent float64, files []standing.FileCoverage) standing.Standing {
+func (h *Handler) currentStanding(ctx context.Context, fingerprints []string, archViolations standing.Violations, quick, coverageMeasured bool, coveragePercent float64, files []standing.FileCoverage) standing.Standing {
 	if quick || !coverageMeasured {
-		return standing.New(fingerprints, archIDs, standing.Unmeasured())
+		return standing.New(fingerprints, archViolations, standing.Unmeasured())
 	}
 	coverage, err := standing.NewCoverage(coveragePercent, files)
 	if err != nil {
 		h.log.WarnContext(ctx, "coverage not recorded in the baseline", "error", err)
-		return standing.New(fingerprints, archIDs, standing.Unmeasured())
+		return standing.New(fingerprints, archViolations, standing.Unmeasured())
 	}
-	return standing.New(fingerprints, archIDs, coverage)
+	return standing.New(fingerprints, archViolations, coverage)
 }
 
 func (h *Handler) recordBaseline(
@@ -151,7 +151,7 @@ func (h *Handler) seedBaseline(
 	current standing.Standing,
 	reference referenceBaseline,
 ) (seeded, retry bool) {
-	first := current.KeepingCoverageOf(reference.standing())
+	first := current.KeepingViolationsOf(reference.standing()).KeepingCoverageOf(reference.standing())
 	seed, err := baseline.Seed(tenantID, projectID, branch, first)
 	if err != nil {
 		h.log.WarnContext(ctx, "failed to save baseline", "error", err)

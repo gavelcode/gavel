@@ -71,8 +71,8 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		}
 	}
 
-	if len(allViolations) == 0 {
-		return nil, sarifDocs, nil
+	if len(sarifDocs) == 0 {
+		return nil, nil, nil
 	}
 
 	evidence := evidencedto.Evidence{

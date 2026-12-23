@@ -477,6 +477,12 @@ components:
           type: array
           items:
             type: string
+        architecture_known:
+          type: boolean
+          description: |
+            True when the baseline records the project's architecture
+            violations (an empty `architecture_ids` then means there are
+            none). False or absent when it does not know them.
         has_previous:
           type: boolean
 

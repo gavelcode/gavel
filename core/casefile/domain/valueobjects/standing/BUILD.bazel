@@ -6,6 +6,7 @@ go_test(
         "coverage_test.go",
         "file_coverage_test.go",
         "standing_test.go",
+        "violations_test.go",
     ],
     deps = [
         ":standing",
@@ -22,6 +23,7 @@ go_library(
         "errors.go",
         "file_coverage.go",
         "standing.go",
+        "violations.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing",
     visibility = ["//visibility:public"],

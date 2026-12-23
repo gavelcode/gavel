@@ -20,6 +20,7 @@ type Result struct {
 	Fingerprints    []string
 	Violations      []evidencedto.Violation
 	ArchIDs         []string
+	ArchEvidence    *evidencedto.Evidence
 	ArchDelta       classifyarch.Result
 	BuildWarning    string
 	CoverageWarning CoverageWarning

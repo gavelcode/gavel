@@ -177,7 +177,7 @@ describe("FindingDetailPage (Phase 25)", () => {
 
     renderFindingDetail("/gavelspaces/alpha/findings/fp1");
 
-    expect(await screen.findByText(/failed to load finding/i)).toBeInTheDocument();
+    expect(await screen.findByText(/could not load the finding/i)).toBeInTheDocument();
     expect(screen.queryByText(/finding not found/i)).not.toBeInTheDocument();
   });
 });

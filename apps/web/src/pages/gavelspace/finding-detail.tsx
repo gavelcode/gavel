@@ -14,6 +14,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Severity } from "@/shared/ui/severity";
 import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
+import { LoadError } from "@/shared/ui/load-error";
 
 export function FindingDetailPage() {
   const { name, findingId } = useParams<{ name: string; findingId: string }>();
@@ -85,10 +86,7 @@ export function FindingDetailPage() {
     return (
       <div className="flex flex-col gap-4 p-6">
         <BackLink name={name} />
-        <EmptyState
-          title="Failed to load finding"
-          description={findingsQuery.error instanceof Error ? findingsQuery.error.message : "Unknown error"}
-        />
+        <LoadError what="finding" onRetry={() => void findingsQuery.refetch()} />
       </div>
     );
   }

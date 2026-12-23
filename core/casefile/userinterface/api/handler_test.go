@@ -1122,7 +1122,7 @@ func TestIngestCaseFileEvidence_ToolExecutionFailures(t *testing.T) {
 
 func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
 	finder := &fakeFindingFinder{items: []findinglist.FindingView{testFindingView()}, total: 1}
-	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, finder, &fakeGetByKeyFinder{})
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, finder, &fakeProjectIDs{})
 	fingerprint := "fp-wanted"
 
 	resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{

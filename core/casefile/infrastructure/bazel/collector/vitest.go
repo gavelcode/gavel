@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -21,5 +22,8 @@ func (c *VitestCoverageCollector) CollectCoverage(ctx context.Context, workspace
 		return collectevidence.CoverageResult{}, nil
 	}
 	data, err := runner.RunJSCoverage(ctx, workspace, targets[0], c.log)
-	return collectevidence.CoverageResult{Data: data}, err
+	if err != nil {
+		return collectevidence.CoverageResult{Data: data}, fmt.Errorf("vitest coverage: %w", err)
+	}
+	return collectevidence.CoverageResult{Data: data}, nil
 }

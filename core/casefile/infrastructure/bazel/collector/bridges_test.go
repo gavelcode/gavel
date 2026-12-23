@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 

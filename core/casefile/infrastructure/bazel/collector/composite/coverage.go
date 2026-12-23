@@ -2,6 +2,7 @@ package composite
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -19,7 +20,7 @@ func NewCoverageCollector(primary, fallback collectevidence.CoverageCollector) *
 func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	primary, err := c.primary.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
 	if err != nil {
-		return collectevidence.CoverageResult{}, err
+		return collectevidence.CoverageResult{}, fmt.Errorf("primary coverage: %w", err)
 	}
 
 	if hasUsefulCoverage(primary.Data) {
@@ -30,11 +31,8 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 		return primary, nil
 	}
 
-	fallback, err := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
-	if err != nil {
-		return primary, nil
-	}
-	if fallback.Data != nil {
+	fallback, fallbackErr := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
+	if fallbackErr == nil && fallback.Data != nil {
 		fallback.Tests = primary.Tests
 		return fallback, nil
 	}

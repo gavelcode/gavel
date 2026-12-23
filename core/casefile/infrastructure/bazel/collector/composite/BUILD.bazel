@@ -5,7 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "composite",
     srcs = ["coverage.go"],
-    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector/composite",
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector/composite",
     visibility = ["//visibility:public"],
     deps = ["//core/casefile/application/collectevidence"],
 )

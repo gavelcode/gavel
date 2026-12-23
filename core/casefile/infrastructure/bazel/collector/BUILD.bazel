@@ -13,7 +13,7 @@ go_library(
         "runner_adapter.go",
         "vitest.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector",
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/collectevidence",

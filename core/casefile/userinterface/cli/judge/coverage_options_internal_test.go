@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
 )
 
 const fakeBazelScript = `#!/bin/sh

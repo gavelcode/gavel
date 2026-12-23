@@ -32,7 +32,7 @@ func NewBazelFindingsCollector(r AnalysisRunner, p FindingsParser) *BazelFinding
 func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
 	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
 	if err != nil {
-		return nil, nil, "", nil, err
+		return nil, nil, "", nil, fmt.Errorf("select aspects: %w", err)
 	}
 	lintAspects := make([]catalog.Aspect, 0, len(selected))
 	for _, aspect := range selected {
@@ -63,11 +63,11 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 	for _, report := range reports {
 		cmd, err := parsefind.NewQuery(report.Data, "sarif", report.Source, "code_quality")
 		if err != nil {
-			return nil, nil, "", nil, err
+			return nil, nil, "", nil, fmt.Errorf("parse report of %s: %w", report.Source, err)
 		}
 		res, err := c.parser.Execute(ctx, cmd)
 		if err != nil {
-			return nil, nil, "", nil, err
+			return nil, nil, "", nil, fmt.Errorf("parse report of %s: %w", report.Source, err)
 		}
 		evidences = append(evidences, res.Evidence)
 		rawFiles = append(rawFiles, collectevidence.RawFile{

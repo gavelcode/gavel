@@ -62,7 +62,11 @@ func (b *BatchRunner) Begin(plan collectevidence.CollectionPlan) func() {
 func (b *BatchRunner) RunAnalysis(ctx context.Context, config runner.AnalysisConfig) (*runner.AnalysisResult, error) {
 	entry := b.lookup(config.Workspace, config.Targets, config.BazelConfigs)
 	if entry == nil {
-		return b.inner.RunAnalysis(ctx, config)
+		result, err := b.inner.RunAnalysis(ctx, config)
+		if err != nil {
+			return nil, fmt.Errorf("run analysis: %w", err)
+		}
+		return result, nil
 	}
 	served := &runner.AnalysisResult{SARIFFiles: make(map[string][]runner.SARIFFile)}
 	if len(config.Aspects) > 0 {
@@ -92,24 +96,32 @@ func (b *BatchRunner) RunAnalysis(ctx context.Context, config runner.AnalysisCon
 	return served, nil
 }
 
+func (b *BatchRunner) runBridgeAlone(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error) {
+	result, err := b.inner.RunBridge(ctx, config)
+	if err != nil {
+		return nil, fmt.Errorf("run bridge %s: %w", config.Aspect, err)
+	}
+	return result, nil
+}
+
 func (b *BatchRunner) RunBridge(ctx context.Context, config runner.BridgeConfig) (*runner.BridgeResult, error) {
 	entry := b.lookup(config.Workspace, config.Targets, config.BazelConfigs)
 	if entry == nil || !slices.ContainsFunc(entry.plan.Bridges, func(spec collectevidence.BridgeSpec) bool { return spec.Aspect == config.Aspect }) {
-		return b.inner.RunBridge(ctx, config)
+		return b.runBridgeAlone(ctx, config)
 	}
 	lint, err := b.lintRun(ctx, entry)
 	if entry.soloBridges {
-		return b.inner.RunBridge(ctx, config)
+		return b.runBridgeAlone(ctx, config)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if lint.BuildWarning != nil {
-		return nil, fmt.Errorf("bazel build failed (%v)", lint.BuildWarning)
+		return nil, fmt.Errorf("bazel build failed (%w)", lint.BuildWarning)
 	}
 	files := lint.SARIFFiles[bridgeAspectPrefix+config.Aspect]
 	if len(files) == 0 {
-		return nil, runner.NoBridgeSubmissionsError(config.SARIFSuffix)
+		return nil, fmt.Errorf("bridge %s: %w", config.Aspect, runner.NoBridgeSubmissionsError(config.SARIFSuffix))
 	}
 	return &runner.BridgeResult{Files: files}, nil
 }

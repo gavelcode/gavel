@@ -4,6 +4,8 @@ layers:
   infrastructure: ["core/**/infrastructure/..."]
   userinterface:  ["core/**/userinterface/..."]
   apps:           ["apps/..."]
+  bazel-runner:   ["core/platform/infrastructure/bazel/runner/..."]
+  contexts:       ["core/casefile/...", "core/gavelspace/...", "core/iam/...", "core/pleading/...", "core/project/...", "core/supporting/..."]
 
 rules:
   - name: domain-imports-nothing
@@ -41,6 +43,10 @@ rules:
   - name: userinterface-never-imports-apps
     source: userinterface
     deny: [apps]
+
+  - name: bazel-runner-knows-no-bounded-context
+    source: bazel-runner
+    deny: [contexts]
 
 detect_cycles: true
 

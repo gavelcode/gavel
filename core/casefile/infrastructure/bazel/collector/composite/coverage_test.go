@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector/composite"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector/composite"
 )
 
 var _ collectevidence.CoverageCollector = (*composite.CoverageCollector)(nil)

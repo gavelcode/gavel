@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "targetanalyzer",
+    srcs = ["analyzer.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/infrastructure/sarif",
+        "//core/platform/infrastructure/bazel/runner",
+        "//core/supporting/application/analyzetarget",
+    ],
+)
+
+go_test(
+    name = "targetanalyzer_test",
+    srcs = ["analyzer_test.go"],
+    deps = [
+        ":targetanalyzer",
+        "//core/platform/infrastructure/bazel/runner",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

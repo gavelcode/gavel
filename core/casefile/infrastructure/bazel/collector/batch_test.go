@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 )
 
@@ -171,11 +171,11 @@ func TestBatchRunner_ServesLintArchtestAndBridgeFromOneBuildAndCoverageFromOneCo
 
 	assert.Equal(t, map[string][]runner.SARIFFile{lintAspect: {sarifFile("app/a.golangci.sarif")}}, lint.SARIFFiles)
 	assert.Nil(t, lint.CoverageData)
-	assert.NoError(t, lint.CoverageWarning)
+	require.NoError(t, lint.CoverageWarning)
 	assert.Equal(t, runner.TestsNotRun, lint.Tests)
 
 	assert.Equal(t, []byte("lcov"), cov.CoverageData)
-	assert.ErrorIs(t, cov.CoverageWarning, runner.ErrCoverageNoTests)
+	require.ErrorIs(t, cov.CoverageWarning, runner.ErrCoverageNoTests)
 	assert.Equal(t, runner.TestsPassed, cov.Tests)
 	assert.Empty(t, cov.SARIFFiles)
 
@@ -314,7 +314,7 @@ func TestBatchRunner_BridgeWithoutFilesGetsTheNoSubmissionsError(t *testing.T) {
 	_, err := batch.RunBridge(context.Background(), bridgeConfigFor(workspace))
 
 	require.Error(t, err)
-	assert.Equal(t, runner.NoBridgeSubmissionsError(".todo.sarif").Error(), err.Error())
+	assert.Contains(t, err.Error(), runner.NoBridgeSubmissionsError(".todo.sarif").Error())
 }
 
 func TestBatchRunner_LintFailureWithBridgesRetriesWithoutThemAndRunsBridgesAlone(t *testing.T) {
@@ -357,8 +357,8 @@ func TestBatchRunner_LintFailureWithoutBridgesIsReturnedToEveryLintCaller(t *tes
 	_, secondErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, aspects[1:], false))
 	cov, covErr := batch.RunAnalysis(context.Background(), analysisConfigFor(workspace, nil, true))
 
-	assert.ErrorIs(t, firstErr, boom)
-	assert.ErrorIs(t, secondErr, boom)
+	require.ErrorIs(t, firstErr, boom)
+	require.ErrorIs(t, secondErr, boom)
 	require.NoError(t, covErr)
 	assert.Equal(t, []byte("lcov"), cov.CoverageData)
 	assert.Len(t, inner.analysisCalls, 2)

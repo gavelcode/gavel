@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 )
 
 var _ collectevidence.ArchitectureCollector = (*collector.BazelArchitectureCollector)(nil)

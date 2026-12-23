@@ -58,6 +58,11 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
 	}
 
+	defaultBranch, err := buildDefaultBranch(dto.DefaultBranch)
+	if err != nil {
+		return WorkspaceConfig{}, fmt.Errorf("default_branch: %w", err)
+	}
+
 	now := time.Now().UTC()
 	projects := make([]projectagg.Project, 0, len(dto.Projects))
 	covOptions := make(map[string]CoverageOptions, len(dto.Projects))
@@ -66,6 +71,11 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		project, err := buildProject(pdto, now)
 		if err != nil {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
+		}
+		if defaultBranch != nil {
+			if _, err := project.FollowDefaultBranch(*defaultBranch, now); err != nil {
+				return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: default_branch: %w", index, pdto.Name, err)
+			}
 		}
 
 		pattern, err := projectvo.NewTargetPattern(pdto.Pattern)
@@ -109,6 +119,17 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 		server:          ServerConfig{url: dto.Server.URL, token: dto.Server.Token},
 		bazelConfigs:    dto.BazelConfig,
 	}, nil
+}
+
+func buildDefaultBranch(value *string) (*projectvo.Branch, error) {
+	if value == nil {
+		return nil, nil
+	}
+	branch, err := projectvo.NewBranch(*value)
+	if err != nil {
+		return nil, fmt.Errorf("new branch: %w", err)
+	}
+	return &branch, nil
 }
 
 func buildProject(dto projectDTO, now time.Time) (projectagg.Project, error) {

@@ -882,3 +882,49 @@ projects:
 		})
 	}
 }
+
+func TestParseShouldMakeEveryProjectFollowTheConfiguredDefaultBranch(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+default_branch: develop
+projects:
+  - name: backend
+    pattern: //backend/...
+  - name: frontend
+    pattern: //web/...
+`)
+
+	config, err := gavelconfig.Parse(data)
+	require.NoError(t, err)
+
+	require.Len(t, config.Projects(), 2)
+	for _, project := range config.Projects() {
+		assert.Equal(t, "develop", project.DefaultBranch(), "default branch of %q", project.Name())
+	}
+}
+
+func TestParseShouldKeepMainWhenNoDefaultBranchIsConfigured(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: backend
+    pattern: //backend/...
+`)
+
+	config, err := gavelconfig.Parse(data)
+	require.NoError(t, err)
+
+	assert.Equal(t, "main", config.Projects()[0].DefaultBranch())
+}
+
+func TestParseShouldRejectABlankDefaultBranch(t *testing.T) {
+	for _, value := range []string{`""`, `"   "`} {
+		data := []byte("name: my-monorepo\ndefault_branch: " + value + "\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
+
+		_, err := gavelconfig.Parse(data)
+
+		require.ErrorIs(t, err, gavelconfig.ErrParseConfig, value)
+		assert.Contains(t, err.Error(), "default_branch: ")
+		assert.NotContains(t, err.Error(), "not found in type")
+	}
+}

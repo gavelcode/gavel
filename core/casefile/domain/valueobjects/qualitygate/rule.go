@@ -2,6 +2,7 @@ package qualitygate
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -48,7 +49,34 @@ func NewRule(subtype evidence.Subtype, strategy Strategy, opts ...RuleOption) (R
 			return Rule{}, err
 		}
 	}
+	if err := rule.validateConditions(); err != nil {
+		return Rule{}, err
+	}
 	return rule, nil
+}
+
+var conditionSubjects = map[string]func(evidence.Subtype) bool{
+	"min_resolved": func(subtype evidence.Subtype) bool {
+		return subtype.IsFindingBased() || subtype == evidence.SubtypeArchitecture
+	},
+	"min_delta": func(subtype evidence.Subtype) bool {
+		return subtype == evidence.SubtypeCoverage
+	},
+}
+
+func (r Rule) validateConditions() error {
+	if r.minResolved != nil && !conditionSubjects["min_resolved"](r.subtype) {
+		return fmt.Errorf("%w: min_resolved requires a finding-based or architecture subtype", ErrInvalidRule)
+	}
+	if r.minDelta != nil {
+		if !conditionSubjects["min_delta"](r.subtype) {
+			return fmt.Errorf("%w: min_delta requires coverage subtype", ErrInvalidRule)
+		}
+		if math.IsNaN(*r.minDelta) || math.IsInf(*r.minDelta, 0) {
+			return fmt.Errorf("%w: min_delta must be a finite number", ErrInvalidRule)
+		}
+	}
+	return nil
 }
 
 func validateCompatibility(subtype evidence.Subtype, strategy Strategy) error {

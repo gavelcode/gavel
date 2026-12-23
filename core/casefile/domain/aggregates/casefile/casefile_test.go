@@ -1125,3 +1125,38 @@ func branchOrZero(value string) casefilevo.Branch {
 	}
 	return branch
 }
+
+func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
+
+	v, err := caseF.Judge(gate, nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", v.Outcome().String())
+	newCode := rulingFor(v, evidence.SubtypeNewCodeCoverage)
+	assert.False(t, newCode.Passed())
+	assert.Equal(t, "coverage was not measured: "+string(casefilevo.CoverageNewCodeUndetermined), newCode.Detail())
+	assert.True(t, rulingFor(v, evidence.SubtypeCoverage).Passed())
+}
+
+func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	v, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), nil, testTime, nil, casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", v.Outcome().String())
+}
+
+func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	gate := gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
+
+	v, err := caseF.Judge(gate, nil, testTime, nil,
+		casefileagg.WithUnmeasuredNewCode(casefilevo.CoverageNewCodeUndetermined),
+		casefileagg.WithUnmeasuredCoverage(casefilevo.CoverageNoData))
+
+	require.NoError(t, err)
+	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(v, evidence.SubtypeNewCodeCoverage).Detail())
+}

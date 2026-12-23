@@ -750,3 +750,81 @@ func TestResult_TestResultIsUnknownWhenNoTestsRan(t *testing.T) {
 
 	assert.False(t, known)
 }
+
+const nccLCOV = "TN:\nSF:main.go\nDA:1,1\nDA:2,1\nDA:3,0\nLF:3\nLH:2\nend_of_record\n"
+
+type failingPerLineParser struct{}
+
+func (failingPerLineParser) ParsePerLine([]byte) (map[string]map[int]int, error) {
+	return nil, errors.New("boom")
+}
+
+func executeWithChangedLines(t *testing.T, cls *fakeChangedLinesSource) (collectevidence.Result, error) {
+	t.Helper()
+	lcovParser := lcov.NewParser()
+	handler := collectevidence.NewHandler(
+		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
+		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
+		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcovParser}),
+		classifyarch.NewHandler(), ingestncc.NewHandler(lcovParser),
+		collectevidence.WithChangedLinesSource(cls),
+	)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	require.NoError(t, err)
+	return handler.Execute(context.Background(), cmd)
+}
+
+func TestExecute_RecordsThatNewCodeWasNotMeasuredWhenChangedLinesFail(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{err: errors.New("no base")})
+
+	require.NoError(t, err)
+	reason, unmeasured := result.UnmeasuredNewCode()
+	assert.True(t, unmeasured)
+	assert.Equal(t, valueobjects.CoverageNewCodeUndetermined, reason)
+	assert.Zero(t, result.NCCPercent)
+}
+
+func TestExecute_NewCodeIsMeasuredWhenChangedLinesAreKnown(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{"main.go": {1, 2, 3}}})
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}
+
+func TestExecute_NoChangedLinesIsNotAnUnmeasuredNewCode(t *testing.T) {
+	result, err := executeWithChangedLines(t, &fakeChangedLinesSource{lines: map[string][]int{}})
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}
+
+func TestExecute_ReturnsTheErrorOfTheNewCodeCoverageIngestion(t *testing.T) {
+	handler := collectevidence.NewHandler(
+		&fakeFindingsCollector{}, &fakeCoverageCollector{data: []byte(nccLCOV)}, &fakeArchCollector{},
+		ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": sarif.NewParser()}),
+		ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": lcov.NewParser()}),
+		classifyarch.NewHandler(), ingestncc.NewHandler(failingPerLineParser{}),
+		collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{lines: map[string][]int{"main.go": {1}}}),
+	)
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "new code coverage")
+}
+
+func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
+	handler := newHandlerWith(&fakeFindingsCollector{}, collectevidence.WithChangedLinesSource(&fakeChangedLinesSource{err: errors.New("no base")}))
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	_, unmeasured := result.UnmeasuredNewCode()
+	assert.False(t, unmeasured)
+}

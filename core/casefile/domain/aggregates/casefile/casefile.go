@@ -118,7 +118,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, tracking *tracking.Resul
 	if err := cf.applyTrackingFilter(grouped, tracking); err != nil {
 		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
 	}
-	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged.unmeasuredCoverage)
+	rulings := cf.evaluateRules(qualityGate, grouped, delta, judged)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
 	if judged.testResult != nil {
 		rulings = append(rulings, testsRuling(*judged.testResult))
@@ -259,13 +259,13 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, newFPs map[st
 	return content, nil
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, unmeasured *casefilevo.CoverageGapReason) []verdict.Ruling {
+func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, delta *casefilevo.BaselineDelta, judged judgement) []verdict.Ruling {
 	rules := qg.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
 	for _, rule := range rules {
-		if unmeasured != nil && isCoverageSubtype(rule.Subtype()) {
-			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*unmeasured)))
+		if reason := judged.unmeasuredReasonFor(rule.Subtype()); reason != nil {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(*reason)))
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
@@ -288,8 +288,14 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 	return rulings
 }
 
-func isCoverageSubtype(subtype evidence.Subtype) bool {
-	return subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage
+func (j judgement) unmeasuredReasonFor(subtype evidence.Subtype) *casefilevo.CoverageGapReason {
+	if j.unmeasuredCoverage != nil && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
+		return j.unmeasuredCoverage
+	}
+	if subtype == evidence.SubtypeNewCodeCoverage {
+		return j.unmeasuredNewCode
+	}
+	return nil
 }
 
 func evaluateDeltaCondition(rule qualitygate.Rule, delta *casefilevo.BaselineDelta) (bool, string) {

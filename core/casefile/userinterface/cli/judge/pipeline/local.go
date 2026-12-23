@@ -46,6 +46,10 @@ func RunLocal(
 		cmd = cmd.WithUnmeasuredCoverage(reason)
 	}
 
+	if reason, unmeasured := collected.UnmeasuredNewCode(); unmeasured {
+		cmd = cmd.WithUnmeasuredNewCode(reason)
+	}
+
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
 		return Result{}, err

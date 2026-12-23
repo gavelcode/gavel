@@ -13,6 +13,7 @@ type Command struct {
 	tracking      *evidencedto.Tracking
 	baselineDelta *valueobjects.BaselineDelta
 	unmeasured    *valueobjects.CoverageGapReason
+	unmeasuredNew *valueobjects.CoverageGapReason
 	testResult    *valueobjects.TestResult
 }
 
@@ -44,6 +45,10 @@ func WithUnmeasuredCoverage(reason valueobjects.CoverageGapReason) CommandOption
 	return func(c *Command) { c.unmeasured = &reason }
 }
 
+func WithUnmeasuredNewCode(reason valueobjects.CoverageGapReason) CommandOption {
+	return func(c *Command) { c.unmeasuredNew = &reason }
+}
+
 func WithTestResult(result valueobjects.TestResult) CommandOption {
 	return func(c *Command) { c.testResult = &result }
 }
@@ -51,6 +56,8 @@ func WithTestResult(result valueobjects.TestResult) CommandOption {
 func (c Command) TestResult() *valueobjects.TestResult { return c.testResult }
 
 func (c Command) UnmeasuredCoverage() *valueobjects.CoverageGapReason { return c.unmeasured }
+
+func (c Command) UnmeasuredNewCode() *valueobjects.CoverageGapReason { return c.unmeasuredNew }
 
 func (c Command) TenantID() string                           { return c.tenantID }
 func (c Command) CaseFileID() string                         { return c.caseFileID }

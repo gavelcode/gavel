@@ -7,26 +7,27 @@ import (
 )
 
 type Result struct {
-	Evidences       []evidencedto.Evidence
-	FindingsCount   int
-	ViolationsCount int
-	CovPercent      float64
-	NCCPercent      float64
-	CoverageByFile  []evidencedto.FileCoverage
-	RawSARIF        []RawFile
-	RawLCOV         []byte
-	SARIFDocs       [][]byte
-	Findings        []evidencedto.Finding
-	Fingerprints    []string
-	Violations      []evidencedto.Violation
-	ArchIDs         []string
-	ArchEvidence    *evidencedto.Evidence
-	ArchDelta       classifyarch.Result
-	BuildWarning    string
-	CoverageWarning CoverageWarning
-	NoCoverageData  bool
-	Tests           TestOutcome
-	UnanalyzedTools []string
+	Evidences         []evidencedto.Evidence
+	FindingsCount     int
+	ViolationsCount   int
+	CovPercent        float64
+	NCCPercent        float64
+	CoverageByFile    []evidencedto.FileCoverage
+	RawSARIF          []RawFile
+	RawLCOV           []byte
+	SARIFDocs         [][]byte
+	Findings          []evidencedto.Finding
+	Fingerprints      []string
+	Violations        []evidencedto.Violation
+	ArchIDs           []string
+	ArchEvidence      *evidencedto.Evidence
+	ArchDelta         classifyarch.Result
+	BuildWarning      string
+	CoverageWarning   CoverageWarning
+	NoCoverageData    bool
+	Tests             TestOutcome
+	UnanalyzedTools   []string
+	NewCodeUnmeasured bool
 }
 
 type RawFile struct {
@@ -48,6 +49,13 @@ func (r Result) UnmeasuredCoverage() (valueobjects.CoverageGapReason, bool) {
 	case CoverageWarningNone, CoverageWarningPartial:
 	}
 	return valueobjects.CoverageNoData, true
+}
+
+func (r Result) UnmeasuredNewCode() (valueobjects.CoverageGapReason, bool) {
+	if !r.NewCodeUnmeasured {
+		return "", false
+	}
+	return valueobjects.CoverageNewCodeUndetermined, true
 }
 
 func (r Result) TestResult() (valueobjects.TestResult, bool) {

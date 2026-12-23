@@ -164,6 +164,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		if reason := cmd.UnmeasuredCoverage(); reason != nil {
 			judgeOpts = append(judgeOpts, judge.WithUnmeasuredCoverage(*reason))
 		}
+		if reason := cmd.UnmeasuredNewCode(); reason != nil {
+			judgeOpts = append(judgeOpts, judge.WithUnmeasuredNewCode(*reason))
+		}
 		if result := cmd.TestResult(); result != nil {
 			judgeOpts = append(judgeOpts, judge.WithTestResult(*result))
 		}

@@ -22,15 +22,36 @@ type fakeListFinder struct {
 	items []pleadinglist.PleadingSummary
 	total int
 	err   error
+	gate  *pleadinglist.GateResult
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _, _, _ string, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _, _ string, _ []string, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
 	return f.items, f.total, f.err
+}
+
+func (f *fakeListFinder) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]string, error) {
+	return []string{"11111111-1111-1111-1111-111111111111"}, nil
+}
+
+func (f *fakeListFinder) VerdictsOf(_ context.Context, _ tenant.TenantID, commits []pleadinglist.ProjectCommit) (map[pleadinglist.ProjectCommit]pleadinglist.GateResult, error) {
+	gates := make(map[pleadinglist.ProjectCommit]pleadinglist.GateResult)
+	if f.gate == nil {
+		return gates, nil
+	}
+	for _, commit := range commits {
+		gates[commit] = *f.gate
+	}
+	return gates, nil
 }
 
 type fakeGetFinder struct {
 	detail *pleadingget.PleadingDetail
 	err    error
+	gate   *pleadingget.GateResult
+}
+
+func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _ string) (*pleadingget.GateResult, error) {
+	return f.gate, nil
 }
 
 func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ string) (*pleadingget.PleadingDetail, error) {
@@ -92,24 +113,11 @@ func authContext() context.Context {
 	return auth.WithPrincipal(context.Background(), &auth.Principal{TenantID: testTenant})
 }
 
-func testPleadingSummaryWithGate() pleadinglist.PleadingSummary {
-	summary := testPleadingSummary()
-	summary.GateResult = &pleadinglist.GateResult{
-		Passed: true,
-		Conditions: []pleadinglist.GateCondition{
-			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", Passed: true},
-		},
-	}
-	return summary
-}
-
-func testPleadingDetailWithGate() *pleadingget.PleadingDetail {
-	detail := testPleadingDetail()
-	detail.GateResult = &pleadingget.GateResult{
+func testGate() *pleadingget.GateResult {
+	return &pleadingget.GateResult{
 		Passed: true,
 		Conditions: []pleadingget.GateCondition{
 			{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", Passed: true},
 		},
 	}
-	return detail
 }

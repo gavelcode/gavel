@@ -210,7 +210,7 @@ func (s *pleadingStore) GetByID(_ context.Context, _ tenant.TenantID, id string)
 	return d, nil
 }
 
-func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID, status, _ string, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
+func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID, status string, _ []string, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.byProject[projectID]
@@ -241,6 +241,21 @@ func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, proj
 		end = total
 	}
 	return out[offset:end], total, nil
+}
+
+func (s *pleadingStore) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA string) (*pleadingget.GateResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, detail := range s.byID {
+		if detail.ProjectID == projectID && detail.CommitSHA == commitSHA {
+			return detail.GateResult, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *pleadingStore) VerdictsOf(context.Context, tenant.TenantID, []pleadinglist.ProjectCommit) (map[pleadinglist.ProjectCommit]pleadinglist.GateResult, error) {
+	return nil, nil
 }
 
 type searchStore struct {

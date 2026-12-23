@@ -25,6 +25,7 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
@@ -69,6 +70,8 @@ import (
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
+	pleadingverdicts "github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts"
+	pleadinggavelspaces "github.com/usegavel/gavel/core/pleading/infrastructure/gavelspaceprojects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
@@ -336,8 +339,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
-	plListH := pleadinglist.NewHandler(sqlPleadingQuery)
-	plGetH := pleadingget.NewHandler(sqlPleadingQuery)
+	pleadingVerdicts := pleadingverdicts.New(latestverdicts.NewHandler(casefilepostgres.NewLatestVerdictFinder(dbConn)))
+	plListH := pleadinglist.NewHandler(sqlPleadingQuery, pleadinggavelspaces.New(gsgetprojectids.NewHandler(sqlGavelspaceQuery)), pleadingVerdicts)
+	plGetH := pleadingget.NewHandler(sqlPleadingQuery, pleadingVerdicts)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery)
 

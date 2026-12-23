@@ -1,0 +1,47 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "casefileverdicts",
+    srcs = ["casefileverdicts.go"],
+    importpath = "github.com/usegavel/gavel/core/pleading/infrastructure/casefileverdicts",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/latestverdicts",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/pleading/application/get",
+        "//core/pleading/application/list",
+    ],
+)
+
+go_test(
+    name = "casefileverdicts_test",
+    srcs = [
+        "casefileverdicts_test.go",
+        "pleading_verdicts_integration_test.go",
+    ],
+    deps = [
+        ":casefileverdicts",
+        "//core/casefile/application/latestverdicts",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/casefile/infrastructure/postgres",
+        "//core/gavelspace/application/getprojectids",
+        "//core/gavelspace/infrastructure/postgres",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/database",
+        "//core/platform/infrastructure/database/testkit",
+        "//core/pleading/application/get",
+        "//core/pleading/application/list",
+        "//core/pleading/domain/aggregates",
+        "//core/pleading/infrastructure/gavelspaceprojects",
+        "//core/pleading/infrastructure/postgres",
+        "//core/project/domain/aggregates",
+        "//core/project/infrastructure/postgres",
+        "//core/project/projecttest",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

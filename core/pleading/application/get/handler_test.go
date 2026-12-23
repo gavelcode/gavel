@@ -38,12 +38,13 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { get.NewHandler(nil) })
+	assert.Panics(t, func() { get.NewHandler(nil, &fakeVerdicts{}) })
+	assert.Panics(t, func() { get.NewHandler(&fakePleadingGetter{}, nil) })
 }
 
-func TestExecuteReturnsResult(t *testing.T) {
+func TestExecuteReturnsTheDetailWithTheVerdictOfItsProjectAndCommit(t *testing.T) {
 	now := time.Now()
-	expected := &get.PleadingDetail{
+	detail := &get.PleadingDetail{
 		ID:           "pr-1",
 		ProjectID:    "proj-1",
 		Number:       42,
@@ -53,12 +54,12 @@ func TestExecuteReturnsResult(t *testing.T) {
 		TargetBranch: "main",
 		CommitSHA:    "abc123",
 		Status:       "open",
-		GateResult:   &get.GateResult{Passed: true, Conditions: []get.GateCondition{{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", Passed: true}}},
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	fake := &fakePleadingGetter{result: expected}
-	h := get.NewHandler(fake)
+	gate := &get.GateResult{Passed: true, Conditions: []get.GateCondition{{Label: "coverage", Operator: ">=", Value: "80", Threshold: "70", Passed: true}}}
+	verdicts := &fakeVerdicts{result: gate}
+	h := get.NewHandler(&fakePleadingGetter{result: detail}, verdicts)
 
 	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
 	require.NoError(t, err)
@@ -71,20 +72,36 @@ func TestExecuteReturnsResult(t *testing.T) {
 	assert.Equal(t, 42, result.Number)
 	assert.Equal(t, "Fix bug", result.Title)
 	assert.Equal(t, "dev", result.Petitioner)
-	assert.True(t, result.GateResult.Passed)
+	assert.Equal(t, gate, result.GateResult)
+	assert.Equal(t, "proj-1", verdicts.projectID)
+	assert.Equal(t, "abc123", verdicts.commitSHA)
+}
+
+func TestExecuteLeavesTheGateResultEmptyWhenTheCommitHasNoVerdict(t *testing.T) {
+	detail := &get.PleadingDetail{ID: "pr-1", ProjectID: "proj-1", CommitSHA: "abc123"}
+	h := get.NewHandler(&fakePleadingGetter{result: detail}, &fakeVerdicts{})
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.GateResult)
 }
 
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
-	fake := &fakePleadingGetter{err: queryErr}
-	h := get.NewHandler(fake)
-
 	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
 	require.NoError(t, err)
 
-	_, err = h.Execute(context.Background(), query)
+	_, err = get.NewHandler(&fakePleadingGetter{err: queryErr}, &fakeVerdicts{}).Execute(context.Background(), query)
+	require.ErrorIs(t, err, queryErr)
 
-	assert.ErrorIs(t, err, queryErr)
+	detail := &get.PleadingDetail{ID: "pr-1", ProjectID: "proj-1", CommitSHA: "abc123"}
+	verdicts := &fakeVerdicts{err: queryErr}
+	_, err = get.NewHandler(&fakePleadingGetter{result: detail}, verdicts).Execute(context.Background(), query)
+	require.ErrorIs(t, err, queryErr)
+	assert.Contains(t, err.Error(), "verdict")
 }
 
 func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {

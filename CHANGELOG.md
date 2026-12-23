@@ -138,6 +138,9 @@
 - **Fixed: `POST /casefiles` and `POST /casefiles/{id}/evidence` answer 409** for
   a conflict, where evidence after the verdict answered 500; finalize reports
   the actual cause.
+- **Fixed: the gate result of a pleading is the one of its own project.**
+  When several projects of a monorepo were analysed on the same commit, a
+  pleading showed the verdict and conditions of whichever was analysed last.
 
 ### MCP
 

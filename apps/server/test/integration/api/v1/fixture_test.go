@@ -159,8 +159,8 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
 
 	plStore := newPleadingStore()
-	plListH := pleadinglist.NewHandler(plStore)
-	plGetH := pleadingget.NewHandler(plStore)
+	plListH := pleadinglist.NewHandler(plStore, noGavelspaceProjects{}, plStore)
+	plGetH := pleadingget.NewHandler(plStore, plStore)
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)
 	plResolveH := pleadingresolve.NewHandler(plMemRepo)

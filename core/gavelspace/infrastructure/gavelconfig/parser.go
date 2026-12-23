@@ -171,7 +171,7 @@ func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time
 	}
 	coverage, err := buildCoverageOptions(dto.CoverageOptions)
 	if err != nil {
-		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("coverage_options: %w", err)
+		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 	plan, err := analysisplan.NewPlan(scope, selection, bridges, coverage)
 	if err != nil {
@@ -187,7 +187,7 @@ func buildCoverageOptions(dto *coverageOptionsDTO) (analysisplan.CoverageOptions
 	}
 	options, err := analysisplan.NewCoverageOptions(dto.TestSizeFilters, dto.TestTagFilters, dto.InstrumentationFilter)
 	if err != nil {
-		return analysisplan.CoverageOptions{}, fmt.Errorf("new coverage options: %w", err)
+		return analysisplan.CoverageOptions{}, fmt.Errorf("coverage_options: %w", err)
 	}
 	return options, nil
 }

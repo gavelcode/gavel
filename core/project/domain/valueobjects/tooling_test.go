@@ -117,3 +117,21 @@ func TestToolingForLanguagesCopiesTheInput(t *testing.T) {
 
 	assert.Equal(t, []language.Language{toolingLanguage(t, "java")}, other.Languages())
 }
+
+func TestNewToolingKeepsTheFirstAppearanceOfARepeatedLanguage(t *testing.T) {
+	tooling, err := valueobjects.NewTooling(
+		[]language.Language{toolingLanguage(t, "go"), toolingLanguage(t, "java"), toolingLanguage(t, "Go")}, nil, nil,
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, []language.Language{toolingLanguage(t, "go"), toolingLanguage(t, "java")}, tooling.Languages())
+}
+
+func TestForLanguagesKeepsTheFirstAppearanceOfARepeatedLanguage(t *testing.T) {
+	tooling, err := valueobjects.NewTooling(nil, nil, nil)
+	require.NoError(t, err)
+
+	changed := tooling.ForLanguages([]language.Language{toolingLanguage(t, "java"), toolingLanguage(t, "go"), toolingLanguage(t, "JAVA")})
+
+	assert.Equal(t, []language.Language{toolingLanguage(t, "java"), toolingLanguage(t, "go")}, changed.Languages())
+}

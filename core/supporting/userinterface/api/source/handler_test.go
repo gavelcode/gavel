@@ -10,6 +10,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
 	"github.com/usegavel/gavel/core/supporting/userinterface/api/source"
 )
 
@@ -20,7 +21,7 @@ func TestGetProjectSourceWithCasefileReturnsCoverageAndFindings(t *testing.T) {
 	projectID := testProjectID
 	casefileID := testCasefileID
 	blobs := &fakeBlobs{content: []byte("package main\n"), ct: "text/plain"}
-	coverage := &fakeCoverageFetcher{result: &source.FileCoverage{
+	coverage := &fakeCoverageFetcher{result: &filecoverage.Coverage{
 		Covered:   []int{1},
 		Uncovered: []int{2},
 	}}

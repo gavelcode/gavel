@@ -99,7 +99,7 @@ go_library(
         "//core/project/userinterface/api",
         "//core/supporting/application/search",
         "//core/supporting/infrastructure/projectids",
-        "//core/supporting/infrastructure/filecoverage",
+        "//core/supporting/infrastructure/casefilecoverage",
         "//core/supporting/infrastructure/search",
         "//core/supporting/userinterface/api/search",
         "//core/supporting/userinterface/api/source",

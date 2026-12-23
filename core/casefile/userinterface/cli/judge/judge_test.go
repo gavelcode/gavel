@@ -609,7 +609,10 @@ func newTargetFileRun(t *testing.T, ownerTarget string, finder fakeFinder, args 
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
 	cmd.SetArgs(args)
-	return &buf, cmd.Execute()
+	if err := cmd.Execute(); err != nil {
+		return &buf, fmt.Errorf("run lint: %w", err)
+	}
+	return &buf, nil
 }
 
 func TestRun_TargetFileInTheRootPackageOfTheProjectIsAnalysed(t *testing.T) {

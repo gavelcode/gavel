@@ -51,12 +51,12 @@ func TestCreateCaseFile_Success(t *testing.T) {
 }
 
 func TestCreateCaseFile_AStartInTheFutureCountsAsTheMomentOfOpening(t *testing.T) {
-	f := newTestFixture(t)
-	cookie := f.loginCookie(t, adminEmail, adminPassword)
-	project := seedProjectInRepo(t, f)
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
 	before := time.Now().UTC().Add(-time.Second)
 
-	res := f.do(t, http.MethodPost, "/casefiles", map[string]any{
+	res := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
 		"project_id": project.ID().String(),
 		"commit_sha": "abc123",
 		"branch":     "main",
@@ -70,7 +70,7 @@ func TestCreateCaseFile_AStartInTheFutureCountsAsTheMomentOfOpening(t *testing.T
 
 	id, err := valueobjects.ParseCaseFileID(body.CaseFileID)
 	require.NoError(t, err)
-	stored, err := f.cfRepo.FindByID(context.Background(), project.TenantID(), id)
+	stored, err := fixture.cfRepo.FindByID(context.Background(), project.TenantID(), id)
 	require.NoError(t, err)
 	assert.True(t, stored.StartedAt().After(before))
 	assert.False(t, stored.StartedAt().After(time.Now().UTC().Add(time.Second)))

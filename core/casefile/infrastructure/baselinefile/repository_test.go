@@ -259,6 +259,7 @@ func TestUnknownViolationsAreNotWrittenAsAnArchitectureFile(t *testing.T) {
 
 func TestBaselineFileContract(t *testing.T) {
 	casefiletest.VerifyBaselineRepositoryContract(t, func(t *testing.T) casefiletest.BaselineSubject {
+		t.Helper()
 		env := newFixture(t)
 		return casefiletest.BaselineSubject{Repository: env.repository(), TenantID: testTenant, ProjectID: env.project, Branch: "main"}
 	})

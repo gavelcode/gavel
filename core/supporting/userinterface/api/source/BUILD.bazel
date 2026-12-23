@@ -14,6 +14,7 @@ go_library(
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/shared/application/apperr",
+        "//core/supporting/application/filecoverage",
         "//core/supporting/application/projectids",
     ],
 )
@@ -32,6 +33,7 @@ go_test(
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/shared/domain/failure",
+        "//core/supporting/application/filecoverage",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

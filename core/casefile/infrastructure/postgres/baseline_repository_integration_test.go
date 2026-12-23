@@ -504,6 +504,7 @@ func TestBaselineRepositoryReadsARawEmptyArrayRowAsKnownViolations(t *testing.T)
 
 func TestBaselineRepositoryContract(t *testing.T) {
 	casefiletest.VerifyBaselineRepositoryContract(t, func(t *testing.T) casefiletest.BaselineSubject {
+		t.Helper()
 		testDB := setupDB(t)
 		project := insertTestProject(t, testDB)
 		return casefiletest.BaselineSubject{Repository: casefilepostgres.NewBaselineRepository(testDB), TenantID: testTenantID, ProjectID: project.ID(), Branch: "main"}

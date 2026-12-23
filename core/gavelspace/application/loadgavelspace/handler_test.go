@@ -71,8 +71,8 @@ func planOf(t *testing.T, project projectagg.Project, excludes []string, selecti
 }
 
 func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
-	p := newCore(t)
-	declaration := declareWithPlans(t, "myrepo", gavelspacevo.NewServerConfig("https://gavel.dev", "tok"), []string{"remote"}, nil, p)
+	core := newCore(t)
+	declaration := declareWithPlans(t, "myrepo", gavelspacevo.NewServerConfig("https://gavel.dev", "tok"), []string{"remote"}, nil, core)
 	h := loadgavelspace.NewHandler(&fakeFinder{declaration: declaration})
 	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
 	assert.Equal(t, []string{"remote"}, result.View.BazelConfigs)
 	require.Len(t, result.View.Projects, 1)
 	assert.Equal(t, "core", result.View.Projects[0].Name)
-	assert.Equal(t, p.Key(), result.View.Projects[0].Key)
+	assert.Equal(t, core.Key(), result.View.Projects[0].Key)
 	assert.Equal(t, []string{"remote"}, result.View.Projects[0].BazelConfigs)
 }
 

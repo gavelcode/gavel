@@ -14,21 +14,13 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
+	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
 	"github.com/usegavel/gavel/core/supporting/application/projectids"
 )
 
 type Blobs interface {
 	Fetch(ctx context.Context, projectID, commitSHA, filePath string) ([]byte, string, error)
 	Save(ctx context.Context, projectID, commitSHA, filePath string, content []byte, contentType string) error
-}
-
-type FileCoverage struct {
-	Covered   []int
-	Uncovered []int
-}
-
-type FileCoverageFetcher interface {
-	Fetch(ctx context.Context, tenantID, caseFileID, filePath string) (*FileCoverage, error)
 }
 
 type FindingsByFileFetcher interface {
@@ -38,7 +30,7 @@ type FindingsByFileFetcher interface {
 type Deps struct {
 	Blobs        Blobs
 	ProjectIDs   projectids.ProjectIDs
-	FileCoverage FileCoverageFetcher
+	FileCoverage filecoverage.Fetcher
 	Findings     FindingsByFileFetcher
 }
 

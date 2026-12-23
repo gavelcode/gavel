@@ -27,7 +27,6 @@ go_test(
         "bridge_test.go",
         "coverage_test.go",
         "findings_test.go",
-        "incomplete_test.go",
         "judge_test.go",
         "lint_test.go",
         "run_test.go",

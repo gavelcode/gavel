@@ -495,9 +495,10 @@ func TestRunServer_CreatesTheProjectWithItsKeyAndItsName(t *testing.T) {
 	deps, projectRepo, _, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 
-	_, _ = RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service"})
 
+	require.NoError(t, err)
 	assert.Equal(t, []string{"my-service|My Service"}, server.created)
 }
 

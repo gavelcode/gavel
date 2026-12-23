@@ -1,4 +1,4 @@
-package filecoverage_test
+package casefilecoverage_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/filecoverage"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
 )
 
 const (
@@ -31,7 +31,7 @@ func (f *fakeFinder) Find(_ context.Context, tenant, _, _ string) (getfilecovera
 func TestFetchAsksTheCaseFileApplicationWithTheTenant(t *testing.T) {
 	finder := &fakeFinder{result: getfilecoverage.Result{Found: true, Covered: []int{1, 2}, Uncovered: []int{3}}}
 
-	got, err := filecoverage.New(getfilecoverage.NewHandler(finder)).Fetch(context.Background(), tenantID, caseFileID, "a.go")
+	got, err := casefilecoverage.New(getfilecoverage.NewHandler(finder)).Fetch(context.Background(), tenantID, caseFileID, "a.go")
 
 	require.NoError(t, err)
 	require.NotNil(t, got)
@@ -41,7 +41,7 @@ func TestFetchAsksTheCaseFileApplicationWithTheTenant(t *testing.T) {
 }
 
 func TestFetchIsNilWhenTheCaseFileHasNoCoverageOfTheFile(t *testing.T) {
-	got, err := filecoverage.New(getfilecoverage.NewHandler(&fakeFinder{})).Fetch(context.Background(), tenantID, caseFileID, "a.go")
+	got, err := casefilecoverage.New(getfilecoverage.NewHandler(&fakeFinder{})).Fetch(context.Background(), tenantID, caseFileID, "a.go")
 
 	require.NoError(t, err)
 	assert.Nil(t, got)
@@ -50,11 +50,11 @@ func TestFetchIsNilWhenTheCaseFileHasNoCoverageOfTheFile(t *testing.T) {
 func TestFetchReportsTheFailure(t *testing.T) {
 	boom := errors.New("boom")
 
-	_, err := filecoverage.New(getfilecoverage.NewHandler(&fakeFinder{err: boom})).Fetch(context.Background(), tenantID, caseFileID, "a.go")
+	_, err := casefilecoverage.New(getfilecoverage.NewHandler(&fakeFinder{err: boom})).Fetch(context.Background(), tenantID, caseFileID, "a.go")
 
 	require.ErrorIs(t, err, boom)
 }
 
 func TestNewPanicsWithoutTheHandler(t *testing.T) {
-	assert.Panics(t, func() { filecoverage.New(nil) })
+	assert.Panics(t, func() { casefilecoverage.New(nil) })
 }

@@ -95,7 +95,7 @@ import (
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/filecoverage"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
 	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
@@ -409,7 +409,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 		SourceHandler: sourcev1.New(sourcev1.Deps{
 			Blobs:        sourceBlobRepo,
 			ProjectIDs:   supportingprojectids.New(projectIDH),
-			FileCoverage: filecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
+			FileCoverage: casefilecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
 			Findings:     findingsbyfile.NewHandler(sqlFindingQuery, projectKeys),
 		}),
 	}

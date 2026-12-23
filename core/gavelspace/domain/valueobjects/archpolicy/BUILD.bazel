@@ -8,7 +8,7 @@ go_library(
         "layer.go",
         "policy.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy",
+    importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy",
     visibility = ["//visibility:public"],
     deps = ["//core/shared/domain/failure"],
 )

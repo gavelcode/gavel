@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 )
 
 const mutatedValue = "mutated"

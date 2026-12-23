@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/project/infrastructure/archconfig"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 )
 
 func TestNewPolicyLoaderShouldReturnNonNil(t *testing.T) {

@@ -31,6 +31,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
@@ -39,7 +40,6 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
-	"github.com/usegavel/gavel/core/project/infrastructure/archconfig"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )

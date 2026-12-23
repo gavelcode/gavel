@@ -3,8 +3,8 @@ package loadgavelspace
 import (
 	"context"
 
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/archpolicy"
 )
 
 type ArchPolicyLoader interface {

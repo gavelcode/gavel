@@ -10,10 +10,10 @@ go_library(
         "parser.go",
         "rule_dto.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/project/infrastructure/archconfig",
+    importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/project/domain/valueobjects/archpolicy",
+        "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/shared/domain/failure",
         "@in_gopkg_yaml_v3//:yaml_v3",
     ],

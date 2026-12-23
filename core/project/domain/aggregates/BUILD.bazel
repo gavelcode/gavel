@@ -10,9 +10,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/domain/aggregates",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/shared/domain/event",
@@ -29,9 +29,9 @@ go_test(
     ],
     deps = [
         ":aggregates",
+        "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/project/domain/valueobjects/archpolicy",
         "//core/project/domain/valueobjects/gatepolicy",
         "//core/project/domain/valueobjects/language",
         "//core/project/projecttest",

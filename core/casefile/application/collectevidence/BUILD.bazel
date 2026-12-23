@@ -13,6 +13,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
         "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
@@ -29,10 +30,12 @@ go_test(
         "command_test.go",
         "executions_internal_test.go",
         "handler_test.go",
+        "result_test.go",
     ],
     embed = [":collectevidence"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/finalize",
         "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",

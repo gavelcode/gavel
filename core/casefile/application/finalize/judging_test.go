@@ -23,9 +23,9 @@ func gatedProject(t *testing.T, env *environment) projectagg.Project {
 	return project
 }
 
-func executeOn(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseFileID string, opts ...finalize.Option) (finalize.Result, error) {
+func executeOn(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseFileID string) (finalize.Result, error) {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), caseFileID, finalize.Reported{Tests: "not_run"}, opts...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseFileID, finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	if err != nil {
@@ -87,10 +87,10 @@ func TestExecuteJudgesAbsoluteWithEveryFinding(t *testing.T) {
 	env := newEnvironment()
 	project := gatedProject(t, env)
 	env.baseline(t, project, "main", []string{"fp-1"}, nil, nil, nil)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, casefileagg.Absolute())
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	result, err := executeOn(t, cfRepo, env, caseF.ID().String(), finalize.WithAbsolute(true))
+	result, err := executeOn(t, cfRepo, env, caseF.ID().String())
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", result.Verdict.Outcome)

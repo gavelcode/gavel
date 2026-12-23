@@ -18,3 +18,7 @@ type Options struct {
 	DefaultBranch    string
 	Gate             sendtoserver.Gate
 }
+
+func (opts Options) ServerJudges(connected bool) bool {
+	return connected && !opts.NoBaselineUpdate && !opts.Quick
+}

@@ -37,7 +37,7 @@ func minResolvedGate(t *testing.T, minimum int) gatepolicy.Policy {
 
 func maxViolationsGate(t *testing.T, maximum float64, opts ...gatepolicy.RuleOption) gatepolicy.Policy {
 	t.Helper()
-	all := append([]gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMax, maximum)}, opts...)
+	all := append([]gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMax, maximum)})
 	return gateOf(t, ruleOf(t, "architecture", gatepolicy.StrategyMaxViolations, all...))
 }
 
@@ -49,26 +49,26 @@ func projectWithGate(t *testing.T, env *environment, gate gatepolicy.Policy) pro
 	return project
 }
 
-func finalizeCaseFile(t *testing.T, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
+func finalizeCaseFile(t *testing.T, env *environment, caseF casefileagg.CaseFile) finalize.Result {
 	t.Helper()
-	return finalizeCaseFileReporting(t, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+	return finalizeCaseFileReporting(t, env, caseF, finalize.Reported{Tests: "not_run"})
 }
 
-func finalizeCaseFileReporting(t *testing.T, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+func finalizeCaseFileReporting(t *testing.T, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	return executeOnRepoReporting(t, cfRepo, env, caseF, reported, opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, reported)
 }
 
-func executeOnRepo(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
+func executeOnRepo(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile) finalize.Result {
 	t.Helper()
-	return executeOnRepoReporting(t, cfRepo, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, finalize.Reported{Tests: "not_run"})
 }
 
-func executeOnRepoReporting(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+func executeOnRepoReporting(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported) finalize.Result {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), reported, opts...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), reported)
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -123,12 +123,11 @@ func TestExecuteJudgesTheDeltaTheSameOnTheDefaultBranchAndOnABranchWithoutItsOwn
 	}
 }
 
-func TestExecuteJudgesAFreshEvaluationAsAbsolute(t *testing.T) {
+func TestExecuteJudgesAnAbsoluteCaseFileWithoutTheBaseline(t *testing.T) {
 	env := newEnvironment()
 	project := projectWithGate(t, env, gateOf(t, ruleOf(t, "code_quality", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3))))
 	env.baseline(t, project, "main", []string{"fp-1"}, nil, nil, nil)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	caseF.MarkFreshEvaluation()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, casefileagg.Absolute())
 
 	result := finalizeCaseFile(t, env, caseF)
 
@@ -183,13 +182,12 @@ func TestExecuteCountsResolvedArchitectureViolationsForMinResolved(t *testing.T)
 	assert.Equal(t, 1, result.Delta.FixedViolationsCount)
 }
 
-func TestExecuteJudgesEveryArchitectureViolationOfAFreshEvaluation(t *testing.T) {
+func TestExecuteJudgesEveryArchitectureViolationOfAnAbsoluteRun(t *testing.T) {
 	env := newEnvironment()
 	project := projectWithGate(t, env, maxViolationsGate(t, 0))
 	known := mustViolation(t, "layer", "api", "domain", "forbidden import")
 	env.baseline(t, project, "main", nil, []string{known.ID()}, nil, nil)
-	caseF := caseFileWithArchitectureEvidence(t, project, known)
-	caseF.MarkFreshEvaluation()
+	caseF := absoluteOrNot(t, project, []casefileagg.Option{casefileagg.Absolute()}, known)
 
 	result := executeFinalizeOutcome(t, env, project, caseF)
 

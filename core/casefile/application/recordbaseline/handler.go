@@ -65,7 +65,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !isJudged {
 		return Result{}, fmt.Errorf("%w: judge it before recording its baseline", ErrNotJudged)
 	}
-	if caseFile.IsFreshEvaluation() || !judged.AnalysisCompleted() {
+	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() {
 		return Result{}, nil
 	}
 	branch, err := casefilevo.NewBranch(caseFile.Branch())

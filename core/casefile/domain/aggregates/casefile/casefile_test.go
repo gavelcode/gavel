@@ -230,27 +230,26 @@ func TestReconstituteCaseFile(t *testing.T) {
 	}
 }
 
-func TestCaseFileIsFreshEvaluationDefaultsFalse(t *testing.T) {
+func TestCaseFileIsNotAbsoluteByDefault(t *testing.T) {
 	caseF := mustNewCaseFile(t)
-	assert.False(t, caseF.IsFreshEvaluation())
+	assert.False(t, caseF.IsAbsolute())
 }
 
-func TestCaseFileMarkFreshEvaluation(t *testing.T) {
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
-	assert.True(t, caseF.IsFreshEvaluation())
+func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
+	caseF := mustNewAbsoluteCaseFile(t)
+	assert.True(t, caseF.IsAbsolute())
 }
 
-func TestReconstituteCaseFilePreservesFreshEvaluation(t *testing.T) {
+func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
 	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true, 1)
 	require.NoError(t, err)
-	assert.True(t, caseF.IsFreshEvaluation())
+	assert.True(t, caseF.IsAbsolute())
 
 	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 1)
 	require.NoError(t, err)
-	assert.False(t, cf2.IsFreshEvaluation())
+	assert.False(t, cf2.IsAbsolute())
 }
 
 func TestCaseFileAddEvidence(t *testing.T) {
@@ -796,6 +795,13 @@ func mustNewCaseFile(t *testing.T) *casefileagg.CaseFile {
 	return &caseF
 }
 
+func mustNewAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
+	t.Helper()
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, casefileagg.Absolute())
+	require.NoError(t, err)
+	return &caseF
+}
+
 func mustCodeQualityEvidence(t *testing.T, source string, collectedAt time.Time) evidence.Evidence {
 	t.Helper()
 	return mustCodeQualityEvidenceWithFindings(t, source, collectedAt, nil)
@@ -1222,11 +1228,10 @@ func TestCaseFileJudgeMergesArchitectureEvidenceBeforeFilteringIt(t *testing.T) 
 	assert.Equal(t, "1 violations (max 0)", rulingFor(v, evidence.SubtypeArchitecture).Detail())
 }
 
-func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.T) {
+func TestCaseFileJudgeAnAbsoluteRunJudgesEveryFindingAndViolation(t *testing.T) {
 	known := mustViolation(t, "rule", "core/a", "core/b")
 	existing := mustFinding(t, "pmd", "rule1", finding.SeverityError, "a.go", 1, "old issue", mustFingerprintID(t, "fp-existing"))
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{existing}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, mustMaxViolations(t, 0)))
@@ -1240,9 +1245,8 @@ func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.
 	assert.False(t, rulingFor(v, evidence.SubtypeArchitecture).Passed())
 }
 
-func TestCaseFileJudgeAFreshEvaluationEvaluatesNoDelta(t *testing.T) {
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+func TestCaseFileJudgeAnAbsoluteRunEvaluatesNoDelta(t *testing.T) {
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
 	rule := ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(5))
 
@@ -1555,10 +1559,9 @@ func TestCaseFileJudgeOnlyCountsTheFindingsTheStandingDoesNotKnow(t *testing.T) 
 	assert.Equal(t, "pass", v.Outcome().String())
 }
 
-func TestCaseFileJudgeAFreshEvaluationIgnoresTheStanding(t *testing.T) {
+func TestCaseFileJudgeAnAbsoluteRunIgnoresTheStanding(t *testing.T) {
 	known := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "known", mustFingerprintID(t, "fp-known"))
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{known}), testTime))
 
 	v, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), comparedWith(fingerprintStanding("fp-known")), testTime)

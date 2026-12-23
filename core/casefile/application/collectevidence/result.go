@@ -2,6 +2,7 @@ package collectevidence
 
 import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 )
 
 type Result struct {
@@ -29,4 +30,29 @@ type RawFile struct {
 	Source     string
 	Data       []byte
 	Provenance string
+}
+
+func (r Result) Reported() finalize.Reported {
+	report := finalize.Reported{Tests: "not_run", NewCodeGap: r.NewCodeUnmeasured}
+	switch r.Tests {
+	case TestsPassed:
+		report.Tests = "passed"
+	case TestsFailed:
+		report.Tests = "failed"
+	case TestsIncomplete:
+		report.Tests = "incomplete"
+	case TestsNotRun:
+	}
+	if !r.NoCoverageData {
+		return report
+	}
+	switch r.CoverageWarning {
+	case CoverageWarningTestsFailed:
+		report.CoverageGap = "tests_failed"
+	case CoverageWarningNoTests:
+		report.CoverageGap = "no_tests"
+	case CoverageWarningNone, CoverageWarningPartial:
+		report.CoverageGap = "no_data"
+	}
+	return report
 }

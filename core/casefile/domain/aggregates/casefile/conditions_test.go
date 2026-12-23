@@ -24,8 +24,9 @@ type numbers struct {
 }
 
 func numbersOf(ruling verdict.Ruling) []numbers {
-	out := make([]numbers, 0)
-	for _, condition := range ruling.Conditions() {
+	conditions := ruling.Conditions()
+	out := make([]numbers, 0, len(conditions))
+	for _, condition := range conditions {
 		out = append(out, numbers{condition.Name(), condition.Operator().String(), condition.Measured(), condition.Limit(), condition.Unit().String(), condition.Passed()})
 	}
 	return out

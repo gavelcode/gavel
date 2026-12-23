@@ -24,20 +24,26 @@ import (
 )
 
 type CaseFile struct {
-	id                casefilevo.CaseFileID
-	tenantID          tenant.TenantID
-	projectID         projectvo.ProjectID
-	commitSHA         casefilevo.CommitSHA
-	branch            casefilevo.Branch
-	startedAt         time.Time
-	evidences         []evidence.Evidence
-	verdict           *verdict.Result
-	isFreshEvaluation bool
-	version           int
-	events            []event.DomainEvent
+	id        casefilevo.CaseFileID
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
+	commitSHA casefilevo.CommitSHA
+	branch    casefilevo.Branch
+	startedAt time.Time
+	evidences []evidence.Evidence
+	verdict   *verdict.Result
+	absolute  bool
+	version   int
+	events    []event.DomainEvent
 }
 
-func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time) (CaseFile, error) {
+type Option func(*CaseFile)
+
+func Absolute() Option {
+	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time, opts ...Option) (CaseFile, error) {
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -54,7 +60,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 		startedAt = createdAt
 	}
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
-	return CaseFile{
+	caseFile := CaseFile{
 		id:        caseFileID,
 		tenantID:  tenantID,
 		projectID: projectID,
@@ -62,10 +68,14 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 		branch:    branch,
 		startedAt: startedAt,
 		events:    []event.DomainEvent{NewCaseFileOpened(caseFileID, projectID, commitSHA, branch, createdAt)},
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&caseFile)
+	}
+	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -90,16 +100,16 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
 	}
 	return CaseFile{
-		id:                caseFileID,
-		tenantID:          tenantID,
-		projectID:         projectID,
-		commitSHA:         commitSHAVO,
-		branch:            branchVO,
-		startedAt:         startedAt,
-		evidences:         copyEvidences(evidences),
-		verdict:           verdict,
-		isFreshEvaluation: isFreshEvaluation,
-		version:           version,
+		id:        caseFileID,
+		tenantID:  tenantID,
+		projectID: projectID,
+		commitSHA: commitSHAVO,
+		branch:    branchVO,
+		startedAt: startedAt,
+		evidences: copyEvidences(evidences),
+		verdict:   verdict,
+		absolute:  absolute,
+		version:   version,
 	}, nil
 }
 
@@ -173,7 +183,7 @@ func (cf *CaseFile) ComparedWith(reference standing.Standing) (comparison.Compar
 
 func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
 	reference, compared := circumstance.Standing()
-	if !compared || cf.isFreshEvaluation {
+	if !compared || cf.absolute {
 		return nil, nil
 	}
 	result, err := cf.ComparedWith(reference)
@@ -431,13 +441,13 @@ func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) 
 	detail := ""
 	var conditions []verdict.Condition
 
-	if mr := rule.MinResolved(); mr != nil {
+	if minimum := rule.MinResolved(); minimum != nil {
 		resolved := compared.Resolved(rule.Subtype())
-		condition := verdict.AtLeast("resolved", float64(resolved), float64(*mr), verdict.UnitCount)
+		condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
 		conditions = append(conditions, condition)
 		if !condition.Passed() {
 			passed = false
-			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *mr)
+			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *minimum)
 		}
 	}
 
@@ -508,9 +518,7 @@ func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsJudged() bool { return cf.verdict != nil }
 
-func (cf *CaseFile) IsFreshEvaluation() bool { return cf.isFreshEvaluation }
-
-func (cf *CaseFile) MarkFreshEvaluation() { cf.isFreshEvaluation = true }
+func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
 
 func (cf *CaseFile) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(cf.events))

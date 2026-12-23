@@ -97,7 +97,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    is_fresh_evaluation = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()), caseFile.IsFreshEvaluation(),
+		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()), caseFile.IsAbsolute(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -133,7 +133,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		len(caseFile.Findings()),
-		caseFile.IsFreshEvaluation())
+		caseFile.IsAbsolute())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}

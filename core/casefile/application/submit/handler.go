@@ -55,7 +55,11 @@ func NewHandler(
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	createCmd, err := createcasefile.NewCommand(cmd.TenantID(), cmd.ProjectID(), cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt())
+	var created []createcasefile.Option
+	if cmd.Absolute() {
+		created = append(created, createcasefile.WithAbsolute())
+	}
+	createCmd, err := createcasefile.NewCommand(cmd.TenantID(), cmd.ProjectID(), cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), created...)
 	if err != nil {
 		return Result{}, fmt.Errorf("create case file: %w", err)
 	}
@@ -72,11 +76,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("ingest evidence: %w", err)
 	}
 
-	finalizeOpts := []finalize.Option{
-		finalize.WithQuick(cmd.Quick()),
-		finalize.WithAbsolute(cmd.Absolute()),
-	}
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalizeOpts...)
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported())
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}
@@ -86,7 +86,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	baselineCreated := false
-	if !cmd.Absolute() && !cmd.NoBaselineUpdate() {
+	if !cmd.NoBaselineUpdate() {
 		baselineCreated = h.recordBaseline(ctx, cmd, finalizeRes.CaseFileID)
 	}
 

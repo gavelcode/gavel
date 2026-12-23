@@ -162,7 +162,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	deps.log.Debug("resolved git info", "commit", commitSHA, "branch", branch)
 
 	if !opts.Absolute {
-		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, deps.server != nil && !opts.NoBaselineUpdate && !opts.Quick)
+		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil))
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {
 				return err

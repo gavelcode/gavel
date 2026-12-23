@@ -176,7 +176,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -201,12 +201,12 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 	project.EnforceGate(gate, time.Now())
 	env.seed(t, project)
 
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}, casefileagg.Absolute())
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithAbsolute(true))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -224,14 +224,14 @@ func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	return p
 }
 
-func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string) casefileagg.CaseFile {
+func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fingerprints []string, opts ...casefileagg.Option) casefileagg.CaseFile {
 	t.Helper()
 	now := time.Now().UTC()
 	commitSHA2, err := casefilevo.NewCommitSHA("abc123")
 	require.NoError(t, err)
 	branch2, err := casefilevo.NewBranch(branch)
 	require.NoError(t, err)
-	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
+	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now, opts...)
 	require.NoError(t, err)
 
 	if len(fingerprints) > 0 {
@@ -771,12 +771,12 @@ func addArchitecture(t *testing.T, caseF *casefileagg.CaseFile, ids ...string) {
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 }
 
-func executeFinalize(t *testing.T, env *environment, project projectagg.Project, opts ...finalize.Option) finalize.Result {
+func executeFinalize(t *testing.T, env *environment, project projectagg.Project) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, append([]finalize.Option{}, opts...)...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -793,20 +793,20 @@ func coverageGate(t *testing.T) gatepolicy.Policy {
 	return gate
 }
 
-func executeUnmeasured(t *testing.T, project projectagg.Project, env *environment, opts ...finalize.Option) finalize.Result {
+func executeUnmeasured(t *testing.T, project projectagg.Project, env *environment, opts ...casefileagg.Option) finalize.Result {
 	t.Helper()
 	return executeUnmeasuredWithViolations(t, project, env, nil, opts...)
 }
 
-func executeUnmeasuredWithViolations(t *testing.T, project projectagg.Project, env *environment, violations []string, opts ...finalize.Option) finalize.Result {
+func executeUnmeasuredWithViolations(t *testing.T, project projectagg.Project, env *environment, violations []string, opts ...casefileagg.Option) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, opts...)
 	if violations != nil {
 		addArchitecture(t, &caseF, violations...)
 	}
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run", CoverageGap: "tests_failed"}, opts...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run", CoverageGap: "tests_failed"})
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -814,9 +814,9 @@ func executeUnmeasuredWithViolations(t *testing.T, project projectagg.Project, e
 }
 
 func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
-	for name, opts := range map[string][]finalize.Option{
+	for name, opts := range map[string][]casefileagg.Option{
 		"delta mode":    nil,
-		"absolute mode": {finalize.WithAbsolute(true)},
+		"absolute mode": {casefileagg.Absolute()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newEnvironment()
@@ -840,18 +840,18 @@ func TestExecuteUnmeasuredCoverageFailsTheCoverageRule(t *testing.T) {
 }
 
 func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
-	for name, opts := range map[string][]finalize.Option{
+	for name, opts := range map[string][]casefileagg.Option{
 		"delta mode":    nil,
-		"absolute mode": {finalize.WithAbsolute(true)},
+		"absolute mode": {casefileagg.Absolute()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newEnvironment()
 			cfRepo := newFakeCaseFileRepo()
 			project := mustProject(t, "test", "test", "//test/...")
 			env.seed(t, project)
-			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, opts...)
 			require.NoError(t, cfRepo.Save(context.Background(), caseF))
-			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "failed"}, opts...)
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "failed"})
 			require.NoError(t, err)
 
 			result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -894,11 +894,11 @@ func finalizeBranch(t *testing.T, env *environment, project projectagg.Project, 
 	return result
 }
 
-func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
+func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, append([]finalize.Option{}, opts...)...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -907,7 +907,12 @@ func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.P
 
 func caseFileWithArchitectureEvidence(t *testing.T, project projectagg.Project, violations ...architecture.Violation) casefileagg.CaseFile {
 	t.Helper()
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	return absoluteOrNot(t, project, nil, violations...)
+}
+
+func absoluteOrNot(t *testing.T, project projectagg.Project, opts []casefileagg.Option, violations ...architecture.Violation) casefileagg.CaseFile {
+	t.Helper()
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"}, opts...)
 	now := time.Now().UTC()
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)

@@ -128,11 +128,12 @@ func (world *world) judged(t *testing.T, spec run) string {
 	require.NoError(t, err)
 	branch, err := casefilevo.NewBranch(spec.branch)
 	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, spec.startedAt, spec.startedAt)
-	require.NoError(t, err)
+	var opts []casefileagg.Option
 	if spec.fresh {
-		caseFile.MarkFreshEvaluation()
+		opts = append(opts, casefileagg.Absolute())
 	}
+	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, spec.startedAt, spec.startedAt, opts...)
+	require.NoError(t, err)
 	addFindings(t, &caseFile, spec.findings)
 	addViolations(t, &caseFile, spec.violations)
 	addCoverage(t, &caseFile, spec.coverage)

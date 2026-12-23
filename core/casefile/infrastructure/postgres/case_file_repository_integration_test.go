@@ -45,26 +45,25 @@ func TestCaseFileRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, startedAt, found.StartedAt())
 }
 
-func TestCaseFileRepoRoundTripPreservesFreshEvaluation(t *testing.T) {
+func TestCaseFileRepoRoundTripPreservesAbsolute(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
 	repo := casefilepostgres.NewRepository(db)
 	ctx := context.Background()
 
-	caseFile := newCaseFileAt(t, project.ID(), "fresh123", "main", time.Date(2024, 6, 15, 10, 30, 0, 0, time.UTC))
-	caseFile.MarkFreshEvaluation()
+	caseFile := newCaseFileAt(t, project.ID(), "fresh123", "main", time.Date(2024, 6, 15, 10, 30, 0, 0, time.UTC), casefileagg.Absolute())
 	require.NoError(t, repo.Save(ctx, caseFile))
 
 	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
-	assert.True(t, found.IsFreshEvaluation())
+	assert.True(t, found.IsAbsolute())
 
 	cf2 := newCaseFileAt(t, project.ID(), "normal456", "main", time.Date(2024, 6, 15, 11, 30, 0, 0, time.UTC))
 	require.NoError(t, repo.Save(ctx, cf2))
 
 	found2, err := repo.FindByID(ctx, testTenantID, cf2.ID())
 	require.NoError(t, err)
-	assert.False(t, found2.IsFreshEvaluation())
+	assert.False(t, found2.IsAbsolute())
 }
 
 func TestCaseFileRepoFindByIDNotFound(t *testing.T) {

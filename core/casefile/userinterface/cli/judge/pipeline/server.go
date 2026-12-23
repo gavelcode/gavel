@@ -86,34 +86,9 @@ func sendCommand(
 			SourceBranch: opts.PRBranch,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, reportOf(collected), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, collected.Reported(), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}
 	return cmd, nil
-}
-
-func reportOf(collected collectevidence.Result) finalize.Reported {
-	report := finalize.Reported{Tests: "not_run", NewCodeGap: collected.NewCodeUnmeasured}
-	switch collected.Tests {
-	case collectevidence.TestsPassed:
-		report.Tests = "passed"
-	case collectevidence.TestsFailed:
-		report.Tests = "failed"
-	case collectevidence.TestsIncomplete:
-		report.Tests = "incomplete"
-	case collectevidence.TestsNotRun:
-	}
-	if !collected.NoCoverageData {
-		return report
-	}
-	switch collected.CoverageWarning {
-	case collectevidence.CoverageWarningTestsFailed:
-		report.CoverageGap = "tests_failed"
-	case collectevidence.CoverageWarningNoTests:
-		report.CoverageGap = "no_tests"
-	case collectevidence.CoverageWarningNone, collectevidence.CoverageWarningPartial:
-		report.CoverageGap = "no_data"
-	}
-	return report
 }

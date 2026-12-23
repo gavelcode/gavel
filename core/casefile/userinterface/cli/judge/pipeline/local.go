@@ -22,7 +22,7 @@ func RunLocal(
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
 		collected.Evidences,
-		reportOf(collected),
+		collected.Reported(),
 		collected.CoverageByFile,
 		opts.Quick,
 		opts.Absolute,

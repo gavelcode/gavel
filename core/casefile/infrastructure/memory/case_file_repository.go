@@ -84,7 +84,7 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 		judged = &v
 	}
 	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
-		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsFreshEvaluation(), toSave.Version()+1)
+		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}

@@ -70,13 +70,13 @@ func newTestCaseFile(t *testing.T, projectID projectvo.ProjectID, commitSHA, bra
 	return newCaseFileAt(t, projectID, commitSHA, branch, time.Now().UTC())
 }
 
-func newCaseFileAt(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time) casefileagg.CaseFile {
+func newCaseFileAt(t *testing.T, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, opts ...casefileagg.Option) casefileagg.CaseFile {
 	t.Helper()
 	commitSHA1, err := casefilevo.NewCommitSHA(commitSHA)
 	require.NoError(t, err)
 	branch1, err := casefilevo.NewBranch(branch)
 	require.NoError(t, err)
-	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt)
+	caseFile, err := casefileagg.NewCaseFile(testTenantID, projectID, commitSHA1, branch1, startedAt, startedAt, opts...)
 	require.NoError(t, err)
 	return caseFile
 }

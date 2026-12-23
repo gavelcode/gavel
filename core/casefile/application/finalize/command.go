@@ -17,12 +17,10 @@ type Reported struct {
 type Command struct {
 	tenantID     string
 	caseFileID   string
-	quick        bool
-	absolute     bool
 	circumstance circumstances.Circumstances
 }
 
-func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
+func NewCommand(tenantID, caseFileID string, reported Reported) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
@@ -34,20 +32,7 @@ func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) 
 		return Command{}, err
 	}
 	cmd := Command{tenantID: tenantID, caseFileID: caseFileID, circumstance: circumstance}
-	for _, opt := range opts {
-		opt(&cmd)
-	}
 	return cmd, nil
-}
-
-type Option func(*Command)
-
-func WithQuick(q bool) Option {
-	return func(c *Command) { c.quick = q }
-}
-
-func WithAbsolute(a bool) Option {
-	return func(c *Command) { c.absolute = a }
 }
 
 func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
@@ -82,8 +67,6 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 
 func (c Command) TenantID() string   { return c.tenantID }
 func (c Command) CaseFileID() string { return c.caseFileID }
-func (c Command) Quick() bool        { return c.quick }
-func (c Command) Absolute() bool     { return c.absolute }
 
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
 

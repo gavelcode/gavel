@@ -30,6 +30,7 @@ go_test(
     srcs = [
         "delta_merge_test.go",
         "local_test.go",
+        "options_test.go",
         "server_test.go",
     ],
     embed = [":pipeline"],

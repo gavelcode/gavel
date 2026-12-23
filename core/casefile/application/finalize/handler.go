@@ -87,7 +87,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
 
-	absolute := cmd.Absolute() || run.caseFile.IsFreshEvaluation()
+	absolute := run.caseFile.IsAbsolute()
 	circumstance := cmd.circumstances()
 	var reference standing.Standing
 	var compared *comparison.Comparison

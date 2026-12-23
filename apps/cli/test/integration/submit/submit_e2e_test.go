@@ -80,7 +80,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 		project.ID().String(),
 		"abc123", "main",
 		time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC),
-		createcasefile.WithFreshEvaluation(),
+		createcasefile.WithAbsolute(),
 	)
 	require.NoError(t, err)
 	createRes, err := createH.Execute(ctx, createCmd)

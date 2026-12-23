@@ -32,7 +32,7 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 	}
 	var opts []createcasefile.Option
 	if req.Body.FreshEvaluation != nil && *req.Body.FreshEvaluation {
-		opts = append(opts, createcasefile.WithFreshEvaluation())
+		opts = append(opts, createcasefile.WithAbsolute())
 	}
 
 	cmd, err := createcasefile.NewCommand(

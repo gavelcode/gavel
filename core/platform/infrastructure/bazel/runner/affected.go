@@ -22,10 +22,14 @@ func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace
 		return nil, nil
 	}
 
+	fileSet := buildAffectedFileSet(workspace, changedFiles)
+	if fileSet == "" {
+		return nil, nil
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	fileSet := buildAffectedFileSet(workspace, changedFiles)
 	query := buildRdepsQuery(fileSet, scope)
 
 	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", query, "--output=label", "--keep_going")
@@ -44,7 +48,12 @@ func buildAffectedFileSet(workspace string, changedFiles []string) string {
 	labels := make([]string, 0, len(changedFiles))
 	for _, f := range changedFiles {
 		rel := strings.TrimPrefix(f, workspace+"/")
-		labels = append(labels, rel)
+		switch {
+		case !strings.Contains(rel, `"`):
+			labels = append(labels, `"`+rel+`"`)
+		case !strings.Contains(rel, "'"):
+			labels = append(labels, "'"+rel+"'")
+		}
 	}
 	return strings.Join(labels, " ")
 }

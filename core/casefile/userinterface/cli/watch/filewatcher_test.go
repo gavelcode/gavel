@@ -12,6 +12,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func startWatcher(t *testing.T, watcher *FileWatcher) (context.CancelFunc, <-chan error) {
+	t.Helper()
+	ready := make(chan struct{})
+	watcher.onStart = func() { close(ready) }
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() { errCh <- watcher.Run(ctx) }()
+	select {
+	case <-ready:
+	case err := <-errCh:
+		t.Fatalf("watcher exited before ready: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for watcher to start")
+	}
+	return cancel, errCh
+}
+
 func TestShouldIgnoreDir(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -94,12 +111,9 @@ func TestFileWatcherRunDetectsFileChange(t *testing.T) {
 	watcher, err := NewFileWatcher(dir, 10*time.Millisecond, onChange, log)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	cancel, errCh := startWatcher(t, watcher)
 	defer cancel()
-	errCh := make(chan error, 1)
-	go func() { errCh <- watcher.Run(ctx) }()
 
-	time.Sleep(50 * time.Millisecond)
 	testFile := filepath.Join(dir, "test.go")
 	require.NoError(t, os.WriteFile(testFile, []byte("package x"), 0o644))
 
@@ -126,16 +140,11 @@ func TestFileWatcherRunCreatesSubdirectoryWatch(t *testing.T) {
 	watcher, err := NewFileWatcher(dir, 10*time.Millisecond, onChange, log)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	cancel, errCh := startWatcher(t, watcher)
 	defer cancel()
-	errCh := make(chan error, 1)
-	go func() { errCh <- watcher.Run(ctx) }()
-
-	time.Sleep(50 * time.Millisecond)
 
 	subDir := filepath.Join(dir, "newpkg")
 	require.NoError(t, os.Mkdir(subDir, 0o755))
-	time.Sleep(50 * time.Millisecond)
 
 	testFile := filepath.Join(subDir, "new.go")
 	require.NoError(t, os.WriteFile(testFile, []byte("package newpkg"), 0o644))
@@ -171,12 +180,8 @@ func TestFileWatcherRunIgnoresHiddenDirectories(t *testing.T) {
 	watcher, err := NewFileWatcher(dir, 10*time.Millisecond, onChange, log)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	cancel, errCh := startWatcher(t, watcher)
 	defer cancel()
-	errCh := make(chan error, 1)
-	go func() { errCh <- watcher.Run(ctx) }()
-
-	time.Sleep(50 * time.Millisecond)
 
 	hiddenDir := filepath.Join(dir, ".hidden")
 	require.NoError(t, os.Mkdir(hiddenDir, 0o755))
@@ -225,6 +230,32 @@ func TestAddRecursiveWithFilesInTree(t *testing.T) {
 	watchList := fileWatcher.watcher.WatchList()
 	assert.Contains(t, watchList, dir)
 	assert.Contains(t, watchList, filepath.Join(dir, "pkg"))
+}
+
+func TestTryAddDirectoryWatchesTreeAndReturnsFiles(t *testing.T) {
+	dir := t.TempDir()
+	nested := filepath.Join(dir, "nested")
+	ignored := filepath.Join(dir, "node_modules")
+	require.NoError(t, os.MkdirAll(nested, 0o755))
+	require.NoError(t, os.MkdirAll(ignored, 0o755))
+	top := filepath.Join(dir, "top.go")
+	deep := filepath.Join(nested, "deep.go")
+	for _, f := range []string{top, deep, filepath.Join(ignored, "skip.js"), filepath.Join(dir, ".hidden")} {
+		require.NoError(t, os.WriteFile(f, []byte("x"), 0o644))
+	}
+
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+	fileWatcher, err := NewFileWatcher(dir, 10*time.Millisecond, func(_ context.Context, _ []string) {}, log)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, fileWatcher.watcher.Close()) })
+
+	files := fileWatcher.tryAddDirectory(dir)
+
+	assert.ElementsMatch(t, []string{top, deep}, files)
+	watchList := fileWatcher.watcher.WatchList()
+	assert.Contains(t, watchList, dir)
+	assert.Contains(t, watchList, nested)
+	assert.NotContains(t, watchList, ignored)
 }
 
 func TestTryAddDirectoryIgnoresHiddenDir(t *testing.T) {
@@ -276,10 +307,8 @@ func TestFileWatcherRunExitsOnEventsChannelClosed(t *testing.T) {
 	fileWatcher, err := NewFileWatcher(dir, 10*time.Millisecond, func(_ context.Context, _ []string) {}, log)
 	require.NoError(t, err)
 
-	errCh := make(chan error, 1)
-	go func() { errCh <- fileWatcher.Run(context.Background()) }()
-
-	time.Sleep(50 * time.Millisecond)
+	cancel, errCh := startWatcher(t, fileWatcher)
+	defer cancel()
 	require.NoError(t, fileWatcher.watcher.Close())
 
 	select {

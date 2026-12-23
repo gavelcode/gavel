@@ -1340,9 +1340,11 @@ func evidencedSubjects() []evidencedSubject {
 		{
 			name: "code quality", subtype: evidence.SubtypeCodeQuality,
 			gate: func(t *testing.T) qualitygate.Gate {
+				t.Helper()
 				return gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
 			},
 			empty: func(t *testing.T) evidence.Evidence {
+				t.Helper()
 				content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
 				require.NoError(t, err)
 				evid, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "golangci-lint", content, testTime)
@@ -1352,18 +1354,25 @@ func evidencedSubjects() []evidencedSubject {
 		},
 		{
 			name: "architecture", subtype: evidence.SubtypeArchitecture,
-			gate:  func(t *testing.T) qualitygate.Gate { return architectureGate(t, 0) },
-			empty: func(t *testing.T) evidence.Evidence { return mustArchitectureEvidence(t) },
+			gate:  func(t *testing.T) qualitygate.Gate { t.Helper(); return architectureGate(t, 0) },
+			empty: func(t *testing.T) evidence.Evidence { t.Helper(); return mustArchitectureEvidence(t) },
 		},
 		{
 			name: "coverage", subtype: evidence.SubtypeCoverage,
-			gate:  func(t *testing.T) qualitygate.Gate { return gateWithCoverageRules(t, evidence.SubtypeCoverage) },
-			empty: func(t *testing.T) evidence.Evidence { return mustCoverageEvidence(t, 100, 90, testTime) },
+			gate: func(t *testing.T) qualitygate.Gate {
+				t.Helper()
+				return gateWithCoverageRules(t, evidence.SubtypeCoverage)
+			},
+			empty: func(t *testing.T) evidence.Evidence { t.Helper(); return mustCoverageEvidence(t, 100, 90, testTime) },
 		},
 		{
 			name: "new code coverage", subtype: evidence.SubtypeNewCodeCoverage,
-			gate: func(t *testing.T) qualitygate.Gate { return gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage) },
+			gate: func(t *testing.T) qualitygate.Gate {
+				t.Helper()
+				return gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
+			},
 			empty: func(t *testing.T) evidence.Evidence {
+				t.Helper()
 				content, err := coverage.NewPatchContent(0, 0)
 				require.NoError(t, err)
 				evid, err := evidence.NewEvidence(evidence.SubtypeNewCodeCoverage, "diff-cover", content, testTime)
@@ -1374,6 +1383,7 @@ func evidencedSubjects() []evidencedSubject {
 		{
 			name: "license", subtype: evidence.SubtypeLicense, gate: licenseGate,
 			empty: func(t *testing.T) evidence.Evidence {
+				t.Helper()
 				content, err := license.NewContent(nil)
 				require.NoError(t, err)
 				evid, err := evidence.NewEvidence(evidence.SubtypeLicense, "licenses", content, testTime)

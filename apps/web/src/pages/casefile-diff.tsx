@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/shared/ui/card";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Spinner } from "@/shared/ui/spinner";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 
 function diffFindings(
@@ -66,20 +67,37 @@ function FindingsList({ findings, label }: { findings: Finding[]; label: string 
 export function CaseFileDiffPage() {
   const { id, compareId } = useParams();
 
-  const { data: baseCaseFile } = useQuery({
+  const baseCaseFileQuery = useQuery({
     queryKey: ["casefile", id],
     queryFn: () => casefileApi.getCaseFile(id!),
     enabled: !!id,
   });
 
-  const { data: compareCaseFile } = useQuery({
+  const compareCaseFileQuery = useQuery({
     queryKey: ["casefile", compareId],
     queryFn: () => casefileApi.getCaseFile(compareId!),
     enabled: !!compareId,
   });
 
-  const { data: baseFindings, isLoading: loadingBase } = useCaseFileFindings(id);
-  const { data: compareFindings, isLoading: loadingCompare } = useCaseFileFindings(compareId);
+  const baseFindingsQuery = useCaseFileFindings(id);
+  const compareFindingsQuery = useCaseFileFindings(compareId);
+
+  const queries = [baseCaseFileQuery, compareCaseFileQuery, baseFindingsQuery, compareFindingsQuery];
+  if (queries.some((q) => q.isError)) {
+    return (
+      <LoadError
+        what="findings to compare"
+        onRetry={() => queries.filter((q) => q.isError).forEach((q) => void q.refetch())}
+      />
+    );
+  }
+
+  const baseCaseFile = baseCaseFileQuery.data;
+  const compareCaseFile = compareCaseFileQuery.data;
+  const baseFindings = baseFindingsQuery.data;
+  const compareFindings = compareFindingsQuery.data;
+  const loadingBase = baseFindingsQuery.isLoading;
+  const loadingCompare = compareFindingsQuery.isLoading;
 
   if (loadingBase || loadingCompare || !baseCaseFile || !compareCaseFile) {
     return <Spinner />;

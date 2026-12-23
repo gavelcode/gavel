@@ -9,6 +9,7 @@ import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadError } from "@/shared/ui/load-error";
 import { timeAgo } from "@/shared/lib/format";
 import { ProjectStrip } from "./project-strip";
 import { Sparkline } from "./sparkline";
@@ -45,12 +46,15 @@ function seriesStart(days: number): Date {
 }
 
 function FailingProjectCard({ projectId, projectName }: { projectId: string; projectName: string }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["project-last-runs", projectId],
     queryFn: () => casefileApi.listCaseFiles({ projectId, limit: 2 }),
   });
 
   if (isLoading) return <Spinner />;
+  if (isError) {
+    return <LoadError what={`case files of ${projectName}`} onRetry={() => void refetch()} />;
+  }
   const latest = data?.items[0];
   if (!latest) return null;
   return (
@@ -65,7 +69,7 @@ function FailingProjectCard({ projectId, projectName }: { projectId: string; pro
 export function OverviewTab() {
   const { gavelspace } = useOutletContext<{ gavelspace: GavelspaceDetail }>();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["gavelspace-overview-casefiles", gavelspace.name],
     queryFn: () => {
       const start = seriesStart(HISTORY_DAYS);
@@ -94,6 +98,15 @@ export function OverviewTab() {
 
   if (isLoading) {
     return <Spinner />;
+  }
+
+  if (isError) {
+    return (
+      <div data-testid="gs-tab-overview" className="space-y-6">
+        <LoadError what="case files" onRetry={() => void refetch()} />
+        <ProjectStrip projects={gavelspace.projects} />
+      </div>
+    );
   }
 
   if (casefiles.length === 0) {

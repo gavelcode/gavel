@@ -13,6 +13,7 @@ import { timeAgo } from "@/shared/lib/format";
 import { GitBranch } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import {
   BarChart,
@@ -49,6 +50,8 @@ export function ProjectDetailPage() {
 
   const {
     items: findings,
+    failed: findingsFailed,
+    reload: reloadFindings,
     hasMore,
     loadMore,
     isLoadingMore,
@@ -260,7 +263,9 @@ export function ProjectDetailPage() {
           <div className="mb-3.5 text-label font-medium">
             Findings ({project.totalFindings})
           </div>
-          {findings.length === 0 ? (
+          {findingsFailed ? (
+            <LoadError what="findings" onRetry={reloadFindings} />
+          ) : findings.length === 0 ? (
             <p className="text-xs text-muted-foreground">No findings</p>
           ) : (
             <div className="divide-y divide-border">

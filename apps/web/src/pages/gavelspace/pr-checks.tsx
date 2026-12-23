@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 function gateStatus(pr: Pleading): "pass" | "fail" | "none" {
@@ -25,7 +26,7 @@ function GateStatusBadge({ pr }: { pr: Pleading }) {
 export function PRChecksTab() {
   const { name } = useParams<{ name: string }>();
   const navigate = useNavigate();
-  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
+  const { items, isLoading, failed, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspace-prs", name],
     fetchPage: (cursor) => pleadingApi.listPleadings({ gavelspace: name, cursor }),
     enabled: !!name,
@@ -40,7 +41,8 @@ export function PRChecksTab() {
           ))}
         </div>
       )}
-      {!isLoading && items.length === 0 && (
+      {failed && <LoadError what="pull requests" onRetry={reload} />}
+      {!isLoading && !failed && items.length === 0 && (
         <p className="text-sm text-muted-foreground">No pull requests found.</p>
       )}
       <div className="space-y-3">

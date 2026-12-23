@@ -6,11 +6,12 @@ import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function GavelspacesPage() {
   const navigate = useNavigate();
-  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
+  const { items, isLoading, failed, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
     fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
   });
@@ -26,7 +27,8 @@ export function GavelspacesPage() {
             ))}
           </div>
         )}
-        {!isLoading && items.length === 0 && (
+        {failed && <LoadError what="gavelspaces" onRetry={reload} />}
+        {!isLoading && !failed && items.length === 0 && (
           <EmptyState title="No gavelspaces found" />
         )}
         <div className="space-y-3">

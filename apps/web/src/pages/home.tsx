@@ -5,11 +5,12 @@ import { Card } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
 import { Spinner } from "@/shared/ui/spinner";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
+  const { items, isLoading, failed, reload, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
     fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
   });
@@ -19,6 +20,17 @@ export function HomePage() {
       <div className="flex flex-col">
         <TopBar crumbs={["Home"]} />
         <div className="flex-1 p-6"><Spinner /></div>
+      </div>
+    );
+  }
+
+  if (failed) {
+    return (
+      <div className="flex flex-col">
+        <TopBar crumbs={["Home"]} />
+        <div className="flex-1 p-6">
+          <LoadError what="gavelspaces" onRetry={reload} />
+        </div>
       </div>
     );
   }

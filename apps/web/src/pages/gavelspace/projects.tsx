@@ -6,6 +6,7 @@ import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadError } from "@/shared/ui/load-error";
 import { timeAgo } from "@/shared/lib/format";
 
 export function ProjectsTab() {
@@ -13,7 +14,7 @@ export function ProjectsTab() {
 
   const projectKeys = new Set(gavelspace.projects.map((p) => p.key));
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["gavelspace-projects", gavelspace.name],
     queryFn: () =>
       listAll((cursor) => projectApi.listProjects({ limit: MAX_PAGE_SIZE, cursor })),
@@ -28,6 +29,8 @@ export function ProjectsTab() {
         <CardContent className="p-0">
           {isLoading ? (
             <Spinner />
+          ) : isError ? (
+            <LoadError what="projects" onRetry={() => void refetch()} />
           ) : projects.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">No projects yet.</p>
           ) : (

@@ -4,12 +4,22 @@ import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import { timeAgo } from "@/shared/lib/format";
 
 export function CaseFilesTab() {
   const { name } = useParams<{ name: string }>();
-  const { items: casefiles, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } =
+  const {
+    items: casefiles,
+    isLoading,
+    failed,
+    reload,
+    hasMore,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+  } =
     usePagedList({
       queryKey: ["gavelspace-casefiles", name],
       fetchPage: (cursor) => casefileApi.listCaseFiles({ gavelspace: name, cursor }),
@@ -22,6 +32,8 @@ export function CaseFilesTab() {
         <CardContent className="p-0">
           {isLoading ? (
             <Spinner />
+          ) : failed ? (
+            <LoadError what="case files" onRetry={reload} />
           ) : casefiles.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">No case files yet.</p>
           ) : (

@@ -9,6 +9,7 @@ import { FindingsTable } from "@/entities/finding/ui/findings-table";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 import { TopBar } from "@/shared/ui/top-bar";
 import { ArrowLeft, GitCommit, GitBranch, Calendar } from "lucide-react";
@@ -30,7 +31,7 @@ export function CaseFileDetailPage() {
     queryFn: () => casefileApi.getCaseFile(casefileId),
   });
 
-  const { data, isLoading } = useCaseFileFindings(casefileId);
+  const { data, isLoading, isError, refetch } = useCaseFileFindings(casefileId);
 
   const findings = useMemo(() => data ?? [], [data]);
 
@@ -115,14 +116,20 @@ export function CaseFileDetailPage() {
           aria-label="Filter by file path"
         />
 
-        <span className="text-sm text-muted-foreground">
-          {filteredFindings.length} finding(s)
-        </span>
+        {!isError && (
+          <span className="text-sm text-muted-foreground">
+            {filteredFindings.length} finding(s)
+          </span>
+        )}
       </div>
 
       <Card>
         <CardContent className="p-0">
-          <FindingsTable findings={rows.visible} isLoading={isLoading} />
+          {isError ? (
+            <LoadError what="findings" onRetry={() => void refetch()} />
+          ) : (
+            <FindingsTable findings={rows.visible} isLoading={isLoading} />
+          )}
           <LoadMore
             shown={rows.visible.length}
             hasMore={rows.hasMore}

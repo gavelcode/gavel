@@ -8,6 +8,7 @@ import { Card } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import { cn } from "@/shared/lib/utils";
 
@@ -96,6 +97,8 @@ export function FindingsTab() {
   const {
     items: findings,
     isLoading,
+    failed,
+    reload,
     hasMore,
     loadMore,
     isLoadingMore,
@@ -155,12 +158,14 @@ export function FindingsTab() {
             }
           />
           <div className="text-xs text-muted-foreground" data-testid="finding-count">
-            {findings.length}{hasMore ? "+" : ""} findings
+            {failed ? "–" : `${findings.length}${hasMore ? "+" : ""}`} findings
           </div>
         </div>
         <div className="flex-1 overflow-auto">
           {isLoading ? (
             <Spinner />
+          ) : failed ? (
+            <LoadError what="findings" onRetry={reload} />
           ) : findings.length === 0 ? (
             <EmptyState title="No findings" />
           ) : (

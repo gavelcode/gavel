@@ -18,6 +18,8 @@ func NewTargetPattern(value string) (TargetPattern, error) {
 	return TargetPattern{value: value}, nil
 }
 
+func WholeRepository() TargetPattern { return TargetPattern{value: "//..."} }
+
 func (pattern TargetPattern) String() string { return pattern.value }
 
 func (pattern TargetPattern) IsZero() bool { return pattern.value == "" }

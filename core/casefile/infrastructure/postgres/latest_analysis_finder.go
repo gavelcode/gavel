@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 )
+
+var _ latestanalyses.Finder = (*LatestAnalysisFinder)(nil)
 
 type LatestAnalysisFinder struct {
 	db *database.DB
@@ -18,8 +20,8 @@ func NewLatestAnalysisFinder(db *database.DB) *LatestAnalysisFinder {
 	return &LatestAnalysisFinder{db: db}
 }
 
-func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (analyses map[string]latestanalysis.Analysis, err error) {
-	analyses = make(map[string]latestanalysis.Analysis, len(projectIDs))
+func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (analyses map[string]latestanalyses.Analysis, err error) {
+	analyses = make(map[string]latestanalyses.Analysis, len(projectIDs))
 	if len(projectIDs) == 0 {
 		return analyses, nil
 	}
@@ -65,7 +67,7 @@ func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.T
 		}
 		analysis, seen := analyses[projectID]
 		if !seen {
-			analysis = latestanalysis.Analysis{
+			analysis = latestanalyses.Analysis{
 				Verdict:        verdict.String,
 				TotalFindings:  int(total.Int64),
 				SeverityCounts: make(map[string]int),

@@ -74,7 +74,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	ctx := context.Background()
 	crossFixture := newCrossBCFixture(t)
 
-	createCmd, err := projectcreate.NewCommand(testTenant, "gate-test", "Gate Test", "//gate/...")
+	createCmd, err := projectcreate.NewCommand(testTenant, "gate-test", "Gate Test", projectcreate.WithTargetPattern("//gate/..."))
 	require.NoError(t, err)
 	createRes, err := crossFixture.createProject.Execute(ctx, createCmd)
 	require.NoError(t, err)
@@ -94,7 +94,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	require.NoError(t, err)
 	gateRes, err := crossFixture.updateGate.Execute(ctx, gateCmd)
 	require.NoError(t, err)
-	assert.True(t, gateRes.Changed)
+	assert.NotEmpty(t, gateRes.Events)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-gate-1"),
@@ -131,7 +131,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	ctx := context.Background()
 	fixture := newCrossBCFixture(t)
 
-	createCmd, err := projectcreate.NewCommand(testTenant, "gs-proj", "GS Project", "//gs/...")
+	createCmd, err := projectcreate.NewCommand(testTenant, "gs-proj", "GS Project", projectcreate.WithTargetPattern("//gs/..."))
 	require.NoError(t, err)
 	createRes, err := fixture.createProject.Execute(ctx, createCmd)
 	require.NoError(t, err)

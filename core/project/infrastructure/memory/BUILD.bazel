@@ -10,7 +10,6 @@ go_library(
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 

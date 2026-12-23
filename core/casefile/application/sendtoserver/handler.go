@@ -8,8 +8,6 @@ import (
 	"log/slog"
 )
 
-const defaultTargetPattern = "//..."
-
 type Handler struct {
 	server  Server
 	sources SourceReader
@@ -99,7 +97,7 @@ func (h *Handler) prepareProject(ctx context.Context, cmd Command) (ProjectInfo,
 
 func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, error) {
 	h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
-	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), targetPatternOf(cmd), cmd.DefaultBranch())
+	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), cmd.TargetPattern(), cmd.DefaultBranch())
 	if errors.Is(err, ErrProjectAlreadyExists) {
 		project, err = h.server.FindProject(ctx, cmd.Project())
 		if err != nil {
@@ -114,13 +112,6 @@ func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, 
 		return ProjectInfo{}, fmt.Errorf("create project: %w", err)
 	}
 	return project, nil
-}
-
-func targetPatternOf(cmd Command) string {
-	if cmd.TargetPattern() == "" {
-		return defaultTargetPattern
-	}
-	return cmd.TargetPattern()
 }
 
 func (h *Handler) uploadSources(ctx context.Context, cmd Command) {

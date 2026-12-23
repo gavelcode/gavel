@@ -134,7 +134,7 @@ func serverDeps(t *testing.T, server *recordingServer) (Deps, *projectmemory.Pro
 
 func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
@@ -187,7 +187,7 @@ func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *testing.T) {
 	server := newRecordingServer()
 	deps, projectRepo, _, _ := serverDeps(t, server)
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(failingGate(t), time.Now())
 	require.NoError(t, projectRepo.Save(context.Background(), project))

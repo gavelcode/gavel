@@ -37,7 +37,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	projects := projectmemory.NewProjectRepository()
-	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."))
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projects.Save(context.Background(), project))
 	return fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projects)}

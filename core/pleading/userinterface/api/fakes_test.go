@@ -9,7 +9,6 @@ import (
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -58,13 +57,13 @@ func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ string) 
 	return f.detail, f.err
 }
 
-type fakeGetByKeyFinder struct {
-	detail *projectgetbykey.ProjectDetail
-	err    error
+type fakeProjectIDs struct {
+	id  string
+	err error
 }
 
-func (f *fakeGetByKeyFinder) GetByKey(_ context.Context, _ tenant.TenantID, _ string) (*projectgetbykey.ProjectDetail, error) {
-	return f.detail, f.err
+func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
+	return f.id, f.err
 }
 
 func testPleadingSummary() pleadinglist.PleadingSummary {
@@ -99,13 +98,7 @@ func testPleadingDetail() *pleadingget.PleadingDetail {
 	}
 }
 
-func testProjectDetail() *projectgetbykey.ProjectDetail {
-	return &projectgetbykey.ProjectDetail{
-		ID:   "11111111-1111-1111-1111-111111111111",
-		Key:  "core",
-		Name: "Core",
-	}
-}
+const testProjectID = "11111111-1111-1111-1111-111111111111"
 
 const testTenant = "22222222-2222-2222-2222-222222222222"
 

@@ -6,11 +6,12 @@ import (
 )
 
 type Command struct {
-	tenantID      string
-	key           string
-	name          string
-	targetPattern string
-	defaultBranch string
+	tenantID         string
+	key              string
+	name             string
+	targetPattern    string
+	targetPatternSet bool
+	defaultBranch    string
 }
 
 type Option func(*Command)
@@ -19,7 +20,14 @@ func WithDefaultBranch(branch string) Option {
 	return func(c *Command) { c.defaultBranch = branch }
 }
 
-func NewCommand(tenantID, key, name, targetPattern string, opts ...Option) (Command, error) {
+func WithTargetPattern(pattern string) Option {
+	return func(c *Command) {
+		c.targetPattern = pattern
+		c.targetPatternSet = true
+	}
+}
+
+func NewCommand(tenantID, key, name string, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
@@ -29,12 +37,12 @@ func NewCommand(tenantID, key, name, targetPattern string, opts ...Option) (Comm
 	if strings.TrimSpace(name) == "" {
 		return Command{}, fmt.Errorf("%w: name must not be empty", ErrInvalidCommand)
 	}
-	if strings.TrimSpace(targetPattern) == "" {
-		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
-	}
-	cmd := Command{tenantID: tenantID, key: key, name: name, targetPattern: targetPattern}
+	cmd := Command{tenantID: tenantID, key: key, name: name}
 	for _, opt := range opts {
 		opt(&cmd)
+	}
+	if cmd.targetPatternSet && strings.TrimSpace(cmd.targetPattern) == "" {
+		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
 	}
 	return cmd, nil
 }

@@ -49,7 +49,7 @@ func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 
 func newProject(t *testing.T, name, pattern string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, name+"-key"), projecttest.Name(t, name), projecttest.TargetPattern(t, pattern))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, name+"-key"), projecttest.Name(t, name), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

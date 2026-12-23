@@ -7,3 +7,5 @@ var ErrDuplicateProjectKey = failure.New("duplicate project key", failure.Confli
 var ErrConcurrentUpdate = failure.New("project was changed concurrently", failure.Conflict)
 
 var ErrGateAlreadySet = failure.New("project already has quality gate rules", failure.Conflict)
+
+var ErrProjectNotFound = failure.New("project not found", failure.NotFound)

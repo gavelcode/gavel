@@ -34,7 +34,7 @@ type serverJudging struct {
 func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) serverJudging {
 	t.Helper()
 	testDB := setupDB(t)
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "judged"), projecttest.Name(t, "Judged"), projecttest.TargetPattern(t, "//judged/..."))
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "judged"), projecttest.Name(t, "Judged"), projecttest.TargetPattern(t, "//judged/..."), projecttest.Moment)
 	require.NoError(t, err)
 	projectBranch, err := projectvo.NewBranch(defaultBranch)
 	require.NoError(t, err)

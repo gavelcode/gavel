@@ -65,6 +65,14 @@ func (s *projectStore) GetByKey(_ context.Context, _ tenant.TenantID, key string
 	return p, nil
 }
 
+func (s *projectStore) IDOf(ctx context.Context, tenantID tenant.TenantID, key string) (string, error) {
+	detail, err := s.GetByKey(ctx, tenantID, key)
+	if err != nil {
+		return "", err
+	}
+	return detail.ID, nil
+}
+
 func (s *projectStore) List(_ context.Context, _ tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
 	s.limits.record(limit)
 	s.mu.Lock()
@@ -382,7 +390,7 @@ func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.Tena
 	id, ok := r.idsByKey[key]
 	r.mu.Unlock()
 	if !ok {
-		return projectagg.Project{}, fmt.Errorf("%w: %s", memproject.ErrProjectNotFound, key)
+		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key)
 	}
 	found, err := r.FindByID(ctx, tenantID, id)
 	if err != nil {

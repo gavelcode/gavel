@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -24,7 +25,7 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "Backend Service"), projecttest.TargetPattern(t, "//backend/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "Backend Service"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -33,7 +34,7 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, project.ID(), found.ID())
 	assert.Equal(t, "backend", found.Key())
 	assert.Equal(t, "Backend Service", found.Name())
-	assert.Equal(t, "//backend/...", found.TargetPattern())
+	assert.Equal(t, "//backend/...", found.Pattern().String())
 	assert.Equal(t, "main", found.DefaultBranch())
 }
 
@@ -42,8 +43,55 @@ func TestCoreProjectRepoFindByIDNotFound(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 
 	_, err := repo.FindByID(context.Background(), testTenantID, mustGenerateProjectID(t))
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestCoreProjectRepoFindByIDOfAStoredProjectThatCannotBeBuiltIsAFaultOfTheData(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	storedID := uuid.New()
+	_, err := testDB.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+		VALUES (?, 'broken', 'Broken', 'not-a-pattern', 'main', ?, 1)
+	`, storedID, testTenantID.UUID())
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(storedID.String())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(ctx, testTenantID, projectID)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
+}
+
+func TestCoreProjectRepoFindByIDOfAStoredRuleThatIsNoLongerValidIsAFaultOfTheData(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	storedID := uuid.New()
+	_, err := testDB.ExecContext(ctx, `
+		INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+		VALUES (?, 'old-rule', 'Old rule', '//...', 'main', ?, 1)
+	`, storedID, testTenantID.UUID())
+	require.NoError(t, err)
+	_, err = testDB.ExecContext(ctx, `
+		INSERT INTO project_quality_gate_rules (project_id, subtype, strategy_type, strategy_params, sort_order, min_resolved)
+		VALUES (?, 'coverage', 'min_percentage', '{"min": 80}', 0, 5)
+	`, storedID)
+	require.NoError(t, err)
+	projectID, err := valueobjects.ParseProjectID(storedID.String())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(ctx, testTenantID, projectID)
+
+	require.Error(t, err)
+	assert.Equal(t, failure.Internal, failure.Of(err))
+	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
 }
 
 func TestCoreProjectRepoSaveWithLanguages(t *testing.T) {
@@ -51,14 +99,14 @@ func TestCoreProjectRepoSaveWithLanguages(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "polyglot"), projecttest.Name(t, "Polyglot"), projecttest.TargetPattern(t, "//..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "polyglot"), projecttest.Name(t, "Polyglot"), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -95,7 +143,7 @@ func TestCoreProjectRepoSaveWithQualityGate(t *testing.T) {
 			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 70)),
 	)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "gated"), projecttest.Name(t, "Gated Project"), projecttest.TargetPattern(t, "//gated/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "gated"), projecttest.Name(t, "Gated Project"), projecttest.TargetPattern(t, "//gated/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(qualityGate, time.Now().UTC())
 
@@ -118,13 +166,13 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "whole"), projecttest.Name(t, "Whole"),
-		projecttest.TargetPattern(t, "//whole/..."), aggregates.FollowingBranch(mustBranch(t, "trunk")))
+		projecttest.TargetPattern(t, "//whole/..."), projecttest.Moment, aggregates.FollowingBranch(mustBranch(t, "trunk")))
 	require.NoError(t, err)
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 	gate := zeroToleranceCodeQualityPolicy(t)
 	project.EnforceGate(gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -136,7 +184,7 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	assert.True(t, testTenantID.Equal(found.TenantID()))
 	assert.Equal(t, "whole", found.Key())
 	assert.Equal(t, "Whole", found.Name())
-	assert.Equal(t, "//whole/...", found.TargetPattern())
+	assert.Equal(t, "//whole/...", found.Pattern().String())
 	assert.Equal(t, "trunk", found.DefaultBranch())
 	assert.ElementsMatch(t, project.Languages(), found.Languages())
 	assert.True(t, gate.Equal(found.GatePolicy()))
@@ -149,7 +197,7 @@ func TestCoreProjectRepoSaveUpdatesExisting(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "svc"), projecttest.Name(t, "Service V1"), projecttest.TargetPattern(t, "//svc/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "svc"), projecttest.Name(t, "Service V1"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -172,11 +220,11 @@ func TestCoreProjectRepoDuplicateKeyConflict(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	p1, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared-key"), projecttest.Name(t, "Project One"), projecttest.TargetPattern(t, "//one/..."))
+	p1, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared-key"), projecttest.Name(t, "Project One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, p1))
 
-	p2, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared-key"), projecttest.Name(t, "Project Two"), projecttest.TargetPattern(t, "//two/..."))
+	p2, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared-key"), projecttest.Name(t, "Project Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	err = repo.Save(ctx, p2)
@@ -188,7 +236,7 @@ func TestCoreProjectRepoSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-cancel"), projecttest.Name(t, "Ctx Cancel"), projecttest.TargetPattern(t, "//ctx/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-cancel"), projecttest.Name(t, "Ctx Cancel"), projecttest.TargetPattern(t, "//ctx/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -204,7 +252,7 @@ func TestCoreProjectRepoFindByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-find"), projecttest.Name(t, "Ctx Find"), projecttest.TargetPattern(t, "//ctx/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-find"), projecttest.Name(t, "Ctx Find"), projecttest.TargetPattern(t, "//ctx/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -223,7 +271,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {
 
 	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "corrupt-strat"), projecttest.Name(t, "Corrupt Strategy"), projecttest.TargetPattern(t, "//corrupt/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "corrupt-strat"), projecttest.Name(t, "Corrupt Strategy"), projecttest.TargetPattern(t, "//corrupt/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -267,7 +315,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyParams(t *testing.T) 
 			key := tc.key
 			qualityGate := mustPolicy(t, tc.rule)
 
-			project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Bad Params"), projecttest.TargetPattern(t, "//bad/..."))
+			project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Bad Params"), projecttest.TargetPattern(t, "//bad/..."), projecttest.Moment)
 			require.NoError(t, err)
 			project.EnforceGate(qualityGate, time.Now().UTC())
 			require.NoError(t, repo.Save(ctx, project))
@@ -291,7 +339,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedSubtype(t *testing.T) {
 
 	qualityGate := zeroToleranceCodeQualityPolicy(t)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-subtype"), projecttest.Name(t, "Bad Subtype"), projecttest.TargetPattern(t, "//bad/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-subtype"), projecttest.Name(t, "Bad Subtype"), projecttest.TargetPattern(t, "//bad/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -314,9 +362,9 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedLanguage(t *testing.T) {
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-lang"), projecttest.Name(t, "Bad Lang"), projecttest.TargetPattern(t, "//bad/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-lang"), projecttest.Name(t, "Bad Lang"), projecttest.TargetPattern(t, "//bad/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	_, err = testDB.ExecContext(ctx,
@@ -337,9 +385,9 @@ func TestCoreProjectRepoFindReturnsErrorOnCancelledContextForLanguages(t *testin
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-lang"), projecttest.Name(t, "Ctx Lang"), projecttest.TargetPattern(t, "//ctx/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-lang"), projecttest.Name(t, "Ctx Lang"), projecttest.TargetPattern(t, "//ctx/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	cancelledCtx, cancel := context.WithCancel(context.Background())
@@ -359,9 +407,9 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-replace"), projecttest.Name(t, "Lang Replace"), projecttest.TargetPattern(t, "//lang/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-replace"), projecttest.Name(t, "Lang Replace"), projecttest.TargetPattern(t, "//lang/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -375,7 +423,7 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 	rust, err := language.NewLanguage("rust")
 	require.NoError(t, err)
 
-	found.AdoptLanguages([]language.Language{python, typescript, rust}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &found, []language.Language{python, typescript, rust}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, found))
 
 	reloaded, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -401,14 +449,14 @@ func TestCoreProjectRepoLanguageClearedOnUpdate(t *testing.T) {
 	java, err := language.NewLanguage("java")
 	require.NoError(t, err)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-clear"), projecttest.Name(t, "Lang Clear"), projecttest.TargetPattern(t, "//lang/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-clear"), projecttest.Name(t, "Lang Clear"), projecttest.TargetPattern(t, "//lang/..."), projecttest.Moment)
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	cleared, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	cleared.AdoptLanguages(nil, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &cleared, nil, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, cleared))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -423,7 +471,7 @@ func TestCoreProjectRepoQualityGateReplacement(t *testing.T) {
 
 	gate1 := zeroToleranceCodeQualityPolicy(t)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-replace"), projecttest.Name(t, "QG Replace"), projecttest.TargetPattern(t, "//qg/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-replace"), projecttest.Name(t, "QG Replace"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(gate1, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -460,10 +508,10 @@ func TestCoreProjectRepoSaveReturnsErrorOnLanguageInsertFailure(t *testing.T) {
 
 	lang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-fail"), projecttest.Name(t, "Lang Fail"), projecttest.TargetPattern(t, "//lang/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-fail"), projecttest.Name(t, "Lang Fail"), projecttest.TargetPattern(t, "//lang/..."), projecttest.Moment)
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	project.AdoptLanguages([]language.Language{lang}, now)
+	projecttest.AdoptLanguages(t, &project, []language.Language{lang}, now)
 
 	_, err = testDB.ExecContext(ctx,
 		"ALTER TABLE project_languages ADD COLUMN extra TEXT NOT NULL")
@@ -483,7 +531,7 @@ func TestCoreProjectRepoSaveReturnsErrorOnQualityGateInsertFailure(t *testing.T)
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-fail"), projecttest.Name(t, "QG Fail"), projecttest.TargetPattern(t, "//qg/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-fail"), projecttest.Name(t, "QG Fail"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	gate := zeroToleranceCodeQualityPolicy(t)
 	project.EnforceGate(gate, time.Now().UTC())
@@ -506,7 +554,7 @@ func TestCoreProjectRepoFindReturnsErrorOnLanguagesQueryFailure(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-query"), projecttest.Name(t, "Lang Query"), projecttest.TargetPattern(t, "//lang/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-query"), projecttest.Name(t, "Lang Query"), projecttest.TargetPattern(t, "//lang/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -528,7 +576,7 @@ func TestCoreProjectRepoFindReturnsErrorOnQualityGateQueryFailure(t *testing.T) 
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-query"), projecttest.Name(t, "QG Query"), projecttest.TargetPattern(t, "//qg/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "qg-query"), projecttest.Name(t, "QG Query"), projecttest.TargetPattern(t, "//qg/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -550,7 +598,7 @@ func TestCoreProjectRepoSaveStoresANewProjectAtVersionOne(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "versioned"), projecttest.Name(t, "Versioned"), projecttest.TargetPattern(t, "//versioned/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "versioned"), projecttest.Name(t, "Versioned"), projecttest.TargetPattern(t, "//versioned/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.Equal(t, 0, project.Version())
 	require.NoError(t, repo.Save(ctx, project))
@@ -565,7 +613,7 @@ func TestCoreProjectRepoSaveRejectsCreatingAProjectTwice(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "twice"), projecttest.Name(t, "Twice"), projecttest.TargetPattern(t, "//twice/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "twice"), projecttest.Name(t, "Twice"), projecttest.TargetPattern(t, "//twice/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -578,7 +626,7 @@ func TestCoreProjectRepoSaveRejectsUpdatingAProjectThatWasNeverStored(t *testing
 	testDB := setupDB(t)
 	repo := projectpostgres.NewRepository(testDB)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ghost"), projecttest.Name(t, "Ghost"), projecttest.TargetPattern(t, "//ghost/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ghost"), projecttest.Name(t, "Ghost"), projecttest.TargetPattern(t, "//ghost/..."), projecttest.Moment)
 	require.NoError(t, err)
 	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), 1)
 	require.NoError(t, err)
@@ -593,7 +641,7 @@ func TestCoreProjectRepoConcurrentChangesAreNotLost(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "race"), projecttest.Name(t, "Race"), projecttest.TargetPattern(t, "//race/..."))
+	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "race"), projecttest.Name(t, "Race"), projecttest.TargetPattern(t, "//race/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, created))
 
@@ -605,7 +653,7 @@ func TestCoreProjectRepoConcurrentChangesAreNotLost(t *testing.T) {
 	gateEditor.EnforceGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	languageEditor.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{golang}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	err = repo.Save(ctx, languageEditor)
@@ -624,7 +672,7 @@ func TestCoreProjectRepoRetryAfterConflictKeepsBothChanges(t *testing.T) {
 	repo := projectpostgres.NewRepository(testDB)
 	ctx := context.Background()
 
-	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "retry"), projecttest.Name(t, "Retry"), projecttest.TargetPattern(t, "//retry/..."))
+	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "retry"), projecttest.Name(t, "Retry"), projecttest.TargetPattern(t, "//retry/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, created))
 	gateEditor, err := repo.FindByID(ctx, testTenantID, created.ID())
@@ -635,12 +683,12 @@ func TestCoreProjectRepoRetryAfterConflictKeepsBothChanges(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	languageEditor.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{golang}, time.Now().UTC())
 	require.ErrorIs(t, repo.Save(ctx, languageEditor), aggregates.ErrConcurrentUpdate)
 
 	reloaded, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
-	reloaded.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &reloaded, []language.Language{golang}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, reloaded))
 
 	found, err := repo.FindByID(ctx, testTenantID, created.ID())
@@ -661,7 +709,7 @@ func TestCoreProjectRepoKeepsRuleConditions(t *testing.T) {
 		mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3)),
 		mustRule(t, "sast", gatepolicy.StrategyZeroTolerance),
 	)
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "conditions"), projecttest.Name(t, "Conditions"), projecttest.TargetPattern(t, "//c/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "conditions"), projecttest.Name(t, "Conditions"), projecttest.TargetPattern(t, "//c/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(policy, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -686,7 +734,7 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 	ctx := context.Background()
 	handler := updatequalitygate.NewHandler(repo)
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "idempotent"), projecttest.Name(t, "Idempotent"), projecttest.TargetPattern(t, "//i/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "idempotent"), projecttest.Name(t, "Idempotent"), projecttest.TargetPattern(t, "//i/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -713,8 +761,8 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 	second, err := handler.Execute(ctx, command)
 	require.NoError(t, err)
 
-	assert.True(t, first.Changed)
-	assert.False(t, second.Changed)
+	assert.NotEmpty(t, first.Events)
+	assert.Empty(t, second.Events)
 }
 
 func mustBranch(t *testing.T, name string) valueobjects.Branch {

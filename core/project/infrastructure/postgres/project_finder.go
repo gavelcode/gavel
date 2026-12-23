@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 type ProjectFinder struct {
@@ -77,7 +78,7 @@ func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID t
 		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("%w: %s", errProjectNotFound, param)
+			return nil, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, param)
 		}
 		return nil, err
 	}

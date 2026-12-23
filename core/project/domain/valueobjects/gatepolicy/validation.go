@@ -20,6 +20,9 @@ func (rule Rule) validate() error {
 	if !compatible(rule.subtype, rule.strategy) {
 		return fmt.Errorf("%w: strategy %q does not apply to subject %q", ErrInvalidRule, rule.strategy, rule.subtype)
 	}
+	if err := rule.validateConditions(); err != nil {
+		return err
+	}
 	switch rule.strategy {
 	case StrategyCountBySeverity:
 		return rule.validateSeverityCounts()
@@ -31,6 +34,22 @@ func (rule Rule) validate() error {
 		}
 	case StrategyMaxViolations:
 		return rule.validateMaxViolations()
+	}
+	return nil
+}
+
+func (rule Rule) validateConditions() error {
+	present := map[string]bool{
+		ConditionMinResolved: rule.minResolved != nil,
+		ConditionMinDelta:    rule.minDelta != nil,
+	}
+	for condition, subjects := range conditionSubjects {
+		if present[condition] && !slices.Contains(subjects, rule.subtype) {
+			return fmt.Errorf("%w: condition %q does not apply to subject %q", ErrInvalidRule, condition, rule.subtype)
+		}
+	}
+	if rule.minDelta != nil && (math.IsNaN(*rule.minDelta) || math.IsInf(*rule.minDelta, 0)) {
+		return fmt.Errorf("%w: condition %q must be a finite number", ErrInvalidRule, ConditionMinDelta)
 	}
 	return nil
 }

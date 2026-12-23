@@ -52,6 +52,12 @@
 - **Fixed: the server judges against the default branch baseline.**
   `min_resolved` and `min_delta` gave different results on a second push of
   the same branch, and architecture violations already in the baseline counted.
+- **Fixed: a gate condition must belong to its subject.** `min_resolved` is
+  refused outside the finding subjects and `architecture`, `min_delta`
+  outside `coverage` and must be a finite number; before, a coverage rule
+  with `min_resolved` failed every judgement. A forbidden license list and a
+  language list are trimmed and cleaned of blanks and repeats, and a gate
+  without rules is no longer "adopted" with `201`.
 
 ### Web
 
@@ -63,6 +69,8 @@
 
 ### CLI
 
+- **Fixed: two projects of `gavel.yaml` whose names give the same key are
+  refused**, naming both, because they shared `.gavel/baseline/<key>/`.
 - **Fixed: `coverage_options` of `gavel.yaml` is applied.** `test_size_filters`,
   `test_tag_filters` and `instrumentation_filter` were parsed and dropped, and
   every run used `small,medium`. They now reach the coverage run of

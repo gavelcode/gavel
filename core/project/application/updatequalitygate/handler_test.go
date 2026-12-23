@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {
@@ -48,7 +49,8 @@ func TestHandlerExecuteProjectNotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
@@ -92,7 +94,7 @@ func TestHandlerExecuteDrainsEvent(t *testing.T) {
 	assert.Empty(t, persisted.Events(), "events drained before persistence; not retained")
 }
 
-func TestHandlerExecuteReturnsChangedTrueOnDiff(t *testing.T) {
+func TestHandlerExecuteReportsEventsOnDiff(t *testing.T) {
 	projects := newFakeProjectRepo()
 	project := mustProject(t)
 	projects.seed(project)
@@ -100,10 +102,10 @@ func TestHandlerExecuteReturnsChangedTrueOnDiff(t *testing.T) {
 	handler := updatequalitygate.NewHandler(projects)
 	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))
 	require.NoError(t, err)
-	assert.True(t, result.Changed, "different gate should report Changed=true")
+	assert.NotEmpty(t, result.Events)
 }
 
-func TestHandlerExecuteReturnsChangedFalseWhenEqual(t *testing.T) {
+func TestHandlerExecuteReportsNoEventsWhenEqual(t *testing.T) {
 	projects := newFakeProjectRepo()
 	project := mustProject(t)
 	projects.seed(project)
@@ -115,7 +117,7 @@ func TestHandlerExecuteReturnsChangedFalseWhenEqual(t *testing.T) {
 
 	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))
 	require.NoError(t, err)
-	assert.False(t, result.Changed, "equal gate should report Changed=false")
+	assert.Empty(t, result.Events)
 	assert.Empty(t, result.Events, "no events emitted for no-op update")
 }
 
@@ -132,7 +134,7 @@ func mustCommand(t *testing.T, projectID string, input gateinput.Input) updatequ
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

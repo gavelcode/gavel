@@ -27,6 +27,7 @@ go_test(
     srcs = ["gavelspace_integration_test.go"],
     deps = [
         ":postgres",
+        "//core/casefile/application/latestanalyses",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
@@ -44,6 +45,7 @@ go_test(
         "//core/project/application/getsummaries",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
+        "//core/project/infrastructure/casefileanalyses",
         "//core/project/infrastructure/postgres",
         "//core/project/projecttest",
         "//core/shared/domain/failure",

@@ -2,7 +2,6 @@ package adoptinitialgate_test
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/google/uuid"
@@ -13,7 +12,7 @@ import (
 )
 
 var (
-	errNotFound = errors.New("not found")
+	errNotFound = aggregates.ErrProjectNotFound
 	testTenant  = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 )
 

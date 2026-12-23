@@ -66,7 +66,7 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 
 func seeded(t *testing.T) *versionedRepo {
 	t.Helper()
-	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	stored, err := aggregates.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Pattern(), created.Languages(), created.GatePolicy(), 1)
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func rivalAdoptsGo(t *testing.T) func(int, aggregates.Project) aggregates.Projec
 	require.NoError(t, err)
 	return func(_ int, stored aggregates.Project) aggregates.Project {
 		rival := stored
-		rival.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+		projecttest.AdoptLanguages(t, &rival, []language.Language{golang}, time.Now().UTC())
 		rival.ClearEvents()
 		next, err := aggregates.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.Version()+1)
 		require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestReviseSavesTheChangeAndDrainsTheEvents(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), enforceStrictGate(t))
 
 	require.NoError(t, err)
-	assert.True(t, revision.Changed)
+	assert.NotEmpty(t, revision.Events)
 	require.Len(t, revision.Events, 1)
 	assert.Equal(t, aggregates.EventNameQualityGateUpdated, revision.Events[0].Name)
 	assert.Len(t, repo.stored.GatePolicy().Rules(), 1)
@@ -127,7 +127,7 @@ func TestReviseDoesNotSaveWhenTheChangeAppliesNothing(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), noChange)
 
 	require.NoError(t, err)
-	assert.False(t, revision.Changed)
+	assert.Empty(t, revision.Events)
 	assert.Empty(t, revision.Events)
 	assert.Equal(t, 0, repo.saves)
 }
@@ -145,7 +145,7 @@ func TestReviseReloadsAndAppliesTheSameChangeAgainAfterAConflict(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), enforceStrictGate(t))
 
 	require.NoError(t, err)
-	assert.True(t, revision.Changed)
+	assert.NotEmpty(t, revision.Events)
 	assert.Equal(t, 2, repo.finds)
 	assert.Equal(t, 2, repo.saves)
 	assert.Len(t, repo.stored.GatePolicy().Rules(), 1, "the change survives")

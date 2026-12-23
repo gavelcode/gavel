@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -29,6 +30,7 @@ import (
 	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -51,7 +53,7 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 
 func insertProject(t *testing.T, testDB *database.DB, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), project))
@@ -64,7 +66,7 @@ func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string
 	require.NoError(t, err)
 	now := time.Now().UTC()
 	for _, project := range projects {
-		ref, err := gavelspacevo.NewProjectRef(project.ID(), projecttest.TargetPattern(t, project.TargetPattern()))
+		ref, err := gavelspacevo.NewProjectRef(project.ID(), project.Pattern())
 		require.NoError(t, err)
 		require.NoError(t, gavelspace.AddProject(ref, now))
 	}
@@ -118,7 +120,7 @@ func TestRepoSaveAndFindByName(t *testing.T) {
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gavelspacevo.NewProjectRef(project.ID(), projecttest.TargetPattern(t, project.TargetPattern()))
+	ref, err := gavelspacevo.NewProjectRef(project.ID(), project.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 
@@ -143,12 +145,12 @@ func TestRepoSaveUpdatesExistingGavelspace(t *testing.T) {
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "evolving"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gavelspacevo.NewProjectRef(projectAlpha.ID(), projecttest.TargetPattern(t, projectAlpha.TargetPattern()))
+	ref, err := gavelspacevo.NewProjectRef(projectAlpha.ID(), projectAlpha.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
-	ref2, err := gavelspacevo.NewProjectRef(projectBeta.ID(), projecttest.TargetPattern(t, projectBeta.TargetPattern()))
+	ref2, err := gavelspacevo.NewProjectRef(projectBeta.ID(), projectBeta.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref2, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))
@@ -317,7 +319,7 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	insertCaseFileWithPassingVerdict(t, testDB, judged.ID(), "sha-pass")
 	handler := gsget.NewHandler(
 		gspostgres.NewGavelspaceFinder(testDB),
-		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), casefilepostgres.NewLatestAnalysisFinder(testDB))),
+		projectrefs.New(projectgetsummaries.NewHandler(projectpostgres.NewProjectFinder(testDB), projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(testDB))))),
 	)
 	query, err := gsget.NewQuery(testTenantID.String(), "verdict-test")
 	require.NoError(t, err)

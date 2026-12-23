@@ -27,7 +27,7 @@ func seedOtherTenantWithProject(t *testing.T, connection *dbpkg.DB) projectagg.P
 		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES (?, ?, ?, ?, ?)`,
 		otherTenantID.UUID(), "other-tenant", "Other Tenant", "active", dbpkg.Now())
 	require.NoError(t, err)
-	project, err := projectagg.NewProject(otherTenantID, projecttest.Key(t, "other"), projecttest.Name(t, "Other"), projecttest.TargetPattern(t, "//other/..."))
+	project, err := projectagg.NewProject(otherTenantID, projecttest.Key(t, "other"), projecttest.Name(t, "Other"), projecttest.TargetPattern(t, "//other/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(connection).Save(context.Background(), project))
 	return project

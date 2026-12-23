@@ -24,10 +24,17 @@ var (
 
 func newProject(t *testing.T, pattern string) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, pattern))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
 	project.ClearEvents()
 	return project
+}
+
+func adoptLanguages(t *testing.T, project *aggregates.Project, languages []language.Language, at time.Time) bool {
+	t.Helper()
+	changed, err := project.AdoptLanguages(languages, at)
+	require.NoError(t, err)
+	return changed
 }
 
 func mustLanguage(t *testing.T, name string) language.Language {
@@ -72,7 +79,7 @@ func TestNewProject(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.NewProject(tcase.tenantID, tcase.key, tcase.projName, tcase.pattern)
+			project, err := aggregates.NewProject(tcase.tenantID, tcase.key, tcase.projName, tcase.pattern, projecttest.Moment)
 
 			if tcase.expectErr {
 				require.Error(t, err)
@@ -84,27 +91,51 @@ func TestNewProject(t *testing.T) {
 			assert.True(t, testTenant.Equal(project.TenantID()))
 			assert.Equal(t, "my-service", project.Key())
 			assert.Equal(t, "My Service", project.Name())
-			assert.Equal(t, "//my-service/...", project.TargetPattern())
+			assert.Equal(t, "//my-service/...", project.Pattern().String())
 			assert.Equal(t, "main", project.DefaultBranch())
 			assert.Empty(t, project.Languages())
 			assert.Equal(t, 0, project.Version())
-			assert.Empty(t, project.Events())
+			require.Len(t, project.Events(), 1)
+			assert.Equal(t, aggregates.EventNameRegistered, project.Events()[0].EventName())
 		})
 	}
 }
 
 func TestNewProjectCanBeBornFollowingAnotherBranch(t *testing.T) {
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.FollowingBranch(mustBranch(t, "develop")))
+		projecttest.TargetPattern(t, "//my-service/..."), projecttest.Moment, aggregates.FollowingBranch(mustBranch(t, "develop")))
 
 	require.NoError(t, err)
 	assert.Equal(t, "develop", project.DefaultBranch())
-	assert.Empty(t, project.Events(), "the branch a project is born with is not a change")
+	require.Len(t, project.Events(), 1, "the branch a project is born with is not a change of its own")
+	assert.Equal(t, aggregates.EventNameRegistered, project.Events()[0].EventName())
+}
+
+func TestNewProjectAlwaysRecordsItsRegistration(t *testing.T) {
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
+		projecttest.TargetPattern(t, "//my-service/..."), testTime)
+
+	require.NoError(t, err)
+	events := project.Events()
+	require.Len(t, events, 1)
+	evt, ok := events[0].(aggregates.Registered)
+	require.True(t, ok)
+	assert.True(t, project.ID().Equal(evt.ProjectID()))
+	assert.True(t, testTenant.Equal(evt.TenantID()))
+	assert.Equal(t, "my-service", evt.Key())
+	assert.Equal(t, testTime, evt.OccurredAt())
+}
+
+func TestNewProjectRejectsARegistrationWithoutAMoment(t *testing.T) {
+	_, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
+		projecttest.TargetPattern(t, "//my-service/..."), time.Time{})
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
 
 func TestNewProjectRejectsABirthBranchThatIsZero(t *testing.T) {
 	_, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.FollowingBranch(valueobjects.Branch{}))
+		projecttest.TargetPattern(t, "//my-service/..."), projecttest.Moment, aggregates.FollowingBranch(valueobjects.Branch{}))
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
@@ -118,10 +149,10 @@ func TestNewProjectGeneratesUniqueIDs(t *testing.T) {
 
 func TestAdoptLanguagesReplacesTheLanguages(t *testing.T) {
 	project := newProject(t, "//my-service/...")
-	project.AdoptLanguages([]language.Language{mustLanguage(t, "go")}, testTime)
+	adoptLanguages(t, &project, []language.Language{mustLanguage(t, "go")}, testTime)
 	project.ClearEvents()
 
-	project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+	adoptLanguages(t, &project, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
 
 	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
 	events := project.Events()
@@ -134,7 +165,7 @@ func TestAdoptLanguagesReplacesTheLanguages(t *testing.T) {
 func TestAdoptLanguagesKeepsTheFirstAppearanceOfARepeatedLanguage(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 
-	project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go"), mustLanguage(t, "JAVA")}, testTime)
+	adoptLanguages(t, &project, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go"), mustLanguage(t, "JAVA")}, testTime)
 
 	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
 }
@@ -142,7 +173,7 @@ func TestAdoptLanguagesKeepsTheFirstAppearanceOfARepeatedLanguage(t *testing.T) 
 func TestAdoptLanguagesCopiesTheInputAndTheOutput(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 	input := []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}
-	project.AdoptLanguages(input, testTime)
+	adoptLanguages(t, &project, input, testTime)
 
 	input[0] = mustLanguage(t, "rust")
 	project.Languages()[1] = mustLanguage(t, "rust")
@@ -153,7 +184,7 @@ func TestAdoptLanguagesCopiesTheInputAndTheOutput(t *testing.T) {
 func TestAdoptLanguagesReportsWhetherTheSetChanged(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 
-	changed := project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+	changed := adoptLanguages(t, &project, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
 
 	assert.True(t, changed)
 	assert.Len(t, project.Events(), 1)
@@ -161,10 +192,10 @@ func TestAdoptLanguagesReportsWhetherTheSetChanged(t *testing.T) {
 
 func TestAdoptLanguagesIsANoOpForTheSameSet(t *testing.T) {
 	project := newProject(t, "//my-service/...")
-	project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+	adoptLanguages(t, &project, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
 	project.ClearEvents()
 
-	changed := project.AdoptLanguages([]language.Language{mustLanguage(t, "go"), mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+	changed := adoptLanguages(t, &project, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
 
 	assert.False(t, changed)
 	assert.Empty(t, project.Events())
@@ -174,7 +205,7 @@ func TestAdoptLanguagesIsANoOpForTheSameSet(t *testing.T) {
 func TestAdoptLanguagesIsANoOpForNoneWhenNoneAreSet(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 
-	changed := project.AdoptLanguages(nil, testTime)
+	changed := adoptLanguages(t, &project, nil, testTime)
 
 	assert.False(t, changed)
 	assert.Empty(t, project.Events())
@@ -230,7 +261,7 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 	assert.True(t, testTenant.Equal(project.TenantID()))
 	assert.Equal(t, "my-service", project.Key())
 	assert.Equal(t, "My Service", project.Name())
-	assert.Equal(t, "//my-service/...", project.TargetPattern())
+	assert.Equal(t, "//my-service/...", project.Pattern().String())
 	assert.Equal(t, "develop", project.DefaultBranch())
 	assert.Equal(t, []language.Language{mustLanguage(t, "java")}, project.Languages())
 	assert.True(t, gate.Equal(project.GatePolicy()))
@@ -359,12 +390,26 @@ func TestAdoptInitialGateRefusesAProjectThatHasRules(t *testing.T) {
 	assert.Empty(t, project.Events())
 }
 
-func TestAdoptInitialGateAcceptsAnEmptyPolicyWithoutAnEvent(t *testing.T) {
+func TestAdoptInitialGateRefusesAPolicyWithoutRules(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 
 	err := project.AdoptInitialGate(gatepolicy.Policy{}, testTime)
 
-	require.NoError(t, err)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.Contains(t, err.Error(), "an initial gate needs at least one rule")
 	assert.Empty(t, project.GatePolicy().Rules())
+	assert.Empty(t, project.Events())
+}
+
+func TestAdoptLanguagesRefusesAZeroLanguage(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed, err := project.AdoptLanguages([]language.Language{mustLanguage(t, "go"), {}}, testTime)
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.False(t, changed)
+	assert.Empty(t, project.Languages())
 	assert.Empty(t, project.Events())
 }

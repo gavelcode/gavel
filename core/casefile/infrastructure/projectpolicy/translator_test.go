@@ -39,7 +39,7 @@ func newWorld() world {
 
 func (w world) seed(t *testing.T, policy gatepolicy.Policy) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc-"+uuid.NewString()), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(policy, time.Now().UTC())
 	project.ClearEvents()
@@ -172,18 +172,23 @@ func TestForProjectEmptyPolicyYieldsEmptyGate(t *testing.T) {
 func TestForProjectAppliesRuleOptions(t *testing.T) {
 	source := policyOf(t, "coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80),
-		gatepolicy.WithMinResolved(3),
 		gatepolicy.WithMinDelta(-0.5))
+	findings := policyOf(t, "sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3))
 
 	policy, err := newWorld().policyFor(t, source)
-
 	require.NoError(t, err)
-	rule, ok := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
-	require.True(t, ok)
-	require.NotNil(t, rule.MinResolved())
-	assert.Equal(t, 3, *rule.MinResolved())
+	rule, found := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
+	require.True(t, found)
 	require.NotNil(t, rule.MinDelta())
 	assert.InDelta(t, -0.5, *rule.MinDelta(), 0)
+	assert.Nil(t, rule.MinResolved())
+
+	policy, err = newWorld().policyFor(t, findings)
+	require.NoError(t, err)
+	rule, found = policy.Gate().RuleForSubtype(evidence.SubtypeSAST)
+	require.True(t, found)
+	require.NotNil(t, rule.MinResolved())
+	assert.Equal(t, 3, *rule.MinResolved())
 }
 
 func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {

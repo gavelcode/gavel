@@ -55,7 +55,7 @@ func setup(t *testing.T) wiring {
 
 func (world wiring) project(t *testing.T, key string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(world.db).Save(context.Background(), project))
 	return project

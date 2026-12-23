@@ -16,7 +16,7 @@ import (
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }
@@ -76,7 +76,8 @@ func TestHandlerReportsAnUnknownProject(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), mustCommand(t, "11111111-1111-1111-1111-111111111111", "master"))
 
-	require.Error(t, err)
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func TestHandlerPropagatesASaveFailure(t *testing.T) {

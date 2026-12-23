@@ -3,10 +3,12 @@ package aggregates
 import (
 	"time"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const (
+	EventNameRegistered           = "project.registered"
 	EventNameQualityGateUpdated   = "project.quality_gate_updated"
 	EventNameLanguagesUpdated     = "project.languages_updated"
 	EventNameDefaultBranchChanged = "project.default_branch_changed"
@@ -50,3 +52,20 @@ func NewDefaultBranchChanged(projectID valueobjects.ProjectID, occurredAt time.T
 func (e DefaultBranchChanged) EventName() string                 { return EventNameDefaultBranchChanged }
 func (e DefaultBranchChanged) OccurredAt() time.Time             { return e.occurredAt }
 func (e DefaultBranchChanged) ProjectID() valueobjects.ProjectID { return e.projectID }
+
+type Registered struct {
+	projectID  valueobjects.ProjectID
+	tenantID   tenant.TenantID
+	key        valueobjects.Key
+	occurredAt time.Time
+}
+
+func NewRegistered(projectID valueobjects.ProjectID, tenantID tenant.TenantID, key valueobjects.Key, occurredAt time.Time) Registered {
+	return Registered{projectID: projectID, tenantID: tenantID, key: key, occurredAt: occurredAt}
+}
+
+func (e Registered) EventName() string                 { return EventNameRegistered }
+func (e Registered) OccurredAt() time.Time             { return e.occurredAt }
+func (e Registered) ProjectID() valueobjects.ProjectID { return e.projectID }
+func (e Registered) TenantID() tenant.TenantID         { return e.tenantID }
+func (e Registered) Key() string                       { return e.key.String() }

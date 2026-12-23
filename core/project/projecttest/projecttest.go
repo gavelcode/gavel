@@ -2,11 +2,22 @@ package projecttest
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
+
+var Moment = time.Date(2026, 5, 21, 12, 0, 0, 0, time.UTC)
+
+func AdoptLanguages(tb testing.TB, project *aggregates.Project, languages []language.Language, at time.Time) {
+	tb.Helper()
+	_, err := project.AdoptLanguages(languages, at)
+	require.NoError(tb, err)
+}
 
 func Key(tb testing.TB, value string) valueobjects.Key {
 	tb.Helper()

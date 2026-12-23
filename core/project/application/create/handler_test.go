@@ -16,7 +16,7 @@ func TestHandlerExecuteSuccessful(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := create.NewHandler(projects)
 
-	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...")
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("//backend/..."))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -26,14 +26,39 @@ func TestHandlerExecuteSuccessful(t *testing.T) {
 	assert.Equal(t, 1, projects.count())
 }
 
+func TestHandlerExecuteAnnouncesTheRegistrationOfTheProject(t *testing.T) {
+	handler := create.NewHandler(newFakeProjectRepo())
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service")
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, result.Events, 1)
+	assert.Equal(t, "project.registered", result.Events[0].Name)
+	assert.False(t, result.Events[0].OccurredAt.IsZero())
+}
+
+func TestHandlerExecuteWithoutTargetPatternCoversTheWholeRepository(t *testing.T) {
+	projects := newFakeProjectRepo()
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service")
+	require.NoError(t, err)
+
+	_, err = create.NewHandler(projects).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	stored := projects.only(t)
+	assert.Equal(t, "//...", stored.Pattern().String())
+}
+
 func TestNewCommandRejectsEmptyTargetPattern(t *testing.T) {
-	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "")
+	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern(""))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, create.ErrInvalidCommand)
 }
 
 func TestNewCommandRejectsWhitespaceTargetPattern(t *testing.T) {
-	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "   ")
+	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("   "))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, create.ErrInvalidCommand)
 }
@@ -43,7 +68,7 @@ func TestHandlerExecuteSaveError(t *testing.T) {
 	projects.saveErr = errors.New("disk full")
 	handler := create.NewHandler(projects)
 
-	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...")
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("//backend/..."))
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -54,7 +79,7 @@ func TestHandlerExecuteNewProjectValidationError(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := create.NewHandler(projects)
 
-	cmd, err := create.NewCommand(testTenant.String(), "UPPER_CASE", "Backend", "//backend/...")
+	cmd, err := create.NewCommand(testTenant.String(), "UPPER_CASE", "Backend", create.WithTargetPattern("//backend/..."))
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -69,7 +94,7 @@ func TestNewHandlerRejectsNilRepo(t *testing.T) {
 func TestHandlerExecuteFollowsTheRequestedDefaultBranch(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := create.NewHandler(projects)
-	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...", create.WithDefaultBranch("master"))
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("//backend/..."), create.WithDefaultBranch("master"))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -80,13 +105,14 @@ func TestHandlerExecuteFollowsTheRequestedDefaultBranch(t *testing.T) {
 	stored, err := projects.FindByID(context.Background(), testTenant, projectID)
 	require.NoError(t, err)
 	assert.Equal(t, "master", stored.DefaultBranch())
-	assert.Empty(t, result.Events, "the branch a project is born with is not a change")
+	require.Len(t, result.Events, 1, "the branch a project is born with is not a change of its own")
+	assert.Equal(t, "project.registered", result.Events[0].Name)
 }
 
 func TestHandlerExecuteKeepsMainWhenNoDefaultBranchIsRequested(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := create.NewHandler(projects)
-	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...")
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("//backend/..."))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -102,7 +128,7 @@ func TestHandlerExecuteKeepsMainWhenNoDefaultBranchIsRequested(t *testing.T) {
 func TestHandlerExecuteRejectsAnInvalidDefaultBranch(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := create.NewHandler(projects)
-	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", "//backend/...", create.WithDefaultBranch("bad..name"))
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithTargetPattern("//backend/..."), create.WithDefaultBranch("bad..name"))
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)

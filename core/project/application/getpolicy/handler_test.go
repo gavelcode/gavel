@@ -22,7 +22,7 @@ var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-2222
 
 func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gatepolicy.Policy) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(policy, testTime)
 	project.ClearEvents()
@@ -54,13 +54,14 @@ func TestExecutePublishesProjectAndEveryRuleField(t *testing.T) {
 	repo := projectmemory.NewProjectRepository()
 	coverage, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80),
-		gatepolicy.WithMinResolved(3),
 		gatepolicy.WithMinDelta(-0.5))
+	require.NoError(t, err)
+	sast, err := gatepolicy.NewRule("sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3))
 	require.NoError(t, err)
 	license, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList,
 		gatepolicy.WithForbidden([]string{"GPL-3.0"}))
 	require.NoError(t, err)
-	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{coverage, license})
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{coverage, license, sast})
 	require.NoError(t, err)
 	project := seedProject(t, repo, policy)
 	query, err := getpolicy.NewQuery(testTenant.String(), project.ID().String())
@@ -72,7 +73,7 @@ func TestExecutePublishesProjectAndEveryRuleField(t *testing.T) {
 	assert.Equal(t, project.ID().String(), result.ProjectID)
 	assert.Equal(t, "Service", result.Name)
 	assert.Equal(t, "main", result.DefaultBranch)
-	require.Len(t, result.GateRules, 2)
+	require.Len(t, result.GateRules, 3)
 	bySubtype := map[string]getpolicy.GateRule{}
 	for _, rule := range result.GateRules {
 		bySubtype[rule.Subtype] = rule
@@ -80,8 +81,7 @@ func TestExecutePublishesProjectAndEveryRuleField(t *testing.T) {
 	cov := bySubtype["coverage"]
 	assert.Equal(t, getpolicy.StrategyMinPercentage, cov.Strategy)
 	assert.Equal(t, map[string]float64{getpolicy.ThresholdMin: 80}, cov.Thresholds)
-	require.NotNil(t, cov.MinResolved)
-	assert.Equal(t, 3, *cov.MinResolved)
+	assert.Nil(t, cov.MinResolved)
 	require.NotNil(t, cov.MinDelta)
 	assert.InDelta(t, -0.5, *cov.MinDelta, 0)
 	lic := bySubtype["license"]
@@ -89,6 +89,10 @@ func TestExecutePublishesProjectAndEveryRuleField(t *testing.T) {
 	assert.Equal(t, []string{"GPL-3.0"}, lic.Forbidden)
 	assert.Nil(t, lic.MinResolved)
 	assert.Nil(t, lic.MinDelta)
+	found := bySubtype["sast"]
+	require.NotNil(t, found.MinResolved)
+	assert.Equal(t, 3, *found.MinResolved)
+	assert.Nil(t, found.MinDelta)
 }
 
 func TestExecuteEmptyPolicyYieldsNoRules(t *testing.T) {

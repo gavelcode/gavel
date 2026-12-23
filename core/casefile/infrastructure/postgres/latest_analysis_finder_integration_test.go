@@ -23,7 +23,7 @@ var analysisEpoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 
 func insertProjectNamed(t *testing.T, testDB *dbpkg.DB, owner tenant.TenantID, key string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(testDB).Save(context.Background(), project))
 	return project
@@ -76,7 +76,7 @@ func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing
 	saveAnalysis(t, testDB, beta, "b-old", analysisEpoch.Add(2*time.Hour), true, finding.SeverityWarning)
 	saveAnalysis(t, testDB, beta, "b-new", analysisEpoch.Add(3*time.Hour), true, finding.SeverityNote, finding.SeverityNote)
 
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{alpha.ID().String(), beta.ID().String(), gamma.ID().String()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{alpha.ID().String(), beta.ID().String(), gamma.ID().String()})
 
 	require.NoError(t, err)
 	require.Len(t, analyses, 2, "a project without case files has no entry")
@@ -95,7 +95,7 @@ func TestLatestAnalysisFinderReportsALatestCaseFileThatIsNotJudgedYet(t *testing
 	saveAnalysis(t, testDB, project, "judged", analysisEpoch, true, finding.SeverityError)
 	saveAnalysis(t, testDB, project, "pending", analysisEpoch.Add(time.Hour), false)
 
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
 
 	require.NoError(t, err)
 	analysis, found := analyses[project.ID().String()]
@@ -120,14 +120,14 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 	wantedFindings := map[string]int{first: 1, second: 2}[winner]
 
 	for range 3 {
-		analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
+		analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
 		require.NoError(t, err)
 		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the lowest id wins a full tie, every time")
 	}
 
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)
 	require.NoError(t, err)
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
 	require.NoError(t, err)
 	assert.Equal(t, 2, analyses[project.ID().String()].TotalFindings, "the later created wins before the id is looked at")
 }
@@ -148,7 +148,7 @@ func TestLatestAnalysisFinderNeverAnswersForAnotherTenant(t *testing.T) {
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), otherCaseFile.ID().UUID())
 	require.NoError(t, err)
 
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{mine.ID().String(), theirs.ID().String()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{mine.ID().String(), theirs.ID().String()})
 
 	require.NoError(t, err)
 	assert.Contains(t, analyses, mine.ID().String())
@@ -168,7 +168,7 @@ func TestLatestAnalysisFinderIgnoresACaseFileOfTheProjectThatBelongsToAnotherTen
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), id)
 	require.NoError(t, err)
 
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []string{project.ID().String()})
 
 	require.NoError(t, err)
 	assert.Empty(t, analyses)
@@ -178,7 +178,7 @@ func TestLatestAnalysisFinderAsksNothingOfAnEmptyList(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 
-	analyses, err := finder.OfProjects(context.Background(), testTenantID, nil)
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, nil)
 
 	require.NoError(t, err)
 	assert.Empty(t, analyses)
@@ -190,7 +190,7 @@ func TestLatestAnalysisFinderReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.OfProjects(ctx, testTenantID, []string{uuid.NewString()})
+	_, err := finder.LatestAnalyses(ctx, testTenantID, []string{uuid.NewString()})
 
 	assert.Error(t, err)
 }

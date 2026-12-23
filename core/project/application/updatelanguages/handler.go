@@ -35,11 +35,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	revision, err := h.reviser.Revise(ctx, tenantID, projectID, func(project *aggregates.Project, now time.Time) (bool, error) {
-		return project.AdoptLanguages(cmd.Languages(), now), nil
+		return project.AdoptLanguages(cmd.Languages(), now)
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("revise project: %w", err)
 	}
 
-	return Result{Changed: revision.Changed, Events: revision.Events}, nil
+	return Result{Events: revision.Events}, nil
 }

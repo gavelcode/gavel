@@ -33,7 +33,7 @@ func WithThreshold(name string, value float64) RuleOption {
 
 func WithForbidden(values []string) RuleOption {
 	return func(rule *Rule) error {
-		rule.forbidden = slices.Clone(values)
+		rule.forbidden = cleanForbidden(values)
 		return nil
 	}
 }
@@ -77,11 +77,6 @@ func NewRule(subtype, strategy string, opts ...RuleOption) (Rule, error) {
 func (rule Rule) Subtype() string  { return rule.subtype }
 func (rule Rule) Strategy() string { return rule.strategy }
 
-func (rule Rule) Threshold(name string) (float64, bool) {
-	value, ok := rule.thresholds[name]
-	return value, ok
-}
-
 func (rule Rule) Thresholds() map[string]float64 {
 	return maps.Clone(rule.thresholds)
 }
@@ -113,6 +108,20 @@ func (rule Rule) Equal(other Rule) bool {
 		sameMembers(rule.forbidden, other.forbidden) &&
 		ptrEqual(rule.minResolved, other.minResolved) &&
 		ptrEqual(rule.minDelta, other.minDelta)
+}
+
+func cleanForbidden(values []string) []string {
+	cleaned := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if _, repeated := seen[trimmed]; trimmed == "" || repeated {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		cleaned = append(cleaned, trimmed)
+	}
+	return cleaned
 }
 
 func sameMembers(left, right []string) bool {

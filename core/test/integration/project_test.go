@@ -21,7 +21,7 @@ func mustCreateAndFindProject(t *testing.T, repo *memproject.ProjectRepository, 
 	ctx := context.Background()
 
 	handler := projectcreate.NewHandler(repo)
-	cmd, err := projectcreate.NewCommand(testTenant, key, key+"-name", "//"+key+"/...")
+	cmd, err := projectcreate.NewCommand(testTenant, key, key+"-name", projectcreate.WithTargetPattern("//"+key+"/..."))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(ctx, cmd)
@@ -42,7 +42,7 @@ func TestProjectLifecycle_CreateAndRetrieve(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 
 	handler := projectcreate.NewHandler(repo)
-	cmd, err := projectcreate.NewCommand(testTenant, "mylib", "My Library", "//mylib/...")
+	cmd, err := projectcreate.NewCommand(testTenant, "mylib", "My Library", projectcreate.WithTargetPattern("//mylib/..."))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(ctx, cmd)
@@ -57,7 +57,7 @@ func TestProjectLifecycle_CreateAndRetrieve(t *testing.T) {
 	assert.Equal(t, result.ProjectID, found.ID().String())
 	assert.Equal(t, "mylib", found.Key())
 	assert.Equal(t, "My Library", found.Name())
-	assert.Equal(t, "//mylib/...", found.TargetPattern())
+	assert.Equal(t, "//mylib/...", found.Pattern().String())
 	assert.Equal(t, "main", found.DefaultBranch())
 }
 
@@ -83,7 +83,7 @@ func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
 
 	result, err := handler.Execute(ctx, cmd)
 	require.NoError(t, err)
-	assert.True(t, result.Changed)
+	assert.NotEmpty(t, result.Events)
 
 	updated, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "full-proj", final.Key())
-	assert.Equal(t, "//full-proj/...", final.TargetPattern())
+	assert.Equal(t, "//full-proj/...", final.Pattern().String())
 
 	languages := final.Languages()
 	require.Len(t, languages, 2)

@@ -14,8 +14,8 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
+	"github.com/usegavel/gavel/core/supporting/application/projectids"
 )
 
 type Blobs interface {
@@ -32,10 +32,10 @@ type FindingsByFileFetcher interface {
 }
 
 type Deps struct {
-	Blobs               Blobs
-	ResolveProjectByKey *projectgetbykey.Handler
-	FileCoverage        FileCoverageFetcher
-	Findings            FindingsByFileFetcher
+	Blobs        Blobs
+	ProjectIDs   projectids.ProjectIDs
+	FileCoverage FileCoverageFetcher
+	Findings     FindingsByFileFetcher
 }
 
 type Handler struct {
@@ -61,7 +61,7 @@ func (h *Handler) UploadProjectSource(ctx context.Context, req gen.UploadProject
 	if len(req.Body.Files) == 0 {
 		return gen.UploadProjectSource204Response{}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.UploadProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
@@ -74,7 +74,7 @@ func (h *Handler) UploadProjectSource(ctx context.Context, req gen.UploadProject
 			continue
 		}
 		contentType := sourceContentType(path)
-		if err := h.deps.Blobs.Save(ctx, detail.ID, commit, path, []byte(finding.Content), contentType); err != nil {
+		if err := h.deps.Blobs.Save(ctx, projectID, commit, path, []byte(finding.Content), contentType); err != nil {
 			return nil, err
 		}
 	}
@@ -94,14 +94,14 @@ func (h *Handler) GetProjectSource(ctx context.Context, req gen.GetProjectSource
 	if !isSafeSourcePath(path) {
 		return gen.GetProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("path must be a relative repository path")}, nil
 	}
-	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
 		}
 		return nil, err
 	}
-	content, contentType, err := h.deps.Blobs.Fetch(ctx, detail.ID, commit, path)
+	content, contentType, err := h.deps.Blobs.Fetch(ctx, projectID, commit, path)
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("source not found")}, nil
@@ -186,14 +186,6 @@ func toInt32Slice(ints []int) []int32 {
 		out[i] = int32(violation)
 	}
 	return out
-}
-
-func (h *Handler) fetchProjectDetail(ctx context.Context, tenantID, key string) (*projectgetbykey.ProjectDetail, error) {
-	q, err := projectgetbykey.NewQuery(tenantID, key)
-	if err != nil {
-		return nil, err
-	}
-	return h.deps.ResolveProjectByKey.Execute(ctx, q)
 }
 
 func isSafeSourcePath(p string) bool {

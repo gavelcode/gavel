@@ -58,7 +58,7 @@ func TestParseGavelProjectYaml(t *testing.T) {
 	for _, p := range projects {
 		pattern, ok := expected[p.Name()]
 		assert.True(t, ok, "unexpected project %q in gavel.yaml", p.Name())
-		assert.Equal(t, pattern, p.TargetPattern(), "target pattern for project %q", p.Name())
+		assert.Equal(t, pattern, p.Pattern().String(), "target pattern for project %q", p.Name())
 	}
 }
 
@@ -84,7 +84,7 @@ projects:
 
 	backend := config.Projects()[0]
 	assert.Equal(t, "backend", backend.Name())
-	assert.Equal(t, "//backend/...", backend.TargetPattern())
+	assert.Equal(t, "//backend/...", backend.Pattern().String())
 	assert.Len(t, backend.Languages(), 2)
 	assert.Equal(t, "java", backend.Languages()[0].String())
 	assert.Equal(t, "kotlin", backend.Languages()[1].String())
@@ -92,7 +92,7 @@ projects:
 
 	frontend := config.Projects()[1]
 	assert.Equal(t, "frontend", frontend.Name())
-	assert.Equal(t, "//web/...", frontend.TargetPattern())
+	assert.Equal(t, "//web/...", frontend.Pattern().String())
 	assert.Len(t, frontend.Languages(), 1)
 	assert.Equal(t, "typescript", frontend.Languages()[0].String())
 }
@@ -574,6 +574,24 @@ projects:
 
 	_, err := gavelconfig.Parse(data)
 	assert.Error(t, err)
+}
+
+func TestParseShouldRejectTwoProjectsWhoseNamesGiveTheSameKey(t *testing.T) {
+	data := []byte(`
+name: my-monorepo
+projects:
+  - name: Back End
+    pattern: //backend/...
+  - name: back_end
+    pattern: //other/...
+`)
+
+	_, err := gavelconfig.Parse(data)
+
+	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	assert.Contains(t, err.Error(), `projects[1] "back_end"`)
+	assert.Contains(t, err.Error(), `projects[0] "Back End"`)
+	assert.Contains(t, err.Error(), "back-end")
 }
 
 func TestParseShouldProduceQualityGateWithMinNewCodeCoverage(t *testing.T) {

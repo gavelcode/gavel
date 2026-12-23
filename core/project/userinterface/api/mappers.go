@@ -54,16 +54,12 @@ func nonNilStrings(strategy []string) []string {
 	return strategy
 }
 
-func qualityGateInput(gate gen.QualityGate) (gateinput.Input, error) {
+func qualityGateInput(gate gen.QualityGate) gateinput.Input {
 	rules := make([]gateinput.RuleInput, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {
-		strategy, err := strategyInput(rule.Strategy)
-		if err != nil {
-			return gateinput.Input{}, err
-		}
 		ruleInput := gateinput.RuleInput{
 			Subtype:  rule.Subtype,
-			Strategy: strategy,
+			Strategy: strategyInput(rule.Strategy),
 		}
 		if rule.MinResolved != nil {
 			v := int(*rule.MinResolved)
@@ -74,10 +70,10 @@ func qualityGateInput(gate gen.QualityGate) (gateinput.Input, error) {
 		}
 		rules = append(rules, ruleInput)
 	}
-	return gateinput.Input{Rules: rules}, nil
+	return gateinput.Input{Rules: rules}
 }
 
-func strategyInput(strategy gen.QualityGateStrategy) (gateinput.StrategyInput, error) {
+func strategyInput(strategy gen.QualityGateStrategy) gateinput.StrategyInput {
 	out := gateinput.StrategyInput{Type: string(strategy.Type)}
 	if strategy.CountBySeverity != nil {
 		out.CountBySeverity = &gateinput.CountBySeverity{
@@ -98,5 +94,5 @@ func strategyInput(strategy gen.QualityGateStrategy) (gateinput.StrategyInput, e
 	if strategy.MinNewCodeCoverage != nil {
 		out.MinNewCodeCoverage = &gateinput.MinNewCodeCoverage{Min: strategy.MinNewCodeCoverage.Min}
 	}
-	return out, nil
+	return out
 }

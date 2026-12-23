@@ -197,6 +197,3 @@ func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) 
 	}
 	return r.token, nil
 }
-func (r *stubTokenRepo) ListByUser(_ context.Context, _ uservo.UserID) ([]apitoken.APIToken, error) {
-	return nil, nil
-}

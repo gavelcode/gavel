@@ -223,10 +223,6 @@ func TestAPITokenRepoRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, token.ID().Equal(byHash.ID()))
 
-	list, err := repo.ListByUser(context.Background(), user.ID())
-	require.NoError(t, err)
-	assert.Len(t, list, 1)
-
 	missingID := apitokenvo.NewAPITokenID(uuid.New())
 	_, err = repo.ByID(context.Background(), missingID)
 	require.Error(t, err)
@@ -358,43 +354,6 @@ func TestAPITokenRepoLastUsedAtRoundTrip(t *testing.T) {
 	assert.True(t, usedAt.Equal(got.LastUsedAt()))
 }
 
-func TestAPITokenRepoListByUserEmpty(t *testing.T) {
-	database := setupDB(t)
-	repo := postgres.NewAPITokenRepo(database)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-
-	list, err := repo.ListByUser(context.Background(), user.ID())
-	require.NoError(t, err)
-	assert.Empty(t, list)
-}
-
-func TestAPITokenRepoListByUserOrdering(t *testing.T) {
-	database := setupDB(t)
-	repo := postgres.NewAPITokenRepo(database)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-
-	secret1, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
-	tok1, err := apitoken.NewAPIToken(secret1, tenant.ID(), user.ID(), iamtest.APITokenName(t, "first"), scopes, testTime, testTime.Add(30*24*time.Hour))
-	require.NoError(t, err)
-	tok1.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), tok1))
-
-	secret2, _ := apitokenvo.NewSecret("gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
-	tok2, err := apitoken.NewAPIToken(secret2, tenant.ID(), user.ID(), iamtest.APITokenName(t, "second"), scopes, testTime.Add(time.Hour), testTime.Add(31*24*time.Hour))
-	require.NoError(t, err)
-	tok2.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), tok2))
-
-	list, err := repo.ListByUser(context.Background(), user.ID())
-	require.NoError(t, err)
-	require.Len(t, list, 2)
-	assert.Equal(t, "second", list[0].Name())
-	assert.Equal(t, "first", list[1].Name())
-}
-
 func TestAPITokenRepoRevokedTokenRoundTrip(t *testing.T) {
 	database := setupDB(t)
 	repo := postgres.NewAPITokenRepo(database)
@@ -489,18 +448,6 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 	got, err := repo.ByTokenHash(context.Background(), sess3.TokenHash())
 	require.NoError(t, err)
 	assert.True(t, other.ID().Equal(got.UserID()))
-}
-
-func seedAPIToken(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, userID uservo.UserID, secretStr string) apitoken.APIToken {
-	t.Helper()
-	secret, err := apitokenvo.NewSecret(secretStr)
-	require.NoError(t, err)
-	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
-	token, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "test-token"), scopes, testTime, testTime.Add(30*24*time.Hour))
-	require.NoError(t, err)
-	token.ClearEvents()
-	require.NoError(t, postgres.NewAPITokenRepo(database).Save(context.Background(), token))
-	return token
 }
 
 func TestTenantSaveReturnsErrorOnCancelledContext(t *testing.T) {
@@ -631,16 +578,6 @@ func TestAPITokenSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestAPITokenListByUserReturnsErrorOnCancelledContext(t *testing.T) {
-	database := setupDB(t)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := postgres.NewAPITokenRepo(database).ListByUser(ctx, uservo.NewUserID(uuid.New()))
-	assert.Error(t, err)
-}
-
 func TestAPITokenByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
 
@@ -694,52 +631,4 @@ func TestUserByIDReturnsErrorOnCorruptedPasswordHash(t *testing.T) {
 	_, err = postgres.NewUserRepo(database).ByID(ctx, user.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "password hash")
-}
-
-func TestAPITokenListByUserReturnsErrorOnCorruptedTokenHash(t *testing.T) {
-	database := setupDB(t)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	seedAPIToken(t, database, tenant.ID(), user.ID(), validSecret)
-	ctx := context.Background()
-
-	_, err := database.ExecContext(ctx,
-		"UPDATE iam_api_tokens SET token_hash = 'x' WHERE user_id = ?", user.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = postgres.NewAPITokenRepo(database).ListByUser(ctx, user.ID())
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "token hash")
-}
-
-func TestAPITokenListByUserReturnsErrorOnCorruptedScopesJSON(t *testing.T) {
-	database := setupDB(t)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	seedAPIToken(t, database, tenant.ID(), user.ID(), validSecret)
-	ctx := context.Background()
-
-	_, err := database.ExecContext(ctx,
-		`UPDATE iam_api_tokens SET scopes = '"not-array"' WHERE user_id = ?`, user.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = postgres.NewAPITokenRepo(database).ListByUser(ctx, user.ID())
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "unmarshal scopes")
-}
-
-func TestAPITokenListByUserReturnsErrorOnInvalidScope(t *testing.T) {
-	database := setupDB(t)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	seedAPIToken(t, database, tenant.ID(), user.ID(), validSecret)
-	ctx := context.Background()
-
-	_, err := database.ExecContext(ctx,
-		`UPDATE iam_api_tokens SET scopes = '["invalid"]' WHERE user_id = ?`, user.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = postgres.NewAPITokenRepo(database).ListByUser(ctx, user.ID())
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "scope")
 }

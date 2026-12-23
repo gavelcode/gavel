@@ -257,26 +257,3 @@ func TestAPITokenRepository(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitoken.ErrNotFound)
 }
-
-func TestAPITokenRepositoryListByUser(t *testing.T) {
-	ctx := context.Background()
-	repo := memiam.NewAPITokenRepository()
-
-	secret, _ := apitokenvo.NewSecret(validSecret)
-	tenantID := tenantvo.NewTenantID(uuid.New())
-	uid := uservo.NewUserID(uuid.New())
-	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-
-	tok1, _ := apitoken.NewAPIToken(secret, tenantID, uid, iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
-	tok2, _ := apitoken.NewAPIToken(secret, tenantID, uid, iamtest.APITokenName(t, "release-bot"), scopes, testTime.Add(time.Minute), testTime.Add(time.Hour))
-	require.NoError(t, repo.Save(ctx, tok1))
-	require.NoError(t, repo.Save(ctx, tok2))
-
-	otherUser := uservo.NewUserID(uuid.New())
-	tok3, _ := apitoken.NewAPIToken(secret, tenantID, otherUser, iamtest.APITokenName(t, "personal"), scopes, testTime, testTime.Add(time.Hour))
-	require.NoError(t, repo.Save(ctx, tok3))
-
-	tokens, err := repo.ListByUser(ctx, uid)
-	require.NoError(t, err)
-	assert.Len(t, tokens, 2)
-}

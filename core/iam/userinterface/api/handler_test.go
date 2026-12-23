@@ -81,7 +81,7 @@ func newTestFixture(t *testing.T) testFixture {
 		ChangePassword: changepassword.NewHandler(userRepo, sessionRepo, hasher),
 		IssueToken:     issuetoken.NewHandler(userRepo, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
-		ListMyTokens:   listmytokens.NewHandler(tokenRepo),
+		ListMyTokens:   listmytokens.NewHandler(memiam.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(tenantRepo, userRepo, hasher),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,

@@ -8,7 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 var _ repositories.APITokenRepository = (*APITokenRepository)(nil)
@@ -54,16 +53,4 @@ func (r *APITokenRepository) ByTokenHash(_ context.Context, hash apitokenvo.Secr
 		return apitoken.APIToken{}, fmt.Errorf("%w: %s", apitoken.ErrNotFound, hash.String())
 	}
 	return r.byID[id], nil
-}
-
-func (r *APITokenRepository) ListByUser(_ context.Context, userID user.UserID) ([]apitoken.APIToken, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	var out []apitoken.APIToken
-	for _, tok := range r.byID {
-		if tok.UserID().Equal(userID) {
-			out = append(out, tok)
-		}
-	}
-	return out, nil
 }

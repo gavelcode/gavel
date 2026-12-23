@@ -52,7 +52,7 @@ func newIAMFixture(t *testing.T) iamFixture {
 		login:        login.NewHandler(tenants, users, sessions, hasher, secrets),
 		issueToken:   issuetoken.NewHandler(users, tokens, secrets),
 		revokeToken:  revoketoken.NewHandler(tokens),
-		listTokens:   listmytokens.NewHandler(tokens),
+		listTokens:   listmytokens.NewHandler(memiam.NewAPITokenFinder(tokens)),
 		changePw:     changepassword.NewHandler(users, sessions, hasher),
 		deactivate:   deactivateuser.NewHandler(users, sessions),
 		resolve:      resolveprincipal.NewHandler(users, sessions, tokens),
@@ -124,7 +124,7 @@ func TestIAMLifecycle_TokenIssueAndRevoke(t *testing.T) {
 	assert.Equal(t, userID, issueResult.UserID)
 	assert.Equal(t, tenantID, issueResult.TenantID)
 
-	listQuery, err := listmytokens.NewQuery(userID, testTime)
+	listQuery, err := listmytokens.NewQuery(userID, testTime, 50, 0)
 	require.NoError(t, err)
 
 	listResult, err := fixture.listTokens.Execute(ctx, listQuery)

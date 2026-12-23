@@ -169,7 +169,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	changePwH := iamchangepw.NewHandler(users, sessions, hasher)
 	issueTokenH := iamissuetoken.NewHandler(users, tokens, secrets)
 	revokeTokenH := iamrevoketoken.NewHandler(tokens)
-	listTokensH := iamlistmytokens.NewHandler(tokens)
+	listTokensH := iamlistmytokens.NewHandler(memiam.NewAPITokenFinder(tokens))
 	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
 	resolveH := iamresolveprincipal.NewHandler(users, sessions, tokens)
 

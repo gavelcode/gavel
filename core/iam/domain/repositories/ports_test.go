@@ -53,9 +53,6 @@ func (fakeAPITokenRepo) ByID(context.Context, apitokenvo.APITokenID) (apitoken.A
 func (fakeAPITokenRepo) ByTokenHash(context.Context, apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return apitoken.APIToken{}, nil
 }
-func (fakeAPITokenRepo) ListByUser(context.Context, uservo.UserID) ([]apitoken.APIToken, error) {
-	return nil, nil
-}
 
 func TestPortsAreSatisfiedByImplementations(t *testing.T) {
 	var _ repositories.TenantRepository = fakeTenantRepo{}

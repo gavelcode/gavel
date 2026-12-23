@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
@@ -18,7 +17,6 @@ import (
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -71,11 +69,9 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	findingsHandler := ingestfind.NewHandler(map[string]ingestfind.Parser{"sarif": findingsParser})
 	coverageHandler := ingestcov.NewHandler(map[string]ingestcov.Parser{"lcov": coverageParser})
 
-	classifyHandler := classify.NewHandler(baselines)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyHandler, judgeHandler, nil)
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	deps := Deps{

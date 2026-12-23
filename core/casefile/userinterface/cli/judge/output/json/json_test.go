@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
@@ -180,7 +180,7 @@ func TestWrite_IncludesRulings(t *testing.T) {
 			Verdict:         "fail",
 			FindingsCount:   3,
 			CoveragePercent: 65.0,
-			Rulings: []corejudge.RulingView{
+			Rulings: []finalize.RulingView{
 				{Subtype: "code_quality", Passed: false, Detail: "3 exceed threshold"},
 				{Subtype: "coverage", Passed: false, Detail: "65.0% < 80.0%"},
 			},
@@ -578,7 +578,7 @@ func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 	var buf bytes.Buffer
 	err := json.Write(&buf, []pipeline.Result{{
 		Name: "web", Verdict: "fail",
-		Rulings: []corejudge.RulingView{{Subtype: "tests", Passed: false, Detail: "tests failed"}},
+		Rulings: []finalize.RulingView{{Subtype: "tests", Passed: false, Detail: "tests failed"}},
 	}})
 	require.NoError(t, err)
 

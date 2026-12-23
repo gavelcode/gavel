@@ -91,11 +91,12 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 	return out
 }
 
-func (h *Handler) currentStanding(ctx context.Context, fingerprints []string, archViolations standing.Violations, quick, coverageMeasured bool, coveragePercent float64, files []standing.FileCoverage) standing.Standing {
-	if quick || !coverageMeasured {
+func (h *Handler) currentStanding(ctx context.Context, measured measurements, cmd Command) standing.Standing {
+	fingerprints, archViolations := measured.fingerprints, measured.archViolations
+	if cmd.Quick() || !measured.coverageMeasured {
 		return standing.New(fingerprints, archViolations, standing.Unmeasured())
 	}
-	coverage, err := standing.NewCoverage(coveragePercent, files)
+	coverage, err := standing.NewCoverage(measured.coveragePercent, cmd.FileCoverage())
 	if err != nil {
 		h.log.WarnContext(ctx, "coverage not recorded in the baseline", "error", err)
 		return standing.New(fingerprints, archViolations, standing.Unmeasured())

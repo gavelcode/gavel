@@ -14,14 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -181,10 +179,8 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfGetH := casefileget.NewHandler(cfFinder)
 	cfListH := casefilelist.NewHandler(cfFinder)
 	findListH := findinglist.NewHandler(cfFinder)
-	judgeH := corejudge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	baselineRepo := memcasefile.NewBaselineRepository()
-	classifyH := classify.NewHandler(baselineRepo)
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, classifyH, judgeH, nil)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
 
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)

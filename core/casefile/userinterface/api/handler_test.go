@@ -9,13 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
@@ -331,9 +329,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	baselines := memcf.NewBaselineRepository()
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createH,
@@ -1146,11 +1142,10 @@ func (r *failingSaves) Save(ctx context.Context, caseFile casefileagg.CaseFile) 
 
 func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject.ProjectRepository) *casefile.Handler {
 	baselines := memcf.NewBaselineRepository()
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	return casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
-		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classify.NewHandler(baselines), judgeH, nil),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 }

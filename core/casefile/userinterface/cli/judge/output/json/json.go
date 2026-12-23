@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
@@ -205,7 +205,7 @@ func previousPercents(entries []evidencedto.FileCoverage) map[string]float64 {
 	return out
 }
 
-func toRulingDTOs(rulings []corejudge.RulingView) []rulingDTO {
+func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 	out := make([]rulingDTO, 0, len(rulings))
 	for _, rl := range rulings {
 		out = append(out, rulingDTO{

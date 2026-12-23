@@ -38,7 +38,6 @@ go_test(
     ],
     embed = [":judge"],
     deps = [
-        "//core/casefile/application/classify",
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
@@ -46,7 +45,6 @@ go_test(
         "//core/casefile/application/ingestcoverage",
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/ingestfindings",
-        "//core/casefile/application/judge",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/submit",
         "//core/casefile/casefiletest",

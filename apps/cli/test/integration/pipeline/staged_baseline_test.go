@@ -11,13 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -50,11 +48,9 @@ func newFileFixture(t *testing.T) fileFixture {
 	projRepo := memproject.NewProjectRepository()
 	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projRepo))
 
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(cfRepo, judgingPolicies(projRepo))
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 
 	return fileFixture{
 		deps: pipeline.Deps{

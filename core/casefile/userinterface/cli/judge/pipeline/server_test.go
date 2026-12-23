@@ -17,9 +17,9 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	ingestcov "github.com/usegavel/gavel/core/casefile/application/ingestcoverage"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	apiclient "github.com/usegavel/gavel/core/platform/userinterface/api/client"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -662,7 +662,7 @@ func TestSubmitToServer_WithRulings(t *testing.T) {
 	deps := serverDeps(t, srv.URL)
 	localResult := Result{
 		Verdict: "pass",
-		Rulings: []corejudge.RulingView{
+		Rulings: []finalize.RulingView{
 			{Subtype: "code_quality", Passed: true, Detail: "0 findings"},
 			{Subtype: "coverage", Passed: true, Detail: "90%"},
 		},

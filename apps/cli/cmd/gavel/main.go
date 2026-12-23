@@ -9,7 +9,6 @@ import (
 	"syscall"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -18,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	ingestfind "github.com/usegavel/gavel/core/casefile/application/ingestfindings"
 	"github.com/usegavel/gavel/core/casefile/application/ingestncc"
-	corejudge "github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -70,12 +68,10 @@ func main() {
 	logLevel.Set(slog.LevelWarn)
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
 
-	classifyHandler := classify.NewHandler(baselineRepo)
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
-	judgeHandler := corejudge.NewHandler(caseFileRepo, judgingPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, classifyHandler, judgeHandler, nil, finalize.WithLogger(logger))
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
 	nccHandler := ingestncc.NewHandler(lcovParser)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())

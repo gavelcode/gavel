@@ -9,12 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/classify"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/judge"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
@@ -50,9 +48,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	updateGate := updatequalitygate.NewHandler(projectRepo)
 
 	baselines := casefiletest.NewBaselines()
-	classifyH := classify.NewHandler(baselines)
-	judgeH := judge.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, classifyH, judgeH, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEv := ingestevidence.NewHandler(caseFileRepo)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)

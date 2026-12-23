@@ -1,4 +1,4 @@
-package judge
+package finalize
 
 type RulingView struct {
 	Subtype string

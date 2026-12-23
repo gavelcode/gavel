@@ -1,4 +1,4 @@
-package judge
+package finalize
 
 import "time"
 

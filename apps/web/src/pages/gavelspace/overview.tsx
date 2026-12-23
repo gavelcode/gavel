@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { GavelspaceDetail } from "@/entities/gavelspace/model";
 import type { CaseFile } from "@/entities/casefile/model";
 import * as casefileApi from "@/entities/casefile/api";
+import { failingProjects as selectFailing, gavelspaceVerdict } from "@/entities/gavelspace/verdict";
+import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
@@ -16,27 +18,6 @@ import { ExpandedProjectCard } from "./expanded-project-card";
 
 const ACTIVITY_LIMIT = 5;
 const HISTORY_DAYS = 7;
-const HISTORY_FETCH_LIMIT = 50;
-
-function aggregateGavelspaceVerdict(casefiles: CaseFile[]): string {
-  if (casefiles.length === 0) return "";
-  if (casefiles.some((cf) => cf.verdictOutcome === "fail")) return "fail";
-  return "pass";
-}
-
-function groupLatestByProject(casefiles: CaseFile[]): Map<string, { latest: CaseFile; previous: CaseFile | null }> {
-  const byProject = new Map<string, CaseFile[]>();
-  for (const cf of casefiles) {
-    const list = byProject.get(cf.projectId) ?? [];
-    list.push(cf);
-    byProject.set(cf.projectId, list);
-  }
-  const out = new Map<string, { latest: CaseFile; previous: CaseFile | null }>();
-  for (const [projectId, list] of byProject) {
-    out.set(projectId, { latest: list[0], previous: list[1] ?? null });
-  }
-  return out;
-}
 
 function bucketByDay(casefiles: CaseFile[], days: number) {
   const today = new Date();
@@ -56,32 +37,59 @@ function bucketByDay(casefiles: CaseFile[], days: number) {
   return Array.from(buckets, ([day, count]) => ({ day, count }));
 }
 
+function seriesStart(days: number): Date {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  return start;
+}
+
+function FailingProjectCard({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["project-last-runs", projectId],
+    queryFn: () => casefileApi.listCaseFiles({ projectId, limit: 2 }),
+  });
+
+  if (isLoading) return <Spinner />;
+  const latest = data?.items[0];
+  if (!latest) return null;
+  return (
+    <ExpandedProjectCard
+      projectName={projectName}
+      latest={latest}
+      previous={data?.items[1] ?? null}
+    />
+  );
+}
+
 export function OverviewTab() {
   const { gavelspace } = useOutletContext<{ gavelspace: GavelspaceDetail }>();
 
   const { data, isLoading } = useQuery({
     queryKey: ["gavelspace-overview-casefiles", gavelspace.name],
-    queryFn: () =>
-      casefileApi.listCaseFiles({ limit: HISTORY_FETCH_LIMIT, gavelspace: gavelspace.name }),
+    queryFn: () => {
+      const start = seriesStart(HISTORY_DAYS);
+      return listAll(
+        (cursor) =>
+          casefileApi.listCaseFiles({
+            gavelspace: gavelspace.name,
+            limit: MAX_PAGE_SIZE,
+            cursor,
+          }),
+        { until: (cf) => new Date(cf.startedAt) < start },
+      );
+    },
   });
 
-  const casefiles = useMemo(() => data?.items ?? [], [data?.items]);
+  const casefiles = useMemo(() => data ?? [], [data]);
 
-  const verdict = useMemo(
-    () => aggregateGavelspaceVerdict(casefiles),
-    [casefiles],
-  );
+  const verdict = gavelspaceVerdict(gavelspace.projects);
   const series = useMemo(() => bucketByDay(casefiles, HISTORY_DAYS), [casefiles]);
   const recent = casefiles.slice(0, ACTIVITY_LIMIT);
   const lastActivityAt = casefiles[0]?.createdAt;
-
-  const latestByProject = useMemo(() => groupLatestByProject(casefiles), [casefiles]);
   const failingProjects = useMemo(
-    () =>
-      gavelspace.projects.filter(
-        (p) => latestByProject.get(p.id)?.latest.verdictOutcome === "fail",
-      ),
-    [gavelspace.projects, latestByProject],
+    () => selectFailing(gavelspace.projects),
+    [gavelspace.projects],
   );
 
   if (isLoading) {
@@ -124,18 +132,9 @@ export function OverviewTab() {
 
       {failingProjects.length > 0 && (
         <div className="space-y-3">
-          {failingProjects.map((p) => {
-            const entry = latestByProject.get(p.id);
-            if (!entry) return null;
-            return (
-              <ExpandedProjectCard
-                key={p.id}
-                projectName={p.name}
-                latest={entry.latest}
-                previous={entry.previous}
-              />
-            );
-          })}
+          {failingProjects.map((p) => (
+            <FailingProjectCard key={p.id} projectId={p.id} projectName={p.name} />
+          ))}
         </div>
       )}
 

@@ -47,6 +47,14 @@
   `min_resolved` and `min_delta` gave different results on a second push of
   the same branch, and architecture violations already in the baseline counted.
 
+### Web
+
+- **Fixed: every list can be read to the end.** Case files, pull requests,
+  findings and gavelspaces stopped at the first page; they now show how
+  many are loaded and offer "Load more".
+- **Fixed: the comparison of two runs, the filters of a run and the verdict
+  of a gavelspace look at everything, not at the first page.**
+
 ### CLI
 
 - **Fixed: `coverage_options` of `gavel.yaml` is applied.** `test_size_filters`,

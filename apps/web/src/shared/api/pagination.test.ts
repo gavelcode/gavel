@@ -51,3 +51,13 @@ describe("listAll", () => {
     await expect(listAll(fetchNumbers())).rejects.toThrow();
   });
 });
+
+describe("listAll with until", () => {
+  it("stops after the page that holds an item the caller asks to stop at", async () => {
+    const requests: URL[] = [];
+    server.use(pagedHandler("/api/v1/things", numbers(900), { requests }));
+    const all = await listAll(fetchNumbers(), { until: (n) => n === 250 });
+    expect(requests).toHaveLength(2);
+    expect(all).toHaveLength(400);
+  });
+});

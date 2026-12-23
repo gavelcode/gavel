@@ -1,6 +1,7 @@
-import { screen } from "@testing-library/react";
+import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import "@/test/msw-server";
+import { server } from "@/test/msw-server";
+import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { CaseFileDetailPage } from "./casefile-detail";
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -100,5 +101,47 @@ describe("CaseFile Detail — Findings", () => {
 
     expect(screen.queryByText("UnusedVariable")).not.toBeInTheDocument();
     expect(screen.getByText("NP_NULL_ON_SOME_PATH")).toBeInTheDocument();
+  });
+});
+
+describe("CaseFile Detail — more findings than a page", () => {
+  const many = [
+    ...wireFindings(240, "pmd"),
+    ...wireFindings(1, "rare-tool", 240),
+    ...wireFindings(9, "pmd", 241),
+  ];
+
+  it("counts, lists tools and filters over every finding, rendering 200 rows at a time", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/findings", many));
+    renderDetailPage();
+
+    await waitFor(() => expect(screen.getByText("250 finding(s)")).toBeInTheDocument());
+    expect(screen.getAllByRole("row")).toHaveLength(201);
+    expect(screen.getByText("Showing the first 200")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(251));
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
+
+    const toolSelect = screen.getByLabelText("Filter by tool");
+    expect(within(toolSelect).getByRole("option", { name: "rare-tool" })).toBeInTheDocument();
+    await user.selectOptions(toolSelect, "rare-tool");
+    expect(screen.getByText("1 finding(s)")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+  });
+
+  it("goes back to the first 200 when a filter changes", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/findings", many));
+    renderDetailPage();
+
+    await waitFor(() => expect(screen.getByText("250 finding(s)")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(251));
+
+    await user.selectOptions(screen.getByLabelText("Filter by severity"), "warning");
+    expect(screen.getAllByRole("row")).toHaveLength(201);
+    expect(screen.getByText("Showing the first 200")).toBeInTheDocument();
   });
 });

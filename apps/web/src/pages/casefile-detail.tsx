@@ -2,12 +2,14 @@ import { useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as casefileApi from "@/entities/casefile/api";
-import * as findingApi from "@/entities/finding/api";
+import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
 import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-cards";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { FindingsTable } from "@/entities/finding/ui/findings-table";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
+import { LoadMore } from "@/shared/ui/load-more";
+import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 import { TopBar } from "@/shared/ui/top-bar";
 import { ArrowLeft, GitCommit, GitBranch, Calendar } from "lucide-react";
 import { timeAgo } from "@/shared/lib/format";
@@ -28,12 +30,9 @@ export function CaseFileDetailPage() {
     queryFn: () => casefileApi.getCaseFile(casefileId),
   });
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["findings", casefileId],
-    queryFn: () => findingApi.listFindings(casefileId),
-  });
+  const { data, isLoading } = useCaseFileFindings(casefileId);
 
-  const findings = useMemo(() => data?.items ?? [], [data?.items]);
+  const findings = useMemo(() => data ?? [], [data]);
 
   const tools = useMemo(
     () => [...new Set(findings.map((f) => f.tool))].sort(),
@@ -47,6 +46,11 @@ export function CaseFileDetailPage() {
     if (fileFilter) result = result.filter((f) => f.filePath.toLowerCase().includes(fileFilter.toLowerCase()));
     return result;
   }, [findings, severityFilter, toolFilter, fileFilter]);
+
+  const rows = useVisibleRows(
+    filteredFindings,
+    `${severityFilter}|${toolFilter}|${fileFilter}`,
+  );
 
   return (
     <div className="flex flex-col">
@@ -118,7 +122,12 @@ export function CaseFileDetailPage() {
 
       <Card>
         <CardContent className="p-0">
-          <FindingsTable findings={filteredFindings} isLoading={isLoading} />
+          <FindingsTable findings={rows.visible} isLoading={isLoading} />
+          <LoadMore
+            shown={rows.visible.length}
+            hasMore={rows.hasMore}
+            onLoadMore={rows.showMore}
+          />
         </CardContent>
       </Card>
       </div>

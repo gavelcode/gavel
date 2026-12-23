@@ -23,6 +23,16 @@ function renderOverview(route = "/gavelspaces/acme-corp") {
 function withGreenCasefiles() {
   const recent = new Date().toISOString();
   server.use(
+    http.get("/api/v1/gavelspaces/:name", () =>
+      HttpResponse.json({
+        name: "acme-corp",
+        projects: [
+          { id: "p1", key: "payment", name: "Payment", latest_verdict: "pass" },
+          { id: "p2", key: "auth", name: "Auth", latest_verdict: "pass" },
+        ],
+        created_at: "2025-01-15T10:00:00Z",
+      }),
+    ),
     http.get("/api/v1/casefiles", () =>
       HttpResponse.json({
         items: [

@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { server } from "@/test/msw-server";
+import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { CaseFileDiffPage } from "./casefile-diff";
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -105,5 +106,34 @@ describe("CaseFileDiffPage", () => {
     renderDiffPage();
     expect(await screen.findByText("Unchanged findings")).toBeInTheDocument();
     expect(await screen.findByText("UnusedVariable")).toBeInTheDocument();
+  });
+});
+
+describe("CaseFileDiffPage — more findings than a page", () => {
+  it("compares every finding, not the first page of each run", async () => {
+    server.use(
+      http.get("/api/v1/casefiles/:id", ({ params }) =>
+        HttpResponse.json({
+          id: params.id, project_id: "proj-aaa-111", commit_sha: `${params.id}`.slice(0, 7),
+          branch: "main", started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass",
+          total_findings: 250, new_findings: 0, existing_findings: 250, resolved_findings: 0,
+          coverage_percent: 80, created_at: "2025-03-01T10:00:00Z",
+        }),
+      ),
+      pagedHandler("/api/v1/findings", (url) =>
+        url.searchParams.get("casefile_id") === "cf-aaa-111"
+          ? wireFindings(250)
+          : wireFindings(251),
+      ),
+    );
+    renderDiffPage();
+
+    await screen.findByText("Run Diff");
+    await screen.findByText("Added");
+    const numbers = screen
+      .getAllByText(/^\d+$/)
+      .filter((el) => el.classList.contains("text-2xl"))
+      .map((el) => el.textContent);
+    expect(numbers).toEqual(["1", "0", "250"]);
   });
 });

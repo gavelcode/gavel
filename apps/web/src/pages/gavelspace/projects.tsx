@@ -2,6 +2,7 @@ import { useOutletContext, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as projectApi from "@/entities/project/api";
+import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
@@ -14,11 +15,12 @@ export function ProjectsTab() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["gavelspace-projects", gavelspace.name],
-    queryFn: () => projectApi.listProjects({ limit: 200 }),
+    queryFn: () =>
+      listAll((cursor) => projectApi.listProjects({ limit: MAX_PAGE_SIZE, cursor })),
     enabled: projectKeys.size > 0,
   });
 
-  const projects = (data?.items ?? []).filter((p) => projectKeys.has(p.key));
+  const projects = (data ?? []).filter((p) => projectKeys.has(p.key));
 
   return (
     <div data-testid="gs-tab-projects">

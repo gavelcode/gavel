@@ -59,6 +59,13 @@ func newViolationsOf(collected collectevidence.Result, delta finalize.Delta, abs
 	return evidencedto.NewViolations(collected.Violations, delta.NewViolationIDs), len(delta.NewViolationIDs)
 }
 
+func netChange(introduced, fixed int, compared bool) int {
+	if !compared {
+		return 0
+	}
+	return introduced - fixed
+}
+
 func mapSubmitResult(res submit.Result, collected collectevidence.Result, projectName string, opts Options) Result {
 	violations, violationsCount := newViolationsOf(collected, res.Delta, opts.Absolute)
 	return Result{
@@ -80,6 +87,8 @@ func mapSubmitResult(res submit.Result, collected collectevidence.Result, projec
 			ExistingCount:           res.Delta.ExistingCount,
 			NewFingerprints:         res.Delta.NewFingerprints,
 			HasPrevious:             res.Delta.HasPrevious,
+			FindingsDelta:           netChange(res.Delta.NewCount, res.Delta.FixedCount, res.Delta.HasPrevious),
+			ViolationsDelta:         netChange(res.Delta.NewViolationsCount, res.Delta.FixedViolationsCount, res.Delta.HasArchPrevious),
 			CoverageDelta:           coverageDelta(collected.CovPercent, res.Delta.PreviousCoveragePercent, opts.Quick || collected.NoCoverageData),
 			NewViolationsCount:      res.Delta.NewViolationsCount,
 			FixedViolationsCount:    res.Delta.FixedViolationsCount,

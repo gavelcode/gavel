@@ -517,3 +517,43 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
 }
+
+func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 5, FixedCount: 2}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, 3, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, -3, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: false, NewCount: 7}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Zero(t, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: true, NewViolationsCount: 2, FixedViolationsCount: 5}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, -3, got.Delta.ViolationsDelta)
+}
+
+func TestMapSubmitResult_ViolationsDeltaIsZeroWithoutAnArchitectureBaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: false, NewViolationsCount: 2}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Zero(t, got.Delta.ViolationsDelta)
+}

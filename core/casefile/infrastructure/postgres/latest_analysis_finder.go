@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -25,7 +24,6 @@ func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.T
 		return analyses, nil
 	}
 
-	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(projectIDs)), ", ")
 	args := make([]any, 0, len(projectIDs)+1)
 	args = append(args, tenantID.UUID())
 	for _, projectID := range projectIDs {
@@ -40,7 +38,7 @@ func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.T
 		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND c.project_id IN (`+placeholders+`)
+		    WHERE c.tenant_id = ? AND c.project_id IN (`+placeholders(len(projectIDs))+`)
 		)
 		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
 		FROM latest l

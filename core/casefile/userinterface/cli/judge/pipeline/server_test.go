@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -810,4 +811,119 @@ func newTestProject(t *testing.T, repo *projectmemory.ProjectRepository) (aggreg
 		return aggregates.Project{}, fmt.Errorf("save project: %w", err)
 	}
 	return project, nil
+}
+
+type recordedEvidence struct {
+	mu     sync.Mutex
+	bodies []map[string]any
+}
+
+func (r *recordedEvidence) architecture() []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var found []map[string]any
+	for _, body := range r.bodies {
+		if body["subtype"] == "architecture" {
+			found = append(found, body)
+		}
+	}
+	return found
+}
+
+func submitWithRecordedEvidence(t *testing.T, collected collectevidence.Result) *recordedEvidence {
+	t.Helper()
+	recorded := &recordedEvidence{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/projects/{key}", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusOK, map[string]any{
+			"id": testProjectID, "key": "backend", "name": "backend",
+			"target_pattern": "//backend/...", "default_branch": "main",
+			"languages": []string{}, "created_at": "2025-01-01T00:00:00Z",
+		})
+	})
+	mux.HandleFunc("POST /api/v1/casefiles", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusCreated, map[string]any{"case_file_id": testCaseFileID})
+	})
+	mux.HandleFunc("POST /api/v1/casefiles/{id}/evidence", func(writer http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
+		recorded.mu.Lock()
+		recorded.bodies = append(recorded.bodies, body)
+		recorded.mu.Unlock()
+		writeJSON(t, writer, http.StatusCreated, map[string]any{"evidence_id": "880e8400-e29b-41d4-a716-446655440000"})
+	})
+	mux.HandleFunc("POST /api/v1/casefiles/{id}/finalize", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusOK, map[string]any{
+			"case_file_id": testCaseFileID,
+			"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2025-06-20T10:00:00Z"},
+			"counters":     map[string]any{"findings_count": 0, "coverage_percent": 0, "new_count": 0, "existing_count": 0, "resolved_count": 0, "has_tracking": false},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	deps, projectRepo := newTestDeps(t)
+	client, err := apiclient.New(srv.URL, "test-token")
+	require.NoError(t, err)
+	deps.ServerClient = client
+	project, err := newTestProject(t, projectRepo)
+	require.NoError(t, err)
+
+	_, err = RunServer(
+		context.Background(), deps, "/workspace", collected,
+		localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{Quick: true, RequireSubmit: true},
+	)
+
+	require.NoError(t, err)
+	return recorded
+}
+
+func architectureEvidence(violations ...evidencedto.Violation) *evidencedto.Evidence {
+	return &evidencedto.Evidence{
+		Subtype:      "architecture",
+		Source:       "archtest",
+		CollectedAt:  time.Now().UTC(),
+		Architecture: &evidencedto.Architecture{Violations: violations},
+	}
+}
+
+func violationsSent(t *testing.T, body map[string]any) []any {
+	t.Helper()
+	architecture, ok := body["architecture"].(map[string]any)
+	require.True(t, ok, "architecture payload missing")
+	violations, ok := architecture["violations"].([]any)
+	require.True(t, ok, "violations must be a list, even when empty")
+	return violations
+}
+
+func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t *testing.T) {
+	known := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "known"}
+	fresh := evidencedto.Violation{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "new"}
+	collected := collectevidence.Result{
+		Evidences:    []evidencedto.Evidence{minimalEvidence(), *architectureEvidence(fresh)},
+		ArchEvidence: architectureEvidence(known, fresh),
+		ArchIDs:      []string{"layer:api:domain", "layer:ui:infra"},
+	}
+
+	recorded := submitWithRecordedEvidence(t, collected)
+
+	sent := recorded.architecture()
+	require.Len(t, sent, 1)
+	assert.Len(t, violationsSent(t, sent[0]), 2)
+}
+
+func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedAndFoundNone(t *testing.T) {
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, ArchEvidence: architectureEvidence(), ArchIDs: []string{}}
+
+	recorded := submitWithRecordedEvidence(t, collected)
+
+	sent := recorded.architecture()
+	require.Len(t, sent, 1)
+	assert.Empty(t, violationsSent(t, sent[0]))
+}
+
+func TestRunServer_SendsNoArchitectureEvidenceWhenArchitectureWasNotEvaluated(t *testing.T) {
+	recorded := submitWithRecordedEvidence(t, collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}})
+
+	assert.Empty(t, recorded.architecture())
 }

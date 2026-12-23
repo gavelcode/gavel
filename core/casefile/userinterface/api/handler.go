@@ -190,9 +190,10 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		return nil, err
 	}
 	return gen.GetProjectBaseline200JSONResponse{
-		Fingerprints:    res.Fingerprints,
-		ArchitectureIds: res.ArchIDs,
-		HasPrevious:     res.HasPrevious,
+		Fingerprints:      res.Fingerprints,
+		ArchitectureIds:   res.ArchIDs,
+		ArchitectureKnown: &res.ArchKnown,
+		HasPrevious:       res.HasPrevious,
 	}, nil
 }
 

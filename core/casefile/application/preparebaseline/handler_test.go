@@ -8,9 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/classifyarch"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 func command(t *testing.T, name string) preparebaseline.Command {
@@ -84,6 +86,110 @@ func TestExecuteAdoptingAServerBaselineWithoutViolationsKeepsTheOwnOnes(t *testi
 	assert.Equal(t, []string{"arch-local"}, stored.Standing().ViolationIDs())
 }
 
+func TestExecuteAdoptingAServerBaselineThatKnowsNoViolationsReplacesTheOwnOnes(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: []string{"fp-server"}, ArchViolationsKnown: true, HasPrevious: true},
+		},
+	}
+
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	assert.Empty(t, result.Baselines[0].ArchIDs)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.True(t, stored.Standing().Violations().IsKnown())
+	assert.Empty(t, stored.Standing().ViolationIDs())
+}
+
+func TestExecuteACleanServerBaselineWinsOverALocalOneThatStillListsAViolation(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {ArchViolationsKnown: true, HasPrevious: true},
+		},
+	}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	assert.Equal(t, "server", result.Baselines[0].Source)
+	assert.Empty(t, result.Baselines[0].ArchIDs)
+}
+
+func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKnowThem(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp"}, []string{"v1", "v2"}))
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: []string{"fp"}, HasPrevious: true},
+		},
+	}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+	currentRun := []string{"v1", "v2", "v3"}
+
+	before, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, newViolations(t, currentRun, before.Baselines[0].ArchIDs))
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	failed, err := verdict.NewOutcome("fail")
+	require.NoError(t, err)
+	stored.ApplyVerdict(failed, standing.New([]string{"fp"}, standing.KnownViolations(currentRun), standing.Unmeasured()))
+	require.NoError(t, baselines.Save(context.Background(), stored))
+
+	after, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, newViolations(t, currentRun, after.Baselines[0].ArchIDs))
+}
+
+func newViolations(t *testing.T, current, previous []string) int {
+	t.Helper()
+	res, err := classifyarch.NewHandler().Execute(context.Background(), classifyarch.NewCommand(current, previous))
+	require.NoError(t, err)
+	return res.NewCount
+}
+
+func TestExecuteAdoptingAServerBaselineWithAListedViolationTakesItAsKnown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: []string{"fp-server"}, ArchViolationIDs: []string{"arch-server"}, HasPrevious: true},
+		},
+	}
+
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+
+	_, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.True(t, stored.Standing().Violations().IsKnown())
+}
+
+func TestExecuteAdoptingAServerBaselineWithoutTheFlagAndWithoutViolationsLeavesThemUnknown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+		},
+	}
+
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+
+	_, err := handler.Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.False(t, stored.Standing().Violations().IsKnown())
+}
+
 func TestExecuteAdoptingAServerBaselineWithViolationsReplacesTheOwnOnes(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
@@ -105,7 +211,7 @@ func TestExecuteAdoptingAServerBaselineWithViolationsReplacesTheOwnOnes(t *testi
 
 func TestExecuteAdoptingAServerBaselineKeepsTheOwnCoverage(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
-	own := standing.New([]string{"fp-local"}, nil, casefiletest.Measured(t, 70))
+	own := standing.New([]string{"fp-local"}, standing.UnknownViolations(), casefiletest.Measured(t, 70))
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", own)
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{

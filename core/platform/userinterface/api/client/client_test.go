@@ -306,6 +306,55 @@ func TestFetchBaseline_ReturnsData(t *testing.T) {
 	assert.True(t, baseline.HasPrevious)
 }
 
+func fetchBaselineFrom(t *testing.T, resp map[string]any) *client.Baseline {
+	t.Helper()
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(resp))
+	}))
+	t.Cleanup(testSrv.Close)
+	apiClient, err := client.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	baseline, err := apiClient.FetchBaseline(context.Background(), "core", "main")
+
+	require.NoError(t, err)
+	return baseline
+}
+
+func TestFetchBaseline_ViolationsAreKnownWhenTheFlagSaysSo(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "architecture_known": true, "has_previous": true,
+	})
+
+	assert.True(t, baseline.ArchViolationsKnown)
+	assert.Empty(t, baseline.ArchViolationIDs)
+}
+
+func TestFetchBaseline_ViolationsAreKnownWhenTheListIsNotEmpty(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{"arch-1"}, "has_previous": true,
+	})
+
+	assert.True(t, baseline.ArchViolationsKnown)
+}
+
+func TestFetchBaseline_AnOlderServerWithAnEmptyListDoesNotKnowTheViolations(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true,
+	})
+
+	assert.False(t, baseline.ArchViolationsKnown)
+}
+
+func TestFetchBaseline_AFalseFlagWithAnEmptyListDoesNotKnowTheViolations(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "architecture_known": false, "has_previous": true,
+	})
+
+	assert.False(t, baseline.ArchViolationsKnown)
+}
+
 func TestFetchBaseline_NotFound(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)

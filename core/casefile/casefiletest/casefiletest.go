@@ -37,8 +37,15 @@ func Measured(tb testing.TB, percent float64, files ...standing.FileCoverage) st
 	return coverage
 }
 
+func Violations(ids []string) standing.Violations {
+	if ids == nil {
+		return standing.UnknownViolations()
+	}
+	return standing.KnownViolations(ids)
+}
+
 func Standing(fingerprints, violationIDs []string) standing.Standing {
-	return standing.New(fingerprints, violationIDs, standing.Unmeasured())
+	return standing.New(fingerprints, Violations(violationIDs), standing.Unmeasured())
 }
 
 func SeedBaseline(tb testing.TB, repo repositories.BaselineRepository, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch string, first standing.Standing) {

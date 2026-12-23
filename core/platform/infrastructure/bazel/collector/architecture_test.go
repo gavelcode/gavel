@@ -14,15 +14,28 @@ import (
 
 var _ collectevidence.ArchitectureCollector = (*collector.BazelArchitectureCollector)(nil)
 
-func TestBazelArchitectureCollector_NoAspects_ReturnsNil(t *testing.T) {
+func TestBazelArchitectureCollector_AspectsThatReportedNothingReturnNoEvidence(t *testing.T) {
 	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{}}
 	c := collector.NewBazelArchitectureCollector(runner)
 
-	ev, docs, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+	found, docs, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, ev)
+	assert.Nil(t, found, "nothing was evaluated, so nothing may be recorded as clean")
 	assert.Empty(t, docs)
+}
+
+func TestBazelArchitectureCollector_CleanSARIFReturnsEvidenceWithoutViolations(t *testing.T) {
+	clean := []byte(`{"runs":[{"results":[]}]}`)
+	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {clean}}}
+	c := collector.NewBazelArchitectureCollector(runner)
+
+	found, docs, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	require.NotNil(t, found)
+	assert.Empty(t, found.Architecture.Violations)
+	assert.Len(t, docs, 1)
 }
 
 func TestBazelArchitectureCollector_NoArchAspectsForUnknownLanguage(t *testing.T) {

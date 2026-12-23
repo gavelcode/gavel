@@ -61,6 +61,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	return Result{
 		Fingerprints: nonNilStrings(known.Fingerprints()),
 		ArchIDs:      nonNilStrings(known.ViolationIDs()),
+		ArchKnown:    known.Violations().IsKnown(),
 		HasPrevious:  !known.IsEmpty(),
 	}, nil
 }

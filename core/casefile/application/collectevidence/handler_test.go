@@ -287,6 +287,72 @@ func TestExecute_ArchIDsCarryAllCurrentViolationsForRatchet(t *testing.T) {
 	assert.ElementsMatch(t, []string{"layer:api:domain", "layer:web:domain", "layer:ui:infra"}, result.ArchIDs)
 }
 
+func emptyArchEvidence() *evidencedto.Evidence {
+	return &evidencedto.Evidence{Subtype: "architecture", Architecture: &evidencedto.Architecture{}}
+}
+
+func TestExecute_EvaluatedArchitectureWithoutViolationsYieldsAnEmptyKnownList(t *testing.T) {
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: emptyArchEvidence()})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, nil)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.NotNil(t, result.ArchIDs)
+	assert.Empty(t, result.ArchIDs)
+	require.NotNil(t, result.ArchEvidence)
+	assert.Empty(t, result.ArchEvidence.Architecture.Violations)
+}
+
+func TestExecute_FixingEveryKnownViolationCountsAsFixed(t *testing.T) {
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: emptyArchEvidence()})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain", "layer:web:domain"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.ArchDelta.FixedCount)
+	assert.Equal(t, 0, result.ArchDelta.NewCount)
+	assert.Equal(t, 0, result.ViolationsCount)
+}
+
+func TestExecute_ArchitectureThatWasNotEvaluatedYieldsNoListAndNoEvidence(t *testing.T) {
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.ArchIDs)
+	assert.Nil(t, result.ArchEvidence)
+	assert.Equal(t, 0, result.ArchDelta.FixedCount)
+}
+
+func TestExecute_ArchEvidenceKeepsTheKnownViolationsThatTheCaseFileEvidenceDrops(t *testing.T) {
+	archEv := &evidencedto.Evidence{
+		Subtype: "architecture",
+		Architecture: &evidencedto.Architecture{
+			Violations: []evidencedto.Violation{
+				{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "forbidden"},
+				{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "forbidden"},
+			},
+		},
+	}
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{evidence: archEv})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false, false, []string{"layer:api:domain"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Len(t, result.Violations, 1, "the case file evidence carries only the new violations")
+	require.NotNil(t, result.ArchEvidence)
+	assert.Len(t, result.ArchEvidence.Architecture.Violations, 2)
+}
+
 func TestExecute_WithArchitectureNoBaselineReportsAllNew(t *testing.T) {
 	archEv := &evidencedto.Evidence{
 		Subtype: "architecture",

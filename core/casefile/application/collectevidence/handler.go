@@ -126,10 +126,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var rawLCOV []byte
 	var coverageWarning CoverageWarning
 	var tests TestOutcome
-	var archEvidence *evidencedto.Evidence
-	var archCount int
-	var archIDs []string
-	var archDelta classifyarch.Result
+	var architecture architectureOutcome
 
 	if !cmd.Quick() {
 		covPercent, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, targets, &evidences)
@@ -139,7 +136,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	}
 
-	archEvidence, archCount, archIDs, archDelta, err = h.collectArchitecture(ctx, cmd, targets, &evidences)
+	architecture, err = h.collectArchitecture(ctx, cmd, targets, &evidences)
 	if err != nil {
 		return Result{}, err
 	}
@@ -167,7 +164,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{
 		Evidences:       evidences,
 		FindingsCount:   findingsCount,
-		ViolationsCount: archCount,
+		ViolationsCount: architecture.newCount,
 		CovPercent:      covPercent,
 		NCCPercent:      nccPercent,
 		CoverageByFile:  coverageByFile,
@@ -176,9 +173,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		SARIFDocs:       sarifDocs,
 		Findings:        allFindings,
 		Fingerprints:    evidencedto.ExtractFingerprints(allFindings),
-		Violations:      evidencedto.ExtractViolations(archEvidence),
-		ArchIDs:         archIDs,
-		ArchDelta:       archDelta,
+		Violations:      evidencedto.ExtractViolations(architecture.newOnly),
+		ArchIDs:         architecture.ids,
+		ArchEvidence:    architecture.full,
+		ArchDelta:       architecture.delta,
 		BuildWarning:    buildWarning,
 		CoverageWarning: coverageWarning,
 		NoCoverageData:  !cmd.Quick() && rawLCOV == nil,
@@ -270,34 +268,44 @@ func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, er
 	return evidencedto.FileCoverageFromPerLine(perLine), nil
 }
 
-func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (*evidencedto.Evidence, int, []string, classifyarch.Result, error) {
+type architectureOutcome struct {
+	newOnly  *evidencedto.Evidence
+	full     *evidencedto.Evidence
+	newCount int
+	ids      []string
+	delta    classifyarch.Result
+}
+
+func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
 	if h.architecture == nil {
-		return nil, 0, nil, classifyarch.Result{}, nil
+		return architectureOutcome{}, nil
 	}
-	archEv, archDocs, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
+	archEv, _, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 	if err != nil {
-		return nil, 0, nil, classifyarch.Result{}, fmt.Errorf("architecture: %w", err)
+		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
-
-	_ = archDocs
-
 	if archEv == nil {
-		return nil, 0, nil, classifyarch.Result{}, nil
+		return architectureOutcome{}, nil
 	}
 
 	violations := evidencedto.ExtractViolations(archEv)
-	archIDs := evidencedto.ExtractArchIDs(violations)
-	archCount := len(violations)
-
-	if !cmd.Absolute() {
-		archCmd := classifyarch.NewCommand(archIDs, cmd.BaselineArchIDs())
-		classified, _ := h.classifyArch.Execute(ctx, archCmd)
-		archEv = evidencedto.FilterNewViolations(archEv, classified.NewIDs)
-		archCount = len(classified.NewIDs)
-		*evidences = append(*evidences, *archEv)
-		return archEv, archCount, archIDs, classified, nil
+	outcome := architectureOutcome{
+		newOnly:  archEv,
+		full:     archEv,
+		newCount: len(violations),
+		ids:      evidencedto.ExtractArchIDs(violations),
 	}
 
-	*evidences = append(*evidences, *archEv)
-	return archEv, archCount, archIDs, classifyarch.Result{}, nil
+	if !cmd.Absolute() {
+		classified, err := h.classifyArch.Execute(ctx, classifyarch.NewCommand(outcome.ids, cmd.BaselineArchIDs()))
+		if err != nil {
+			return architectureOutcome{}, fmt.Errorf("classify architecture: %w", err)
+		}
+		outcome.newOnly = evidencedto.FilterNewViolations(archEv, classified.NewIDs)
+		outcome.newCount = len(classified.NewIDs)
+		outcome.delta = classified
+	}
+
+	*evidences = append(*evidences, *outcome.newOnly)
+	return outcome, nil
 }

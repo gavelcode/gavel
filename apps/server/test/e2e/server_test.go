@@ -360,3 +360,56 @@ func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
 
 	assert.NotEqual(t, 0, exitCode)
 }
+
+type judgeDelta struct {
+	NewViolations      int `json:"new_violations_count"`
+	ExistingViolations int `json:"existing_violations_count"`
+}
+
+func judgeAgainst(t *testing.T, workspace, serverURL, token, commit string) judgeDelta {
+	t.Helper()
+	stdout, stderr, exitCode := runGavel(t, workspace,
+		"judge", "--project=api-gateway", "--commit="+commit, "--json",
+		"--server="+serverURL, "--token="+token)
+	require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+	require.NotContains(t, stderr, "server submission failed")
+
+	var parsed struct {
+		Projects []struct {
+			Delta *judgeDelta `json:"delta"`
+		} `json:"projects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "stdout: %s", stdout)
+	require.Len(t, parsed.Projects, 1)
+	require.NotNil(t, parsed.Projects[0].Delta, "judge should report a delta; stdout: %s", stdout)
+	return *parsed.Projects[0].Delta
+}
+
+func TestServer_ArchitectureViolationsAreKnownToTheServerBaseline(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueToken(t, srv.URL)
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	first := judgeAgainst(t, workspace, srv.URL, token, "aaa111")
+	require.Positive(t, first.NewViolations+first.ExistingViolations, "the example must have architecture violations for this test to mean anything")
+	second := judgeAgainst(t, workspace, srv.URL, token, "bbb222")
+
+	assert.Equal(t, 0, second.NewViolations, "a violation recorded by the first run is not new in the second")
+	assert.Equal(t, first.NewViolations+first.ExistingViolations, second.ExistingViolations,
+		"the second run knows every violation the first run saw")
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/projects/api-gateway/baseline", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var baseline struct {
+		ArchitectureIDs   []string `json:"architecture_ids"`
+		ArchitectureKnown bool     `json:"architecture_known"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&baseline))
+	assert.True(t, baseline.ArchitectureKnown, "the server baseline records the architecture violations")
+	assert.Len(t, baseline.ArchitectureIDs, first.NewViolations+first.ExistingViolations)
+}

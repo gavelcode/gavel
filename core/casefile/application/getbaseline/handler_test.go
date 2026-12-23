@@ -67,6 +67,63 @@ func TestExecuteReturnsBaseline(t *testing.T) {
 	assert.True(t, res.HasPrevious)
 }
 
+func TestExecuteReportsKnownViolationsAsKnown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{"a1"}))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselines)
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.True(t, res.ArchKnown)
+}
+
+func TestExecuteReportsAnEvaluatedEmptyListAsKnown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, []string{}))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselines)
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, res.ArchIDs)
+	assert.True(t, res.ArchKnown)
+}
+
+func TestExecuteACleanBaselineWithKnownViolationsHasAPrevious(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing(nil, []string{}))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselines)
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.True(t, res.HasPrevious)
+	assert.True(t, res.ArchKnown)
+	assert.Equal(t, []string{}, res.ArchIDs)
+}
+
+func TestExecuteReportsUnknownViolationsAsNotKnown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, nil))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselines)
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, res.ArchIDs)
+	assert.False(t, res.ArchKnown)
+}
+
+func TestExecuteWithoutABaselineDoesNotKnowTheViolations(t *testing.T) {
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, casefiletest.NewBaselines())
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.False(t, res.ArchKnown)
+}
+
 func TestExecuteProjectNotFound(t *testing.T) {
 	policies := &fakePolicies{t: t, defaultBranch: "main", err: failure.New("not found", failure.NotFound)}
 	handler := getbaseline.NewHandler(policies, casefiletest.NewBaselines())

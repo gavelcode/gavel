@@ -712,6 +712,7 @@ export interface components {
         Baseline: {
             fingerprints: string[];
             architecture_ids: string[];
+            architecture_known?: boolean;
             has_previous: boolean;
         };
         FinalizeCaseFileRequest: {

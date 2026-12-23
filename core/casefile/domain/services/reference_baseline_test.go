@@ -51,7 +51,7 @@ func branchOf(t *testing.T, name string) casefilevo.Branch {
 
 func storedOn(t *testing.T, branch, fingerprint string) baseline.Baseline {
 	t.Helper()
-	seeded, err := baseline.Seed(testTenant, testProject, branchOf(t, branch), standing.New([]string{fingerprint}, nil, standing.Unmeasured()))
+	seeded, err := baseline.Seed(testTenant, testProject, branchOf(t, branch), standing.New([]string{fingerprint}, standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, err)
 	return seeded
 }

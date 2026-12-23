@@ -7,26 +7,28 @@ import (
 
 type Standing struct {
 	fingerprints []string
-	violationIDs []string
+	violations   Violations
 	coverage     Coverage
 }
 
-func New(fingerprints, violationIDs []string, coverage Coverage) Standing {
+func New(fingerprints []string, violations Violations, coverage Coverage) Standing {
 	return Standing{
 		fingerprints: sortedUnique(fingerprints),
-		violationIDs: sortedUnique(violationIDs),
+		violations:   violations,
 		coverage:     coverage,
 	}
 }
 
 func (standing Standing) Fingerprints() []string { return copyStrings(standing.fingerprints) }
 
-func (standing Standing) ViolationIDs() []string { return copyStrings(standing.violationIDs) }
+func (standing Standing) ViolationIDs() []string { return standing.violations.IDs() }
+
+func (standing Standing) Violations() Violations { return standing.violations }
 
 func (standing Standing) Coverage() Coverage { return standing.coverage }
 
 func (standing Standing) IsEmpty() bool {
-	return len(standing.fingerprints) == 0 && len(standing.violationIDs) == 0 && !standing.coverage.IsMeasured()
+	return len(standing.fingerprints) == 0 && !standing.violations.IsKnown() && !standing.coverage.IsMeasured()
 }
 
 func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
@@ -35,18 +37,18 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 	}
 	return Standing{
 		fingerprints: standing.fingerprints,
-		violationIDs: standing.violationIDs,
+		violations:   standing.violations,
 		coverage:     previous.coverage,
 	}
 }
 
 func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
-	if len(standing.violationIDs) > 0 {
+	if standing.violations.IsKnown() {
 		return standing
 	}
 	return Standing{
 		fingerprints: standing.fingerprints,
-		violationIDs: previous.violationIDs,
+		violations:   previous.violations,
 		coverage:     standing.coverage,
 	}
 }
@@ -54,7 +56,7 @@ func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
 func (standing Standing) RetainingOnly(current Standing) Standing {
 	return Standing{
 		fingerprints: intersection(standing.fingerprints, current.fingerprints),
-		violationIDs: intersection(standing.violationIDs, current.violationIDs),
+		violations:   standing.violations.retainingOnly(current.violations),
 		coverage:     standing.coverage,
 	}
 }

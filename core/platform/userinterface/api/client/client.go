@@ -195,7 +195,9 @@ func (c *Client) finalizeCaseFileWithBody(ctx context.Context, caseFileID string
 type Baseline struct {
 	Fingerprints     []string
 	ArchViolationIDs []string
-	HasPrevious      bool
+
+	ArchViolationsKnown bool
+	HasPrevious         bool
 }
 
 func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*Baseline, error) {
@@ -207,11 +209,13 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
 	}
-	b := resp.JSON200
+	payload := resp.JSON200
+	flagged := payload.ArchitectureKnown != nil && *payload.ArchitectureKnown
 	return &Baseline{
-		Fingerprints:     b.Fingerprints,
-		ArchViolationIDs: b.ArchitectureIds,
-		HasPrevious:      b.HasPrevious,
+		Fingerprints:        payload.Fingerprints,
+		ArchViolationIDs:    payload.ArchitectureIds,
+		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
+		HasPrevious:         payload.HasPrevious,
 	}, nil
 }
 

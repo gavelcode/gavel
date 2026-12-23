@@ -17,6 +17,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/judge"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefile "github.com/usegavel/gavel/core/casefile/userinterface/api"
@@ -986,6 +988,47 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	require.True(t, ok, "expected 200, got %T", resp)
 	assert.NotNil(t, jsonResp.Fingerprints)
 	assert.NotNil(t, jsonResp.ArchitectureIds)
+}
+
+func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectBaseline200JSONResponse {
+	t.Helper()
+	projRepo := memproject.NewProjectRepository()
+	project := seedProject(t, projRepo)
+	baselines := memcf.NewBaselineRepository()
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	casefiletest.SeedBaseline(t, baselines, tenantID, project.ID(), "main", stored)
+	byKeyFinder := &fakeBaselineFinder{detail: &projectview.ProjectDetail{
+		ID:            project.ID().String(),
+		Key:           "core",
+		DefaultBranch: "main",
+	}}
+	handler := casefile.New(casefile.Deps{
+		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselines),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+
+	resp, err := handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: "core"})
+
+	require.NoError(t, err)
+	jsonResp, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	return jsonResp
+}
+
+func TestGetProjectBaseline_ReportsTheKnownViolationsAsKnown(t *testing.T) {
+	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, []string{}))
+
+	require.NotNil(t, jsonResp.ArchitectureKnown)
+	assert.True(t, *jsonResp.ArchitectureKnown)
+}
+
+func TestGetProjectBaseline_ReportsTheUnknownViolationsAsNotKnown(t *testing.T) {
+	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, nil))
+
+	require.NotNil(t, jsonResp.ArchitectureKnown)
+	assert.False(t, *jsonResp.ArchitectureKnown)
 }
 
 func TestGetProjectBaseline_WithBranchParam(t *testing.T) {

@@ -37,7 +37,7 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	if err != nil {
 		return fmt.Errorf("marshal fingerprints: %w", err)
 	}
-	violations, err := json.Marshal(toSave.Standing().ViolationIDs())
+	violations, err := violationsColumn(toSave.Standing().Violations())
 	if err != nil {
 		return fmt.Errorf("marshal arch ids: %w", err)
 	}
@@ -53,13 +53,13 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (project_id, branch) DO NOTHING
 		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
-			string(fingerprints), string(violations), percent, byFile)
+			string(fingerprints), violations, percent, byFile)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE project_baselines
 			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, version = version + 1
 			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
-		`, string(fingerprints), string(violations), percent, byFile,
+		`, string(fingerprints), violations, percent, byFile,
 			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
 	}
 	if err != nil {
@@ -96,9 +96,9 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 	if err := json.Unmarshal([]byte(fingerprintsJSON), &fingerprints); err != nil {
 		return baseline.Baseline{}, fmt.Errorf("unmarshal fingerprints: %w", err)
 	}
-	var violations []string
-	if err := json.Unmarshal([]byte(violationsJSON), &violations); err != nil {
-		return baseline.Baseline{}, fmt.Errorf("unmarshal arch ids: %w", err)
+	violations, err := violationsFrom(violationsJSON)
+	if err != nil {
+		return baseline.Baseline{}, err
 	}
 	coverage, err := coverageFrom(percent, byFileJSON)
 	if err != nil {
@@ -109,6 +109,32 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 		return baseline.Baseline{}, fmt.Errorf("reconstitute baseline: %w", err)
 	}
 	return stored, nil
+}
+
+func violationsColumn(violations standing.Violations) (string, error) {
+	if !violations.IsKnown() {
+		return "null", nil
+	}
+	ids := violations.IDs()
+	if ids == nil {
+		ids = []string{}
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return "", fmt.Errorf("marshal arch ids: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func violationsFrom(column string) (standing.Violations, error) {
+	var ids []string
+	if err := json.Unmarshal([]byte(column), &ids); err != nil {
+		return standing.Violations{}, fmt.Errorf("unmarshal arch ids: %w", err)
+	}
+	if ids == nil {
+		return standing.UnknownViolations(), nil
+	}
+	return standing.KnownViolations(ids), nil
 }
 
 func coverageColumns(coverage standing.Coverage) (*float64, *string, error) {

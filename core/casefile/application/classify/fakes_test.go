@@ -15,5 +15,5 @@ var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-2222
 
 func seedBaseline(t *testing.T, repo *casefiletest.Baselines, projectID projectvo.ProjectID, branch string, fingerprints ...string) {
 	t.Helper()
-	casefiletest.SeedBaseline(t, repo, testTenant, projectID, branch, standing.New(fingerprints, nil, standing.Unmeasured()))
+	casefiletest.SeedBaseline(t, repo, testTenant, projectID, branch, standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured()))
 }

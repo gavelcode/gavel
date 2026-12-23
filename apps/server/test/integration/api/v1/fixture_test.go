@@ -127,12 +127,12 @@ func newTestFixture(t *testing.T) *testFixture {
 	changePwH := iamchangepw.NewHandler(users, sessions, hasher)
 	issueTokenH := iamissuetoken.NewHandler(users, tokens, secrets)
 	revokeTokenH := iamrevoketoken.NewHandler(tokens)
-	listTokensH := iamlistmytokens.NewHandler(tokens)
+	limits := &limitRecorder{}
+	listTokensH := iamlistmytokens.NewHandler(newLimitedTokenFinder(memiam.NewAPITokenFinder(tokens), limits))
 	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
 	resolveH := iamresolveprincipal.NewHandler(users, sessions, tokens)
 
 	clock := func() time.Time { return testNow }
-	limits := &limitRecorder{}
 	gsStore := newGavelspaceStore(clock)
 	gsStore.limits = limits
 	gsCreateH := gscreate.NewHandler(gsStore)

@@ -129,9 +129,6 @@ func (r *stubTokenRepo) ByID(_ context.Context, _ apitokenvo.APITokenID) (apitok
 func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return apitoken.APIToken{}, nil
 }
-func (r *stubTokenRepo) ListByUser(_ context.Context, _ uservo.UserID) ([]apitoken.APIToken, error) {
-	return nil, nil
-}
 
 type stubSecrets struct {
 	secret apitokenvo.Secret

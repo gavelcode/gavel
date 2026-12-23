@@ -1,0 +1,103 @@
+package iam_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/iam/application/listmytokens"
+	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/iam/iamtest"
+	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+)
+
+func saveToken(t *testing.T, repo *memiam.APITokenRepository, owner uservo.UserID, name string, createdAt time.Time) apitoken.APIToken {
+	t.Helper()
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	token, err := apitoken.NewAPIToken(secret, tenantvo.NewTenantID(uuid.New()), owner, iamtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeRead}, createdAt, time.Time{})
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), token))
+	return token
+}
+
+func TestAPITokenFinderListsOnlyTheTokensOfTheUserNewestFirst(t *testing.T) {
+	repo := memiam.NewAPITokenRepository()
+	finder := memiam.NewAPITokenFinder(repo)
+	owner := uservo.NewUserID(uuid.New())
+	saveToken(t, repo, owner, "oldest", testTime)
+	saveToken(t, repo, owner, "newest", testTime.Add(2*time.Minute))
+	saveToken(t, repo, owner, "middle", testTime.Add(time.Minute))
+	saveToken(t, repo, uservo.NewUserID(uuid.New()), "someone-else", testTime.Add(time.Hour))
+
+	records, total, err := finder.ListOfUser(context.Background(), owner, 50, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, total)
+	require.Len(t, records, 3)
+	assert.Equal(t, []string{"newest", "middle", "oldest"}, []string{records[0].Name, records[1].Name, records[2].Name})
+}
+
+func TestAPITokenFinderPagesWithoutRepeatsOrGapsWhenTokensShareCreatedAt(t *testing.T) {
+	repo := memiam.NewAPITokenRepository()
+	finder := memiam.NewAPITokenFinder(repo)
+	owner := uservo.NewUserID(uuid.New())
+	for i := 0; i < 5; i++ {
+		saveToken(t, repo, owner, fmt.Sprintf("token-%d", i), testTime)
+	}
+
+	seen := map[string]bool{}
+	for offset := 0; offset < 6; offset += 2 {
+		records, total, err := finder.ListOfUser(context.Background(), owner, 2, offset)
+		require.NoError(t, err)
+		assert.Equal(t, 5, total)
+		for _, record := range records {
+			assert.False(t, seen[record.ID], "repeated %s", record.ID)
+			seen[record.ID] = true
+		}
+	}
+	assert.Len(t, seen, 5)
+}
+
+func TestAPITokenFinderReturnsNothingPastTheEnd(t *testing.T) {
+	repo := memiam.NewAPITokenRepository()
+	owner := uservo.NewUserID(uuid.New())
+	saveToken(t, repo, owner, "only", testTime)
+
+	records, total, err := memiam.NewAPITokenFinder(repo).ListOfUser(context.Background(), owner, 10, 5)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	assert.Empty(t, records)
+}
+
+func TestAPITokenFinderReportsWhatIsStored(t *testing.T) {
+	repo := memiam.NewAPITokenRepository()
+	owner := uservo.NewUserID(uuid.New())
+	token := saveToken(t, repo, owner, "ci-bot", testTime)
+	require.NoError(t, token.TouchUsed(testTime.Add(time.Minute)))
+	require.NoError(t, token.Revoke(testTime.Add(2*time.Minute)))
+	require.NoError(t, repo.Save(context.Background(), token))
+
+	records, _, err := memiam.NewAPITokenFinder(repo).ListOfUser(context.Background(), owner, 10, 0)
+
+	require.NoError(t, err)
+	require.Len(t, records, 1)
+	assert.Equal(t, listmytokens.TokenRecord{
+		ID:         token.ID().String(),
+		Name:       "ci-bot",
+		Prefix:     token.TokenPrefix(),
+		Scopes:     []string{"read"},
+		CreatedAt:  testTime,
+		LastUsedAt: testTime.Add(time.Minute),
+		Revoked:    true,
+	}, records[0])
+}

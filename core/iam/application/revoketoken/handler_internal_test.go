@@ -76,6 +76,3 @@ func (r *stubTokenRepo) ByID(_ context.Context, _ apitokenvo.APITokenID) (apitok
 func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) (apitoken.APIToken, error) {
 	return r.token, nil
 }
-func (r *stubTokenRepo) ListByUser(_ context.Context, _ user.UserID) ([]apitoken.APIToken, error) {
-	return nil, nil
-}

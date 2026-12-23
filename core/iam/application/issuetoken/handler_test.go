@@ -154,7 +154,7 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 
 				_, err = issuetoken.NewHandler(users, tokens, memiam.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
 
-				saved, listErr := tokens.ListByUser(context.Background(), foundUser.ID())
+				saved, _, listErr := memiam.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
 				require.NoError(t, listErr)
 				if slices.Contains(granted[role.String()], scope.String()) {
 					require.NoError(t, err)

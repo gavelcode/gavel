@@ -1,16 +1,11 @@
 import { request } from "@/shared/api/client";
-import { v1Path } from "@/shared/api/types";
+import { listResource, type ListOptions } from "@/shared/api/pagination";
+import { v1Path, type PaginatedResponse } from "@/shared/api/types";
 import type { Token, CreateTokenResult } from "./model";
 import { type TokenDTO, type CreateTokenDTO, toToken, toCreateTokenResult } from "./mappers";
 
-interface TokenListWire {
-  items: TokenDTO[];
-  next_cursor: string | null;
-}
-
-export async function listTokens(): Promise<Token[]> {
-  const wire = await request<TokenListWire>(v1Path("/me/tokens"));
-  return wire.items.map(toToken);
+export async function listTokens(options: ListOptions = {}): Promise<PaginatedResponse<Token>> {
+  return listResource<TokenDTO, Token>({ subpath: "/me/tokens" }, toToken, options);
 }
 
 export async function createToken(

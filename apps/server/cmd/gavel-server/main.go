@@ -290,7 +290,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	createUserH := iamcreateuser.NewHandler(tenantRepo, userRepo, hasher)
 	issueTokenH := iamissuetoken.NewHandler(userRepo, tokenRepo, secrets)
 	revokeTokenH := iamrevoketoken.NewHandler(tokenRepo)
-	listTokensH := iamlistmytokens.NewHandler(tokenRepo)
+	listTokensH := iamlistmytokens.NewHandler(pgiam.NewAPITokenFinder(dbConn))
 	resolveH := iamresolveprincipal.NewHandler(userRepo, sessionRepo, tokenRepo)
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}

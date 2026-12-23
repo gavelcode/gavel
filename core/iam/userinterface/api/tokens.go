@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -15,26 +16,27 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
-func (h *Handler) ListMyTokens(ctx context.Context, _ gen.ListMyTokensRequestObject) (gen.ListMyTokensResponseObject, error) {
+func (h *Handler) ListMyTokens(ctx context.Context, req gen.ListMyTokensRequestObject) (gen.ListMyTokensResponseObject, error) {
 	principal, ok := auth.PrincipalFromContext(ctx)
 	if !ok {
 		return gen.ListMyTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	q, err := listmytokens.NewQuery(principal.UserID, h.deps.Now())
+	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	q, err := listmytokens.NewQuery(principal.UserID, h.deps.Now(), limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the query of my tokens: %w", err)
 	}
 	res, err := h.deps.ListMyTokens.Execute(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list my tokens: %w", err)
 	}
 
 	items := make([]gen.TokenSummary, 0, len(res.Tokens))
 	for _, t := range res.Tokens {
 		items = append(items, tokenSummaryFromView(t))
 	}
-	return gen.ListMyTokens200JSONResponse{Items: items, NextCursor: nil}, nil
+	return gen.ListMyTokens200JSONResponse{Items: items, NextCursor: httpx.NextCursor(offset+len(items), res.Total)}, nil
 }
 
 func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenRequestObject) (gen.CreateMyTokenResponseObject, error) {

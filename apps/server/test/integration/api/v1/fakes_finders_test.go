@@ -10,7 +10,9 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
@@ -422,4 +424,22 @@ func (r *limitRecorder) seen() []int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]int(nil), r.limits...)
+}
+
+type limitedTokenFinder struct {
+	inner  iamlistmytokens.Finder
+	limits *limitRecorder
+}
+
+func newLimitedTokenFinder(inner iamlistmytokens.Finder, limits *limitRecorder) *limitedTokenFinder {
+	return &limitedTokenFinder{inner: inner, limits: limits}
+}
+
+func (f *limitedTokenFinder) ListOfUser(ctx context.Context, userID user.UserID, limit, offset int) ([]iamlistmytokens.TokenRecord, int, error) {
+	f.limits.record(limit)
+	records, total, err := f.inner.ListOfUser(ctx, userID, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list the tokens of the user: %w", err)
+	}
+	return records, total, nil
 }

@@ -196,7 +196,6 @@ func exampleRequestPath(path string) string {
 func TestEveryListOfTheContractCapsTheLimitItSendsToItsFinder(t *testing.T) {
 	operations := operationsDeclaringLimit(t)
 	require.GreaterOrEqual(t, len(operations), 8)
-	notPaged := map[string]bool{"listMyTokens": true}
 
 	for _, operation := range operations {
 		t.Run(operation.id, func(t *testing.T) {
@@ -210,9 +209,7 @@ func TestEveryListOfTheContractCapsTheLimitItSendsToItsFinder(t *testing.T) {
 			require.Less(t, res.Code, http.StatusInternalServerError, res.Body.String())
 
 			seen := fixture.limits.seen()
-			if !notPaged[operation.id] {
-				require.NotEmpty(t, seen, "%s never reached a finder: %d %s", operation.id, res.Code, res.Body.String())
-			}
+			require.NotEmpty(t, seen, "%s never reached a finder: %d %s", operation.id, res.Code, res.Body.String())
 			for _, limit := range seen {
 				require.LessOrEqual(t, limit, contractMaxLimit, operation.id)
 			}

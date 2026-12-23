@@ -76,30 +76,6 @@ func (r *APITokenRepo) ByTokenHash(ctx context.Context, hash apitokenvo.SecretHa
 	return r.scanOne(ctx, `WHERE token_hash = ?`, hash.String())
 }
 
-func (r *APITokenRepo) ListByUser(ctx context.Context, userID user.UserID) ([]apitoken.APIToken, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, tenant_id, user_id, name, token_hash, token_prefix,
-		       scopes, created_at, expires_at, last_used_at, is_revoked
-		FROM iam_api_tokens
-		WHERE user_id = ?
-		ORDER BY created_at DESC
-	`, userID.UUID())
-	if err != nil {
-		return nil, fmt.Errorf("list tokens by user: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []apitoken.APIToken
-	for rows.Next() {
-		tok, err := r.scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, tok)
-	}
-	return out, rows.Err()
-}
-
 func (r *APITokenRepo) scanOne(ctx context.Context, where string, args ...any) (apitoken.APIToken, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, tenant_id, user_id, name, token_hash, token_prefix,

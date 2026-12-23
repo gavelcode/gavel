@@ -2,6 +2,8 @@ package listmytokens_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,50 +12,144 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 )
 
-var (
-	testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
-)
+var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-const validSecret = "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+func record(id string) listmytokens.TokenRecord {
+	return listmytokens.TokenRecord{
+		ID:        id,
+		Name:      "ci-bot",
+		Prefix:    "gav_AAAA",
+		Scopes:    []string{"read", "ingest"},
+		CreatedAt: testTime.Add(-time.Hour),
+	}
+}
 
-func TestExecuteReturnsUserTokens(t *testing.T) {
-	tokens := memiam.NewAPITokenRepository()
-	tenantID := tenant.NewTenantID(uuid.New())
+func execute(t *testing.T, finder *fakeFinder, userID string, limit, offset int) (listmytokens.Result, error) {
+	t.Helper()
+	query, err := listmytokens.NewQuery(userID, testTime, limit, offset)
+	require.NoError(t, err)
+	result, err := listmytokens.NewHandler(finder).Execute(context.Background(), query)
+	if err != nil {
+		return listmytokens.Result{}, fmt.Errorf("execute the query: %w", err)
+	}
+	return result, nil
+}
+
+func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
+	assert.Panics(t, func() { listmytokens.NewHandler(nil) })
+}
+
+func TestExecutePassesTheUserTheLimitAndTheOffsetToTheFinder(t *testing.T) {
+	finder := &fakeFinder{}
 	userID := user.NewUserID(uuid.New())
-	secret, _ := apitokenvo.NewSecret(validSecret)
 
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, testTime.Add(time.Hour))
-	require.NoError(t, err)
-	tok.ClearEvents()
-	require.NoError(t, tokens.Save(context.Background(), tok))
+	_, err := execute(t, finder, userID.String(), 25, 50)
 
-	q, err := listmytokens.NewQuery(userID.String(), testTime.Add(10*time.Minute))
 	require.NoError(t, err)
-	res, err := listmytokens.NewHandler(tokens).Execute(context.Background(), q)
+	assert.Equal(t, userID, finder.userID)
+	assert.Equal(t, 25, finder.limit)
+	assert.Equal(t, 50, finder.offset)
+}
+
+func TestExecuteReturnsTheRecordsAndTheTotal(t *testing.T) {
+	finder := &fakeFinder{records: []listmytokens.TokenRecord{record("t-1"), record("t-2")}, total: 7}
+
+	res, err := execute(t, finder, uuid.NewString(), 2, 0)
+
 	require.NoError(t, err)
-	require.Len(t, res.Tokens, 1)
-	s := res.Tokens[0]
-	assert.Equal(t, tok.ID().String(), s.ID)
-	assert.Equal(t, "ci-bot", s.Name)
-	assert.Equal(t, []string{"read"}, s.Scopes)
-	assert.False(t, s.IsRevoked)
-	assert.False(t, s.IsExpired)
+	assert.Equal(t, 7, res.Total)
+	require.Len(t, res.Tokens, 2)
+	assert.Equal(t, "t-1", res.Tokens[0].ID)
+	assert.Equal(t, "ci-bot", res.Tokens[0].Name)
+	assert.Equal(t, "gav_AAAA", res.Tokens[0].Prefix)
+	assert.Equal(t, []string{"read", "ingest"}, res.Tokens[0].Scopes)
+	assert.Equal(t, testTime.Add(-time.Hour), res.Tokens[0].CreatedAt)
+	assert.Nil(t, res.Tokens[0].LastUsedAt)
+	assert.Nil(t, res.Tokens[0].ExpiresAt)
+	assert.False(t, res.Tokens[0].IsRevoked)
+	assert.False(t, res.Tokens[0].IsExpired)
+}
+
+func TestExecuteReturnsNoTokensForAnEmptyPage(t *testing.T) {
+	res, err := execute(t, &fakeFinder{}, uuid.NewString(), 50, 0)
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.Tokens)
+	assert.Empty(t, res.Tokens)
+	assert.Zero(t, res.Total)
+}
+
+func TestExecuteFillsLastUsedAtAndExpiresAtWhenSet(t *testing.T) {
+	rec := record("t-1")
+	rec.LastUsedAt = testTime.Add(-time.Minute)
+	rec.ExpiresAt = testTime.Add(24 * time.Hour)
+
+	res, err := execute(t, &fakeFinder{records: []listmytokens.TokenRecord{rec}, total: 1}, uuid.NewString(), 50, 0)
+
+	require.NoError(t, err)
+	require.NotNil(t, res.Tokens[0].LastUsedAt)
+	assert.Equal(t, rec.LastUsedAt, *res.Tokens[0].LastUsedAt)
+	require.NotNil(t, res.Tokens[0].ExpiresAt)
+	assert.Equal(t, rec.ExpiresAt, *res.Tokens[0].ExpiresAt)
+	assert.False(t, res.Tokens[0].IsExpired)
+}
+
+func TestExecuteFlagsExpiredAndRevokedTokens(t *testing.T) {
+	expired := record("expired")
+	expired.ExpiresAt = testTime
+	revoked := record("revoked")
+	revoked.Revoked = true
+	live := record("live")
+	live.ExpiresAt = testTime.Add(time.Second)
+
+	res, err := execute(t, &fakeFinder{records: []listmytokens.TokenRecord{expired, revoked, live}, total: 3}, uuid.NewString(), 50, 0)
+
+	require.NoError(t, err)
+	assert.True(t, res.Tokens[0].IsExpired)
+	assert.False(t, res.Tokens[0].IsRevoked)
+	assert.True(t, res.Tokens[1].IsExpired)
+	assert.True(t, res.Tokens[1].IsRevoked)
+	assert.False(t, res.Tokens[2].IsExpired)
+}
+
+func TestExecuteSaysWhatItWasDoingWhenTheFinderFails(t *testing.T) {
+	cause := errors.New("db broken")
+
+	_, err := execute(t, &fakeFinder{err: cause}, uuid.NewString(), 50, 0)
+
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "list the tokens of the user")
+}
+
+func TestExecuteKeepsTheKindOfAnInvalidUserID(t *testing.T) {
+	_, err := execute(t, &fakeFinder{}, "not-a-uuid", 50, 0)
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, user.ErrInvalidUser)
 }
 
 func TestNewQueryRejectsInvalidInputs(t *testing.T) {
-	_, err := listmytokens.NewQuery("", testTime)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, listmytokens.ErrInvalidQuery)
+	tests := []struct {
+		name   string
+		userID string
+		now    time.Time
+		limit  int
+		offset int
+	}{
+		{name: "empty user", userID: "", now: testTime, limit: 50},
+		{name: "zero now", userID: "u-1", now: time.Time{}, limit: 50},
+		{name: "zero limit", userID: "u-1", now: testTime, limit: 0},
+		{name: "negative limit", userID: "u-1", now: testTime, limit: -1},
+		{name: "negative offset", userID: "u-1", now: testTime, limit: 50, offset: -1},
+	}
 
-	_, err = listmytokens.NewQuery("u-1", time.Time{})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, listmytokens.ErrInvalidQuery)
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := listmytokens.NewQuery(tcase.userID, tcase.now, tcase.limit, tcase.offset)
+			assert.ErrorIs(t, err, listmytokens.ErrInvalidQuery)
+		})
+	}
 }

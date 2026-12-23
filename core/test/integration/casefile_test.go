@@ -146,9 +146,7 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	_, err = ingestH.Execute(context.Background(), ingestCmd)
 	require.NoError(t, err)
 
-	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID,
-		finalize.WithReported(finalize.Reported{Tests: "failed"}),
-	)
+	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "failed"})
 	require.NoError(t, err)
 	result, err := finalizeH.Execute(context.Background(), finalizeCmd)
 	require.NoError(t, err)
@@ -207,7 +205,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
-	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), result.CaseFileID)
+	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), result.CaseFileID, finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = finalizeH.Execute(context.Background(), finalizeCmd)
@@ -240,12 +238,7 @@ func mustSubmitCommand(
 	quick, absolute bool,
 ) submit.Command {
 	t.Helper()
-	cmd, err := submit.NewCommand(
-		tenant.LocalTenantID.String(), projectID, commitSHA, branch,
-		evidences,
-		nil, quick, absolute,
-		time.Now().UTC(),
-	)
+	cmd, err := submit.NewCommand(tenant.LocalTenantID.String(), projectID, commitSHA, branch, evidences, finalize.Reported{Tests: "not_run"}, nil, quick, absolute, time.Now().UTC())
 	require.NoError(t, err)
 	return cmd
 }

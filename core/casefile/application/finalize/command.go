@@ -23,22 +23,22 @@ type Command struct {
 	noBaselineUpdate bool
 	fileCoverage     []standing.FileCoverage
 	circumstance     circumstances.Circumstances
-	reportErr        error
 }
 
-func NewCommand(tenantID, caseFileID string, opts ...Option) (Command, error) {
+func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
 	if strings.TrimSpace(caseFileID) == "" {
 		return Command{}, fmt.Errorf("%w: caseFileID must not be empty", ErrInvalidCommand)
 	}
-	cmd := Command{tenantID: tenantID, caseFileID: caseFileID, circumstance: circumstances.New()}
+	circumstance, err := circumstancesOf(reported)
+	if err != nil {
+		return Command{}, err
+	}
+	cmd := Command{tenantID: tenantID, caseFileID: caseFileID, circumstance: circumstance}
 	for _, opt := range opts {
 		opt(&cmd)
-	}
-	if cmd.reportErr != nil {
-		return Command{}, cmd.reportErr
 	}
 	return cmd, nil
 }
@@ -59,17 +59,6 @@ func WithoutBaselineUpdate(skip bool) Option {
 
 func WithFileCoverage(fc []standing.FileCoverage) Option {
 	return func(c *Command) { c.fileCoverage = fc }
-}
-
-func WithReported(reported Reported) Option {
-	return func(cmd *Command) {
-		circumstance, err := circumstancesOf(reported)
-		if err != nil {
-			cmd.reportErr = err
-			return
-		}
-		cmd.circumstance = circumstance
-	}
 }
 
 func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {

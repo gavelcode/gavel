@@ -53,13 +53,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	finalizeOpts := []finalize.Option{
-		finalize.WithReported(cmd.Reported()),
 		finalize.WithFileCoverage(toFileCoverage(cmd.FileCoverage())),
 		finalize.WithQuick(cmd.Quick()),
 		finalize.WithAbsolute(cmd.Absolute()),
 		finalize.WithoutBaselineUpdate(cmd.NoBaselineUpdate()),
 	}
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, finalizeOpts...)
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalizeOpts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}

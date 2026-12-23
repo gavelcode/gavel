@@ -58,8 +58,7 @@ func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.
 		require.NoError(t, caseFile.AddEvidence(item, time.Now().UTC()))
 	}
 	require.NoError(t, s.caseFiles.Save(context.Background(), caseFile))
-	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(),
-		finalize.WithReported(finalize.Reported{Tests: "passed"}))
+	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(), finalize.Reported{Tests: "passed"})
 	require.NoError(t, err)
 	result, err := s.finalize.Execute(context.Background(), cmd)
 	require.NoError(t, err)

@@ -9,6 +9,6 @@ import (
 )
 
 func TestNewCommandRejectsEmptyCaseFileID(t *testing.T) {
-	_, err := finalize.NewCommand(testTenant.String(), "")
+	_, err := finalize.NewCommand(testTenant.String(), "", finalize.Reported{Tests: "not_run"})
 	assert.ErrorIs(t, err, finalize.ErrInvalidCommand)
 }

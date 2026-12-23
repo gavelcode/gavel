@@ -25,7 +25,7 @@ func gatedProject(t *testing.T, env *environment) projectagg.Project {
 
 func executeOn(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseFileID string, opts ...finalize.Option) (finalize.Result, error) {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), caseFileID, opts...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseFileID, finalize.Reported{Tests: "not_run"}, opts...)
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	if err != nil {

@@ -75,7 +75,6 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 
 func (h *Handler) currentStanding(ctx context.Context, observed standing.Standing, cmd Command) standing.Standing {
 	percent, measured := observed.Coverage().Percent()
-	measured = measured || len(cmd.FileCoverage()) > 0
 	if _, gap := cmd.circumstances().CoverageGap(); cmd.Quick() || gap || !measured {
 		return standing.New(observed.Fingerprints(), observed.Violations(), standing.Unmeasured())
 	}

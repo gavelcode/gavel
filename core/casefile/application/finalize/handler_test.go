@@ -63,7 +63,7 @@ func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -91,7 +91,7 @@ func TestExecuteSurfacesPreviousCoverageFromBaseline(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -117,7 +117,7 @@ func TestExecuteDeltaEmptyWhenNoBaseline(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -142,7 +142,7 @@ func TestExecuteUpdatesBaselineWhenVerdictPasses(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -170,9 +170,7 @@ func TestExecuteWithoutBaselineUpdateSkipsPersistButKeepsDelta(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithoutBaselineUpdate(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithoutBaselineUpdate(true))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -198,7 +196,7 @@ func TestExecuteSeedsBaselineOnFirstFailure(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -229,7 +227,7 @@ func TestExecuteRatchetsBaselineWhenVerdictFails(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -272,9 +270,7 @@ func TestExecuteQuickUpdatesArchBaselineLikeFingerprints(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithQuick(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -299,9 +295,7 @@ func TestExecuteQuickRatchetsArchBaselineLikeFingerprintsWhenVerdictFails(t *tes
 	addArchitecture(t, &caseF, "a1:s:t", "a-new:s:t")
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithQuick(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true))
 	require.NoError(t, err)
 
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -326,10 +320,7 @@ func TestExecuteQuickWithoutBaselineUpdateLeavesArchBaselineAlone(t *testing.T) 
 	addArchitecture(t, &caseF, "new-arch:s:t")
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithQuick(true),
-		finalize.WithoutBaselineUpdate(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true), finalize.WithoutBaselineUpdate(true))
 	require.NoError(t, err)
 
 	_, err = newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -371,9 +362,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithQuick(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true))
 	require.NoError(t, err)
 
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -404,9 +393,7 @@ func TestExecuteQuickPreservesCoverageBaseline(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithQuick(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithQuick(true))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -433,9 +420,7 @@ func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithAbsolute(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithAbsolute(true))
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -458,9 +443,7 @@ func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-		finalize.WithAbsolute(true),
-	)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.WithAbsolute(true))
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -560,7 +543,7 @@ func TestExecuteMergesTheCoverageOfEveryCoverageEvidence(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(coverageEvidence(t, 100, 0), time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -589,7 +572,7 @@ func TestExecuteMinResolvedFailsWhenBelowThreshold(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -619,7 +602,7 @@ func TestExecuteMinResolvedPassesWhenAboveThreshold(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -648,7 +631,7 @@ func TestExecuteCoverageMinDeltaFailsWhenCoverageDrops(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -679,7 +662,7 @@ func TestExecuteCoverageMinDeltaPassesWhenCoverageSame(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -700,7 +683,7 @@ func TestExecuteDerivesFingerprointsFromEvidenceWhenNotProvided(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -730,7 +713,7 @@ func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -752,7 +735,7 @@ func TestExecuteHandsTheNewFingerprintsToTheDeltaWriterWhenThereIsAPreviousBasel
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -772,7 +755,7 @@ func TestExecuteHandsAnEmptySetWhenNothingIsNewAgainstAPreviousBaseline(t *testi
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -797,7 +780,7 @@ func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -829,7 +812,7 @@ func TestExecuteDoesNotSeedDefaultBranchWhenAlreadyPresent(t *testing.T) {
 
 	handler := newHandler(cfRepo, env)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -857,7 +840,7 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseFile.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseFile.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -928,7 +911,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := finalize.NewHandler(cfRepo, policies, env.baselines, nil, finalize.WithLogger(logger))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -937,7 +920,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 
 func TestExecuteInvalidCaseFileID(t *testing.T) {
 	handler := newHandler(newFakeCaseFileRepo(), newEnvironment())
-	cmd, err := finalize.NewCommand(testTenant.String(), "not-a-uuid")
+	cmd, err := finalize.NewCommand(testTenant.String(), "not-a-uuid", finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -950,7 +933,7 @@ func TestExecuteCaseFileNotFound(t *testing.T) {
 	cfRepo.findErr = errors.New("db error")
 	handler := newHandler(cfRepo, newEnvironment())
 
-	cmd, err := finalize.NewCommand(testTenant.String(), "00000000-0000-0000-0000-000000000001")
+	cmd, err := finalize.NewCommand(testTenant.String(), "00000000-0000-0000-0000-000000000001", finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -971,7 +954,7 @@ func TestExecuteProjectNotFound(t *testing.T) {
 	env.projects = projectmemory.NewProjectRepository()
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -993,7 +976,7 @@ func TestExecuteReferenceBaselineLoadError(t *testing.T) {
 	env.baselines.FindErr = errors.New("db timeout")
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -1013,7 +996,7 @@ func TestExecuteDeltaWriterError(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -1034,7 +1017,7 @@ func TestExecuteBaselineSaveError(t *testing.T) {
 	env.baselines.SaveErr = errors.New("disk full")
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -1056,7 +1039,7 @@ func TestExecuteBaselineSaveErrorOnUpdate(t *testing.T) {
 	env.baselines.SaveErr = errors.New("disk full")
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -1089,7 +1072,7 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
 	handler := newHandler(cfRepo, env)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -1134,7 +1117,7 @@ func executeFinalize(t *testing.T, env *environment, project projectagg.Project,
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{}, opts...)...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, append([]finalize.Option{}, opts...)...)
 	require.NoError(t, err)
 	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -1197,10 +1180,7 @@ func executeUnmeasuredWithViolations(t *testing.T, project projectagg.Project, e
 		addArchitecture(t, &caseF, violations...)
 	}
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	all := append([]finalize.Option{
-		finalize.WithReported(finalize.Reported{Tests: "not_run", CoverageGap: "tests_failed"}),
-	}, opts...)
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), all...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run", CoverageGap: "tests_failed"}, opts...)
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -1284,7 +1264,7 @@ func TestExecuteWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing
 	env.seed(t, project)
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
 	_, err = newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -1305,8 +1285,7 @@ func TestExecuteFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing.T) {
 			env.seed(t, project)
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 			require.NoError(t, cfRepo.Save(context.Background(), caseF))
-			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
-				append([]finalize.Option{finalize.WithReported(finalize.Reported{Tests: "failed"})}, opts...)...)
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "failed"}, opts...)
 			require.NoError(t, err)
 
 			result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
@@ -1342,7 +1321,7 @@ func finalizeBranch(t *testing.T, env *environment, project projectagg.Project, 
 	cfRepo := newFakeCaseFileRepo()
 	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -1393,7 +1372,7 @@ func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.P
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), append([]finalize.Option{}, opts...)...)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, append([]finalize.Option{}, opts...)...)
 	require.NoError(t, err)
 	res, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)

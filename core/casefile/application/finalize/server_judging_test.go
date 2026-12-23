@@ -51,14 +51,24 @@ func projectWithGate(t *testing.T, env *environment, gate gatepolicy.Policy) pro
 
 func finalizeCaseFile(t *testing.T, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
 	t.Helper()
+	return finalizeCaseFileReporting(t, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+}
+
+func finalizeCaseFileReporting(t *testing.T, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	return executeOnRepo(t, cfRepo, env, caseF, opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, reported, opts...)
 }
 
 func executeOnRepo(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, opts ...finalize.Option) finalize.Result {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), opts...)
+	return executeOnRepoReporting(t, cfRepo, env, caseF, finalize.Reported{Tests: "not_run"}, opts...)
+}
+
+func executeOnRepoReporting(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseF casefileagg.CaseFile, reported finalize.Reported, opts ...finalize.Option) finalize.Result {
+	t.Helper()
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), reported, opts...)
 	require.NoError(t, err)
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -237,7 +247,7 @@ func TestNewCommandMapsWhatTheClientReportedOntoTheJudgement(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := finalize.NewCommand(testTenant.String(), "cf-1", finalize.WithReported(tcase.reported))
+			_, err := finalize.NewCommand(testTenant.String(), "cf-1", tcase.reported)
 
 			require.NoError(t, err)
 		})
@@ -250,7 +260,7 @@ func TestNewCommandRejectsWhatTheClientReportedThatItDoesNotKnow(t *testing.T) {
 		{Tests: "green"},
 		{Tests: "passed", CoverageGap: "sunspots"},
 	} {
-		_, err := finalize.NewCommand(testTenant.String(), "cf-1", finalize.WithReported(reported))
+		_, err := finalize.NewCommand(testTenant.String(), "cf-1", reported)
 
 		require.ErrorIs(t, err, finalize.ErrInvalidCommand, "%+v", reported)
 	}
@@ -272,7 +282,7 @@ func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-			result := finalizeCaseFile(t, env, caseF, finalize.WithReported(tcase.reported))
+			result := finalizeCaseFileReporting(t, env, caseF, tcase.reported)
 
 			assert.Equal(t, "fail", result.Verdict.Outcome)
 			assert.Equal(t, tcase.detail, ruling(t, result, tcase.subtype).Detail)
@@ -285,7 +295,7 @@ func TestExecuteAddsNoTestsRulingWhenTheClientRanNoTests(t *testing.T) {
 	project := projectWithGate(t, env, gateOf(t))
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 
-	result := finalizeCaseFile(t, env, caseF, finalize.WithReported(finalize.Reported{Tests: "not_run"}))
+	result := finalizeCaseFile(t, env, caseF)
 
 	for _, candidate := range result.Verdict.Rulings {
 		assert.NotEqual(t, "tests", candidate.Subtype)

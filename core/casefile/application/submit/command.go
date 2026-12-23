@@ -26,6 +26,7 @@ type Command struct {
 func NewCommand(
 	tenantID, projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
+	reported finalize.Reported,
 	fileCoverage []evidencedto.FileCoverage,
 	quick, absolute bool,
 	startedAt time.Time,
@@ -51,7 +52,7 @@ func NewCommand(
 		fileCoverage: fileCoverage,
 		quick:        quick,
 		absolute:     absolute,
-		reported:     finalize.Reported{Tests: "not_run"},
+		reported:     reported,
 		startedAt:    startedAt,
 	}, nil
 }
@@ -68,11 +69,6 @@ func (c Command) NoBaselineUpdate() bool                   { return c.noBaseline
 
 func (c Command) WithoutBaselineUpdate(skip bool) Command {
 	c.noBaselineUpdate = skip
-	return c
-}
-
-func (c Command) WithReported(reported finalize.Reported) Command {
-	c.reported = reported
 	return c
 }
 

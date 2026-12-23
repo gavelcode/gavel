@@ -22,6 +22,7 @@ func RunLocal(
 	cmd, err := submit.NewCommand(
 		tenantID, projectID, commitSHA, branch,
 		collected.Evidences,
+		reportOf(collected),
 		collected.CoverageByFile,
 		opts.Quick,
 		opts.Absolute,
@@ -31,8 +32,6 @@ func RunLocal(
 		return Result{}, err
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
-	cmd = cmd.WithReported(reportOf(collected))
-
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
 		return Result{}, err

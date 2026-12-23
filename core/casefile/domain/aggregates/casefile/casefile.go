@@ -188,21 +188,18 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := grouped[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
 		ids := make([]string, 0, len(content.Violations()))
-		seen := make(map[string]struct{}, len(content.Violations()))
 		for _, violation := range content.Violations() {
-			if _, duplicate := seen[violation.ID()]; duplicate {
-				continue
-			}
-			seen[violation.ID()] = struct{}{}
 			ids = append(ids, violation.ID())
 		}
 		violations = standing.KnownViolations(ids)
 	}
 	observed := standing.Unmeasured()
 	if content, measured := grouped[evidence.SubtypeCoverage].(coverage.Content); measured {
-		if percent, err := standing.NewCoverage(content.Percent(), nil); err == nil {
-			observed = percent
+		percent, err := standing.NewCoverage(content.Percent(), nil)
+		if err != nil {
+			return standing.Standing{}, fmt.Errorf("observed coverage: %w", err)
 		}
+		observed = percent
 	}
 	return standing.New(fingerprintsOf(cf.findings()), violations, observed), nil
 }
@@ -218,18 +215,9 @@ func (cf *CaseFile) findings() []finding.Finding {
 }
 
 func fingerprintsOf(findings []finding.Finding) []string {
-	if len(findings) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(findings))
 	values := make([]string, 0, len(findings))
 	for _, found := range findings {
-		value := found.ID().Value()
-		if _, duplicate := seen[value]; duplicate {
-			continue
-		}
-		seen[value] = struct{}{}
-		values = append(values, value)
+		values = append(values, found.ID().Value())
 	}
 	return values
 }

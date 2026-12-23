@@ -16,14 +16,14 @@ func (h *Handler) decide(ctx context.Context, run *finalization, circumstance ci
 	if err != nil {
 		return ruling{}, fmt.Errorf("judge: execute judge: %w", err)
 	}
-	return h.save(ctx, &run.caseFile, result, "judge: save case file")
+	return h.save(ctx, &run.caseFile, result)
 }
 
-func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judged verdict.Result, failure string) (ruling, error) {
+func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judged verdict.Result) (ruling, error) {
 	events := event.EventsFromDomain(caseFile.Events())
 	caseFile.ClearEvents()
 	if err := h.caseFiles.Save(ctx, *caseFile); err != nil {
-		return ruling{}, fmt.Errorf("%s: %w", failure, err)
+		return ruling{}, fmt.Errorf("judge: save case file: %w", err)
 	}
 	return ruling{verdict: judged, events: events}, nil
 }

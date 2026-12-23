@@ -51,7 +51,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ingestRes.EvidenceIDs, 1, "ingestevidence must return one id per evidence")
 
-	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID)
+	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 	finalizeRes, err := finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err, "finalize must succeed when classify + judge have everything they need")
@@ -90,7 +90,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
-	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID)
+	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
 	finalizeRes, err := finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err)
 
@@ -118,7 +118,7 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	_, err = ingestH.Execute(ctx, ingestCmd)
 	require.NoError(t, err)
 
-	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID)
+	finalizeCmd, _ := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
 	_, err = finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err)
 

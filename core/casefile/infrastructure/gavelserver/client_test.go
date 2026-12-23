@@ -694,28 +694,18 @@ func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
 	})
 	down := clientOf(t, srv)
 	srv.Close()
-	id := "00000000-0000-0000-0000-000000000003"
+	caseFile := "00000000-0000-0000-0000-000000000003"
 	ctx := context.Background()
 	gate := sendtoserver.Gate{Rules: []sendtoserver.GateRule{{Subtype: "secrets", Strategy: "zero_tolerance"}}}
-	steps := map[string]func(*gavelserver.Client) error{
-		"fetch project": func(c *gavelserver.Client) error { _, err := c.FindProject(ctx, "core"); return err },
-		"create project": func(c *gavelserver.Client) error {
-			_, err := c.CreateProject(ctx, "x", "X", "//x/...", "")
-			return err
-		},
-		"set quality gate": func(c *gavelserver.Client) error { return c.AdoptGate(ctx, "core", gate) },
-		"open case file":   func(c *gavelserver.Client) error { _, err := c.OpenCaseFile(ctx, id, "abc", "main", false); return err },
-		"ingest": func(c *gavelserver.Client) error {
-			return c.IngestEvidence(ctx, id, evidencedto.Evidence{Subtype: "coverage"})
-		},
-		"finalize": func(c *gavelserver.Client) error {
-			_, err := c.Finalize(ctx, id, sendtoserver.Report{Tests: "passed"})
-			return err
-		},
-	}
-	for step, run := range steps {
-		err := run(down)
+	failures := map[string]error{}
+	_, failures["fetch project"] = down.FindProject(ctx, "core")
+	_, failures["create project"] = down.CreateProject(ctx, "x", "X", "//x/...", "")
+	failures["set quality gate"] = down.AdoptGate(ctx, "core", gate)
+	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", false)
+	failures["ingest evidence"] = down.IngestEvidence(ctx, caseFile, evidencedto.Evidence{Subtype: "coverage"})
+	_, failures["finalize"] = down.Finalize(ctx, caseFile, sendtoserver.Report{Tests: "passed"})
 
+	for step, err := range failures {
 		require.Error(t, err, step)
 		assert.NotContains(t, err.Error(), step+":", step)
 	}

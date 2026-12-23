@@ -2,6 +2,9 @@
 
 ### CLI
 
+- **Added: `default_branch` in `gavel.yaml`.** The default branch was fixed to
+  `main`, so on a repository that uses another one the committed baseline was
+  never updated and new code was compared against a branch that did not exist.
 - **Added: `gavel judge --output-lcov <path>`.** Writes the merged LCOV coverage
   report of every judged project to one file, so an external coverage service
   consumes exactly what gavel measured. Nothing is written when no project
@@ -34,6 +37,18 @@
   After upgrading gavel it added a second `bazel_dep` below the old one, and
   Bazel rejected the duplicate. A `MODULE.bazel` that already has both lines
   needs the older one deleted by hand.
+
+### API
+
+- **Fixed: the stored quality gate keeps `min_resolved` and `min_delta`.**
+  `PUT /projects/{key}/quality-gate` accepted them and dropped them.
+  **Action required:** send the gate again if it uses either.
+- **Fixed: `POST /projects`** answers 409 for a key that already exists instead of
+  500, and accepts a request without `target_pattern`, which means the whole
+  repository.
+- **Fixed: repeating a language** in `PUT /projects/{key}/languages` no longer
+  fails.
+- **Fixed: paging through projects** no longer repeats or skips any.
 
 ### MCP
 

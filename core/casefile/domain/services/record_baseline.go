@@ -51,7 +51,7 @@ func seedBranch(
 	startedAt time.Time,
 	current, reference standing.Standing,
 ) (casefilevo.BaselineRecording, error) {
-	first := current.KeepingViolationsOf(reference).KeepingCoverageOf(reference)
+	first := current.KeepingFindingsOf(reference).KeepingViolationsOf(reference).KeepingCoverageOf(reference)
 	seed, err := baseline.SeedFromRun(tenantID, projectID, branch, first, startedAt)
 	if err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)

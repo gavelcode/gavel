@@ -293,3 +293,16 @@ func TestRecordBaselineReportsTheOwnSeedWhenTheDefaultBranchFailsToLoad(t *testi
 	assert.True(t, recording.OwnBranchSeeded())
 	require.ErrorIs(t, recording.DefaultBranchFailure(), repository.findFailsOn["main"])
 }
+
+func TestRecordBaselineSeedKeepsTheFindingsOfTheReferenceWhenTheRunSubmittedNone(t *testing.T) {
+	repository := newScriptedBaselines()
+	reference := standing.New(standing.KnownFindings([]string{"fp-ref"}), standing.UnknownViolations(), standing.Unmeasured())
+	current := standing.New(standing.UnknownFindings(), casefiletest.Violations([]string{"arch-1"}), standing.Unmeasured())
+
+	_, err := record(t, repository, "feature", passed(t), current, reference)
+
+	require.NoError(t, err)
+	stored := casefiletest.LoadBaseline(t, repository, testTenant, testProject, "feature").Standing()
+	assert.True(t, stored.Findings().IsKnown())
+	assert.Equal(t, []string{"fp-ref"}, stored.Fingerprints())
+}

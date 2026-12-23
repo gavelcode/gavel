@@ -9,6 +9,7 @@ const (
 	Validation Kind = Kind(failure.Validation)
 	NotFound   Kind = Kind(failure.NotFound)
 	Conflict   Kind = Kind(failure.Conflict)
+	Forbidden  Kind = Kind(failure.Forbidden)
 )
 
 func Of(err error) Kind {

@@ -19,6 +19,7 @@ func TestNew(t *testing.T) {
 		{name: "validation", msg: "invalid email", kind: failure.Validation},
 		{name: "notFound", msg: "project not found", kind: failure.NotFound},
 		{name: "conflict", msg: "already exists", kind: failure.Conflict},
+		{name: "forbidden", msg: "not allowed", kind: failure.Forbidden},
 		{name: "internal", msg: "unexpected", kind: failure.Internal},
 	}
 

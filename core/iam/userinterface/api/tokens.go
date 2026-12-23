@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/usegavel/gavel/core/iam/application/issuetoken"
@@ -51,9 +50,6 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	for _, sc := range req.Body.Scopes {
 		scopes = append(scopes, string(sc))
 	}
-	if slices.Contains(scopes, issuetoken.ScopeAdmin) && principal.Role != issuetoken.RoleAdmin {
-		return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, "only admins can create admin-scoped tokens")), nil
-	}
 
 	now := h.deps.Now()
 	expiresAt := time.Time{}
@@ -67,10 +63,14 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	}
 	res, err := h.deps.IssueToken.Execute(ctx, cmd)
 	if err != nil {
-		if apperr.Of(err) == apperr.Validation {
+		switch apperr.Of(err) {
+		case apperr.Validation:
 			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Forbidden:
+			return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, err.Error())), nil
+		default:
+			return nil, err
 		}
-		return nil, err
 	}
 	return createdTokenFromIssue(res), nil
 }

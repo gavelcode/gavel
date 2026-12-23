@@ -48,6 +48,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("%w: cannot issue token for inactive user", apitokenvo.ErrInvalid)
 	}
 
+	if !foundUser.Role().IsAdmin() {
+		for _, scope := range scopes {
+			if scope.RequiresAdmin() {
+				return Result{}, fmt.Errorf("%w: %s", apitokenvo.ErrScopeRequiresAdmin, scope.String())
+			}
+		}
+	}
+
 	secret, err := h.secrets.NewAPITokenSecret()
 	if err != nil {
 		return Result{}, fmt.Errorf("generate api token secret: %w", err)

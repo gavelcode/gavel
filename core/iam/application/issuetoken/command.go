@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-const (
-	ScopeAdmin = "admin"
-	RoleAdmin  = "admin"
-)
-
 type Command struct {
 	userID     string
 	name       string

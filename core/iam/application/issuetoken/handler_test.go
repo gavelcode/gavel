@@ -17,6 +17,7 @@ import (
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
 var (
@@ -25,10 +26,15 @@ var (
 
 func seedUser(t *testing.T, users *memiam.UserRepository, active bool) user.User {
 	t.Helper()
+	return seedUserWithRole(t, users, active, uservo.RoleAdmin)
+}
+
+func seedUserWithRole(t *testing.T, users *memiam.UserRepository, active bool, role uservo.Role) user.User {
+	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testTime)
+	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), role, hash, iamtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {
@@ -124,5 +130,36 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 			require.Error(t, err)
 			assert.ErrorIs(t, err, issuetoken.ErrInvalidCommand)
 		})
+	}
+}
+
+func TestExecuteGrantsScopesByRole(t *testing.T) {
+	roles := []uservo.Role{uservo.RoleAdmin, uservo.RoleMaintainer, uservo.RoleViewer}
+	scopes := []apitokenvo.Scope{apitokenvo.ScopeIngest, apitokenvo.ScopeRead, apitokenvo.ScopeProjectSync, apitokenvo.ScopeAdmin}
+
+	for _, role := range roles {
+		for _, scope := range scopes {
+			t.Run(role.String()+" asks "+scope.String(), func(t *testing.T) {
+				users := memiam.NewUserRepository()
+				tokens := memiam.NewAPITokenRepository()
+				foundUser := seedUserWithRole(t, users, true, role)
+				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", scope.String()}, testTime, time.Time{})
+				require.NoError(t, err)
+
+				_, err = issuetoken.NewHandler(users, tokens, memiam.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
+
+				saved, listErr := tokens.ListByUser(context.Background(), foundUser.ID())
+				require.NoError(t, listErr)
+				if role.IsAdmin() || !scope.RequiresAdmin() {
+					require.NoError(t, err)
+					assert.Len(t, saved, 1)
+					return
+				}
+				require.Error(t, err)
+				assert.ErrorIs(t, err, apitokenvo.ErrScopeRequiresAdmin)
+				assert.Equal(t, apperr.Forbidden, apperr.Of(err))
+				assert.Empty(t, saved, "a refused request must not leave a token behind")
+			})
+		}
 	}
 }

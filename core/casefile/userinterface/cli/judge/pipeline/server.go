@@ -41,7 +41,7 @@ func RunServer(
 	}
 	if sent.ServerDefaultBranch != "" {
 		log.WarnContext(ctx, "the default branch on the server differs from gavel.yaml; the server's one is used to judge",
-			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+projectName+"/default-branch")
+			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+opts.ProjectKey+"/default-branch")
 	}
 
 	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)
@@ -69,6 +69,7 @@ func sendCommand(
 	opts Options,
 ) (sendtoserver.Command, error) {
 	cmdOpts := []sendtoserver.CommandOption{
+		sendtoserver.WithProjectName(projectName),
 		sendtoserver.WithTargetPattern(opts.TargetPattern),
 		sendtoserver.WithDefaultBranch(opts.DefaultBranch),
 		sendtoserver.WithGate(opts.Gate),
@@ -85,7 +86,7 @@ func sendCommand(
 			SourceBranch: opts.PRBranch,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, collected.Evidences, reportOf(collected), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, reportOf(collected), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}

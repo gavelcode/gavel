@@ -59,6 +59,7 @@ type Pleading struct {
 
 type Command struct {
 	project       string
+	projectName   string
 	commitSHA     string
 	branch        string
 	evidences     []evidencedto.Evidence
@@ -73,6 +74,10 @@ type Command struct {
 }
 
 type CommandOption func(*Command)
+
+func WithProjectName(name string) CommandOption {
+	return func(c *Command) { c.projectName = name }
+}
 
 func WithTargetPattern(pattern string) CommandOption {
 	return func(c *Command) { c.targetPattern = pattern }
@@ -130,7 +135,14 @@ func NewCommand(project, commitSHA, branch string, evidences []evidencedto.Evide
 	return cmd, nil
 }
 
-func (c Command) Project() string                   { return c.project }
+func (c Command) Project() string { return c.project }
+
+func (c Command) ProjectName() string {
+	if strings.TrimSpace(c.projectName) == "" {
+		return c.project
+	}
+	return c.projectName
+}
 func (c Command) CommitSHA() string                 { return c.commitSHA }
 func (c Command) Branch() string                    { return c.branch }
 func (c Command) Evidences() []evidencedto.Evidence { return c.evidences }

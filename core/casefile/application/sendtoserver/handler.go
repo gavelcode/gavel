@@ -97,7 +97,7 @@ func (h *Handler) prepareProject(ctx context.Context, cmd Command) (ProjectInfo,
 
 func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, error) {
 	h.log.InfoContext(ctx, "project not found on server, creating", "project", cmd.Project())
-	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.Project(), cmd.TargetPattern(), cmd.DefaultBranch())
+	project, err := h.server.CreateProject(ctx, cmd.Project(), cmd.ProjectName(), cmd.TargetPattern(), cmd.DefaultBranch())
 	if errors.Is(err, ErrProjectAlreadyExists) {
 		project, err = h.server.FindProject(ctx, cmd.Project())
 		if err != nil {

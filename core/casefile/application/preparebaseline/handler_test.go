@@ -19,7 +19,7 @@ import (
 
 func command(t *testing.T, name string) preparebaseline.Command {
 	t.Helper()
-	return mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Name: name, DefaultBranch: "main"}}, testTenant.String())
+	return mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: name, Name: name, DefaultBranch: "main"}}, testTenant.String())
 }
 
 func TestExecuteFetchesBaselineFromServer(t *testing.T) {
@@ -388,7 +388,7 @@ func TestExecuteRemoteBaselineSkipsInvalidFingerprints(t *testing.T) {
 
 func TestExecuteReportsNoBaselineForAnInvalidProjectID(t *testing.T) {
 	handler := preparebaseline.NewHandler(casefiletest.NewBaselines())
-	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: "not-a-uuid", Name: "core", DefaultBranch: "main"}}, testTenant.String())
+	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: "not-a-uuid", Key: "core", Name: "core", DefaultBranch: "main"}}, testTenant.String())
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -400,7 +400,7 @@ func TestExecuteReportsNoBaselineForAnInvalidProjectID(t *testing.T) {
 
 func TestExecuteReportsNoBaselineForAnInvalidDefaultBranch(t *testing.T) {
 	handler := preparebaseline.NewHandler(casefiletest.NewBaselines())
-	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Name: "core", DefaultBranch: ""}}, testTenant.String())
+	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: "core", Name: "core", DefaultBranch: ""}}, testTenant.String())
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -421,7 +421,7 @@ func TestExecuteReportsNoBaselineWhenTheStoredOneCannotBeRead(t *testing.T) {
 
 func TestExecuteRejectsAnInvalidTenant(t *testing.T) {
 	handler := preparebaseline.NewHandler(casefiletest.NewBaselines())
-	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Name: "core", DefaultBranch: "main"}}, "not-a-uuid")
+	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: "core", Name: "core", DefaultBranch: "main"}}, "not-a-uuid")
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -433,7 +433,7 @@ func TestNewHandlerPanicsOnNilRepository(t *testing.T) {
 }
 
 func TestNewCommandRejectsEmptyProjectName(t *testing.T) {
-	_, err := preparebaseline.NewCommand(testTenant.String(), []preparebaseline.ProjectInput{{Name: "", DefaultBranch: "main"}})
+	_, err := preparebaseline.NewCommand(testTenant.String(), []preparebaseline.ProjectInput{{Key: "core", Name: "", DefaultBranch: "main"}})
 	assert.ErrorIs(t, err, preparebaseline.ErrInvalidCommand)
 }
 
@@ -442,4 +442,25 @@ func mustCommand(t *testing.T, projects []preparebaseline.ProjectInput, tenantID
 	cmd, err := preparebaseline.NewCommand(tenantID, projects)
 	require.NoError(t, err)
 	return cmd
+}
+
+func TestExecuteAsksTheServerForTheBaselineOfTheKeyNotOfTheName(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{
+		"my-service|main": {Fingerprints: []string{"fp-1"}, HasPrevious: true},
+	}}
+	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: "my-service", Name: "My Service", DefaultBranch: "main"}}, testTenant.String())
+
+	result, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, result.Baselines, 1)
+	assert.Equal(t, "My Service", result.Baselines[0].ProjectName)
+	assert.Equal(t, "server", result.Baselines[0].Source)
+}
+
+func TestNewCommandRejectsAProjectWithoutKey(t *testing.T) {
+	_, err := preparebaseline.NewCommand(testTenant.String(), []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: " ", Name: "core", DefaultBranch: "main"}})
+
+	require.ErrorIs(t, err, preparebaseline.ErrInvalidCommand)
 }

@@ -72,7 +72,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 	}
 
 	if h.fetcher != nil {
-		remote, err := h.fetcher.FetchBaseline(ctx, input.Name, input.DefaultBranch)
+		remote, err := h.fetcher.FetchBaseline(ctx, input.Key, input.DefaultBranch)
 		if err != nil {
 			h.log.WarnContext(ctx, "server baseline unavailable", "project", input.Name, "error", err)
 		} else if remote != nil && remote.HasPrevious {

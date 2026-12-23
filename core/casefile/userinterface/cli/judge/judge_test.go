@@ -1567,9 +1567,11 @@ type judgingServer struct {
 	failAt    error
 	adopted   []sendtoserver.Gate
 	opened    []string
+	asked     []string
 }
 
-func (s *judgingServer) FindProject(_ context.Context, _ string) (sendtoserver.ProjectInfo, error) {
+func (s *judgingServer) FindProject(_ context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	s.asked = append(s.asked, key)
 	return sendtoserver.ProjectInfo{ID: "550e8400-e29b-41d4-a716-446655440000", DefaultBranch: "main", HasGate: s.hasGate}, nil
 }
 
@@ -1651,6 +1653,17 @@ func TestRun_SaysItSetTheGateOfTheServerOnTheFirstRunOnly(t *testing.T) {
 
 	assert.Contains(t, first.String(), "the server had no quality gate for core: it now uses the one in gavel.yaml")
 	assert.NotContains(t, second.String(), "quality gate for core")
+}
+
+func TestRun_ADelegatedRunAsksTheServerForTheKeyOfAProjectWhoseNameIsNotItsKey(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, "//core/..."))
+	require.NoError(t, err)
+
+	_, err = runDelegated(t, server, proj, &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"my-service"}, server.asked)
 }
 
 func TestRun_AJSONRunSaysItSetTheGateOnStderrAndKeepsStdoutParseable(t *testing.T) {

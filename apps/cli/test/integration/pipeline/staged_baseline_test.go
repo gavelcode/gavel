@@ -75,7 +75,7 @@ func (fix fileFixture) read(t *testing.T, name string) string {
 
 func (fix fileFixture) adoptServerBaseline(t *testing.T, projectID, name string) {
 	t.Helper()
-	cmd, err := preparebaseline.NewCommand(tenant.LocalTenantID.String(), []preparebaseline.ProjectInput{{ID: projectID, Name: name, DefaultBranch: "main"}})
+	cmd, err := preparebaseline.NewCommand(tenant.LocalTenantID.String(), []preparebaseline.ProjectInput{{ID: projectID, Key: name, Name: name, DefaultBranch: "main"}})
 	require.NoError(t, err)
 	result, err := preparebaseline.NewHandler(fix.baselines, preparebaseline.WithFetcher(serverBaseline{})).Execute(context.Background(), cmd)
 	require.NoError(t, err)

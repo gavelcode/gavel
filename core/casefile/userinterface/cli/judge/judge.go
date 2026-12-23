@@ -517,6 +517,7 @@ func runProject(
 		Server: deps.sendToServer,
 	}
 	pipeOpts := pipeline.Options{
+		ProjectKey:       project.Key,
 		Quick:            opts.Quick,
 		Absolute:         opts.Absolute,
 		NoBaselineUpdate: opts.NoBaselineUpdate || scopedRun,

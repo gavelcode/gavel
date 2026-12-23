@@ -3,6 +3,7 @@ package pipeline
 import "github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 
 type Options struct {
+	ProjectKey       string
 	Quick            bool
 	Absolute         bool
 	NoBaselineUpdate bool

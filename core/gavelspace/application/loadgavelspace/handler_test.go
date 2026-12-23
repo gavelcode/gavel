@@ -87,6 +87,7 @@ func TestExecute_ViewCarriesTheGavelspaceAndTheProjects(t *testing.T) {
 	assert.Equal(t, []string{"remote"}, result.View.BazelConfigs)
 	require.Len(t, result.View.Projects, 1)
 	assert.Equal(t, "core", result.View.Projects[0].Name)
+	assert.Equal(t, p.Key(), result.View.Projects[0].Key)
 	assert.Equal(t, []string{"remote"}, result.View.Projects[0].BazelConfigs)
 }
 

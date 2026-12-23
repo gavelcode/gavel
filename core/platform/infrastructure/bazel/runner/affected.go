@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -32,7 +34,13 @@ func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace
 
 	query := buildRdepsQuery(fileSet, scope)
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", query, "--output=label", "--keep_going")
+	queryFile, cleanup, err := writeQueryFile(query)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", "--query_file="+queryFile, "--output=label", "--keep_going")
 	if err != nil {
 		labels := parseAffectedLabels(string(stdout))
 		if len(labels) > 0 {
@@ -42,6 +50,24 @@ func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace
 	}
 
 	return parseAffectedLabels(string(stdout)), nil
+}
+
+func writeQueryFile(query string) (string, func(), error) {
+	workDir, err := os.MkdirTemp("", "gavel-query-")
+	if err != nil {
+		return "", nil, fmt.Errorf("create scratch dir: %w", err)
+	}
+	cleanup := func() {
+		if err := os.RemoveAll(workDir); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to remove %s: %v\n", workDir, err)
+		}
+	}
+	path := filepath.Join(workDir, "query.txt")
+	if err := os.WriteFile(path, []byte(query), 0o600); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("write query file: %w", err)
+	}
+	return path, cleanup, nil
 }
 
 func buildAffectedFileSet(workspace string, changedFiles []string) string {

@@ -2,6 +2,9 @@ package runner
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -109,15 +112,95 @@ func TestFindAffectedTargets_Success(t *testing.T) {
 	assert.Equal(t, "/ws", fake.calls[0].Dir)
 }
 
-func TestFindAffectedTargets_QuotesFilesInQuery(t *testing.T) {
+func queryFileFromArgs(t *testing.T, args []string) string {
+	t.Helper()
+	for _, arg := range args {
+		if path, ok := strings.CutPrefix(arg, "--query_file="); ok {
+			return path
+		}
+	}
+	t.Fatalf("no --query_file argument in %v", args)
+	return ""
+}
+
+func TestFindAffectedTargets_QuotesFilesInQueryFile(t *testing.T) {
+	var path, query string
 	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//web:app\n")}}}
+	fake.runHook = func(_ string, args []string) {
+		path = queryFileFromArgs(t, args)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		query = string(data)
+	}
 	resolver := NewBazelTargetResolver(fake)
 
 	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/web/(group)/page.tsx", "/ws/core/main.go"}, "")
 
 	require.NoError(t, err)
+	assert.Equal(t, `rdeps(//..., set("web/(group)/page.tsx" "core/main.go"))`, query)
 	require.Len(t, fake.calls, 1)
-	assert.Equal(t, `rdeps(//..., set("web/(group)/page.tsx" "core/main.go"))`, fake.calls[0].Args[1])
+	assert.Equal(t, []string{"query", "--query_file=" + path, "--output=label", "--keep_going"}, fake.calls[0].Args)
+}
+
+func TestFindAffectedTargets_RemovesQueryFile(t *testing.T) {
+	cases := []struct {
+		name    string
+		result  fakeResult
+		wantErr bool
+	}{
+		{name: "success", result: fakeResult{Stdout: []byte("//a:b\n")}},
+		{name: "runner error", result: fakeResult{Stderr: []byte("boom"), Err: fmt.Errorf("query failed")}, wantErr: true},
+	}
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			var path string
+			fake := &fakeRunner{results: []fakeResult{scenario.result}}
+			fake.runHook = func(_ string, args []string) { path = queryFileFromArgs(t, args) }
+			resolver := NewBazelTargetResolver(fake)
+
+			_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+
+			assert.Equal(t, scenario.wantErr, err != nil)
+			require.NotEmpty(t, path)
+			_, err = os.Stat(filepath.Dir(path))
+			assert.True(t, os.IsNotExist(err))
+		})
+	}
+}
+
+func TestFindAffectedTargets_LargeBatchStaysOutOfArguments(t *testing.T) {
+	files := make([]string, 5000)
+	for i := range files {
+		files[i] = fmt.Sprintf("/ws/%sfile%d.go", strings.Repeat("deep/", 10), i)
+	}
+	var content string
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//a:b\n")}}}
+	fake.runHook = func(_ string, args []string) {
+		for _, arg := range args {
+			assert.Less(t, len(arg), 128<<10)
+		}
+		data, err := os.ReadFile(queryFileFromArgs(t, args))
+		require.NoError(t, err)
+		content = string(data)
+	}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", files, "")
+
+	require.NoError(t, err)
+	assert.Greater(t, len(content), 128<<10)
+	assert.Contains(t, content, "file4999.go")
+}
+
+func TestFindAffectedTargets_QueryFileCreationFails(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	fake := &fakeRunner{}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, "")
+
+	require.Error(t, err)
+	assert.Empty(t, fake.calls)
 }
 
 func TestFindAffectedTargets_InexpressibleNamesSkipBazel(t *testing.T) {

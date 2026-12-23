@@ -68,7 +68,9 @@ func (fw *FileWatcher) Run(ctx context.Context) error {
 				continue
 			}
 			if event.Op&fsnotify.Create != 0 {
-				fw.tryAddDirectory(event.Name)
+				for _, f := range fw.tryAddDirectory(event.Name) {
+					pending[f] = struct{}{}
+				}
 			}
 			pending[event.Name] = struct{}{}
 			if !armed {
@@ -100,17 +102,30 @@ func (fw *FileWatcher) addRecursive(root string) error {
 	})
 }
 
-func (fw *FileWatcher) tryAddDirectory(path string) {
-	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() {
-		return
-	}
-	if shouldIgnoreDir(filepath.Base(path)) {
-		return
+func (fw *FileWatcher) tryAddDirectory(path string) []string {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() || shouldIgnoreDir(info.Name()) {
+		return nil
 	}
 	if err := fw.watcher.Add(path); err != nil {
 		fw.log.Debug("failed to watch new directory", "path", path, "err", err)
 	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		fw.log.Debug("failed to read new directory", "path", path, "err", err)
+	}
+	files := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		child := filepath.Join(path, entry.Name())
+		if entry.IsDir() {
+			files = append(files, fw.tryAddDirectory(child)...)
+			continue
+		}
+		if !shouldIgnoreDir(entry.Name()) {
+			files = append(files, child)
+		}
+	}
+	return files
 }
 
 func shouldIgnore(path, root string) bool {

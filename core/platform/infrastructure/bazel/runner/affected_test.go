@@ -23,13 +23,33 @@ func TestBuildRdepsQuery_WithProjectScope(t *testing.T) {
 func TestBuildAffectedFileSet_StripsWorkspacePrefix(t *testing.T) {
 	got := buildAffectedFileSet("/workspace", []string{"/workspace/core/main.go", "/workspace/apps/server.go"})
 
-	assert.Equal(t, "core/main.go apps/server.go", got)
+	assert.Equal(t, `"core/main.go" "apps/server.go"`, got)
 }
 
 func TestBuildAffectedFileSet_RelativePaths(t *testing.T) {
 	got := buildAffectedFileSet("/workspace", []string{"core/main.go"})
 
-	assert.Equal(t, "core/main.go", got)
+	assert.Equal(t, `"core/main.go"`, got)
+}
+
+func TestBuildAffectedFileSet_QuotesUnusualNames(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  []string
+		expect string
+	}{
+		{name: "parentheses", files: []string{"/ws/web/(group)/page.tsx"}, expect: `"web/(group)/page.tsx"`},
+		{name: "spaces", files: []string{"/ws/web/my file.go"}, expect: `"web/my file.go"`},
+		{name: "double quote", files: []string{`/ws/web/it"s.go`}, expect: `'web/it"s.go'`},
+		{name: "both quotes dropped", files: []string{`/ws/a'b"c.go`, "/ws/ok.go"}, expect: `"ok.go"`},
+		{name: "only both quotes", files: []string{`/ws/a'b"c.go`}, expect: ""},
+		{name: "pattern like", files: []string{"/ws/x//...y.go"}, expect: `"x//...y.go"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expect, buildAffectedFileSet("/ws", tc.files))
+		})
+	}
 }
 
 func TestParseAffectedLabels_FiltersNonLabels(t *testing.T) {
@@ -87,6 +107,28 @@ func TestFindAffectedTargets_Success(t *testing.T) {
 	require.Len(t, fake.calls, 1)
 	assert.Equal(t, "bazel", fake.calls[0].Name)
 	assert.Equal(t, "/ws", fake.calls[0].Dir)
+}
+
+func TestFindAffectedTargets_QuotesFilesInQuery(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("//web:app\n")}}}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/web/(group)/page.tsx", "/ws/core/main.go"}, "")
+
+	require.NoError(t, err)
+	require.Len(t, fake.calls, 1)
+	assert.Equal(t, `rdeps(//..., set("web/(group)/page.tsx" "core/main.go"))`, fake.calls[0].Args[1])
+}
+
+func TestFindAffectedTargets_InexpressibleNamesSkipBazel(t *testing.T) {
+	fake := &fakeRunner{}
+	resolver := NewBazelTargetResolver(fake)
+
+	targets, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{`/ws/a'b"c.go`}, "")
+
+	require.NoError(t, err)
+	assert.Nil(t, targets)
+	assert.Empty(t, fake.calls)
 }
 
 func TestFindAffectedTargets_EmptyChangedFiles(t *testing.T) {

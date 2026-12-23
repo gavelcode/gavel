@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -38,13 +39,24 @@ type fakeResolver struct {
 	targets []string
 	err     error
 	calls   int
+	entered chan struct{}
+	release chan struct{}
 }
 
-func (f *fakeResolver) FindAffectedTargets(_ context.Context, _ string, _ []string, _ string) ([]string, error) {
+func (f *fakeResolver) FindAffectedTargets(ctx context.Context, _ string, _ []string, _ string) ([]string, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.calls++
-	return f.targets, f.err
+	first := f.calls == 1
+	targets, err := f.targets, f.err
+	f.mu.Unlock()
+	if first && f.release != nil {
+		close(f.entered)
+		select {
+		case <-f.release:
+		case <-ctx.Done():
+		}
+	}
+	return targets, err
 }
 
 func TestWatchEmitsFullEventSequence(t *testing.T) {
@@ -201,6 +213,83 @@ func TestWatchNoTargetsSkipsAnalysis(t *testing.T) {
 	analyzer.mu.Lock()
 	assert.Empty(t, analyzer.calls)
 	analyzer.mu.Unlock()
+}
+
+func startWatch(t *testing.T, workspace string, resolver *fakeResolver) *safeBuffer {
+	t.Helper()
+	var buf safeBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- watch.Run(ctx, &buf, watch.Options{
+			Debounce:  50 * time.Millisecond,
+			Languages: []string{"go"},
+			Workspace: workspace,
+		}, analyzetarget.NewHandler(&fakeAnalyzer{}), resolver)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-errCh
+	})
+	require.Eventually(t, func() bool {
+		return countEvents(&buf, "started") >= 1
+	}, 15*time.Second, 20*time.Millisecond, "watcher did not start")
+	return &buf
+}
+
+func changedFiles(buf *safeBuffer) []string {
+	var files []string
+	scanner := bufio.NewScanner(bytes.NewReader(buf.snapshot()))
+	for scanner.Scan() {
+		var ev watch.Event
+		if json.Unmarshal(scanner.Bytes(), &ev) == nil && ev.Event == "changed" {
+			files = append(files, ev.Files...)
+		}
+	}
+	return files
+}
+
+func TestWatchReportsFilesOfMovedInDirectoryTree(t *testing.T) {
+	workspace := t.TempDir()
+	staging := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(staging, "newpkg", "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(staging, "newpkg", "sub", "a.go"), []byte("package sub"), 0o644))
+
+	buf := startWatch(t, workspace, &fakeResolver{})
+
+	require.NoError(t, os.Rename(filepath.Join(staging, "newpkg"), filepath.Join(workspace, "newpkg")))
+	moved := filepath.Join(workspace, "newpkg", "sub", "a.go")
+	require.Eventually(t, func() bool {
+		return slices.Contains(changedFiles(buf), moved)
+	}, 5*time.Second, 20*time.Millisecond, "file inside moved-in directory was not reported")
+
+	later := filepath.Join(workspace, "newpkg", "sub", "later.go")
+	require.NoError(t, os.WriteFile(later, []byte("package sub"), 0o644))
+	require.Eventually(t, func() bool {
+		return slices.Contains(changedFiles(buf), later)
+	}, 5*time.Second, 20*time.Millisecond, "file written later in nested directory was not reported")
+}
+
+func TestWatchReportsFilesCreatedWhileChangeHandlerIsBlocked(t *testing.T) {
+	workspace := t.TempDir()
+	resolver := &fakeResolver{entered: make(chan struct{}), release: make(chan struct{})}
+	buf := startWatch(t, workspace, resolver)
+
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "trigger.go"), []byte("package x"), 0o644))
+	select {
+	case <-resolver.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("change handler was not entered")
+	}
+
+	require.NoError(t, os.Mkdir(filepath.Join(workspace, "newpkg"), 0o755))
+	created := filepath.Join(workspace, "newpkg", "a.go")
+	require.NoError(t, os.WriteFile(created, []byte("package newpkg"), 0o644))
+	close(resolver.release)
+
+	require.Eventually(t, func() bool {
+		return slices.Contains(changedFiles(buf), created)
+	}, 5*time.Second, 20*time.Millisecond, "file created while the event loop was blocked was not reported")
 }
 
 type safeBuffer struct {

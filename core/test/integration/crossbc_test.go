@@ -115,7 +115,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 			Subtype:     "code_quality",
 			Source:      "test",
 			CollectedAt: time.Now().UTC(),
-			Findings:    nil,
+			Findings:    []evidencedto.Finding{},
 		},
 	}
 	passCmd, err := submit.NewCommand(testTenant, projectID, "def456", "main", emptyEvidences, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now().UTC())

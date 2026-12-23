@@ -144,6 +144,56 @@ func TestIngestCaseFileEvidence_MissingContent(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, res.Code)
 }
 
+func TestIngestCaseFileEvidence_FindingSubtypeWithOnlyCoverageIsRejected(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	createRes := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, createRes.Code)
+	var created struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, createRes.Body.Bytes(), &created)
+
+	res := fixture.do(t, http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", map[string]any{
+		"subtype":      "code_quality",
+		"source":       "golangci-lint",
+		"collected_at": time.Now().UTC().Format(time.RFC3339),
+		"coverage":     map[string]any{"total_lines": 10, "covered_lines": 10},
+	}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+}
+
+func TestIngestCaseFileEvidence_FindingSubtypeWithAnEmptyListIsAccepted(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	createRes := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, createRes.Code)
+	var created struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, createRes.Body.Bytes(), &created)
+
+	res := fixture.do(t, http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", map[string]any{
+		"subtype":      "code_quality",
+		"source":       "golangci-lint",
+		"collected_at": time.Now().UTC().Format(time.RFC3339),
+		"findings":     []map[string]any{},
+	}, cookie)
+
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+}
+
 func TestIngestCaseFileEvidence_BodyTooLarge(t *testing.T) {
 	fixture := newTestFixture(t)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)

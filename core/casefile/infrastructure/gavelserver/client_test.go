@@ -1109,3 +1109,17 @@ func TestListRuns_AFailureOnALaterPageIsReported(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "status 500")
 }
+
+func TestEvidenceToWire_AnEmptyListOfFindingsIsSentAsAnEmptyList(t *testing.T) {
+	wire := gavelserver.EvidenceToWire(evidencedto.Evidence{
+		Subtype:     "code_quality",
+		Source:      "golangci-lint",
+		CollectedAt: time.Now().UTC(),
+		Findings:    []evidencedto.Finding{},
+	})
+
+	encoded, err := json.Marshal(wire)
+
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"findings":[]`)
+}

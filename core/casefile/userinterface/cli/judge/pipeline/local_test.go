@@ -83,6 +83,7 @@ func minimalEvidence() evidencedto.Evidence {
 		Subtype:     "code_quality",
 		Source:      "test.sarif",
 		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
 	}
 }
 

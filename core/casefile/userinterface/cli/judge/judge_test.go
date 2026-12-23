@@ -279,6 +279,7 @@ func (s stubFindingsCollector) CollectFindings(_ context.Context, _ string, _ []
 		Subtype:     "code_quality",
 		Source:      "empty.sarif",
 		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
 	}}, nil, "", nil, nil
 }
 
@@ -922,6 +923,7 @@ func (b *buildWarningCollector) CollectFindings(_ context.Context, _ string, _ [
 		Subtype:     "code_quality",
 		Source:      "empty.sarif",
 		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
 	}}, nil, "partial build failure", nil, nil
 }
 

@@ -21,7 +21,7 @@ func planFor(t *testing.T, pattern string) analysisplan.Plan {
 	require.NoError(t, err)
 	scope, err := analysisplan.NewScope(parsed, nil)
 	require.NoError(t, err)
-	plan, err := analysisplan.NewPlan(scope, nil, nil)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
 	return plan
 }

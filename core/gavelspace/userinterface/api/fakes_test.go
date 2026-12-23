@@ -35,8 +35,22 @@ type fakeGetFinder struct {
 	err    error
 }
 
-func (f *fakeGetFinder) GetByName(_ context.Context, _ tenant.TenantID, _ string) (*gsget.GavelspaceDetail, error) {
-	return f.detail, f.err
+func (f *fakeGetFinder) GetByName(_ context.Context, _ tenant.TenantID, _ string) (*gsget.Record, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.detail == nil {
+		return &gsget.Record{}, nil
+	}
+	ids := make([]string, 0, len(f.detail.Projects))
+	for _, project := range f.detail.Projects {
+		ids = append(ids, project.ID)
+	}
+	return &gsget.Record{Name: f.detail.Name, ProjectIDs: ids, CreatedAt: f.detail.CreatedAt}, nil
+}
+
+func (f *fakeGetFinder) RefsOf(_ context.Context, _ tenant.TenantID, _ []string) ([]gsget.ProjectRefView, error) {
+	return f.detail.Projects, nil
 }
 
 type conflictRepo struct {

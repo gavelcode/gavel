@@ -7,5 +7,5 @@ import (
 )
 
 type Finder interface {
-	GetByName(ctx context.Context, tenantID tenant.TenantID, name string) (*GavelspaceDetail, error)
+	GetByName(ctx context.Context, tenantID tenant.TenantID, name string) (*Record, error)
 }

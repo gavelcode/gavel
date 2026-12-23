@@ -34,8 +34,14 @@ type CoverageResult struct {
 	Tests   TestOutcome
 }
 
+type CoverageOptions struct {
+	TestSizeFilters       string
+	TestTagFilters        string
+	InstrumentationFilter string
+}
+
 type CoverageCollector interface {
-	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) (CoverageResult, error)
+	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string, options CoverageOptions) (CoverageResult, error)
 }
 
 type ArchitectureRun struct {
@@ -77,6 +83,7 @@ type CollectionPlan struct {
 	ToolSelection map[string][]string
 	Bridges       []BridgeSpec
 	BazelConfigs  []string
+	Coverage      CoverageOptions
 }
 
 type Batcher interface {

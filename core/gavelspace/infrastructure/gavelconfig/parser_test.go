@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -667,14 +668,21 @@ projects:
 	assert.Equal(t, "//web/...", refs[1].TargetPattern())
 }
 
-func TestParseShouldAcceptCoverageOptions(t *testing.T) {
+func coverageOptionsOf(t *testing.T, config gavelconfig.WorkspaceConfig) analysisplan.CoverageOptions {
+	t.Helper()
+	plan, found := config.Workspace().PlanOf(config.Projects()[0].ID())
+	require.True(t, found)
+	return plan.CoverageOptions()
+}
+
+func TestParseShouldPutCoverageOptionsInThePlanOfTheProject(t *testing.T) {
 	data := []byte(`
 name: mono
 projects:
   - name: backend
     pattern: //backend/...
     coverage_options:
-      test_size_filters: "small,medium"
+      test_size_filters: "small,medium,large"
       test_tag_filters: "-integration,-manual"
       instrumentation_filter: "//backend/..."
 `)
@@ -682,14 +690,14 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	opts := config.CoverageOptionsForProject("backend")
-	assert.Equal(t, "small,medium", opts.TestSizeFilters())
+	opts := coverageOptionsOf(t, config)
+	assert.Equal(t, "small,medium,large", opts.TestSizeFilters())
 	assert.Equal(t, "-integration,-manual", opts.TestTagFilters())
 	assert.Equal(t, "//backend/...", opts.InstrumentationFilter())
-	assert.False(t, opts.IsZero())
+	assert.NotEqual(t, analysisplan.CoverageOptions{}, opts)
 }
 
-func TestParseShouldAcceptEmptyCoverageOptions(t *testing.T) {
+func TestParseShouldLeaveTheDefaultOptionsWhenNoneAreDeclared(t *testing.T) {
 	data := []byte(`
 name: mono
 projects:
@@ -700,8 +708,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	opts := config.CoverageOptionsForProject("backend")
-	assert.True(t, opts.IsZero())
+	assert.Equal(t, analysisplan.CoverageOptions{}, coverageOptionsOf(t, config))
 }
 
 func TestParseShouldAcceptPartialCoverageOptions(t *testing.T) {
@@ -717,11 +724,35 @@ projects:
 	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
 
-	opts := config.CoverageOptionsForProject("backend")
+	opts := coverageOptionsOf(t, config)
 	assert.Equal(t, "small", opts.TestSizeFilters())
 	assert.Equal(t, "", opts.TestTagFilters())
 	assert.Equal(t, "", opts.InstrumentationFilter())
-	assert.False(t, opts.IsZero())
+}
+
+func TestParseShouldRejectInvalidCoverageOptions(t *testing.T) {
+	tests := []struct {
+		name    string
+		options string
+		message string
+	}{
+		{name: "unknownTestSize", options: `test_size_filters: "huge"`, message: "test_size_filters"},
+		{name: "spaceInTestSizes", options: `test_size_filters: "small, medium"`, message: "test_size_filters"},
+		{name: "spaceInTagFilter", options: `test_tag_filters: "-a -b"`, message: "test_tag_filters"},
+		{name: "lineBreakInInstrumentationFilter", options: "instrumentation_filter: \"//a/...\\n\"", message: "instrumentation_filter"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			data := []byte("name: mono\nprojects:\n  - name: backend\n    pattern: //backend/...\n    coverage_options:\n      " + tcase.options + "\n")
+
+			_, err := gavelconfig.Parse(data)
+
+			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, analysisplan.ErrInvalidCoverageOptions)
+			assert.Contains(t, err.Error(), tcase.message)
+			assert.Contains(t, err.Error(), "backend")
+		})
+	}
 }
 
 func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {

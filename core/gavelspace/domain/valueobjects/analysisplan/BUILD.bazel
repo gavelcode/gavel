@@ -4,6 +4,7 @@ go_library(
     name = "analysisplan",
     srcs = [
         "bridge.go",
+        "coverage_options.go",
         "errors.go",
         "plan.go",
         "scope.go",
@@ -20,6 +21,7 @@ go_test(
     name = "analysisplan_test",
     srcs = [
         "bridge_test.go",
+        "coverage_options_test.go",
         "plan_test.go",
         "scope_test.go",
     ],

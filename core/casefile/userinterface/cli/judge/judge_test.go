@@ -37,12 +37,14 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -258,11 +260,12 @@ type fakeFinder struct {
 	gavelspace gavelspaceagg.Gavelspace
 	projects   []projectagg.Project
 	server     gavelspacevo.ServerConfig
+	plans      map[projectvo.ProjectID]analysisplan.Plan
 	err        error
 }
 
 func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
-	declared, err := workspace.New(f.server, nil, nil)
+	declared, err := workspace.New(f.server, nil, f.plans)
 	if err != nil {
 		return loadgavelspace.Declaration{}, fmt.Errorf("fake workspace: %w", err)
 	}
@@ -1234,7 +1237,7 @@ func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
 
 type testsFailedCoverage struct{}
 
-func (testsFailedCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+func (testsFailedCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	return collectevidence.CoverageResult{Warning: collectevidence.CoverageWarningTestsFailed, Tests: collectevidence.TestsFailed}, nil
 }
 
@@ -1242,7 +1245,7 @@ type testsResultCoverage struct {
 	result collectevidence.CoverageResult
 }
 
-func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	return c.result, nil
 }
 
@@ -1711,4 +1714,42 @@ func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigur
 
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "baseline (local)")
+}
+
+type capturingCoverage struct {
+	options collectevidence.CoverageOptions
+}
+
+func (c *capturingCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+	c.options = options
+	return collectevidence.CoverageResult{}, nil
+}
+
+func TestRun_HandsTheCoverageOptionsOfTheProjectToTheCoverageCollector(t *testing.T) {
+	proj := newProject(t, "web", "//apps/web/...")
+	scope, err := analysisplan.NewScope(proj.Pattern(), nil)
+	require.NoError(t, err)
+	options, err := analysisplan.NewCoverageOptions("small,medium,large", "-slow", "//apps/web/...")
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, options)
+	require.NoError(t, err)
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}, plans: map[projectvo.ProjectID]analysisplan.Plan{proj.ID(): plan}}
+	dependencies := newRunDeps(t, finder)
+	coverage := &capturingCoverage{}
+	dependencies.collectEvH = collectevidence.NewHandler(
+		stubFindingsCollector{}, coverage, nil,
+		testFindingsHandler(), testCoverageHandler(), nil,
+	)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd, args := commandFor(dependencies, []string{"--absolute", "--no-baseline-update"})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Equal(t, collectevidence.CoverageOptions{TestSizeFilters: "small,medium,large", TestTagFilters: "-slow", InstrumentationFilter: "//apps/web/..."}, coverage.options)
 }

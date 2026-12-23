@@ -27,7 +27,7 @@ func coreScope(t *testing.T) analysisplan.Scope {
 func TestNewPlanKeepsEveryPart(t *testing.T) {
 	selection := map[string][]string{"go": {"golangci-lint"}}
 
-	plan, err := analysisplan.NewPlan(coreScope(t), selection, []analysisplan.Bridge{planBridge(t, "shellcheck")})
+	plan, err := analysisplan.NewPlan(coreScope(t), selection, []analysisplan.Bridge{planBridge(t, "shellcheck")}, analysisplan.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "//core/...", plan.Scope().Pattern().String())
@@ -46,9 +46,9 @@ func TestZeroPlanIsEmpty(t *testing.T) {
 }
 
 func TestPlanWithoutSelectionAnswersNilAndWithAnEmptyOneAnswersEmpty(t *testing.T) {
-	without, err := analysisplan.NewPlan(coreScope(t), nil, nil)
+	without, err := analysisplan.NewPlan(coreScope(t), nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
-	empty, err := analysisplan.NewPlan(coreScope(t), map[string][]string{}, nil)
+	empty, err := analysisplan.NewPlan(coreScope(t), map[string][]string{}, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
 
 	assert.Nil(t, without.Selection())
@@ -56,7 +56,7 @@ func TestPlanWithoutSelectionAnswersNilAndWithAnEmptyOneAnswersEmpty(t *testing.
 }
 
 func TestNewPlanRejectsDuplicateBridgeNames(t *testing.T) {
-	_, err := analysisplan.NewPlan(coreScope(t), nil, []analysisplan.Bridge{planBridge(t, "shellcheck"), planBridge(t, "shellcheck")})
+	_, err := analysisplan.NewPlan(coreScope(t), nil, []analysisplan.Bridge{planBridge(t, "shellcheck"), planBridge(t, "shellcheck")}, analysisplan.CoverageOptions{})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
@@ -64,7 +64,7 @@ func TestNewPlanRejectsDuplicateBridgeNames(t *testing.T) {
 }
 
 func TestNewPlanRejectsBridgeClashingWithSelectedTool(t *testing.T) {
-	_, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "golangci-lint")})
+	_, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "golangci-lint")}, analysisplan.CoverageOptions{})
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
@@ -74,7 +74,7 @@ func TestNewPlanRejectsBridgeClashingWithSelectedTool(t *testing.T) {
 func TestPlanCopiesInputsOnTheWayIn(t *testing.T) {
 	selection := map[string][]string{"go": {"golangci-lint"}}
 	bridges := []analysisplan.Bridge{planBridge(t, "shellcheck")}
-	plan, err := analysisplan.NewPlan(coreScope(t), selection, bridges)
+	plan, err := analysisplan.NewPlan(coreScope(t), selection, bridges, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
 
 	selection["go"][0] = "tampered"
@@ -86,7 +86,7 @@ func TestPlanCopiesInputsOnTheWayIn(t *testing.T) {
 }
 
 func TestPlanCopiesOutputsOnTheWayOut(t *testing.T) {
-	plan, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "shellcheck")})
+	plan, err := analysisplan.NewPlan(coreScope(t), map[string][]string{"go": {"golangci-lint"}}, []analysisplan.Bridge{planBridge(t, "shellcheck")}, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
 
 	plan.Selection()["go"][0] = "tampered"

@@ -1,0 +1,78 @@
+package projectrefs_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/get"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/getsummaries"
+	"github.com/usegavel/gavel/core/project/application/latestanalysis"
+	"github.com/usegavel/gavel/core/project/application/list"
+)
+
+var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
+
+type fakeFinder struct {
+	summaries []list.ProjectSummary
+	err       error
+	tenantID  tenant.TenantID
+	asked     []string
+}
+
+func (f *fakeFinder) SummariesOf(_ context.Context, tenantID tenant.TenantID, projectIDs []string) ([]list.ProjectSummary, error) {
+	f.tenantID, f.asked = tenantID, projectIDs
+	return f.summaries, f.err
+}
+
+type fakeAnalyses map[string]latestanalysis.Analysis
+
+func (f fakeAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+	return f, nil
+}
+
+func resolver(finder getsummaries.Finder, analyses latestanalysis.Finder) *projectrefs.Resolver {
+	return projectrefs.New(getsummaries.NewHandler(finder, analyses))
+}
+
+func TestNewPanicsOnNil(t *testing.T) {
+	assert.Panics(t, func() { projectrefs.New(nil) })
+}
+
+func TestRefsOfAsksTheProjectContextOnceAndKeepsItsOrder(t *testing.T) {
+	first, second := uuid.NewString(), uuid.NewString()
+	finder := &fakeFinder{summaries: []list.ProjectSummary{
+		{ID: first, Key: "core", Name: "Core"},
+		{ID: second, Key: "web", Name: "Web"},
+	}}
+
+	refs, err := resolver(finder, fakeAnalyses{first: {Verdict: "pass"}}).RefsOf(context.Background(), testTenant, []string{second, first})
+
+	require.NoError(t, err)
+	assert.Equal(t, []get.ProjectRefView{
+		{ID: first, Key: "core", Name: "Core", LatestVerdict: "pass"},
+		{ID: second, Key: "web", Name: "Web"},
+	}, refs)
+	assert.Equal(t, testTenant, finder.tenantID)
+	assert.Equal(t, []string{second, first}, finder.asked)
+}
+
+func TestRefsOfReportsAFailure(t *testing.T) {
+	boom := errors.New("down")
+
+	_, err := resolver(&fakeFinder{err: boom}, fakeAnalyses{}).RefsOf(context.Background(), testTenant, []string{uuid.NewString()})
+
+	require.ErrorIs(t, err, boom)
+}
+
+func TestRefsOfRejectsAnIdThatIsNotAUUID(t *testing.T) {
+	_, err := resolver(&fakeFinder{}, fakeAnalyses{}).RefsOf(context.Background(), testTenant, []string{"nope"})
+
+	require.ErrorIs(t, err, getsummaries.ErrInvalidQuery)
+}

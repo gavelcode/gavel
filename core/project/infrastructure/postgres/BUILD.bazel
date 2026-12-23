@@ -9,6 +9,7 @@ go_library(
         "project_keys_finder.go",
         "project_repository.go",
         "project_search_finder.go",
+        "project_summaries_finder.go",
         "qg_rule_row.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/postgres",

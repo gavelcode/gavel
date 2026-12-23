@@ -136,7 +136,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsRegisterH := gsregisterproject.NewHandler(gsStore)
 	gsRemoveH := gsremoveproject.NewHandler(gsStore)
 	gsListH := gslist.NewHandler(gsStore)
-	gsGetH := gsget.NewHandler(gsStore)
+	gsGetH := gsget.NewHandler(gsStore, gsStore)
 
 	projStore := newProjectStore(clock)
 	projRepo := newKeyIndexedProjects()

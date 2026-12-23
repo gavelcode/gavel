@@ -9,9 +9,10 @@ type Plan struct {
 	scope     Scope
 	selection map[string][]string
 	bridges   []Bridge
+	coverage  CoverageOptions
 }
 
-func NewPlan(scope Scope, selection map[string][]string, bridges []Bridge) (Plan, error) {
+func NewPlan(scope Scope, selection map[string][]string, bridges []Bridge, coverage CoverageOptions) (Plan, error) {
 	selectedTools := make(map[string]bool)
 	for _, tools := range selection {
 		for _, tool := range tools {
@@ -32,6 +33,7 @@ func NewPlan(scope Scope, selection map[string][]string, bridges []Bridge) (Plan
 		scope:     scope,
 		selection: copySelection(selection),
 		bridges:   slices.Clone(bridges),
+		coverage:  coverage,
 	}, nil
 }
 
@@ -40,6 +42,8 @@ func (plan Plan) Scope() Scope { return plan.scope }
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
 
 func (plan Plan) Bridges() []Bridge { return append([]Bridge(nil), plan.bridges...) }
+
+func (plan Plan) CoverageOptions() CoverageOptions { return plan.coverage }
 
 func copySelection(selection map[string][]string) map[string][]string {
 	if selection == nil {

@@ -1,0 +1,35 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getsummaries",
+    srcs = [
+        "errors.go",
+        "finder.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/getsummaries",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/latestanalysis",
+        "//core/project/application/list",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "getsummaries_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":getsummaries",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/latestanalysis",
+        "//core/project/application/list",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -16,8 +16,8 @@ func NewCoverageCollector(primary, fallback collectevidence.CoverageCollector) *
 	return &CoverageCollector{primary: primary, fallback: fallback}
 }
 
-func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string) (collectevidence.CoverageResult, error) {
-	primary, err := c.primary.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
+func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+	primary, err := c.primary.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
 	if err != nil {
 		return collectevidence.CoverageResult{}, err
 	}
@@ -30,7 +30,7 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 		return primary, nil
 	}
 
-	fallback, err := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs)
+	fallback, err := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
 	if err != nil {
 		return primary, nil
 	}

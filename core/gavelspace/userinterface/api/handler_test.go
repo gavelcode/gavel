@@ -23,7 +23,7 @@ func newTestHandler(listFinder *fakeListFinder, getFinder *fakeGetFinder) *gavel
 	return gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(listFinder),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(getFinder),
+		GetGavelspace:             gsget.NewHandler(getFinder, getFinder),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})
@@ -100,7 +100,7 @@ func TestCreateGavelspace_Success(t *testing.T) {
 	handler := gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}),
+		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})
@@ -129,7 +129,7 @@ func TestCreateGavelspace_ConflictOnDuplicate(t *testing.T) {
 	handler := gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}),
+		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})
@@ -194,7 +194,7 @@ func TestRegisterGavelspaceProject_SuccessReturns204(t *testing.T) {
 	handler := gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}),
+		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})
@@ -233,7 +233,7 @@ func TestRegisterGavelspaceProject_DuplicateReturns409(t *testing.T) {
 	handler := gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}),
+		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})
@@ -263,7 +263,7 @@ func TestRemoveGavelspaceProject_SuccessReturns204(t *testing.T) {
 	handler := gavelspace.New(gavelspace.Deps{
 		ListGavelspaces:           gslist.NewHandler(&fakeListFinder{}),
 		CreateGavelspace:          gscreate.NewHandler(repo),
-		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}),
+		GetGavelspace:             gsget.NewHandler(&fakeGetFinder{}, &fakeGetFinder{}),
 		RegisterGavelspaceProject: gsregisterproject.NewHandler(repo),
 		RemoveGavelspaceProject:   gsremoveproject.NewHandler(repo),
 	})

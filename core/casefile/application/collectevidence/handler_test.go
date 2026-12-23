@@ -36,10 +36,12 @@ type fakeCoverageCollector struct {
 	tests   collectevidence.TestOutcome
 	err     error
 	calls   int
+	options collectevidence.CoverageOptions
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	f.calls++
+	f.options = options
 	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
@@ -759,4 +761,30 @@ func TestExecute_ACleanBuildRecordsNoToolFailure(t *testing.T) {
 	result := executeCatalogRun(t, &fakeFindingsCollector{}, &fakeArchCollector{})
 
 	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
+}
+
+func TestExecute_WithCoverageOptions_PassesToTheCoverageCollector(t *testing.T) {
+	coverage := &fakeCoverageCollector{}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	options := collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//core/..."}
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
+		collectevidence.WithCoverageOptions(options))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, options, coverage.options)
+}
+
+func TestExecute_WithoutCoverageOptions_PassesTheDefaultOnes(t *testing.T) {
+	coverage := &fakeCoverageCollector{options: collectevidence.CoverageOptions{TestSizeFilters: "stale"}}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageOptions{}, coverage.options)
 }

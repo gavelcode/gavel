@@ -46,6 +46,12 @@
 
 ### CLI
 
+- **Fixed: `coverage_options` of `gavel.yaml` is applied.** `test_size_filters`,
+  `test_tag_filters` and `instrumentation_filter` were parsed and dropped, and
+  every run used `small,medium`. They now reach the coverage run of
+  `gavel judge`, and a value that Bazel would not accept (an unknown test size,
+  spaces in a filter) is a configuration error. Tests left out do not count for
+  the result nor for coverage.
 - **Added: the first run against a server without a gate sets it from
   `gavel.yaml`** and says so; `--json` prints the notice on stderr.
 - **Added: `judged_by` (`local` or `server`) per project in `--json`.**

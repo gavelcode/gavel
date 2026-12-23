@@ -7,10 +7,9 @@ import (
 )
 
 type WorkspaceConfig struct {
-	gavelspace      gavelspaceagg.Gavelspace
-	projects        []projectagg.Project
-	workspace       workspace.Workspace
-	coverageOptions map[string]CoverageOptions
+	gavelspace gavelspaceagg.Gavelspace
+	projects   []projectagg.Project
+	workspace  workspace.Workspace
 }
 
 func (w WorkspaceConfig) Gavelspace() gavelspaceagg.Gavelspace { return w.gavelspace }
@@ -22,7 +21,3 @@ func (w WorkspaceConfig) Projects() []projectagg.Project {
 }
 
 func (w WorkspaceConfig) Workspace() workspace.Workspace { return w.workspace }
-
-func (w WorkspaceConfig) CoverageOptionsForProject(name string) CoverageOptions {
-	return w.coverageOptions[name]
-}

@@ -30,13 +30,14 @@ const coverageRAMBudget = "memory=HOST_RAM*0.67"
 const coveragePlatformSuffix = "gavel-coverage"
 
 type AnalysisConfig struct {
-	Workspace       string
-	Targets         []string
-	Aspects         []catalog.Aspect
-	IncludeCoverage bool
-	TestSizeFilters string
-	TestTagFilters  string
-	BazelConfigs    []string
+	Workspace             string
+	Targets               []string
+	Aspects               []catalog.Aspect
+	IncludeCoverage       bool
+	TestSizeFilters       string
+	TestTagFilters        string
+	BazelConfigs          []string
+	InstrumentationFilter string
 }
 
 type TestOutcome int
@@ -181,6 +182,9 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 			"--local_resources="+coverageRAMBudget,
 			"--platform_suffix="+coveragePlatformSuffix,
 		)
+		if config.InstrumentationFilter != "" {
+			args = append(args, "--instrumentation_filter="+config.InstrumentationFilter)
+		}
 	}
 	if config.TestTagFilters != "" {
 		args = append(args, "--test_tag_filters="+config.TestTagFilters)

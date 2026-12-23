@@ -17,6 +17,7 @@ type Command struct {
 	toolSelection   map[string][]string
 	bazelConfigs    []string
 	bridges         []BridgeSpec
+	coverage        CoverageOptions
 }
 
 type CommandOption func(*Command)
@@ -73,6 +74,12 @@ func WithBazelConfigs(configs []string) CommandOption {
 	}
 }
 
+func WithCoverageOptions(options CoverageOptions) CommandOption {
+	return func(c *Command) {
+		c.coverage = options
+	}
+}
+
 func NewCommand(workspace, targetPattern, projectName, defaultBranch string, languages []string, quick bool, opts ...CommandOption) (Command, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return Command{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidCommand)
@@ -102,6 +109,8 @@ func (c Command) ProjectName() string       { return c.projectName }
 func (c Command) Quick() bool               { return c.quick }
 func (c Command) ScopedTargets() []string   { return c.scopedTargets }
 func (c Command) ExcludePatterns() []string { return c.excludePatterns }
+
+func (c Command) CoverageOptions() CoverageOptions { return c.coverage }
 
 func (c Command) Bridges() []BridgeSpec { return copyBridges(c.bridges) }
 

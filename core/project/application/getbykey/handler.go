@@ -13,21 +13,14 @@ type Handler struct {
 	analyses latestanalysis.Finder
 }
 
-type HandlerOption func(*Handler)
-
-func WithLatestAnalysis(analyses latestanalysis.Finder) HandlerOption {
-	return func(h *Handler) { h.analyses = analyses }
-}
-
-func NewHandler(getter Finder, opts ...HandlerOption) *Handler {
+func NewHandler(getter Finder, analyses latestanalysis.Finder) *Handler {
 	if getter == nil {
 		panic("query/project/getbykey: getter must not be nil")
 	}
-	h := &Handler{getter: getter}
-	for _, opt := range opts {
-		opt(h)
+	if analyses == nil {
+		panic("query/project/getbykey: analyses must not be nil")
 	}
-	return h
+	return &Handler{getter: getter, analyses: analyses}
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (*ProjectDetail, error) {
@@ -37,13 +30,10 @@ func (h *Handler) Execute(ctx context.Context, q Query) (*ProjectDetail, error) 
 	}
 	found, err := h.getter.GetByKey(ctx, tenantID, q.Key())
 	if err != nil {
-		return nil, fmt.Errorf("%w", err)
+		return nil, fmt.Errorf("find project: %w", err)
 	}
 	detail := *found
 	detail.SeverityCounts = map[string]int{}
-	if h.analyses == nil {
-		return &detail, nil
-	}
 	analyses, err := h.analyses.OfProjects(ctx, tenantID, []string{detail.ID})
 	if err != nil {
 		return nil, fmt.Errorf("latest analysis: %w", err)

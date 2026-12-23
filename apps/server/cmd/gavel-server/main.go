@@ -319,7 +319,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	findingListH := findinglist.NewHandler(sqlFindingQuery)
 	searchH := searchquery.NewHandler(sqlSearchQuery)
 	projectListH := projectlist.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
-	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, projectgetbykey.WithLatestAnalysis(sqlLatestAnalysisQuery))
+	projectGetH := projectgetbykey.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)
 	plListH := pleadinglist.NewHandler(sqlPleadingQuery)
 	plGetH := pleadingget.NewHandler(sqlPleadingQuery)
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)

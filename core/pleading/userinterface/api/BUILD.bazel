@@ -39,6 +39,7 @@ go_test(
         "//core/pleading/application/resolve",
         "//core/pleading/infrastructure/memory",
         "//core/project/application/getbykey",
+        "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

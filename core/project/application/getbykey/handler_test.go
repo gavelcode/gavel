@@ -41,7 +41,7 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { getbykey.NewHandler(nil) })
+	assert.Panics(t, func() { getbykey.NewHandler(nil, &fakeAnalyses{}) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -59,7 +59,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeProjectKeyGetter{result: expected}
-	h := getbykey.NewHandler(fake)
+	h := getbykey.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
 		"proj-1": {Verdict: "fail", TotalFindings: 8, SeverityCounts: map[string]int{"error": 5, "warning": 3}},
 	}}
-	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, getbykey.WithLatestAnalysis(analyses))
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)
 
@@ -98,7 +98,7 @@ func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
 	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{}}
-	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, getbykey.WithLatestAnalysis(analyses))
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: found}, analyses)
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)
 
@@ -114,7 +114,7 @@ func TestExecuteAnswersEmptyWhenTheProjectHasNoAnalysis(t *testing.T) {
 func TestExecutePropagatesTheAnalysisError(t *testing.T) {
 	analysisErr := errors.New("analysis unavailable")
 	analyses := &fakeAnalyses{err: analysisErr}
-	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1"}}, getbykey.WithLatestAnalysis(analyses))
+	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1"}}, analyses)
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)
 
@@ -123,22 +123,14 @@ func TestExecutePropagatesTheAnalysisError(t *testing.T) {
 	assert.ErrorIs(t, err, analysisErr)
 }
 
-func TestExecuteWithoutAnAnalysisFinderOnlyResolvesTheProject(t *testing.T) {
-	h := getbykey.NewHandler(&fakeProjectKeyGetter{result: &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}})
-	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
-	require.NoError(t, err)
-
-	result, err := h.Execute(context.Background(), query)
-
-	require.NoError(t, err)
-	assert.Equal(t, "proj-1", result.ID)
-	assert.Empty(t, result.LatestVerdict)
+func TestNewHandlerPanicsOnNilAnalyses(t *testing.T) {
+	assert.Panics(t, func() { getbykey.NewHandler(&fakeProjectKeyGetter{}, nil) })
 }
 
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeProjectKeyGetter{err: queryErr}
-	h := getbykey.NewHandler(fake)
+	h := getbykey.NewHandler(fake, &fakeAnalyses{})
 
 	query, err := getbykey.NewQuery(testTenant.String(), "my-project")
 	require.NoError(t, err)

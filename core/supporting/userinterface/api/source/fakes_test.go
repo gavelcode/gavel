@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -78,7 +79,7 @@ func (f *fakeFindingFetcher) ListByFile(_ context.Context, _, _, _ string) ([]fi
 }
 
 func fakeProjectResolver(projectID string) *projectgetbykey.Handler {
-	return projectgetbykey.NewHandler(&fakeProjectFinder{id: projectID})
+	return projectgetbykey.NewHandler(&fakeProjectFinder{id: projectID}, projecttest.NoAnalyses{})
 }
 
 type fakeProjectFinder struct {
@@ -96,7 +97,7 @@ func (n *notFoundProjectFinder) GetByKey(_ context.Context, _ tenant.TenantID, _
 }
 
 func notFoundProjectResolver() *projectgetbykey.Handler {
-	return projectgetbykey.NewHandler(&notFoundProjectFinder{})
+	return projectgetbykey.NewHandler(&notFoundProjectFinder{}, projecttest.NoAnalyses{})
 }
 
 const testTenant = "22222222-2222-2222-2222-222222222222"

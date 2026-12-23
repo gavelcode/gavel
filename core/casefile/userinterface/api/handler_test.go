@@ -45,7 +45,7 @@ func newQueryHandler(
 		ListCaseFiles:       casefilelist.NewHandler(listFinder),
 		GetCaseFile:         casefileget.NewHandler(getFinder),
 		ListFindings:        findinglist.NewHandler(findingFinder),
-		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(getByKeyFinder, projecttest.NoAnalyses{}),
 	})
 }
 
@@ -803,7 +803,7 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -833,7 +833,7 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), baselines),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -869,7 +869,7 @@ func TestGetProjectBaseline_WithBranchParam(t *testing.T) {
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -895,7 +895,7 @@ func TestGetProjectBaseline_BlankBranchParamMeansTheDefaultBranch(t *testing.T) 
 	}}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 
@@ -915,7 +915,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 	byKeyFinder := &fakeBaselineFinder{err: errNotFound}
 	handler := casefile.New(casefile.Deps{
 		GetBaseline:         getbaseline.NewHandler(judgingPolicies(projRepo), memcf.NewBaselineRepository()),
-		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder),
+		ResolveProjectByKey: projectgetbykey.NewHandler(byKeyFinder, projecttest.NoAnalyses{}),
 		Now:                 func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 

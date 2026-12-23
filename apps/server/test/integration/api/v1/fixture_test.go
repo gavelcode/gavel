@@ -139,7 +139,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	projStore := newProjectStore(clock)
 	projRepo := newKeyIndexedProjects()
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
-	projGetH := projectgetbykey.NewHandler(projStore, projectgetbykey.WithLatestAnalysis(noAnalyses{}))
+	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)

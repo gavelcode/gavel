@@ -27,18 +27,18 @@ func NewHandler(finder Finder, keys listfindings.ProjectKeys) *Handler {
 	return &Handler{finder: finder, keys: keys}
 }
 
-func (h *Handler) ListByFile(ctx context.Context, tenantID, caseFileID, filePath string) ([]listfindings.FindingView, error) {
-	tenantUUID, err := tenant.ParseTenantID(tenantID)
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+	tenantID, err := tenant.ParseTenantID(query.TenantID())
 	if err != nil {
-		return nil, fmt.Errorf("tenant id: %w", err)
+		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	views, err := h.finder.ListByFile(ctx, tenantID, caseFileID, filePath)
+	views, err := h.finder.ListByFile(ctx, query.TenantID(), query.CaseFileID(), query.FilePath())
 	if err != nil {
-		return nil, fmt.Errorf("list findings of file: %w", err)
+		return Result{}, fmt.Errorf("list findings of file: %w", err)
 	}
-	named, err := listfindings.NameProjects(ctx, h.keys, tenantUUID, views)
+	named, err := listfindings.NameProjects(ctx, h.keys, tenantID, views)
 	if err != nil {
-		return nil, fmt.Errorf("name projects of findings: %w", err)
+		return Result{}, fmt.Errorf("name projects of findings: %w", err)
 	}
-	return named, nil
+	return Result{Findings: named}, nil
 }

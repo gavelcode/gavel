@@ -3,12 +3,14 @@ package source
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -26,7 +28,7 @@ type FileCoverageFetcher interface {
 }
 
 type FindingsByFileFetcher interface {
-	ListByFile(ctx context.Context, tenantID, caseFileID, filePath string) ([]findinglist.FindingView, error)
+	Execute(ctx context.Context, query findingsbyfile.Query) (findingsbyfile.Result, error)
 }
 
 type Deps struct {
@@ -140,10 +142,15 @@ func (h *Handler) sourceWithContext(ctx context.Context, tenantID string, conten
 	}
 
 	if h.deps.Findings != nil {
-		views, err := h.deps.Findings.ListByFile(ctx, tenantID, caseFileID, filePath)
+		query, err := findingsbyfile.NewQuery(tenantID, caseFileID, filePath)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("findings of file query: %w", err)
 		}
+		found, err := h.deps.Findings.Execute(ctx, query)
+		if err != nil {
+			return nil, fmt.Errorf("findings of file: %w", err)
+		}
+		views := found.Findings
 		if len(views) > 0 {
 			findings := make([]gen.Finding, 0, len(views))
 			for _, violation := range views {

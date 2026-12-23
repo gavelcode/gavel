@@ -79,8 +79,10 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 		assert.Equal(t, "inside", item.ProjectKey)
 	}
 
-	byFile, err := listfindingsbyfile.NewHandler(casefilepostgres.NewFindingFinder(database), keys).ListByFile(ctx, tenantID, insideCaseFile, "src/Foo.java")
+	byFileQuery, err := listfindingsbyfile.NewQuery(tenantID, insideCaseFile, "src/Foo.java")
 	require.NoError(t, err)
-	require.Len(t, byFile, 1)
-	assert.Equal(t, "inside", byFile[0].ProjectKey)
+	byFile, err := listfindingsbyfile.NewHandler(casefilepostgres.NewFindingFinder(database), keys).Execute(ctx, byFileQuery)
+	require.NoError(t, err)
+	require.Len(t, byFile.Findings, 1)
+	assert.Equal(t, "inside", byFile.Findings[0].ProjectKey)
 }

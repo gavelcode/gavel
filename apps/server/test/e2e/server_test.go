@@ -273,6 +273,12 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 		"--server="+srv.URL, "--token="+token)
 	require.True(t, exitCode == 0 || exitCode == 1)
 
+	text, textStderr, textExit := runGavel(t, workspace,
+		"trends", "--project=api-gateway",
+		"--server="+srv.URL, "--token="+token)
+	require.Equal(t, 0, textExit, "trends should succeed; stderr: %s", textStderr)
+	assert.Contains(t, text, "api-gateway")
+
 	stdout, _, trendsExit := runGavel(t, workspace,
 		"trends", "--project=api-gateway",
 		"--server="+srv.URL, "--token="+token, "--json")
@@ -281,6 +287,7 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 	var entries []map[string]any
 	require.NoError(t, json.Unmarshal([]byte(stdout), &entries))
 	require.NotEmpty(t, entries, "should have at least 1 history entry")
+	assert.Contains(t, entries[0], "commit_sha")
 	assert.Contains(t, entries[0], "verdict_outcome")
 	assert.Contains(t, entries[0], "total_findings")
 }
@@ -310,4 +317,46 @@ func TestServer_BaselineTracking(t *testing.T) {
 	var entries []map[string]any
 	require.NoError(t, json.Unmarshal([]byte(stdout), &entries))
 	assert.GreaterOrEqual(t, len(entries), 2, "should have 2 history entries after 2 judges")
+}
+
+func TestServer_LintAutoCreatesProject(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueToken(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	stdout, stderr, exitCode := runGavel(t, workspace,
+		"lint", "--project=api-gateway",
+		"--server="+srv.URL, "--token="+token)
+
+	require.True(t, exitCode == 0 || exitCode == 1,
+		"lint should run; stdout: %s\nstderr: %s", stdout, stderr)
+	assert.NotContains(t, stderr, "server submission failed",
+		"project should be auto-created on server")
+}
+
+func TestServer_TrendsRequiresProject(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueToken(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	stdout, stderr, exitCode := runGavel(t, workspace,
+		"trends", "--server="+srv.URL, "--token="+token)
+
+	assert.NotEqual(t, 0, exitCode)
+	assert.Contains(t, stderr+stdout, "project")
+}
+
+func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueToken(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	_, _, exitCode := runGavel(t, workspace,
+		"trends", "--project=nonexistent",
+		"--server="+srv.URL, "--token="+token)
+
+	assert.NotEqual(t, 0, exitCode)
 }

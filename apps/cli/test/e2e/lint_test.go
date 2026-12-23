@@ -26,21 +26,6 @@ func TestLint_SkipsCoverage(t *testing.T) {
 	assert.Nil(t, response.Projects[0].CoveragePct, "lint should skip coverage")
 }
 
-func TestLint_ServerMode_AutoCreateProject(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	sf := startServer(t)
-
-	result := runGavel(t, "lint", "--project=api-gateway",
-		"--server="+sf.URL, "--token="+sf.Token)
-
-	require.True(t, result.ExitCode == 0 || result.ExitCode == 1,
-		"lint should run; stderr: %s", result.Stderr)
-	assert.NotContains(t, result.Stderr, "server submission failed",
-		"project should be auto-created on server")
-}
-
 func TestLint_ServerMode_GracefulFallback(t *testing.T) {
 	cleanWorkspace(t)
 	t.Cleanup(func() { cleanWorkspace(t) })

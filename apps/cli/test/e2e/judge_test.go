@@ -59,44 +59,6 @@ func TestJudge_LocalMode(t *testing.T) {
 
 }
 
-func TestJudge_ServerMode(t *testing.T) {
-	cleanWorkspace(t)
-	t.Cleanup(func() { cleanWorkspace(t) })
-
-	sf := startServer(t)
-
-	result := runGavel(t, "judge", "--project=api-gateway",
-		"--server="+sf.URL, "--token="+sf.Token)
-
-	require.True(t, result.ExitCode == 0 || result.ExitCode == 1,
-		"judge should run; stderr: %s", result.Stderr)
-
-	t.Run("server_submission_succeeds", func(t *testing.T) {
-		assert.NotContains(t, result.Stderr, "server submission failed")
-	})
-
-	t.Run("trends_shows_history", func(t *testing.T) {
-		trendsResult := runGavel(t, "trends", "--project=api-gateway",
-			"--server="+sf.URL, "--token="+sf.Token)
-		assert.Equal(t, 0, trendsResult.ExitCode,
-			"trends should succeed; stderr: %s", trendsResult.Stderr)
-		assert.Contains(t, trendsResult.Stdout, "api-gateway")
-	})
-
-	t.Run("trends_json_output", func(t *testing.T) {
-		trendsResult := runGavel(t, "trends", "--project=api-gateway",
-			"--server="+sf.URL, "--token="+sf.Token, "--json")
-		require.Equal(t, 0, trendsResult.ExitCode)
-
-		var entries []map[string]any
-		require.NoError(t, json.Unmarshal([]byte(trendsResult.Stdout), &entries))
-		require.NotEmpty(t, entries)
-		assert.Contains(t, entries[0], "commit_sha")
-		assert.Contains(t, entries[0], "verdict_outcome")
-		assert.Contains(t, entries[0], "total_findings")
-	})
-}
-
 func TestJudge_RejectsQuickFlag(t *testing.T) {
 	result := runGavel(t, "judge", "--quick", "--project=api-gateway")
 

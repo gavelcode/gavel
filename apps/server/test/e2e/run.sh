@@ -3,23 +3,23 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 
-git checkout -- apps/server/test/e2e/BUILD.bazel 2>/dev/null || true
+bazel build //apps/server/cmd/gavel-server //apps/cli/cmd/gavel
 
-echo "Building server binary, CLI binary, and test binary..."
-bazel build //apps/server/cmd/gavel-server //apps/cli/cmd/gavel //apps/server/test/e2e:e2e_test 2>&1 | tail -3
+binary() {
+  echo "$(pwd)/$(bazel cquery "$1" --output=files 2>/dev/null | tail -1)"
+}
 
-GAVEL_SERVER_BINARY="$(pwd)/$(bazel cquery //apps/server/cmd/gavel-server --output=files 2>/dev/null | tail -1)"
-GAVEL_BINARY="$(pwd)/$(bazel cquery //apps/cli/cmd/gavel --output=files 2>/dev/null | tail -1)"
-TEST_BINARY="$(pwd)/$(bazel cquery //apps/server/test/e2e:e2e_test --output=files 2>/dev/null | tail -1)"
-
-echo "Server binary: $GAVEL_SERVER_BINARY"
-echo "CLI binary:    $GAVEL_BINARY"
-echo "Test binary:   $TEST_BINARY"
-echo "Running server E2E tests..."
-echo ""
-
-export GAVEL_SERVER_BINARY
-export GAVEL_BINARY
+export GAVEL_SERVER_BINARY="$(binary //apps/server/cmd/gavel-server)"
+export GAVEL_BINARY="$(binary //apps/cli/cmd/gavel)"
 export BUILD_WORKSPACE_DIRECTORY="$(pwd)"
+export TESTCONTAINERS_RYUK_DISABLED=true
 
-exec "$TEST_BINARY" -test.v -test.timeout=300s "$@"
+output="$(mktemp)"
+trap 'rm -f "$output"' EXIT
+
+go test -tags e2e -count=1 -v -timeout 300s "$@" ./apps/server/test/e2e/ | tee "$output"
+
+if grep -q -- '--- SKIP' "$output"; then
+  echo "FAIL: tests were skipped" >&2
+  exit 1
+fi

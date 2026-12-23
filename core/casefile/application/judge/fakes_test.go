@@ -60,14 +60,6 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 	return nil
 }
 
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, errNotFound
-}
-
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
-}
-
 type fakePolicies struct {
 	mu    sync.Mutex
 	store map[string]judgingpolicy.Policy

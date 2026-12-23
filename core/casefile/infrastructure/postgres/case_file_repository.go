@@ -552,69 +552,6 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
 }
 
-func (r *Repository) FindByProject(ctx context.Context, projectID projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, is_fresh_evaluation
-		FROM casefiles WHERE project_id = ?
-		ORDER BY started_at DESC
-	`, projectID.UUID())
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	type row struct {
-		id, projectID, tenantID      uuid.UUID
-		commitSHA, branch, startedAt string
-		isFreshEval                  bool
-	}
-	var scanned []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.projectID, &r.tenantID, &r.commitSHA, &r.branch, &r.startedAt, &r.isFreshEval); err != nil {
-			return nil, err
-		}
-		scanned = append(scanned, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	var result []casefileagg.CaseFile
-	for _, row := range scanned {
-		startedAt, err := database.ParseTime(row.startedAt)
-		if err != nil {
-			return nil, err
-		}
-		caseFileID := casefilevo.NewCaseFileID(row.id)
-		projID := projectvo.NewProjectID(row.projectID)
-		cf, err := casefileagg.ReconstituteCaseFile(caseFileID, tenant.NewTenantID(row.tenantID), projID, row.commitSHA, row.branch, startedAt, nil, nil, row.isFreshEval)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, cf)
-	}
-	return result, nil
-}
-
-func (r *Repository) FindLatestByBranch(ctx context.Context, projectID projectvo.ProjectID, branch string) (casefileagg.CaseFile, error) {
-	var cfID, tenantID uuid.UUID
-	err := r.db.QueryRowContext(ctx, `
-		SELECT id, tenant_id FROM casefiles
-		WHERE project_id = ? AND branch = ?
-		ORDER BY started_at DESC LIMIT 1
-	`, projectID.UUID(), branch).Scan(&cfID, &tenantID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return casefileagg.CaseFile{}, fmt.Errorf("%w: project %s branch %s", errCaseFileNotFound, projectID, branch)
-		}
-		return casefileagg.CaseFile{}, fmt.Errorf("query latest casefile: %w", err)
-	}
-
-	id := casefilevo.NewCaseFileID(cfID)
-	return r.FindByID(ctx, tenant.NewTenantID(tenantID), id)
-}
-
 func countTotalFindings(cf casefileagg.CaseFile) int {
 	seen := make(map[string]struct{})
 	for _, ev := range cf.Evidences() {

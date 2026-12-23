@@ -260,47 +260,6 @@ func TestCaseFileRepoSaveUpdatesExisting(t *testing.T) {
 	assert.Len(t, found.Evidences(), 1)
 }
 
-func TestCaseFileRepoFindByProject(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	ctx := context.Background()
-
-	cf1 := newTestCaseFile(t, project.ID(), "aaa", "main")
-	cf2 := newTestCaseFile(t, project.ID(), "bbb", "develop")
-	require.NoError(t, repo.Save(ctx, cf1))
-	require.NoError(t, repo.Save(ctx, cf2))
-
-	results, err := repo.FindByProject(ctx, project.ID())
-	require.NoError(t, err)
-	assert.Len(t, results, 2)
-}
-
-func TestCaseFileRepoFindLatestByBranch(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	ctx := context.Background()
-
-	earlier := newCaseFileAt(t, project.ID(), "aaa", "main", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
-	later := newCaseFileAt(t, project.ID(), "bbb", "main", time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC))
-	require.NoError(t, repo.Save(ctx, earlier))
-	require.NoError(t, repo.Save(ctx, later))
-
-	found, err := repo.FindLatestByBranch(ctx, project.ID(), "main")
-	require.NoError(t, err)
-	assert.Equal(t, later.ID(), found.ID())
-}
-
-func TestCaseFileRepoFindLatestByBranchNotFound(t *testing.T) {
-	db := setupDB(t)
-	repo := casefilepostgres.NewRepository(db)
-
-	_, err := repo.FindLatestByBranch(context.Background(), mustGenerateProjectID(t), "main")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
-}
-
 func TestCaseFileRepoSaveIsIdempotentForFindings(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)

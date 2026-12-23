@@ -4,7 +4,6 @@ go_library(
     name = "memory",
     srcs = [
         "baseline_repository.go",
-        "branch_key.go",
         "case_file_repository.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/memory",

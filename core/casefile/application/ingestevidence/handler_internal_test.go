@@ -33,12 +33,6 @@ func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ case
 	}
 	return s.cf, nil
 }
-func (s *stubCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, nil
-}
-func (s *stubCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
-}
 func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
 	assert.Panics(t, func() { NewHandler(nil) })
 }

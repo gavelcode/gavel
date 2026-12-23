@@ -25,7 +25,6 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -330,14 +329,6 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id cas
 		return casefileagg.CaseFile{}, errNotFound
 	}
 	return cf, nil
-}
-
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, errNotFound
-}
-
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {

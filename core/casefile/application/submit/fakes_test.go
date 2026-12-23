@@ -8,7 +8,6 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var errNotFound = errors.New("not found")
@@ -37,12 +36,4 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id cas
 		return casefileagg.CaseFile{}, errNotFound
 	}
 	return cf, nil
-}
-
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, errNotFound
-}
-
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
 }

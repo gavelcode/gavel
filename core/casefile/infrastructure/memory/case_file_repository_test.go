@@ -42,45 +42,6 @@ func TestCaseFileRepositoryFindByIDNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
 }
 
-func TestCaseFileRepositoryFindByProject(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	projectID := mustGenerateProjectID(t)
-	cf1 := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
-	cf2 := newCaseFileWithProject(t, projectID, "def456", "main", time.Now().UTC())
-	require.NoError(t, repo.Save(ctx, cf1))
-	require.NoError(t, repo.Save(ctx, cf2))
-
-	results, err := repo.FindByProject(ctx, projectID)
-	require.NoError(t, err)
-	assert.Len(t, results, 2)
-}
-
-func TestCaseFileRepositoryFindLatestByBranch(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	projectID := mustGenerateProjectID(t)
-	earlier := newCaseFileWithProject(t, projectID, "aaa", "main", time.Now().Add(-time.Hour))
-	later := newCaseFileWithProject(t, projectID, "bbb", "main", time.Now())
-
-	require.NoError(t, repo.Save(ctx, earlier))
-	require.NoError(t, repo.Save(ctx, later))
-
-	found, err := repo.FindLatestByBranch(ctx, projectID, "main")
-	require.NoError(t, err)
-	assert.Equal(t, later.ID(), found.ID())
-}
-
-func TestCaseFileRepositoryFindLatestByBranchNotFound(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-
-	_, err := repo.FindLatestByBranch(ctx, mustGenerateProjectID(t), "main")
-	assert.ErrorIs(t, err, memory.ErrCaseFileNotFound)
-}
-
 func TestCaseFileRepositorySaveUpdatesExisting(t *testing.T) {
 	repo := memory.NewCaseFileRepository()
 	ctx := context.Background()

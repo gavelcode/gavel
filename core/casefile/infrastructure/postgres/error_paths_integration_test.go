@@ -450,51 +450,6 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestRepoFindByProjectReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-
-	caseFile := newTestCaseFile(t, project.ID(), "proj-cancel", "main")
-	require.NoError(t, repo.Save(context.Background(), caseFile))
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := repo.FindByProject(ctx, project.ID())
-	assert.Error(t, err)
-}
-
-func TestRepoFindByProjectReturnsErrorOnCorruptedStartedAt(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "started-corrupt", "main")
-	require.NoError(t, repo.Save(ctx, caseFile))
-
-	_, err := testDB.ExecContext(ctx,
-		"UPDATE casefiles SET started_at = 'not-a-date' WHERE id = ?",
-		caseFile.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = repo.FindByProject(ctx, project.ID())
-	assert.Error(t, err)
-}
-
-func TestRepoFindLatestByBranchReturnsErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	repo := casefilepostgres.NewRepository(testDB)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := repo.FindLatestByBranch(ctx, project.ID(), "main")
-	assert.Error(t, err)
-}
-
 func TestFindingFinderListReturnsErrorOnCountFailure(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewFindingFinder(testDB)

@@ -16,7 +16,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -56,14 +55,6 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFi
 		return casefileagg.CaseFile{}, errNotFound
 	}
 	return caseFile, nil
-}
-
-func (r *fakeCaseFileRepo) FindLatestByBranch(_ context.Context, _ projectvo.ProjectID, _ string) (casefileagg.CaseFile, error) {
-	return casefileagg.CaseFile{}, errNotFound
-}
-
-func (r *fakeCaseFileRepo) FindByProject(_ context.Context, _ projectvo.ProjectID) ([]casefileagg.CaseFile, error) {
-	return nil, nil
 }
 
 type fakeCounterWriter struct {

@@ -66,6 +66,12 @@ func ReconstituteProject(
 	architecturePolicy *archpolicy.Policy,
 	version int,
 ) (Project, error) {
+	if projectID.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must have an id", valueobjects.ErrInvalidProject)
+	}
+	if tenantID.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must belong to a tenant", valueobjects.ErrInvalidProject)
+	}
 	keyVO, err := valueobjects.NewKey(key)
 	if err != nil {
 		return Project{}, err

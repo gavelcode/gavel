@@ -380,6 +380,16 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 	assert.Empty(t, project.Events())
 }
 
+func TestReconstituteProjectRefusesAZeroIdAndAZeroTenant(t *testing.T) {
+	scope := scopeOf(t, "//a/...")
+
+	_, err := aggregates.ReconstituteProject(valueobjects.ProjectID{}, testTenant, "k", "n", "main", scope, valueobjects.Tooling{}, gatepolicy.Policy{}, nil, 1)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+
+	_, err = aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), tenant.TenantID{}, "k", "n", "main", scope, valueobjects.Tooling{}, gatepolicy.Policy{}, nil, 1)
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+}
+
 func TestReconstituteProjectRejectsWhatAStoredProjectCannotBe(t *testing.T) {
 	projectID := valueobjects.NewProjectID(uuid.New())
 	scope := scopeOf(t, "//a/...")

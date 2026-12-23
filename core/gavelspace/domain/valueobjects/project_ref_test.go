@@ -21,6 +21,7 @@ func TestNewProjectRef(t *testing.T) {
 		wantError     bool
 	}{
 		{name: "valid", id: validID, targetPattern: mustTargetPattern(t, "//src/...")},
+		{name: "zero project id rejected", id: projectvo.ProjectID{}, targetPattern: mustTargetPattern(t, "//src/..."), wantError: true},
 		{name: "zero target pattern rejected", id: validID, targetPattern: projectvo.TargetPattern{}, wantError: true},
 	}
 

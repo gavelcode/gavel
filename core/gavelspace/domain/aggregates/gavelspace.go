@@ -30,6 +30,12 @@ func NewGavelspace(tenantID tenant.TenantID, gavelspaceID gavelspacevo.Gavelspac
 }
 
 func ReconstituteGavelspace(gavelspaceID gavelspacevo.GavelspaceID, tenantID tenant.TenantID, projects []gavelspacevo.ProjectRef) (Gavelspace, error) {
+	if gavelspaceID.IsZero() {
+		return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace must have an id", gavelspacevo.ErrInvalidGavelspace)
+	}
+	if tenantID.IsZero() {
+		return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace must belong to a tenant", gavelspacevo.ErrInvalidGavelspace)
+	}
 	seen := make(map[string]bool, len(projects))
 	for _, p := range projects {
 		if seen[p.TargetPattern()] {

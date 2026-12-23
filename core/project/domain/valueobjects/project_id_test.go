@@ -42,3 +42,9 @@ func TestParseProjectIDRejectsNonUUID(t *testing.T) {
 		assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 	}
 }
+
+func TestProjectIDIsZero(t *testing.T) {
+	assert.True(t, valueobjects.ProjectID{}.IsZero())
+	assert.True(t, valueobjects.NewProjectID(uuid.Nil).IsZero())
+	assert.False(t, valueobjects.NewProjectID(uuid.New()).IsZero())
+}

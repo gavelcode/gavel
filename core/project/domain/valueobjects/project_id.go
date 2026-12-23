@@ -25,6 +25,8 @@ func ParseProjectID(s string) (ProjectID, error) {
 	return ProjectID{value: parsedUUID}, nil
 }
 
+func (id ProjectID) IsZero() bool { return id.value == uuid.Nil }
+
 func (id ProjectID) UUID() uuid.UUID { return id.value }
 
 func (id ProjectID) String() string { return id.value.String() }

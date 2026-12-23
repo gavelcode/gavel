@@ -12,6 +12,9 @@ type ProjectRef struct {
 }
 
 func NewProjectRef(id valueobjects.ProjectID, targetPattern valueobjects.TargetPattern) (ProjectRef, error) {
+	if id.IsZero() {
+		return ProjectRef{}, fmt.Errorf("%w: project id must not be zero", ErrInvalidGavelspace)
+	}
 	if targetPattern.IsZero() {
 		return ProjectRef{}, fmt.Errorf("%w: target pattern must not be empty", ErrInvalidGavelspace)
 	}

@@ -39,7 +39,7 @@ func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
 	}
 	completed, err := list.WithLatestAnalysis(ctx, h.analyses, tenantID, summaries)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("complete project summaries: %w", err)
 	}
 	return Result{Summaries: completed}, nil
 }

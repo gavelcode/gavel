@@ -4,7 +4,6 @@ go_library(
     name = "gavelconfig",
     srcs = [
         "config_dto.go",
-        "coverage_options.go",
         "coverage_options_dto.go",
         "coverage_rule_dto.go",
         "errors.go",

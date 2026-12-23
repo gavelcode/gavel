@@ -128,10 +128,13 @@ func (b *BatchRunner) lintRun(ctx context.Context, entry *batchPlan) (*runner.An
 func (b *BatchRunner) coverageRun(ctx context.Context, entry *batchPlan) (*runner.AnalysisResult, error) {
 	entry.coverageOnce.Do(func() {
 		entry.coverage, entry.coverageErr = b.inner.RunAnalysis(ctx, runner.AnalysisConfig{
-			Workspace:       entry.plan.Workspace,
-			Targets:         entry.plan.Targets,
-			IncludeCoverage: true,
-			BazelConfigs:    entry.plan.BazelConfigs,
+			Workspace:             entry.plan.Workspace,
+			Targets:               entry.plan.Targets,
+			IncludeCoverage:       true,
+			BazelConfigs:          entry.plan.BazelConfigs,
+			TestSizeFilters:       entry.plan.Coverage.TestSizeFilters,
+			TestTagFilters:        entry.plan.Coverage.TestTagFilters,
+			InstrumentationFilter: entry.plan.Coverage.InstrumentationFilter,
 		})
 	})
 	return entry.coverage, entry.coverageErr

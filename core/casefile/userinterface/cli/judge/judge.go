@@ -468,6 +468,11 @@ func runProject(
 	if len(project.BazelConfigs) > 0 {
 		cmdOpts = append(cmdOpts, collectevidence.WithBazelConfigs(project.BazelConfigs))
 	}
+	cmdOpts = append(cmdOpts, collectevidence.WithCoverageOptions(collectevidence.CoverageOptions{
+		TestSizeFilters:       project.CoverageOptions.TestSizeFilters,
+		TestTagFilters:        project.CoverageOptions.TestTagFilters,
+		InstrumentationFilter: project.CoverageOptions.InstrumentationFilter,
+	}))
 	if bridges := bridgeSpecs(project); len(bridges) > 0 {
 		cmdOpts = append(cmdOpts, collectevidence.WithBridges(bridges))
 	}

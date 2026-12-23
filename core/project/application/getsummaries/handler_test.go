@@ -90,8 +90,8 @@ func TestExecuteDoesNotAskWhenThereAreNoIds(t *testing.T) {
 }
 
 func TestExecuteSaysWhichStepFailed(t *testing.T) {
-	id := uuid.NewString()
-	query, err := getsummaries.NewQuery(testTenant, []string{id})
+	projectID := uuid.NewString()
+	query, err := getsummaries.NewQuery(testTenant, []string{projectID})
 	require.NoError(t, err)
 	boom := errors.New("boom")
 
@@ -99,7 +99,7 @@ func TestExecuteSaysWhichStepFailed(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "project summaries")
 
-	_, err = getsummaries.NewHandler(&fakeFinder{summaries: []list.ProjectSummary{{ID: id}}}, &fakeAnalyses{err: boom}).Execute(context.Background(), query)
+	_, err = getsummaries.NewHandler(&fakeFinder{summaries: []list.ProjectSummary{{ID: projectID}}}, &fakeAnalyses{err: boom}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "latest analyses")
 }

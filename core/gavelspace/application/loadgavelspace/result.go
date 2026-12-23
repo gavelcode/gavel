@@ -32,6 +32,13 @@ type ProjectView struct {
 	GateRules       []GateRuleView
 	BazelConfigs    []string
 	Bridges         []BridgeView
+	CoverageOptions CoverageOptionsView
+}
+
+type CoverageOptionsView struct {
+	TestSizeFilters       string
+	TestTagFilters        string
+	InstrumentationFilter string
 }
 
 type BridgeView struct {
@@ -118,6 +125,7 @@ func projectView(project projectagg.Project, declared workspace.Workspace, bazel
 		GateRules:       rules,
 		BazelConfigs:    bazelConfigs,
 		Bridges:         bridgeViews(plan.Bridges()),
+		CoverageOptions: coverageOptionsView(plan.CoverageOptions()),
 	}
 }
 
@@ -147,4 +155,12 @@ func bridgeViews(bridges []analysisplan.Bridge) []BridgeView {
 		})
 	}
 	return views
+}
+
+func coverageOptionsView(options analysisplan.CoverageOptions) CoverageOptionsView {
+	return CoverageOptionsView{
+		TestSizeFilters:       options.TestSizeFilters(),
+		TestTagFilters:        options.TestTagFilters(),
+		InstrumentationFilter: options.InstrumentationFilter(),
+	}
 }

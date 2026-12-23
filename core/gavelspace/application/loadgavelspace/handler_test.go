@@ -65,7 +65,7 @@ func planOf(t *testing.T, project projectagg.Project, excludes []string, selecti
 	}
 	scope, err := analysisplan.NewScope(project.Pattern(), parsed)
 	require.NoError(t, err)
-	plan, err := analysisplan.NewPlan(scope, selection, bridges)
+	plan, err := analysisplan.NewPlan(scope, selection, bridges, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
 	return plan
 }
@@ -372,4 +372,32 @@ func TestExecute_ViewExposesTheCompleteGateRules(t *testing.T) {
 		Thresholds: map[string]float64{"min": 80}, MinDelta: &minDelta,
 	}, rules[1])
 	assert.Equal(t, []string{"GPL-3.0"}, rules[2].Forbidden)
+}
+
+func TestExecute_ViewExposesTheCoverageOptionsOfThePlan(t *testing.T) {
+	core := newCore(t)
+	scope, err := analysisplan.NewScope(core.Pattern(), nil)
+	require.NoError(t, err)
+	options, err := analysisplan.NewCoverageOptions("small,large", "-slow", "//core/...")
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, options)
+	require.NoError(t, err)
+	declaration := declareWithPlans(t, "myrepo", gavelspacevo.ServerConfig{}, nil, map[projectvo.ProjectID]analysisplan.Plan{core.ID(): plan}, core)
+	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
+	require.NoError(t, err)
+
+	result, err := loadgavelspace.NewHandler(&fakeFinder{declaration: declaration}).Execute(context.Background(), q)
+
+	require.NoError(t, err)
+	assert.Equal(t, loadgavelspace.CoverageOptionsView{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//core/..."}, result.View.Projects[0].CoverageOptions)
+}
+
+func TestExecute_ViewWithoutCoverageOptionsLeavesThemEmpty(t *testing.T) {
+	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml")
+	require.NoError(t, err)
+
+	result, err := loadgavelspace.NewHandler(&fakeFinder{declaration: declare(t, "myrepo", newCore(t))}).Execute(context.Background(), q)
+
+	require.NoError(t, err)
+	assert.Equal(t, loadgavelspace.CoverageOptionsView{}, result.View.Projects[0].CoverageOptions)
 }

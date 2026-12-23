@@ -29,13 +29,18 @@ func (f *eventFindings) CollectFindings(_ context.Context, _ string, _ []string,
 	return nil, nil, "", nil, nil
 }
 
+func batchCoverageOptions() collectevidence.CoverageOptions {
+	return collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//app/..."}
+}
+
 func batchCommand(t *testing.T, quick bool) collectevidence.Command {
 	t.Helper()
 	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, quick,
 		collectevidence.WithExcludePatterns([]string{"//app/gen/..."}),
 		collectevidence.WithToolSelection(map[string][]string{"go": {"golangci-lint"}}),
 		collectevidence.WithBridges([]collectevidence.BridgeSpec{bridgeSpec()}),
-		collectevidence.WithBazelConfigs([]string{"ci"}))
+		collectevidence.WithBazelConfigs([]string{"ci"}),
+		collectevidence.WithCoverageOptions(batchCoverageOptions()))
 	require.NoError(t, err)
 	return cmd
 }
@@ -57,6 +62,7 @@ func TestExecute_FullRunAnnouncesThePlanBeforeAnyCollectorAndEndsAfterThem(t *te
 		ToolSelection: map[string][]string{"go": {"golangci-lint"}},
 		Bridges:       []collectevidence.BridgeSpec{bridgeSpec()},
 		BazelConfigs:  []string{"ci"},
+		Coverage:      batchCoverageOptions(),
 	}, batcher.plans[0])
 }
 

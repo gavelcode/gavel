@@ -16,7 +16,7 @@ func NewVitestCoverageCollector(log *slog.Logger) *VitestCoverageCollector {
 	return &VitestCoverageCollector{log: log}
 }
 
-func (c *VitestCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+func (c *VitestCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	if len(targets) == 0 {
 		return collectevidence.CoverageResult{}, nil
 	}

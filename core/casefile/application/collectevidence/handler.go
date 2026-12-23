@@ -87,6 +87,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			ToolSelection: cmd.ToolSelection(),
 			Bridges:       cmd.Bridges(),
 			BazelConfigs:  cmd.BazelConfigs(),
+			Coverage:      cmd.CoverageOptions(),
 		})
 		defer end()
 	}
@@ -257,7 +258,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []st
 	if h.coverage == nil {
 		return 0, nil, CoverageWarningNone, TestsNotRun, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs())
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs(), cmd.CoverageOptions())
 	if err != nil {
 		return 0, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
 	}

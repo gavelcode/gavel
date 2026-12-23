@@ -40,6 +40,11 @@ projects:                                    # list of projects (required, at le
       <language>: [<tool>, ...]              # e.g. go: [golangci-lint, archtest]
       common: [<tool>, ...]                  # language-independent tools, e.g. [nocomments] (optional)
 
+    coverage_options:                        # how the tests and the coverage run are filtered (optional)
+      test_size_filters: <string>            # comma-separated sizes, each with an optional leading "-" (default "small,medium")
+      test_tag_filters: <string>             # bazel --test_tag_filters value, e.g. "-integration,-manual" (default: none)
+      instrumentation_filter: <string>       # bazel --instrumentation_filter regex (default: bazel's own)
+
     bridges:                                 # project-provided linter aspects (optional)
       - name: <string>                       # unique per project; must not clash with the project's catalog tools
         aspect: <label>                      # e.g. //tools/lint:shellcheck.bzl%shellcheck_gavel
@@ -111,6 +116,26 @@ everything" default, and listing a tool the catalog does not publish for that
 language is likewise an error. Besides languages, the reserved key `common`
 selects language-independent tools from the catalog's `common` list (e.g.
 `common: [nocomments]`); each runs once per project, not once per language.
+
+**`projects[].coverage_options`** (object, optional)
+Filters of the `bazel coverage` run that `gavel judge` makes (`gavel lint` runs no
+tests, so they do not apply to it). Each one is passed to Bazel as the flag of the
+same name; an absent or empty one leaves Bazel's behaviour, except the sizes,
+which default to `small,medium`.
+
+- `test_size_filters`: the test sizes to run, from `small`, `medium`, `large` and
+  `enormous`, separated by commas, each with an optional leading `-` to exclude it
+  (`small,medium,large`). No spaces.
+- `test_tag_filters`: the test tags to run or, with a leading `-`, to skip
+  (`-integration,-manual`). No spaces or line breaks.
+- `instrumentation_filter`: a Bazel regular expression over target labels that
+  selects what is instrumented for coverage (`^//payments[/:]`). Not a target
+  pattern. No spaces or line breaks.
+
+A test left out by these filters does not run, so it counts for nothing: not for
+the result of the tests and not for coverage. Files that only that test covers
+are reported as uncovered or not at all, according to what the instrumentation
+filter leaves in.
 
 **`projects[].bridges`** (list, optional)
 Linters gavel does not ship, declared by the project. See [Bridges](#bridges).

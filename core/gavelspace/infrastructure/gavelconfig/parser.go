@@ -68,7 +68,6 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	now := time.Now().UTC()
 	projects := make([]projectagg.Project, 0, len(dto.Projects))
 	plans := make(map[projectvo.ProjectID]analysisplan.Plan, len(dto.Projects))
-	covOptions := make(map[string]CoverageOptions, len(dto.Projects))
 
 	for index, pdto := range dto.Projects {
 		project, plan, err := buildProject(pdto, defaultBranch, now)
@@ -88,14 +87,6 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 			return WorkspaceConfig{}, fmt.Errorf("projects[%d] %q: %w", index, pdto.Name, err)
 		}
 
-		if pdto.CoverageOptions != nil {
-			covOptions[pdto.Name] = CoverageOptions{
-				testSizeFilters:       pdto.CoverageOptions.TestSizeFilters,
-				testTagFilters:        pdto.CoverageOptions.TestTagFilters,
-				instrumentationFilter: pdto.CoverageOptions.InstrumentationFilter,
-			}
-		}
-
 		plans[project.ID()] = plan
 		projects = append(projects, project)
 	}
@@ -110,10 +101,9 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	}
 
 	return WorkspaceConfig{
-		gavelspace:      gavelspace,
-		projects:        projects,
-		workspace:       declared,
-		coverageOptions: covOptions,
+		gavelspace: gavelspace,
+		projects:   projects,
+		workspace:  declared,
 	}, nil
 }
 
@@ -179,12 +169,27 @@ func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time
 	if err != nil {
 		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("exclude: %w", err)
 	}
-	plan, err := analysisplan.NewPlan(scope, selection, bridges)
+	coverage, err := buildCoverageOptions(dto.CoverageOptions)
+	if err != nil {
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("coverage_options: %w", err)
+	}
+	plan, err := analysisplan.NewPlan(scope, selection, bridges, coverage)
 	if err != nil {
 		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("bridges[]: %w", err)
 	}
 
 	return project, plan, nil
+}
+
+func buildCoverageOptions(dto *coverageOptionsDTO) (analysisplan.CoverageOptions, error) {
+	if dto == nil {
+		return analysisplan.CoverageOptions{}, nil
+	}
+	options, err := analysisplan.NewCoverageOptions(dto.TestSizeFilters, dto.TestTagFilters, dto.InstrumentationFilter)
+	if err != nil {
+		return analysisplan.CoverageOptions{}, fmt.Errorf("new coverage options: %w", err)
+	}
+	return options, nil
 }
 
 func buildExcludes(exclude []string) ([]projectvo.TargetPattern, error) {

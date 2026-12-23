@@ -20,7 +20,7 @@ func TestBazelCoverageCollector_ReturnsCoverageData(t *testing.T) {
 	runner := &fakeAnalysisRunner{coverageData: lcov}
 	c := collector.NewBazelCoverageCollector(runner)
 
-	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, lcov, res.Data)
@@ -30,7 +30,7 @@ func TestBazelCoverageCollector_RunnerError(t *testing.T) {
 	r := &fakeAnalysisRunner{err: fmt.Errorf("bazel coverage failed")}
 	c := collector.NewBazelCoverageCollector(r)
 
-	_, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+	_, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run coverage")
@@ -40,7 +40,7 @@ func TestBazelCoverageCollector_NilWhenNoCoverage(t *testing.T) {
 	runner := &fakeAnalysisRunner{}
 	c := collector.NewBazelCoverageCollector(runner)
 
-	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+	res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Nil(t, res.Data)
@@ -60,7 +60,7 @@ func TestBazelCoverageCollector_MapsTheCoverageWarningToItsKind(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{coverageWarn: scenario.warning})
 
-			res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+			res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
 
 			require.NoError(t, err)
 			assert.Equal(t, scenario.want, res.Warning)
@@ -78,9 +78,34 @@ func TestBazelCoverageCollector_CarriesTheTestOutcome(t *testing.T) {
 	for from, want := range cases {
 		c := collector.NewBazelCoverageCollector(&fakeAnalysisRunner{tests: from})
 
-		res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil)
+		res, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
 
 		require.NoError(t, err)
 		assert.Equal(t, want, res.Tests)
 	}
+}
+
+func TestBazelCoverageCollector_HandsTheOptionsToTheRunner(t *testing.T) {
+	analysisRunner := &fakeAnalysisRunner{}
+	c := collector.NewBazelCoverageCollector(analysisRunner)
+	options := collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//pkg/..."}
+
+	_, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, options)
+
+	require.NoError(t, err)
+	assert.Equal(t, "small,large", analysisRunner.config.TestSizeFilters)
+	assert.Equal(t, "-slow", analysisRunner.config.TestTagFilters)
+	assert.Equal(t, "//pkg/...", analysisRunner.config.InstrumentationFilter)
+}
+
+func TestBazelCoverageCollector_WithoutOptionsLeavesTheRunnerOnItsDefaults(t *testing.T) {
+	analysisRunner := &fakeAnalysisRunner{}
+	c := collector.NewBazelCoverageCollector(analysisRunner)
+
+	_, err := c.CollectCoverage(context.Background(), t.TempDir(), []string{"//pkg:lib"}, nil, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Empty(t, analysisRunner.config.TestSizeFilters)
+	assert.Empty(t, analysisRunner.config.TestTagFilters)
+	assert.Empty(t, analysisRunner.config.InstrumentationFilter)
 }

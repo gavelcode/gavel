@@ -190,6 +190,61 @@ func TestBuildBazelArgs_TestTagFilters(t *testing.T) {
 	assert.Contains(t, args, "--test_tag_filters=-integration,-manual")
 }
 
+func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *testing.T) {
+	config := AnalysisConfig{
+		Targets:         []string{"//core/...", "-//core/gen/..."},
+		Aspects:         []catalog.Aspect{{Path: "@gavel//a:defs.bzl%lint_a"}},
+		IncludeCoverage: true,
+		BazelConfigs:    []string{"ci"},
+	}
+
+	args, err := buildBazelArgs(config, "bep.json")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"coverage",
+		"--config=ci",
+		"--aspects=@gavel//a:defs.bzl%lint_a",
+		"--output_groups=gavel_submissions",
+		"--keep_going",
+		"--build_event_json_file=bep.json",
+		"--remote_download_toplevel",
+		"--test_size_filters=small,medium",
+		"--local_resources=memory=HOST_RAM*0.67",
+		"--platform_suffix=gavel-coverage",
+		"--",
+		"//core/...", "-//core/gen/...",
+	}, args)
+}
+
+func TestBuildBazelArgs_CoverageWithEveryOption(t *testing.T) {
+	config := AnalysisConfig{
+		Targets:               []string{"//core/..."},
+		Aspects:               []catalog.Aspect{{Path: "p"}},
+		IncludeCoverage:       true,
+		TestSizeFilters:       "small,medium,large",
+		TestTagFilters:        "-integration",
+		InstrumentationFilter: "//core/...",
+	}
+
+	args, err := buildBazelArgs(config, "bep.json")
+
+	require.NoError(t, err)
+	assert.Contains(t, args, "--test_size_filters=small,medium,large")
+	assert.Contains(t, args, "--test_tag_filters=-integration")
+	assert.Contains(t, args, "--instrumentation_filter=//core/...")
+	assert.Less(t, slices.Index(args, "--instrumentation_filter=//core/..."), slices.Index(args, "--"))
+}
+
+func TestBuildBazelArgs_BuildModeIgnoresTheInstrumentationFilter(t *testing.T) {
+	args, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, InstrumentationFilter: "//core/..."}, "bep.json")
+
+	require.NoError(t, err)
+	for _, arg := range args {
+		assert.NotContains(t, arg, "instrumentation_filter")
+	}
+}
+
 func TestBuildBazelArgs_BazelConfigsAfterVerbBeforeGavelFlags(t *testing.T) {
 	config := AnalysisConfig{
 		Targets:      []string{"//..."},

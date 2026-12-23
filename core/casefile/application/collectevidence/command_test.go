@@ -79,3 +79,19 @@ func TestNewCommand_WithoutScopedTargets_ReturnsNil(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, cmd.ScopedTargets())
 }
+
+func TestNewCommand_WithCoverageOptions(t *testing.T) {
+	options := collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//core/..."}
+
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", nil, false, collectevidence.WithCoverageOptions(options))
+
+	require.NoError(t, err)
+	assert.Equal(t, options, cmd.CoverageOptions())
+}
+
+func TestNewCommand_WithoutCoverageOptions_HasTheDefaultOnes(t *testing.T) {
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", nil, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.CoverageOptions{}, cmd.CoverageOptions())
+}

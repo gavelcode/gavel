@@ -19,9 +19,11 @@ type fakeCoverageCollector struct {
 	warning collectevidence.CoverageWarning
 	tests   collectevidence.TestOutcome
 	err     error
+	options collectevidence.CoverageOptions
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string) (collectevidence.CoverageResult, error) {
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+	f.options = options
 	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
@@ -32,7 +34,7 @@ func TestCompositePrimaryReturnsData(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, lcov, res.Data)
@@ -45,7 +47,7 @@ func TestCompositeFallbackWhenPrimaryEmpty(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, vitestLCOV, res.Data)
@@ -57,7 +59,7 @@ func TestCompositeNoFallbackWithoutTypeScript(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Nil(t, res.Data)
@@ -69,7 +71,7 @@ func TestCompositePrimaryError(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, fallback)
 
-	_, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	_, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel failed")
@@ -80,7 +82,7 @@ func TestCompositeNilFallback(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, nil)
 
-	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Nil(t, res.Data)
@@ -93,7 +95,7 @@ func TestCompositeFallbackError_ReturnsPrimaryData(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, emptyCov, res.Data)
@@ -106,7 +108,7 @@ func TestCompositeFallbackReturnsNil_ReturnsPrimaryData(t *testing.T) {
 
 	coll := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := coll.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, emptyCov, res.Data)
@@ -120,7 +122,7 @@ func TestCompositeFallbackOnZeroCoverage(t *testing.T) {
 
 	collector := composite.NewCoverageCollector(primary, fallback)
 
-	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := collector.CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, vitestLCOV, res.Data)
@@ -129,7 +131,7 @@ func TestCompositeFallbackOnZeroCoverage(t *testing.T) {
 func TestCompositeKeepsThePrimaryWarningWhenThereIsNoFallback(t *testing.T) {
 	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}
 
-	res, err := composite.NewCoverageCollector(primary, nil).CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil)
+	res, err := composite.NewCoverageCollector(primary, nil).CollectCoverage(context.Background(), "/ws", []string{"//core/..."}, []string{"go"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, res.Warning)
@@ -139,7 +141,7 @@ func TestCompositeKeepsThePrimaryWarningWhenTheFallbackFindsNothing(t *testing.T
 	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningNoTests}
 	fallback := &fakeCoverageCollector{}
 
-	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.Equal(t, collectevidence.CoverageWarningNoTests, res.Warning)
@@ -149,7 +151,7 @@ func TestCompositeDropsThePrimaryWarningWhenTheFallbackSuppliesCoverage(t *testi
 	primary := &fakeCoverageCollector{warning: collectevidence.CoverageWarningTestsFailed}
 	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n")}
 
-	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.NotNil(t, res.Data)
@@ -160,9 +162,19 @@ func TestCompositeKeepsTheTestOutcomeWhenTheFallbackSuppliesCoverage(t *testing.
 	primary := &fakeCoverageCollector{tests: collectevidence.TestsFailed}
 	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n")}
 
-	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil)
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
 
 	require.NoError(t, err)
 	assert.NotNil(t, res.Data)
 	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
+}
+
+func TestCompositeHandsTheOptionsToThePrimaryCollector(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte("DA:1,1\n")}
+	options := collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//app/..."}
+
+	_, err := composite.NewCoverageCollector(primary, nil).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"go"}, nil, options)
+
+	require.NoError(t, err)
+	assert.Equal(t, options, primary.options)
 }

@@ -72,6 +72,7 @@ func batchPlan(workspace string, bridges ...collectevidence.BridgeSpec) collecte
 		ToolSelection: map[string][]string{"go": {"golangci-lint", "archtest"}},
 		Bridges:       bridges,
 		BazelConfigs:  []string{"ci"},
+		Coverage:      collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//app/..."},
 	}
 }
 
@@ -161,6 +162,12 @@ func TestBatchRunner_ServesLintArchtestAndBridgeFromOneBuildAndCoverageFromOneCo
 	assert.Empty(t, coverageCall.Aspects)
 	assert.Equal(t, call.Targets, coverageCall.Targets)
 	assert.Equal(t, call.BazelConfigs, coverageCall.BazelConfigs)
+	assert.Equal(t, "small,large", coverageCall.TestSizeFilters)
+	assert.Equal(t, "-slow", coverageCall.TestTagFilters)
+	assert.Equal(t, "//app/...", coverageCall.InstrumentationFilter)
+	assert.Empty(t, call.TestSizeFilters)
+	assert.Empty(t, call.TestTagFilters)
+	assert.Empty(t, call.InstrumentationFilter)
 
 	assert.Equal(t, map[string][]runner.SARIFFile{lintAspect: {sarifFile("app/a.golangci.sarif")}}, lint.SARIFFiles)
 	assert.Nil(t, lint.CoverageData)

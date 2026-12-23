@@ -22,14 +22,14 @@ func NewHandler(getter Finder, projects ProjectRefs) *Handler {
 	return &Handler{getter: getter, projects: projects}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (*GavelspaceDetail, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
+func (h *Handler) Execute(ctx context.Context, query Query) (*GavelspaceDetail, error) {
+	tenantID, err := tenant.ParseTenantID(query.TenantID())
 	if err != nil {
 		return nil, fmt.Errorf("tenant id: %w", err)
 	}
-	record, err := h.getter.GetByName(ctx, tenantID, q.Name())
+	record, err := h.getter.GetByName(ctx, tenantID, query.Name())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find gavelspace %s: %w", query.Name(), err)
 	}
 	detail := &GavelspaceDetail{Name: record.Name, CreatedAt: record.CreatedAt}
 	if len(record.ProjectIDs) == 0 {

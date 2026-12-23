@@ -140,7 +140,7 @@ func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time
 	if defaultBranch != nil {
 		opts = append(opts, projectagg.FollowingBranch(*defaultBranch))
 	}
-	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern, opts...)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern, now, opts...)
 	if err != nil {
 		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("new project: %w", err)
 	}

@@ -23,7 +23,7 @@ var analysisEpoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 
 func insertProjectNamed(t *testing.T, testDB *dbpkg.DB, owner tenant.TenantID, key string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(testDB).Save(context.Background(), project))
 	return project

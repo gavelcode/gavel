@@ -134,7 +134,7 @@ func mustCommand(t *testing.T, projectID string, input gateinput.Input) updatequ
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

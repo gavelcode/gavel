@@ -339,7 +339,7 @@ func seedProject(t *testing.T, repo *memproject.ProjectRepository) aggregates.Pr
 	t.Helper()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	p, err := aggregates.NewProject(tid, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."))
+	p, err := aggregates.NewProject(tid, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), p))
 	return p

@@ -24,7 +24,7 @@ var (
 
 func newProject(t *testing.T, pattern string) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, pattern))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
 	project.ClearEvents()
 	return project
@@ -79,7 +79,7 @@ func TestNewProject(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			project, err := aggregates.NewProject(tcase.tenantID, tcase.key, tcase.projName, tcase.pattern)
+			project, err := aggregates.NewProject(tcase.tenantID, tcase.key, tcase.projName, tcase.pattern, projecttest.Moment)
 
 			if tcase.expectErr {
 				require.Error(t, err)
@@ -95,23 +95,25 @@ func TestNewProject(t *testing.T) {
 			assert.Equal(t, "main", project.DefaultBranch())
 			assert.Empty(t, project.Languages())
 			assert.Equal(t, 0, project.Version())
-			assert.Empty(t, project.Events())
+			require.Len(t, project.Events(), 1)
+			assert.Equal(t, aggregates.EventNameRegistered, project.Events()[0].EventName())
 		})
 	}
 }
 
 func TestNewProjectCanBeBornFollowingAnotherBranch(t *testing.T) {
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.FollowingBranch(mustBranch(t, "develop")))
+		projecttest.TargetPattern(t, "//my-service/..."), projecttest.Moment, aggregates.FollowingBranch(mustBranch(t, "develop")))
 
 	require.NoError(t, err)
 	assert.Equal(t, "develop", project.DefaultBranch())
-	assert.Empty(t, project.Events(), "the branch a project is born with is not a change")
+	require.Len(t, project.Events(), 1, "the branch a project is born with is not a change of its own")
+	assert.Equal(t, aggregates.EventNameRegistered, project.Events()[0].EventName())
 }
 
-func TestNewProjectRecordsItsRegistrationWhenTheMomentIsKnown(t *testing.T) {
+func TestNewProjectAlwaysRecordsItsRegistration(t *testing.T) {
 	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.RegisteredAt(testTime))
+		projecttest.TargetPattern(t, "//my-service/..."), testTime)
 
 	require.NoError(t, err)
 	events := project.Events()
@@ -126,14 +128,14 @@ func TestNewProjectRecordsItsRegistrationWhenTheMomentIsKnown(t *testing.T) {
 
 func TestNewProjectRejectsARegistrationWithoutAMoment(t *testing.T) {
 	_, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.RegisteredAt(time.Time{}))
+		projecttest.TargetPattern(t, "//my-service/..."), time.Time{})
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
 
 func TestNewProjectRejectsABirthBranchThatIsZero(t *testing.T) {
 	_, err := aggregates.NewProject(testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"),
-		projecttest.TargetPattern(t, "//my-service/..."), aggregates.FollowingBranch(valueobjects.Branch{}))
+		projecttest.TargetPattern(t, "//my-service/..."), projecttest.Moment, aggregates.FollowingBranch(valueobjects.Branch{}))
 
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }

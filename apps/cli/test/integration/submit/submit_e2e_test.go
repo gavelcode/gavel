@@ -138,7 +138,7 @@ func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {
 
 func seedProject(t *testing.T, ctx context.Context, repo *projectpostgres.Repository, key string) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Dogfood "+key), projecttest.TargetPattern(t, "//..."))
+	p, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Dogfood "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 	p.ClearEvents()
 	require.NoError(t, repo.Save(ctx, p))

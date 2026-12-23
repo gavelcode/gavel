@@ -58,7 +58,7 @@ func insertTestProject(t *testing.T, db *dbpkg.DB) projectagg.Project {
 
 func insertProjectKeyed(t *testing.T, db *dbpkg.DB, key string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."))
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test Project"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), project))

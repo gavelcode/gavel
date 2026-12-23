@@ -42,7 +42,7 @@ func seedTenant(t *testing.T, connection *database.DB, slugText string) tenantvo
 
 func seedProject(t *testing.T, connection *database.DB, owner tenantvo.TenantID, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(connection).Save(context.Background(), project))
 	return project

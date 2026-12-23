@@ -255,7 +255,7 @@ func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project ag
 
 func mustProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."))
+	p, err := aggregates.NewProject(testTenant, projecttest.Key(t, "test"), projecttest.Name(t, "test"), projecttest.TargetPattern(t, "//test/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

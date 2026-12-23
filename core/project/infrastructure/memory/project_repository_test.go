@@ -25,7 +25,7 @@ func TestProjectRepositorySaveAndFindByID(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, project))
@@ -48,10 +48,10 @@ func TestProjectRepositoryFindByIDNotFound(t *testing.T) {
 func TestProjectRepositorySaveRefusesAnotherProjectOfTheTenantWithTheSameKey(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
-	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."))
+	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, first))
-	second, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."))
+	second, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	err = repo.Save(ctx, second)
@@ -66,9 +66,9 @@ func TestProjectRepositorySaveAllowsTheSameKeyInAnotherTenant(t *testing.T) {
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
-	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."))
+	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."), projecttest.Moment)
 	require.NoError(t, err)
-	second, err := aggregates.NewProject(otherTenant, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."))
+	second, err := aggregates.NewProject(otherTenant, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, first))
@@ -183,7 +183,7 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 }
 func newProject(t *testing.T) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."))
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }

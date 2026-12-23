@@ -53,7 +53,7 @@ func seedTenant(t *testing.T, testDB *database.DB) {
 
 func insertProject(t *testing.T, testDB *database.DB, key, name string) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."))
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, "//"+key+"/..."), projecttest.Moment)
 	require.NoError(t, err)
 	repo := projectpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), project))

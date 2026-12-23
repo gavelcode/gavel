@@ -11,6 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
+var Moment = time.Date(2026, 5, 21, 12, 0, 0, 0, time.UTC)
+
 func AdoptLanguages(tb testing.TB, project *aggregates.Project, languages []language.Language, at time.Time) {
 	tb.Helper()
 	_, err := project.AdoptLanguages(languages, at)

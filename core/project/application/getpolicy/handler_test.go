@@ -22,7 +22,7 @@ var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-2222
 
 func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, policy gatepolicy.Policy) aggregates.Project {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."))
+	project, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "Service"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(policy, testTime)
 	project.ClearEvents()

@@ -454,7 +454,7 @@ func TestExecuteAbsoluteDoesNotUpdateBaseline(t *testing.T) {
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, target))
+	p, err := projectagg.NewProject(testTenant, projecttest.Key(t, key), projecttest.Name(t, name), projecttest.TargetPattern(t, target), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }

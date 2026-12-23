@@ -52,7 +52,7 @@ func declareWithPlans(t *testing.T, name string, server gavelspacevo.ServerConfi
 
 func newCore(t *testing.T) projectagg.Project {
 	t.Helper()
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	return project
 }
@@ -180,7 +180,7 @@ func (f *failingProjectSaver) FindByKey(_ context.Context, _ tenant.TenantID, _ 
 }
 
 func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	layer, err := archpolicy.NewLayer("domain", []string{"core/domain/"})
@@ -206,7 +206,7 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 }
 
 func TestExecute_SavesProjectsWhenSaverProvided(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", project)}
@@ -225,9 +225,9 @@ func TestExecute_SavesProjectsWhenSaverProvided(t *testing.T) {
 }
 
 func TestExecute_FiltersProjectByName(t *testing.T) {
-	coreProject, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	coreProject, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
-	webProject, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//web/..."))
+	webProject, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//web/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", coreProject, webProject)}
@@ -245,7 +245,7 @@ func TestExecute_FiltersProjectByName(t *testing.T) {
 }
 
 func TestExecute_FilterNotFoundReturnsError(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", project)}
@@ -266,7 +266,7 @@ func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
 }
 
 func TestExecute_WithLoggerOption(t *testing.T) {
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", p)}
@@ -281,7 +281,7 @@ func TestExecute_WithLoggerOption(t *testing.T) {
 }
 
 func TestExecute_ProjectSaverErrorPropagated(t *testing.T) {
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", p)}
@@ -298,7 +298,7 @@ func TestExecute_ProjectSaverErrorPropagated(t *testing.T) {
 }
 
 func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	finder := &fakeFinder{declaration: declare(t, "test", p)}
@@ -315,7 +315,7 @@ func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
 }
 
 func TestExecute_ViewExposesProjectBridges(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	bridge, err := analysisplan.NewBridge("shellcheck", "//tools/lint:shellcheck.bzl%shellcheck_gavel", ".shellcheck.sarif", []string{"--flag"})
 	require.NoError(t, err)
@@ -335,7 +335,7 @@ func TestExecute_ViewExposesProjectBridges(t *testing.T) {
 }
 
 func TestExecute_ViewExposesTheCompleteGateRules(t *testing.T) {
-	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."))
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "core"), projecttest.Name(t, "core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	quality, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),

@@ -123,7 +123,7 @@ func withGate(gate gatepolicy.Policy) projectOption {
 func mustSeedProject(t *testing.T, repo *memproject.ProjectRepository, key string, opts ...projectOption) aggregates.Project {
 	t.Helper()
 
-	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."))
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, "Test "+key), projecttest.TargetPattern(t, "//..."), projecttest.Moment)
 	require.NoError(t, err)
 
 	for _, opt := range opts {

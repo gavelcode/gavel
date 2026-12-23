@@ -66,7 +66,7 @@ func (r *versionedRepo) Save(_ context.Context, project aggregates.Project) erro
 
 func seeded(t *testing.T) *versionedRepo {
 	t.Helper()
-	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."))
+	created, err := aggregates.NewProject(testTenant, projecttest.Key(t, "svc"), projecttest.Name(t, "svc"), projecttest.TargetPattern(t, "//svc/..."), projecttest.Moment)
 	require.NoError(t, err)
 	stored, err := aggregates.ReconstituteProject(created.ID(), testTenant, created.Key(), created.Name(), created.DefaultBranch(), created.Pattern(), created.Languages(), created.GatePolicy(), 1)
 	require.NoError(t, err)

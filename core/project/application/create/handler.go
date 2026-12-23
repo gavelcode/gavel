@@ -45,7 +45,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 	}
 
-	opts := []aggregates.Option{aggregates.RegisteredAt(time.Now().UTC())}
+	var opts []aggregates.Option
 	if requested := cmd.DefaultBranch(); requested != "" {
 		branch, err := valueobjects.NewBranch(requested)
 		if err != nil {
@@ -53,7 +53,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 		opts = append(opts, aggregates.FollowingBranch(branch))
 	}
-	project, err := aggregates.NewProject(tenantID, key, name, targetPattern, opts...)
+	project, err := aggregates.NewProject(tenantID, key, name, targetPattern, time.Now().UTC(), opts...)
 	if err != nil {
 		return Result{}, fmt.Errorf("new project: %w", err)
 	}

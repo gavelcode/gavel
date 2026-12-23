@@ -300,7 +300,7 @@ func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 
 func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
 	return p
 }
@@ -605,7 +605,7 @@ func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
 	require.NoError(t, err)
 
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern))
+	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, pattern), projecttest.Moment)
 	require.NoError(t, err)
 	p.EnforceGate(gate, time.Now())
 	return p

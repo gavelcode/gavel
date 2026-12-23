@@ -41,17 +41,7 @@ func FollowingBranch(branch valueobjects.Branch) Option {
 	}
 }
 
-func RegisteredAt(occurredAt time.Time) Option {
-	return func(p *Project) error {
-		if occurredAt.IsZero() {
-			return fmt.Errorf("%w: the registration needs a moment", valueobjects.ErrInvalidProject)
-		}
-		p.events = append(p.events, NewRegistered(p.id, p.tenantID, p.key, occurredAt))
-		return nil
-	}
-}
-
-func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern, opts ...Option) (Project, error) {
+func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern, registeredAt time.Time, opts ...Option) (Project, error) {
 	if tenantID.IsZero() {
 		return Project{}, fmt.Errorf("%w: tenantID must not be zero", valueobjects.ErrInvalidProject)
 	}
@@ -63,6 +53,9 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 	}
 	if targetPattern.IsZero() {
 		return Project{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
+	}
+	if registeredAt.IsZero() {
+		return Project{}, fmt.Errorf("%w: registeredAt must not be zero", valueobjects.ErrInvalidProject)
 	}
 	branch, err := valueobjects.NewBranch(initialDefaultBranch)
 	if err != nil {
@@ -81,6 +74,7 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 			return Project{}, err
 		}
 	}
+	project.events = append(project.events, NewRegistered(project.id, project.tenantID, project.key, registeredAt))
 	return project, nil
 }
 

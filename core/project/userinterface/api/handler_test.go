@@ -232,7 +232,7 @@ func TestUpdateProjectQualityGate_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
@@ -335,7 +335,7 @@ func TestUpdateProjectLanguages_Success(t *testing.T) {
 	repo := memproject.NewProjectRepository()
 	tid2, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid2, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	proj, err := aggregates.NewProject(tid2, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 
@@ -372,7 +372,7 @@ func newHandlerOverStaleRepo(t *testing.T) *project.Handler {
 	inner := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, inner.Save(context.Background(), proj))
 	repo := &staleRepo{ProjectRepository: inner}
@@ -460,7 +460,7 @@ func storedCore(t *testing.T) (*memproject.ProjectRepository, aggregates.Project
 	repo := memproject.NewProjectRepository()
 	tid, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), proj))
 	return repo, proj

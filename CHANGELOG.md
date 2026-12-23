@@ -65,7 +65,8 @@
   Only the tests of the current run count; with none, coverage is not measured
   (`no tests found`, `tests failed` or `no coverage data`). A test whose
   coverage file is not on disk (remote cache) makes coverage not measured
-  instead of partial.
+  instead of partial. Code that does not build still gives a verdict, with
+  the findings and the reasons, not an error.
 - **Added: the first run against a server without a gate sets it from
   `gavel.yaml`** and says so; `--json` prints the notice on stderr.
 - **Added: `judged_by` (`local` or `server`) per project in `--json`.**

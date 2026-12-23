@@ -592,8 +592,51 @@ func TestRunAnalysis_NoTestsFoundWithoutCoverageDoNotAbortTheProject(t *testing.
 	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
 }
 
-func TestRunAnalysis_BuildFailureWithoutCoverageStaysAnError(t *testing.T) {
-	_, err := coverageRunWithExit(t, 1, true)
+func TestRunAnalysis_ACoverageRunThatFailedToBuildIsAResultWithoutCoverage(t *testing.T) {
+	result, err := coverageRunWithExit(t, 1, true)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	assert.Equal(t, TestsIncomplete, result.Tests)
+	require.Error(t, result.BuildWarning)
+	assert.Contains(t, result.BuildWarning.Error(), "exit status 1")
+	require.Error(t, result.CoverageWarning)
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
+}
+
+func TestRunAnalysis_AnyOtherFailureOfTheCoverageRunWithoutResultsStaysAnError(t *testing.T) {
+	for _, code := range []int{2, 8, 36, 37, 38} {
+		t.Run(fmt.Sprintf("exit %d", code), func(t *testing.T) {
+			_, err := coverageRunWithExit(t, code, true)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "analysis: bazel")
+			assert.Contains(t, err.Error(), "Executed 2 out of 2 tests")
+		})
+	}
+}
+
+func TestRunAnalysis_ACoverageRunThatCouldNotStartStaysAnError(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Err: fmt.Errorf("bazel: not found")}}, runHook: emptyBEP(t)}
+
+	_, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel: not found")
+}
+
+func TestRunAnalysis_ACoverageRunWithAnUnreadableStreamStaysAnErrorEvenOnABuildFailure(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}}
+
+	_, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "analysis: bazel")
+}
+
+func TestRunAnalysis_AnAspectRunThatCollectedNothingAndFailedStaysAnError(t *testing.T) {
+	_, err := coverageRunWithExit(t, 1, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "analysis: bazel")

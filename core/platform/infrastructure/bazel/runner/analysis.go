@@ -19,6 +19,7 @@ var (
 )
 
 const (
+	bazelExitBuildFailed  = 1
 	bazelExitTestsFailed  = 3
 	bazelExitNoTestsFound = 4
 )
@@ -98,6 +99,11 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return result, nil
 	}
 
+	if config.IncludeCoverage && buildFailed(runErr) {
+		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+		return result, nil
+	}
+
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
 		return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
 	}
@@ -123,6 +129,11 @@ func testOutcome(runErr error) TestOutcome {
 
 func testsOnlyFailure(runErr error) bool {
 	return coverageFailureKind(runErr) != nil
+}
+
+func buildFailed(runErr error) bool {
+	var exit interface{ ExitCode() int }
+	return runErr != nil && errors.As(runErr, &exit) && exit.ExitCode() == bazelExitBuildFailed
 }
 
 func coverageFailureKind(runErr error) error {

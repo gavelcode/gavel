@@ -260,6 +260,36 @@ func TestAdoptLanguagesCopiesTheInputAndTheOutput(t *testing.T) {
 	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
 }
 
+func TestAdoptLanguagesReportsWhetherTheSetChanged(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed := project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+
+	assert.True(t, changed)
+	assert.Len(t, project.Events(), 1)
+}
+
+func TestAdoptLanguagesIsANoOpForTheSameSet(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.AdoptLanguages([]language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+	project.ClearEvents()
+
+	changed := project.AdoptLanguages([]language.Language{mustLanguage(t, "go"), mustLanguage(t, "java"), mustLanguage(t, "go")}, testTime)
+
+	assert.False(t, changed)
+	assert.Empty(t, project.Events())
+	assert.Equal(t, []language.Language{mustLanguage(t, "java"), mustLanguage(t, "go")}, project.Languages())
+}
+
+func TestAdoptLanguagesIsANoOpForNoneWhenNoneAreSet(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed := project.AdoptLanguages(nil, testTime)
+
+	assert.False(t, changed)
+	assert.Empty(t, project.Events())
+}
+
 func TestEnforceGateAdoptsANewPolicy(t *testing.T) {
 	project := newProject(t, "//my-service/...")
 	policy := policyOf(t, "code_quality")

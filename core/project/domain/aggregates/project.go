@@ -2,6 +2,7 @@ package aggregates
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -121,9 +122,26 @@ func (p *Project) Equip(tooling valueobjects.Tooling, occurredAt time.Time) {
 	p.events = append(p.events, NewToolingUpdated(p.id, occurredAt))
 }
 
-func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) {
-	p.tooling = p.tooling.ForLanguages(languages)
+func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) bool {
+	adopted := p.tooling.ForLanguages(languages)
+	if sameLanguages(p.tooling.Languages(), adopted.Languages()) {
+		return false
+	}
+	p.tooling = adopted
 	p.events = append(p.events, NewLanguagesUpdated(p.id, occurredAt))
+	return true
+}
+
+func sameLanguages(current, adopted []language.Language) bool {
+	if len(current) != len(adopted) {
+		return false
+	}
+	for _, candidate := range adopted {
+		if !slices.ContainsFunc(current, candidate.Equal) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bool {

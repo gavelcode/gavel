@@ -21,6 +21,7 @@ type fakeProjectRepo struct {
 	mu      sync.Mutex
 	store   map[string]aggregates.Project
 	saveErr error
+	saves   int
 }
 
 func newFakeProjectRepo() *fakeProjectRepo {
@@ -49,6 +50,7 @@ func (r *fakeProjectRepo) Save(_ context.Context, project aggregates.Project) er
 	if r.saveErr != nil {
 		return r.saveErr
 	}
+	r.saves++
 	r.store[project.ID().String()] = project
 	return nil
 }

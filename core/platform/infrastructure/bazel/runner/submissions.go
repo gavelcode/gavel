@@ -45,6 +45,9 @@ type bepEvent struct {
 		TargetCompleted *struct {
 			Aspect string `json:"aspect"`
 		} `json:"targetCompleted"`
+		TestResult *struct {
+			Label string `json:"label"`
+		} `json:"testResult"`
 	} `json:"id"`
 	NamedSetOfFiles *struct {
 		Files    []bepFile `json:"files"`
@@ -160,33 +163,40 @@ func localPath(uri string) (string, error) {
 	return parsed.Path, nil
 }
 
-func reportedCoverageFiles(bepPath string) ([]string, bool) {
+type reportedTest struct {
+	label string
+	uri   string
+}
+
+func reportedTestCoverage(bepPath string) ([]reportedTest, error) {
 	data, err := os.ReadFile(bepPath)
 	if err != nil {
-		return nil, false
+		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
-	var paths []string
+	byLabel := make(map[string]string)
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, initialBuildEventBuffer), maxBuildEventBytes)
 	for scanner.Scan() {
 		var event bepEvent
-		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.TestResult == nil {
+		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil {
+			return nil, fmt.Errorf("read build event stream: decode event: %w", err)
+		}
+		if event.TestResult == nil || event.ID.TestResult == nil {
 			continue
 		}
 		for _, output := range event.TestResult.TestActionOutput {
-			if output.Name != "test.lcov" {
-				continue
+			if output.Name == "test.lcov" {
+				byLabel[event.ID.TestResult.Label] = output.URI
 			}
-			path, err := localPath(output.URI)
-			if err != nil {
-				return nil, false
-			}
-			paths = append(paths, path)
 		}
 	}
-	if scanner.Err() != nil || len(paths) == 0 {
-		return nil, false
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
-	slices.Sort(paths)
-	return slices.Compact(paths), true
+	tests := make([]reportedTest, 0, len(byLabel))
+	for label, uri := range byLabel {
+		tests = append(tests, reportedTest{label: label, uri: uri})
+	}
+	slices.SortFunc(tests, func(a, b reportedTest) int { return strings.Compare(a.label, b.label) })
+	return tests, nil
 }

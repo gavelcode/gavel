@@ -21,6 +21,7 @@ type bepStream struct {
 	bytestream    bool
 	workspaceLast bool
 	testLCOV      []string
+	testLabels    []string
 	lcovRemote    bool
 }
 
@@ -81,13 +82,17 @@ func (s bepStream) hook(t *testing.T) func(string, []string) {
 		if s.execRoot && s.workspaceLast {
 			lines = append(lines, workspace)
 		}
-		for _, lcov := range s.testLCOV {
+		for index, lcov := range s.testLCOV {
+			label := "//app:app_test"
+			if index < len(s.testLabels) {
+				label = s.testLabels[index]
+			}
 			uri := "file://" + lcov
 			if s.lcovRemote {
 				uri = "bytestream://remote.example/blobs/cov/9"
 			}
 			result := map[string]any{
-				"id": map[string]any{"testResult": map[string]any{"label": "//app:app_test", "run": 1, "shard": 1, "attempt": 1}},
+				"id": map[string]any{"testResult": map[string]any{"label": label, "run": 1, "shard": 1, "attempt": 1}},
 				"testResult": map[string]any{"status": "PASSED", "testActionOutput": []map[string]any{
 					{"name": "test.log", "uri": "file:///logs/test.log"},
 					{"name": "test.lcov", "uri": uri},

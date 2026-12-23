@@ -58,6 +58,14 @@
 - **Fixed: `gavel trends --limit` above 200 shows as many runs as asked**,
   following the pages of the server, instead of the 200 the server answers
   at most.
+- **Fixed: coverage of tests that did not run no longer counts.** When the
+  build reported no test with coverage (every test deleted, filtered out or not
+  building), `gavel judge` merged the `coverage.dat` files that earlier runs
+  left in `bazel-testlogs` and could pass the coverage rule on that old number.
+  Only the tests of the current run count; with none, coverage is not measured
+  (`no tests found`, `tests failed` or `no coverage data`). A test whose
+  coverage file is not on disk (remote cache) makes coverage not measured
+  instead of partial.
 - **Added: the first run against a server without a gate sets it from
   `gavel.yaml`** and says so; `--json` prints the notice on stderr.
 - **Added: `judged_by` (`local` or `server`) per project in `--json`.**

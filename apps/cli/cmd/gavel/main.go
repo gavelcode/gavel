@@ -19,9 +19,11 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -58,6 +60,14 @@ func connectRuns(serverURL, token string) (*listserverruns.Handler, error) {
 		return nil, err
 	}
 	return listserverruns.NewHandler(client), nil
+}
+
+func newChecksPublisher(token, repo string) (reportchecks.Publisher, error) {
+	publisher, err := github.NewPublisher(github.Config{Token: token, Repo: repo})
+	if err != nil {
+		return nil, err
+	}
+	return publisher, nil
 }
 
 func main() {
@@ -147,6 +157,7 @@ func main() {
 		ServerConnector:     connectServer,
 		SourceReader:        sourcefiles.NewReader(),
 		RunsConnector:       connectRuns,
+		ChecksPublisher:     newChecksPublisher,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

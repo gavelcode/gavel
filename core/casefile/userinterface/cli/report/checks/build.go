@@ -4,23 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
-)
-
-const MaxAnnotationsPerRequest = 50
-
-const (
-	ConclusionSuccess = "success"
-	ConclusionFailure = "failure"
-)
-
-type Level string
-
-const (
-	LevelNotice  Level = "notice"
-	LevelWarning Level = "warning"
-	LevelFailure Level = "failure"
 )
 
 const (
@@ -33,32 +19,14 @@ const (
 	minGitHubLine    = 1
 )
 
-type Annotation struct {
-	Path      string
-	StartLine int
-	EndLine   int
-	Level     Level
-	Title     string
-	Message   string
-}
-
-type CheckRun struct {
-	Name        string
-	HeadSHA     string
-	Conclusion  string
-	Title       string
-	Summary     string
-	Annotations []Annotation
-}
-
 type Options struct {
 	CheckName string
 	HeadSHA   string
 	NewOnly   bool
 }
 
-func Build(verdicts []outputjson.Verdict, opts Options) CheckRun {
-	return CheckRun{
+func Build(verdicts []outputjson.Verdict, opts Options) reportchecks.CheckRun {
+	return reportchecks.CheckRun{
 		Name:        checkName(opts.CheckName),
 		HeadSHA:     headSHA(opts.HeadSHA, verdicts),
 		Conclusion:  conclusion(verdicts),
@@ -66,21 +34,6 @@ func Build(verdicts []outputjson.Verdict, opts Options) CheckRun {
 		Summary:     summary(verdicts),
 		Annotations: annotations(verdicts, opts.NewOnly),
 	}
-}
-
-func BatchAnnotations(annotations []Annotation, maxPerBatch int) [][]Annotation {
-	if len(annotations) == 0 || maxPerBatch <= 0 {
-		return nil
-	}
-	var batches [][]Annotation
-	for start := 0; start < len(annotations); start += maxPerBatch {
-		end := start + maxPerBatch
-		if end > len(annotations) {
-			end = len(annotations)
-		}
-		batches = append(batches, annotations[start:end])
-	}
-	return batches
 }
 
 func checkName(name string) string {
@@ -103,27 +56,27 @@ func headSHA(override string, verdicts []outputjson.Verdict) string {
 func conclusion(verdicts []outputjson.Verdict) string {
 	for _, verdict := range verdicts {
 		if verdict.Verdict != verdictPass {
-			return ConclusionFailure
+			return reportchecks.ConclusionFailure
 		}
 	}
-	return ConclusionSuccess
+	return reportchecks.ConclusionSuccess
 }
 
 func title(conclusion string) string {
-	if conclusion == ConclusionFailure {
+	if conclusion == reportchecks.ConclusionFailure {
 		return "Gavel: quality gate failed"
 	}
 	return "Gavel: quality gate passed"
 }
 
-func annotations(verdicts []outputjson.Verdict, newOnly bool) []Annotation {
-	var out []Annotation
+func annotations(verdicts []outputjson.Verdict, newOnly bool) []reportchecks.Annotation {
+	var out []reportchecks.Annotation
 	for _, verdict := range verdicts {
 		for _, finding := range verdict.Findings {
 			if newOnly && finding.Status == statusExisting {
 				continue
 			}
-			out = append(out, Annotation{
+			out = append(out, reportchecks.Annotation{
 				Path:      finding.FilePath,
 				StartLine: clampLine(finding.Line),
 				EndLine:   clampLine(finding.Line),
@@ -147,14 +100,14 @@ func clampLine(line int) int {
 	return max(line, minGitHubLine)
 }
 
-func level(severity string) Level {
+func level(severity string) reportchecks.Level {
 	switch strings.ToLower(strings.TrimSpace(severity)) {
 	case severityError:
-		return LevelFailure
+		return reportchecks.LevelFailure
 	case severityWarning:
-		return LevelWarning
+		return reportchecks.LevelWarning
 	default:
-		return LevelNotice
+		return reportchecks.LevelNotice
 	}
 }
 

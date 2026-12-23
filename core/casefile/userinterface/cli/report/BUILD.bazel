@@ -9,9 +9,9 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/report",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/reportchecks",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/casefile/userinterface/cli/report/checks",
-        "//core/casefile/userinterface/cli/report/github",
         "@com_github_spf13_cobra//:cobra",
     ],
 )
@@ -21,8 +21,7 @@ go_test(
     srcs = ["report_test.go"],
     deps = [
         ":report",
-        "//core/casefile/userinterface/cli/report/checks",
-        "//core/casefile/userinterface/cli/report/github",
+        "//core/casefile/application/reportchecks",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

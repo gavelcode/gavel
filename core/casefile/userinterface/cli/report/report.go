@@ -8,21 +8,16 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/github"
 )
 
 const sinkGitHubChecks = "github-checks"
 
 type WorkspaceResolver func() (string, error)
 
-type ChecksPublisher interface {
-	Publish(ctx context.Context, checkRun checks.CheckRun) (github.Result, error)
-	UpsertComment(ctx context.Context, prNumber int, body string) error
-}
-
-type PublisherFactory func(config github.Config) (ChecksPublisher, error)
+type PublisherFactory func(token, repo string) (reportchecks.Publisher, error)
 
 func NewCommand(resolveWorkspace WorkspaceResolver, newPublisher PublisherFactory) *cobra.Command {
 	opts := Options{}
@@ -51,7 +46,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		return fmt.Errorf("unsupported sink %q (only %q is supported)", opts.To, sinkGitHubChecks)
 	}
 
-	publisher, err := newPublisher(github.Config{Token: opts.GithubToken, Repo: opts.Repo})
+	publisher, err := newPublisher(opts.GithubToken, opts.Repo)
 	if err != nil {
 		return err
 	}
@@ -93,15 +88,13 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 			"or run `gavel judge` where it can detect the commit")
 	}
 
-	result, err := publisher.Publish(ctx, checkRun)
+	publishCmd, err := reportchecks.NewCommand(checkRun, max(opts.PR, 0))
 	if err != nil {
 		return err
 	}
-
-	if opts.PR > 0 {
-		if err := publisher.UpsertComment(ctx, opts.PR, checkRun.Summary); err != nil {
-			return err
-		}
+	result, err := reportchecks.NewHandler(publisher).Execute(ctx, publishCmd)
+	if err != nil {
+		return err
 	}
 
 	if _, err := fmt.Fprintf(writer, "Reported %d project(s) to %s: %s\n",
@@ -109,14 +102,6 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		return err
 	}
 	return nil
-}
-
-func NewGitHubPublisher(config github.Config) (ChecksPublisher, error) {
-	publisher, err := github.NewPublisher(config)
-	if err != nil {
-		return nil, err
-	}
-	return publisher, nil
 }
 
 func latestRun(verdicts []outputjson.Verdict) []outputjson.Verdict {

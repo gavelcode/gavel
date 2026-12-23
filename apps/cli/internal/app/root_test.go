@@ -12,6 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
@@ -93,6 +94,7 @@ func minimalDeps() app.Deps {
 		ToolCatalog:       stubCatalog{},
 		ServerConnector:   func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:      stubSources{},
+		ChecksPublisher:   func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
 		RunsConnector:     func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 	}
 }

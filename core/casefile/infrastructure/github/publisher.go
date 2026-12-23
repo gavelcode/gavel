@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report/checks"
+	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 )
 
 const (
@@ -23,6 +23,8 @@ const (
 	jsonContentType   = "application/json"
 	requestTimeout    = 30 * time.Second
 	commentMarker     = "<!-- gavel-report -->"
+
+	maxAnnotationsPerRequest = 50
 )
 
 var (
@@ -42,11 +44,6 @@ type Publisher struct {
 	owner   string
 	repo    string
 	baseURL string
-}
-
-type Result struct {
-	CheckRunID int64
-	URL        string
 }
 
 type Option func(*Publisher)
@@ -80,35 +77,47 @@ func NewPublisher(config Config, options ...Option) (*Publisher, error) {
 	return publisher, nil
 }
 
-func (p *Publisher) Publish(ctx context.Context, checkRun checks.CheckRun) (Result, error) {
-	batches := checks.BatchAnnotations(checkRun.Annotations, checks.MaxAnnotationsPerRequest)
+func (p *Publisher) Publish(ctx context.Context, checkRun reportchecks.CheckRun) (reportchecks.Published, error) {
+	batches := batchAnnotations(checkRun.Annotations, maxAnnotationsPerRequest)
 
-	var firstBatch []checks.Annotation
+	var firstBatch []reportchecks.Annotation
 	if len(batches) > 0 {
 		firstBatch = batches[0]
 	}
 
 	created, err := p.create(ctx, checkRun, firstBatch)
 	if err != nil {
-		return Result{}, err
+		return reportchecks.Published{}, err
 	}
 
 	for _, batch := range remainingBatches(batches) {
 		if err := p.update(ctx, created.CheckRunID, checkRun, batch); err != nil {
-			return Result{}, err
+			return reportchecks.Published{}, err
 		}
 	}
 	return created, nil
 }
 
-func remainingBatches(batches [][]checks.Annotation) [][]checks.Annotation {
+func batchAnnotations(annotations []reportchecks.Annotation, maxPerBatch int) [][]reportchecks.Annotation {
+	if len(annotations) == 0 || maxPerBatch <= 0 {
+		return nil
+	}
+	var batches [][]reportchecks.Annotation
+	for start := 0; start < len(annotations); start += maxPerBatch {
+		end := min(start+maxPerBatch, len(annotations))
+		batches = append(batches, annotations[start:end])
+	}
+	return batches
+}
+
+func remainingBatches(batches [][]reportchecks.Annotation) [][]reportchecks.Annotation {
 	if len(batches) <= 1 {
 		return nil
 	}
 	return batches[1:]
 }
 
-func (p *Publisher) create(ctx context.Context, checkRun checks.CheckRun, annotations []checks.Annotation) (Result, error) {
+func (p *Publisher) create(ctx context.Context, checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) (reportchecks.Published, error) {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/check-runs", p.baseURL, p.owner, p.repo)
 	payload := checkRunPayload{
 		Name:       checkRun.Name,
@@ -119,12 +128,12 @@ func (p *Publisher) create(ctx context.Context, checkRun checks.CheckRun, annota
 	}
 	decoded, err := p.send(ctx, http.MethodPost, endpoint, payload)
 	if err != nil {
-		return Result{}, err
+		return reportchecks.Published{}, err
 	}
-	return Result{CheckRunID: decoded.ID, URL: decoded.HTMLURL}, nil
+	return reportchecks.Published{CheckRunID: decoded.ID, URL: decoded.HTMLURL}, nil
 }
 
-func (p *Publisher) update(ctx context.Context, checkRunID int64, checkRun checks.CheckRun, annotations []checks.Annotation) error {
+func (p *Publisher) update(ctx context.Context, checkRunID int64, checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) error {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d", p.baseURL, p.owner, p.repo, checkRunID)
 	payload := updatePayload{Output: buildOutput(checkRun, annotations)}
 	_, err := p.send(ctx, http.MethodPatch, endpoint, payload)
@@ -218,7 +227,7 @@ func isSuccessStatus(status int) bool {
 	return status >= http.StatusOK && status < http.StatusMultipleChoices
 }
 
-func buildOutput(checkRun checks.CheckRun, annotations []checks.Annotation) outputData {
+func buildOutput(checkRun reportchecks.CheckRun, annotations []reportchecks.Annotation) outputData {
 	converted := make([]annotationData, 0, len(annotations))
 	for _, annotation := range annotations {
 		converted = append(converted, annotationData{

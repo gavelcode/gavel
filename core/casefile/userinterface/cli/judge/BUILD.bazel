@@ -34,6 +34,7 @@ go_test(
         "helpers_test.go",
         "judge_test.go",
         "scope_test.go",
+        "stale_coverage_internal_test.go",
     ],
     embed = [":judge"],
     deps = [

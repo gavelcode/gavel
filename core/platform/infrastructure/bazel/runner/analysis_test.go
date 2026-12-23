@@ -514,11 +514,12 @@ func TestBuildBazelArgs_AsksForTheBuildEventStreamBeforeTheMarker(t *testing.T) 
 
 func TestRunAnalysis_WithCoverage(t *testing.T) {
 	workspace := t.TempDir()
-	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "pkg/main_test", "SF:main.go\nDA:1,1\nend_of_record\n")
+	outDir := t.TempDir()
+	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "pkg/coverage.dat", "SF:main.go\nDA:1,1\nend_of_record\n")}}
 
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("coverage ok\n")},
-	}, runHook: emptyBEP(t)}
+	}, runHook: stream.hook(t)}
 	config := AnalysisConfig{
 		Workspace:       workspace,
 		Targets:         []string{"//..."},
@@ -591,8 +592,51 @@ func TestRunAnalysis_NoTestsFoundWithoutCoverageDoNotAbortTheProject(t *testing.
 	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
 }
 
-func TestRunAnalysis_BuildFailureWithoutCoverageStaysAnError(t *testing.T) {
-	_, err := coverageRunWithExit(t, 1, true)
+func TestRunAnalysis_ACoverageRunThatFailedToBuildIsAResultWithoutCoverage(t *testing.T) {
+	result, err := coverageRunWithExit(t, 1, true)
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	assert.Equal(t, TestsIncomplete, result.Tests)
+	require.Error(t, result.BuildWarning)
+	assert.Contains(t, result.BuildWarning.Error(), "exit status 1")
+	require.Error(t, result.CoverageWarning)
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
+}
+
+func TestRunAnalysis_AnyOtherFailureOfTheCoverageRunWithoutResultsStaysAnError(t *testing.T) {
+	for _, code := range []int{2, 8, 36, 37, 38} {
+		t.Run(fmt.Sprintf("exit %d", code), func(t *testing.T) {
+			_, err := coverageRunWithExit(t, code, true)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "analysis: bazel")
+			assert.Contains(t, err.Error(), "Executed 2 out of 2 tests")
+		})
+	}
+}
+
+func TestRunAnalysis_ACoverageRunThatCouldNotStartStaysAnError(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Err: fmt.Errorf("bazel: not found")}}, runHook: emptyBEP(t)}
+
+	_, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel: not found")
+}
+
+func TestRunAnalysis_ACoverageRunWithAnUnreadableStreamStaysAnErrorEvenOnABuildFailure(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}}
+
+	_, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "analysis: bazel")
+}
+
+func TestRunAnalysis_AnAspectRunThatCollectedNothingAndFailedStaysAnError(t *testing.T) {
+	_, err := coverageRunWithExit(t, 1, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "analysis: bazel")
@@ -602,20 +646,6 @@ func TestRunAnalysis_NonCoverageRunKeepsAbortingOnFailureWithNothingCollected(t 
 	_, err := coverageRunWithExit(t, bazelExitTestsFailed, false)
 
 	require.Error(t, err)
-}
-
-func TestRunAnalysis_FailedTestsWithPartialCoverageKeepTheDataAndSayTestsFailed(t *testing.T) {
-	workspace := t.TempDir()
-	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "apps/web/ok_test", "SF:a.ts\nDA:1,1\nend_of_record\n")
-	fake := &fakeRunner{results: []fakeResult{
-		{Err: exitStatusError{bazelExitTestsFailed}},
-	}, runHook: emptyBEP(t)}
-
-	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
-
-	require.NoError(t, err)
-	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
-	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
 }
 
 func TestRunAnalysis_ReportsTheTestOutcomeOfTheCoverageRun(t *testing.T) {
@@ -661,18 +691,6 @@ func TestTestOutcome_AnyOtherNonZeroStatusMeansTheTestsCouldNotBeFullyRun(t *tes
 	assert.Equal(t, TestsNotRun, testOutcome(exitStatusError{bazelExitNoTestsFound}))
 	assert.Equal(t, TestsFailed, testOutcome(exitStatusError{bazelExitTestsFailed}))
 	assert.Equal(t, TestsPassed, testOutcome(nil))
-}
-
-func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *testing.T) {
-	workspace := t.TempDir()
-	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "apps/web/ok_test", "SF:a.ts\nDA:1,1\nend_of_record\n")
-	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}, runHook: emptyBEP(t)}
-
-	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
-
-	require.NoError(t, err)
-	assert.Equal(t, TestsIncomplete, result.Tests)
-	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
 }
 
 func TestRunAnalysis_ReportedFileGoesOnlyToTheLongestMatchingSuffix(t *testing.T) {
@@ -749,7 +767,7 @@ func TestRunAnalysis_ReadsCoverageFromTheFilesTheBuildReported(t *testing.T) {
 	writeFile(t, outDir, "a/coverage.dat", "SF:a.go\nend_of_record")
 	writeFile(t, outDir, "b/coverage.dat", "SF:b.go\nend_of_record\n")
 	writeFile(t, outDir, "c/coverage.dat", "")
-	stream := bepStream{dir: outDir, testLCOV: []string{second, first, first, empty}}
+	stream := bepStream{dir: outDir, testLCOV: []string{second, first, first, empty}, testLabels: []string{"//app:b_test", "//app:a_test", "//app:a_test", "//app:c_test"}}
 	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
 
 	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
@@ -757,18 +775,6 @@ func TestRunAnalysis_ReadsCoverageFromTheFilesTheBuildReported(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
 	require.Len(t, fake.calls, 1)
-}
-
-func TestRunAnalysis_FallsBackToTestlogsWhenTheLCOVIsNotALocalFile(t *testing.T) {
-	workspace := t.TempDir()
-	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:walked.go\nend_of_record\n")
-	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"unused"}, lcovRemote: true}
-	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
-
-	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
-
-	require.NoError(t, err)
-	assert.Contains(t, string(result.CoverageData), "SF:walked.go")
 }
 
 func TestRunAnalysis_ReportedCoverageWithFailedTestsStaysPartial(t *testing.T) {
@@ -782,4 +788,254 @@ func TestRunAnalysis_ReportedCoverageWithFailedTestsStaysPartial(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(result.CoverageData), "SF:a.go")
 	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+}
+
+func lcovFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	writeFile(t, dir, name, content)
+	return filepath.Join(dir, name)
+}
+
+func TestRunAnalysis_FailedTestsWithPartialCoverageKeepTheDataAndSayTestsFailed(t *testing.T) {
+	outDir := t.TempDir()
+	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "ok/coverage.dat", "SF:a.ts\nDA:1,1\nend_of_record\n")}}
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{bazelExitTestsFailed}}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
+	assert.ErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+}
+
+func TestRunAnalysis_PartialCoverageWithABuildFailureIsAnIncompleteTestRun(t *testing.T) {
+	outDir := t.TempDir()
+	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "ok/coverage.dat", "SF:a.ts\nDA:1,1\nend_of_record\n")}}
+	fake := &fakeRunner{results: []fakeResult{{Err: exitStatusError{1}}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//apps/web/..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, TestsIncomplete, result.Tests)
+	assert.Contains(t, string(result.CoverageData), "SF:a.ts")
+}
+
+func TestRunAnalysis_OldCoverageOnDiskIsNotCoverageWhenThisRunReportedNoTest(t *testing.T) {
+	cases := map[string]struct {
+		runErr  error
+		warning error
+	}{
+		"no tests found": {exitStatusError{bazelExitNoTestsFound}, ErrCoverageNoTests},
+		"tests failed":   {exitStatusError{bazelExitTestsFailed}, ErrCoverageTestsFailed},
+		"clean exit":     {nil, nil},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:old.go\nDA:1,1\nend_of_record\n")
+			fake := &fakeRunner{results: []fakeResult{{Err: scenario.runErr}}, runHook: emptyBEP(t)}
+
+			result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+			require.NoError(t, err)
+			assert.Nil(t, result.CoverageData)
+			if scenario.warning == nil {
+				require.NoError(t, result.CoverageWarning)
+			} else {
+				require.ErrorIs(t, result.CoverageWarning, scenario.warning)
+			}
+			require.Len(t, fake.calls, 1, "no bazel info nor any other command to look for files")
+		})
+	}
+}
+
+func TestRunAnalysis_OnlyTheTestsOfThisRunCountEvenWhenAnotherOneLeftFilesOnDisk(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/third_test", "SF:third.go\nDA:1,1\nend_of_record\n")
+	outDir := t.TempDir()
+	stream := bepStream{dir: outDir, testLCOV: []string{
+		lcovFile(t, outDir, "a/coverage.dat", "SF:a.go\nend_of_record\n"),
+		lcovFile(t, outDir, "b/coverage.dat", "SF:b.go\nend_of_record\n"),
+	}, testLabels: []string{"//app:a_test", "//app:b_test"}}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_ARemoteLCOVIsReadFromTheTestlogsOfItsLabelAndOnlyThose(t *testing.T) {
+	workspace := t.TempDir()
+	testlogs := filepath.Join(workspace, "bazel-testlogs")
+	createCoverageFile(t, testlogs, "app/app_test", "SF:app.go\nend_of_record\n")
+	createCoverageFile(t, testlogs, "lib/sub/lib_test", "SF:lib.go\nend_of_record\n")
+	createCoverageFile(t, testlogs, "other/other_test", "SF:other.go\nend_of_record\n")
+	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"x", "y"}, testLabels: []string{"//app:app_test", "//lib/sub:lib_test"}, lcovRemote: true}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "SF:app.go\nend_of_record\nSF:lib.go\nend_of_record\n", string(result.CoverageData))
+	assert.NoError(t, result.CoverageWarning)
+}
+
+func TestRunAnalysis_ARemoteLCOVThatIsNotOnDiskMeansNoCoverageAtAll(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:app.go\nend_of_record\n")
+	stream := bepStream{dir: t.TempDir(), testLCOV: []string{"x", "y"}, testLabels: []string{"//app:app_test", "//lib:lib_test"}, lcovRemote: true}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+
+	require.NoError(t, err)
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.Contains(t, result.CoverageWarning.Error(), "//lib:lib_test")
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageTestsFailed)
+	require.NotErrorIs(t, result.CoverageWarning, ErrCoverageNoTests)
+}
+
+func TestCollectCoverage_AnUnreadableStreamMeansNoCoverageAndSaysWhy(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:old.go\nend_of_record\n")
+	garbled := filepath.Join(t.TempDir(), "bep.json")
+	require.NoError(t, os.WriteFile(garbled, []byte("{not json\n"), 0o600))
+
+	for name, path := range map[string]string{"missing": filepath.Join(t.TempDir(), "absent.json"), "garbled": garbled} {
+		t.Run(name, func(t *testing.T) {
+			data, err := collectCoverage(t.Context(), &fakeRunner{}, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}}, path, nil)
+
+			assert.Nil(t, data)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "build event stream")
+		})
+	}
+}
+
+func runWithTestResults(t *testing.T, workspace string, results ...testResultSpec) *AnalysisResult {
+	t.Helper()
+	stream := bepStream{dir: t.TempDir(), testResults: results}
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: stream.hook(t)}
+	result, err := runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}, IncludeCoverage: true})
+	require.NoError(t, err)
+	return result
+}
+
+func TestRunAnalysis_EveryShardOfATestCounts(t *testing.T) {
+	outDir := t.TempDir()
+	first := lcovFile(t, outDir, "s1/coverage.dat", "SF:a.go\nend_of_record\n")
+	second := lcovFile(t, outDir, "s2/coverage.dat", "SF:b.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 2, attempt: 1, lcov: second},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: first})
+
+	assert.Equal(t, "SF:a.go\nend_of_record\nSF:b.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_ThePassedAttemptReplacesTheFailedOneOfTheSameShard(t *testing.T) {
+	outDir := t.TempDir()
+	failed := lcovFile(t, outDir, "attempt1/coverage.dat", "SF:failed.go\nend_of_record\n")
+	passed := lcovFile(t, outDir, "coverage.dat", "SF:passed.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: failed},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 2, lcov: passed})
+
+	assert.Equal(t, "SF:passed.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_ASameFileReportedTwiceCountsOnce(t *testing.T) {
+	outDir := t.TempDir()
+	file := lcovFile(t, outDir, "coverage.dat", "SF:a.go\nend_of_record\n")
+
+	result := runWithTestResults(t, t.TempDir(),
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: file},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, lcov: file})
+
+	assert.Equal(t, "SF:a.go\nend_of_record\n", string(result.CoverageData))
+}
+
+func TestRunAnalysis_RemoteLCOVsLiveInTheFolderOfTheirRunAndShard(t *testing.T) {
+	cases := map[string]struct {
+		runs, shards int
+		folders      []string
+	}{
+		"plain":           {1, 1, []string{""}},
+		"shards":          {1, 2, []string{"shard_1_of_2", "shard_2_of_2"}},
+		"runs":            {2, 1, []string{"run_1_of_2", "run_2_of_2"}},
+		"runs and shards": {2, 2, []string{"shard_1_of_2_run_1_of_2", "shard_2_of_2_run_1_of_2", "shard_1_of_2_run_2_of_2", "shard_2_of_2_run_2_of_2"}},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			testlogs := filepath.Join(workspace, "bazel-testlogs")
+			var results []testResultSpec
+			var want string
+			for run := 1; run <= scenario.runs; run++ {
+				for shard := 1; shard <= scenario.shards; shard++ {
+					folder := scenario.folders[(run-1)*scenario.shards+shard-1]
+					content := fmt.Sprintf("SF:r%ds%d.go\nend_of_record\n", run, shard)
+					createCoverageFile(t, testlogs, filepath.Join("app", "app_test", folder), content)
+					results = append(results, testResultSpec{label: "//app:app_test", run: run, shard: shard, attempt: 1, remote: true})
+					want += content
+				}
+			}
+
+			result := runWithTestResults(t, workspace, results...)
+
+			assert.Len(t, strings.Split(strings.TrimSpace(string(result.CoverageData)), "\n"), 2*len(results))
+			for _, line := range strings.Split(want, "\n") {
+				assert.Contains(t, string(result.CoverageData), line)
+			}
+			assert.NoError(t, result.CoverageWarning)
+		})
+	}
+}
+
+func TestRunAnalysis_ARemoteShardThatIsNotOnDiskMeansNoCoverageAtAll(t *testing.T) {
+	workspace := t.TempDir()
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test/shard_1_of_2", "SF:a.go\nend_of_record\n")
+	createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:merged.go\nend_of_record\n")
+
+	result := runWithTestResults(t, workspace,
+		testResultSpec{label: "//app:app_test", run: 1, shard: 1, attempt: 1, remote: true},
+		testResultSpec{label: "//app:app_test", run: 1, shard: 2, attempt: 1, remote: true})
+
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.Contains(t, result.CoverageWarning.Error(), "//app:app_test")
+}
+
+func TestRunAnalysis_CanonicalLabelsOfTheMainRepositoryAreReadFromItsFolder(t *testing.T) {
+	for _, label := range []string{"//app:app_test", "@//app:app_test", "@@//app:app_test"} {
+		t.Run(label, func(t *testing.T) {
+			workspace := t.TempDir()
+			createCoverageFile(t, filepath.Join(workspace, "bazel-testlogs"), "app/app_test", "SF:a.go\nend_of_record\n")
+
+			result := runWithTestResults(t, workspace, testResultSpec{label: label, run: 1, shard: 1, attempt: 1, remote: true})
+
+			assert.Equal(t, "SF:a.go\nend_of_record\n", string(result.CoverageData))
+		})
+	}
+}
+
+func TestRunAnalysis_ATestOfAnExternalRepositoryIsNeverReadFromTheMainRepositoryFolders(t *testing.T) {
+	for _, label := range []string{"@@repo//pkg:t", "@repo//pkg:t", "@@repo+//pkg:t"} {
+		t.Run(label, func(t *testing.T) {
+			workspace := t.TempDir()
+			testlogs := filepath.Join(workspace, "bazel-testlogs")
+			createCoverageFile(t, testlogs, "pkg/t", "SF:wrong.go\nend_of_record\n")
+			createCoverageFile(t, testlogs, "repo/pkg/t", "SF:wrong.go\nend_of_record\n")
+			createCoverageFile(t, testlogs, "@repo/pkg/t", "SF:wrong.go\nend_of_record\n")
+
+			result := runWithTestResults(t, workspace, testResultSpec{label: label, run: 1, shard: 1, attempt: 1, remote: true})
+
+			assert.Nil(t, result.CoverageData)
+			require.Error(t, result.CoverageWarning)
+			assert.Contains(t, result.CoverageWarning.Error(), label)
+		})
+	}
 }

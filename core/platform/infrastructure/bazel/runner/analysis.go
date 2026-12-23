@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -21,6 +19,7 @@ var (
 )
 
 const (
+	bazelExitBuildFailed  = 1
 	bazelExitTestsFailed  = 3
 	bazelExitNoTestsFound = 4
 )
@@ -100,6 +99,11 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 		return result, nil
 	}
 
+	if config.IncludeCoverage && buildFailed(runErr) {
+		result.BuildWarning = fmt.Errorf("bazel build had failures (partial results collected): %w", runErr)
+		return result, nil
+	}
+
 	if runErr != nil && len(sarifFiles) == 0 && result.CoverageData == nil {
 		return nil, fmt.Errorf("analysis: bazel %s: %w\n%s", strings.Join(args, " "), runErr, output)
 	}
@@ -125,6 +129,11 @@ func testOutcome(runErr error) TestOutcome {
 
 func testsOnlyFailure(runErr error) bool {
 	return coverageFailureKind(runErr) != nil
+}
+
+func buildFailed(runErr error) bool {
+	var exit interface{ ExitCode() int }
+	return runErr != nil && errors.As(runErr, &exit) && exit.ExitCode() == bazelExitBuildFailed
 }
 
 func coverageFailureKind(runErr error) error {
@@ -269,38 +278,6 @@ func parseTargetScopes(targets []string) (include, exclude []targetScope) {
 	return include, exclude
 }
 
-func existingDirs(candidates []string) []string {
-	var dirs []string
-	for _, dir := range candidates {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			dirs = append(dirs, dir)
-		}
-	}
-	return outermostDirs(dirs)
-}
-
-func outermostDirs(dirs []string) []string {
-	var kept []string
-	for _, dir := range dirs {
-		nested := false
-		for _, other := range dirs {
-			if other != dir && isWithin(other, dir) {
-				nested = true
-				break
-			}
-		}
-		if !nested && !slices.Contains(kept, dir) {
-			kept = append(kept, dir)
-		}
-	}
-	return kept
-}
-
-func isWithin(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
 func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[string][]SARIFFile, error) {
 	include, _ := parseTargetScopes(config.Targets)
 	result := make(map[string][]SARIFFile)
@@ -396,23 +373,18 @@ func ToolsWithoutSubmissions(result *AnalysisResult, aspects []catalog.Aspect) [
 }
 
 func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConfig, bepPath string, runErr error) ([]byte, error) {
-	files, ok := reportedCoverageFiles(bepPath)
-	if !ok {
-		return collectCoverageDataWith(ctx, cmd, config.Workspace, config.Targets, runErr)
+	tests, err := reportedTestCoverage(bepPath)
+	if err != nil {
+		return coverageOutcome(nil, 0, err, runErr)
 	}
-	data, count := mergeCoverageFiles(files)
-	return coverageOutcome(data, count, nil, runErr)
-}
-
-func collectCoverageDataWith(ctx context.Context, _ CommandRunner, workspace string, targets []string, runErr error) ([]byte, error) {
-	data, count, err := collectIndividualCoverageFiles(ctx, workspace, targets)
+	data, count, err := mergeReportedCoverage(ctx, cmd, config.Workspace, tests)
 	return coverageOutcome(data, count, err, runErr)
 }
 
 func coverageOutcome(data []byte, count int, err, runErr error) ([]byte, error) {
 	if err != nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("bazel coverage failed and coverage collection failed: %w", runErr)
+			return nil, fmt.Errorf("bazel coverage failed and coverage collection failed (%w): %w", err, runErr)
 		}
 		return nil, fmt.Errorf("collect coverage: %w", err)
 	}

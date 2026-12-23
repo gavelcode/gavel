@@ -21,7 +21,18 @@ type bepStream struct {
 	bytestream    bool
 	workspaceLast bool
 	testLCOV      []string
+	testLabels    []string
 	lcovRemote    bool
+	testResults   []testResultSpec
+}
+
+type testResultSpec struct {
+	label   string
+	run     int
+	shard   int
+	attempt int
+	lcov    string
+	remote  bool
 }
 
 func bepHook(t *testing.T, dir string, reported []string, nested bool) func(string, []string) {
@@ -81,15 +92,32 @@ func (s bepStream) hook(t *testing.T) func(string, []string) {
 		if s.execRoot && s.workspaceLast {
 			lines = append(lines, workspace)
 		}
-		for _, lcov := range s.testLCOV {
+		for index, lcov := range s.testLCOV {
+			label := "//app:app_test"
+			if index < len(s.testLabels) {
+				label = s.testLabels[index]
+			}
 			uri := "file://" + lcov
 			if s.lcovRemote {
 				uri = "bytestream://remote.example/blobs/cov/9"
 			}
 			result := map[string]any{
-				"id": map[string]any{"testResult": map[string]any{"label": "//app:app_test", "run": 1, "shard": 1, "attempt": 1}},
+				"id": map[string]any{"testResult": map[string]any{"label": label, "run": 1, "shard": 1, "attempt": 1}},
 				"testResult": map[string]any{"status": "PASSED", "testActionOutput": []map[string]any{
 					{"name": "test.log", "uri": "file:///logs/test.log"},
+					{"name": "test.lcov", "uri": uri},
+				}},
+			}
+			lines = append(lines, mustJSON(t, result))
+		}
+		for _, spec := range s.testResults {
+			uri := "file://" + spec.lcov
+			if spec.remote {
+				uri = "bytestream://remote.example/blobs/cov/9"
+			}
+			result := map[string]any{
+				"id": map[string]any{"testResult": map[string]any{"label": spec.label, "run": spec.run, "shard": spec.shard, "attempt": spec.attempt}},
+				"testResult": map[string]any{"status": "PASSED", "testActionOutput": []map[string]any{
 					{"name": "test.lcov", "uri": uri},
 				}},
 			}

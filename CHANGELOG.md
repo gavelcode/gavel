@@ -52,6 +52,18 @@
 
 ### API
 
+- **Fixed: API token scopes are enforced on administration routes.** (1) A
+  route reserved to administrators needs the `admin` role and, when the
+  caller is an API token, the `admin` scope. (2) `POST /me/tokens`,
+  `DELETE /me/tokens/{id}` and `POST /me/password` need a session or an API
+  token with the `admin` scope. (3) Only administrators may create tokens
+  with the `admin` or `project_sync` scope; anyone else gets 403.
+  **Action required:** scripts that administer Gavel with a token (create
+  users, replace quality gates or languages, manage gavelspaces, file or
+  resolve pleadings, manage tokens) need a token with the `admin` scope; a
+  CI job that files pleadings with `gavel judge --server` is one of them.
+  Review the existing tokens: they are not migrated, and those created
+  by non-administrators with `project_sync` still work.
 - **Fixed: the stored quality gate keeps `min_resolved` and `min_delta`.**
   `PUT /projects/{key}/quality-gate` accepted them and dropped them.
   **Action required:** send the gate again if it uses either.

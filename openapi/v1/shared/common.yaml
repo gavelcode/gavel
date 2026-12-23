@@ -32,7 +32,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Caller is authenticated but lacks the required role.
+      description: Caller is authenticated but lacks the required role or API token scope.
       content:
         application/json:
           schema:

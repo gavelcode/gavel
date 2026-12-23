@@ -96,6 +96,7 @@ go_test(
         "iam_auth_test.go",
         "iam_tokens_test.go",
         "iam_users_test.go",
+        "permissions_test.go",
         "pleading_test.go",
         "project_test.go",
         "servermode_test.go",

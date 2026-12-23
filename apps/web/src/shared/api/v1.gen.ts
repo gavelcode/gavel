@@ -227,6 +227,24 @@ export interface paths {
         };
         get?: never;
         put: operations["updateProjectQualityGate"];
+        post: operations["adoptProjectQualityGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{key}/default-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateProjectDefaultBranch"];
         post?: never;
         delete?: never;
         options?: never;
@@ -617,6 +635,7 @@ export interface components {
             key: string;
             name: string;
             target_pattern?: string;
+            default_branch?: string;
         };
         CreatedProject: {
             project_id: string;
@@ -716,8 +735,9 @@ export interface components {
             has_previous: boolean;
         };
         FinalizeCaseFileRequest: {
-            verdict: components["schemas"]["Verdict"];
-            counters: components["schemas"]["AnalysisCounters"];
+            tests: "passed" | "failed" | "incomplete" | "not_run";
+            coverage_gap?: "tests_failed" | "no_tests" | "no_data";
+            new_code_gap?: boolean;
         };
         Pleading: {
             id: string;
@@ -792,7 +812,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "source";
+            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution" | "source";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;
@@ -800,6 +820,7 @@ export interface components {
             new_code_coverage?: components["schemas"]["IngestNewCodeCoverage"];
             license?: components["schemas"]["IngestLicense"];
             architecture?: components["schemas"]["IngestArchitecture"];
+            tool_execution?: components["schemas"]["IngestToolExecution"];
         };
         IngestedEvidence: {
             evidence_id: string;
@@ -863,10 +884,22 @@ export interface components {
             resolved_count: number;
             has_tracking: boolean;
         };
+        UpdateDefaultBranchRequest: {
+            default_branch: string;
+        };
         IngestFileCoverage: {
             file_path: string;
             covered_lines: number[];
             uncovered_lines: number[];
+        };
+        IngestToolFailure: {
+            tool: string;
+            reason: string;
+            degraded: boolean;
+            provenance?: "catalog" | "bridge";
+        };
+        IngestToolExecution: {
+            failures: components["schemas"]["IngestToolFailure"][];
         };
         FileCoverageData: {
             covered_lines: number[];
@@ -1387,6 +1420,76 @@ export interface operations {
             };
         };
     };
+    adoptProjectQualityGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityGate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateProjectDefaultBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDefaultBranchRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     updateProjectLanguages: {
         parameters: {
             query?: never;
@@ -1724,7 +1827,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["FinalizeCaseFileRequest"];
             };

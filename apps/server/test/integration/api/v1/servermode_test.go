@@ -235,6 +235,11 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 
 func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 	t.Helper()
+	return serverModeLoginWithScopes(t, testServer, `["ingest","project_sync"]`)
+}
+
+func serverModeLoginWithScopes(t *testing.T, testServer *httptest.Server, scopes string) string {
+	t.Helper()
 	loginReq := `{"email":"` + adminEmail + `","password":"` + adminPassword + `"}`
 	resp, err := testServer.Client().Post(testServer.URL+"/api/v1/sessions", "application/json", bytes.NewBufferString(loginReq))
 	require.NoError(t, err)
@@ -249,7 +254,7 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 	}
 	require.NotNil(t, sessionCookie)
 
-	tokenReq, _ := http.NewRequest("POST", testServer.URL+"/api/v1/me/tokens", bytes.NewBufferString(`{"name":"ci","scopes":["ingest","project_sync"]}`))
+	tokenReq, _ := http.NewRequest("POST", testServer.URL+"/api/v1/me/tokens", bytes.NewBufferString(`{"name":"ci","scopes":`+scopes+`}`))
 	tokenReq.Header.Set("Content-Type", "application/json")
 	tokenReq.AddCookie(sessionCookie)
 	tokenResp, err := testServer.Client().Do(tokenReq)
@@ -321,7 +326,7 @@ func TestServerMode_AutoCreateAndFetch(t *testing.T) {
 
 func TestServerMode_FilePleading(t *testing.T) {
 	testServer, _ := newServerModeServer(t)
-	token := serverModeLogin(t, testServer)
+	token := serverModeLoginWithScopes(t, testServer, `["ingest","project_sync","admin"]`)
 	cli := newServerClient(t, testServer.URL, token)
 	ctx := context.Background()
 

@@ -37,10 +37,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 
 		authed.Delete("/sessions/current", wrap.DeleteCurrentSession)
 		authed.Get("/me", wrap.GetMe)
-		authed.Post("/me/password", wrap.ChangeMyPassword)
 		authed.Get("/me/tokens", wrap.ListMyTokens)
-		authed.Post("/me/tokens", wrap.CreateMyToken)
-		authed.Delete("/me/tokens/{id}", wrap.DeleteMyToken)
 
 		authed.Get("/gavelspaces", wrap.ListGavelspaces)
 		authed.Get("/gavelspaces/{name}", wrap.GetGavelspace)
@@ -59,6 +56,13 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 		authed.Get("/findings", wrap.ListFindings)
 		authed.Get("/search", wrap.Search)
 
+		authed.Group(func(credentials chi.Router) {
+			credentials.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
+			credentials.Post("/me/password", wrap.ChangeMyPassword)
+			credentials.Post("/me/tokens", wrap.CreateMyToken)
+			credentials.Delete("/me/tokens/{id}", wrap.DeleteMyToken)
+		})
+
 		authed.Group(func(ingest chi.Router) {
 			ingest.Use(authMiddleware.RequireScope(apitoken.ScopeIngest.String()))
 			ingest.Use(httpx.MaxBody(maxIngestBodyBytes))
@@ -74,6 +78,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 		})
 
 		authed.Group(func(admin chi.Router) {
+			admin.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
 			admin.Use(authMiddleware.RequireRole(user.RoleAdmin.String()))
 			admin.Post("/admin/users", wrap.CreateUser)
 			admin.Post("/gavelspaces", wrap.CreateGavelspace)

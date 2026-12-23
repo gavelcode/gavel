@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useTable,
   tableFeatures,
@@ -13,6 +13,9 @@ import { TokenReveal } from "@/entities/token/ui/token-reveal";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadMore } from "@/shared/ui/load-more";
+import { LoadError } from "@/shared/ui/load-error";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Trash2, Plus } from "lucide-react";
 
@@ -41,9 +44,18 @@ export function TokensPage() {
   const [newToken, setNewToken] = useState<CreateTokenResult | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  const { data: tokens = [], isLoading } = useQuery({
+  const {
+    items: tokens,
+    isLoading,
+    failed,
+    reload,
+    hasMore,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+  } = usePagedList({
     queryKey: ["tokens"],
-    queryFn: () => tokenApi.listTokens(),
+    fetchPage: (cursor) => tokenApi.listTokens({ cursor }),
   });
 
   const deleteMutation = useMutation({
@@ -158,6 +170,8 @@ export function TokensPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <Spinner />
+          ) : failed ? (
+            <LoadError what="API tokens" onRetry={reload} />
           ) : tokens.length === 0 ? (
             <p className="p-6 text-muted-foreground">
               No API tokens yet. Create one to get started.
@@ -191,6 +205,13 @@ export function TokensPage() {
               </tbody>
             </table>
           )}
+          <LoadMore
+            shown={tokens.length}
+            hasMore={hasMore}
+            onLoadMore={loadMore}
+            isLoading={isLoadingMore}
+            failed={loadMoreFailed}
+          />
         </CardContent>
       </Card>
       </div>

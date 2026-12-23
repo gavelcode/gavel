@@ -7,6 +7,7 @@ go_library(
     srcs = [
         "body.go",
         "clientip.go",
+        "errors.go",
         "pagination.go",
         "problem.go",
         "uuid.go",
@@ -15,6 +16,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/platform/userinterface/api/gen",
+        "//core/shared/application/apperr",
         "@com_github_google_uuid//:uuid",
         "@com_github_oapi_codegen_runtime//types",
     ],
@@ -25,12 +27,14 @@ go_test(
     srcs = [
         "body_test.go",
         "clientip_test.go",
+        "errors_test.go",
         "pagination_test.go",
         "problem_test.go",
         "uuid_test.go",
     ],
     deps = [
         ":httpx",
+        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

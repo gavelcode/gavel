@@ -131,7 +131,7 @@ func serveCmd() *cobra.Command {
 			}
 
 			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
-			router := mountRootRouter(apiv1.NewMux(server, authMw), logger)
+			router := mountRootRouter(apiv1.NewMux(server, authMw, logger), logger)
 			return serveHTTP(cfg, router, sessions, logger)
 		},
 	}

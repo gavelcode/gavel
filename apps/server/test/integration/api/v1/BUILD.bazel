@@ -5,6 +5,7 @@ go_test(
     srcs = [
         "casefile_ingest_test.go",
         "casefile_test.go",
+        "failing_server_test.go",
         "fakes_finders_test.go",
         "fakes_gavelspace_test.go",
         "fixture_test.go",
@@ -13,6 +14,7 @@ go_test(
         "iam_auth_test.go",
         "iam_tokens_test.go",
         "iam_users_test.go",
+        "internal_errors_test.go",
         "pleading_test.go",
         "project_test.go",
         "servermode_test.go",
@@ -60,6 +62,7 @@ go_test(
         "//core/iam/iamtest",
         "//core/iam/infrastructure/memory",
         "//core/iam/userinterface/api",
+        "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/platform/userinterface/api/ops",
         "//core/pleading/application/file",

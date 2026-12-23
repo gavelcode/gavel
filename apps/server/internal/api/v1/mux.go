@@ -2,6 +2,7 @@ package v1
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -15,16 +16,17 @@ import (
 
 const maxIngestBodyBytes = 10 << 20
 
-func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) http.Handler {
+func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, logger *slog.Logger) http.Handler {
 	wrap := &gen.ServerInterfaceWrapper{
 		Handler: gen.NewStrictHandlerWithOptions(server, nil, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestErrorHandler,
-			ResponseErrorHandlerFunc: responseErrorHandler,
+			ResponseErrorHandlerFunc: httpx.ResponseErrorHandler(logger),
 		}),
 		ErrorHandlerFunc: badRequestProblem,
 	}
 
 	router := chi.NewRouter()
+	router.Use(httpx.Recoverer(logger))
 	router.Use(auth.ExposeRawRequest)
 
 	router.Group(func(public chi.Router) {
@@ -113,8 +115,4 @@ func requestErrorHandler(writer http.ResponseWriter, _ *http.Request, err error)
 		return
 	}
 	httpx.WriteProblem(writer, http.StatusBadRequest, err.Error())
-}
-
-func responseErrorHandler(writer http.ResponseWriter, _ *http.Request, err error) {
-	httpx.WriteProblem(writer, http.StatusInternalServerError, err.Error())
 }

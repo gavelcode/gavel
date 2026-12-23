@@ -1,0 +1,181 @@
+package httpx_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
+)
+
+var leakedQuery = "pq: relation \"secret_table\" does not exist"
+
+func newLogger() (*slog.Logger, *bytes.Buffer) {
+	var out bytes.Buffer
+	return slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})), &out
+}
+
+func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	return body
+}
+
+func TestStatusOfMapsEveryKnownKind(t *testing.T) {
+	tests := []struct {
+		name string
+		kind failure.Kind
+		want int
+	}{
+		{name: "validation", kind: failure.Validation, want: http.StatusBadRequest},
+		{name: "notFound", kind: failure.NotFound, want: http.StatusNotFound},
+		{name: "conflict", kind: failure.Conflict, want: http.StatusConflict},
+		{name: "forbidden", kind: failure.Forbidden, want: http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, detail, ok := httpx.StatusOf(failure.New("the reason", tt.kind))
+
+			assert.True(t, ok)
+			assert.Equal(t, tt.want, status)
+			assert.Equal(t, "the reason", detail)
+		})
+	}
+}
+
+func TestStatusOfSaysOnlyWhatTheClassifiedErrorSays(t *testing.T) {
+	wrapped := fmt.Errorf("query %s: %w", leakedQuery, failure.New("project not found", failure.NotFound))
+
+	status, detail, ok := httpx.StatusOf(wrapped)
+
+	assert.True(t, ok)
+	assert.Equal(t, http.StatusNotFound, status)
+	assert.Equal(t, "project not found", detail)
+}
+
+func TestStatusOfRefusesUnclassifiedErrors(t *testing.T) {
+	_, _, ok := httpx.StatusOf(errors.New(leakedQuery))
+
+	assert.False(t, ok)
+}
+
+func TestResponseErrorHandlerAnswersTheKindOfTheError(t *testing.T) {
+	logger, logs := newLogger()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger)(rec, req, failure.New("nothing here", failure.NotFound))
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+	assert.Equal(t, "nothing here", decodeProblem(t, rec)["detail"])
+	assert.Contains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "status=404")
+	assert.Contains(t, logs.String(), "method=GET")
+	assert.Contains(t, logs.String(), "path=/x")
+	assert.Contains(t, logs.String(), "nothing here")
+}
+
+func TestResponseErrorHandlerLogsTheWholeErrorOfAKnownKind(t *testing.T) {
+	logger, logs := newLogger()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger)(rec, req, fmt.Errorf("load stored project row 42: %w", failure.New("invalid project", failure.Validation)))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "row 42")
+	assert.Contains(t, logs.String(), "load stored project row 42")
+}
+
+func TestResponseErrorHandlerHidesUnexpectedErrorsBehindAReference(t *testing.T) {
+	logger, logs := newLogger()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/things", nil)
+
+	httpx.ResponseErrorHandler(logger)(rec, req, errors.New(leakedQuery))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "secret_table")
+	detail, _ := decodeProblem(t, rec)["detail"].(string)
+	require.Contains(t, detail, "internal error, reference ")
+	reference := detail[len("internal error, reference "):]
+	assert.NotEmpty(t, reference)
+	assert.Contains(t, logs.String(), reference)
+	assert.Contains(t, logs.String(), "secret_table")
+	assert.Contains(t, logs.String(), "POST")
+	assert.Contains(t, logs.String(), "/api/v1/things")
+}
+
+func TestResponseErrorHandlerGivesEachFailureItsOwnReference(t *testing.T) {
+	logger, _ := newLogger()
+	handler := httpx.ResponseErrorHandler(logger)
+	references := map[string]bool{}
+	for range 5 {
+		rec := httptest.NewRecorder()
+		handler(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil), errors.New("boom"))
+		references[decodeProblem(t, rec)["detail"].(string)] = true
+	}
+
+	assert.Len(t, references, 5)
+}
+
+func TestResponseErrorHandlerDoesNotLogACancelledRequestAsAnError(t *testing.T) {
+	logger, logs := newLogger()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger)(rec, req, fmt.Errorf("load: %w", context.Canceled))
+
+	assert.NotContains(t, logs.String(), "level=ERROR")
+	assert.NotContains(t, rec.Body.String(), "load")
+}
+
+func TestResponseErrorHandlerRequiresALogger(t *testing.T) {
+	assert.Panics(t, func() { httpx.ResponseErrorHandler(nil) })
+}
+
+func TestRecovererAnswersAPanicLikeAnyOtherInternalError(t *testing.T) {
+	logger, logs := newLogger()
+	handler := httpx.Recoverer(logger)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(leakedQuery)
+	}))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/boom", nil))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "secret_table")
+	detail, _ := decodeProblem(t, rec)["detail"].(string)
+	require.Contains(t, detail, "internal error, reference ")
+	assert.Contains(t, logs.String(), detail[len("internal error, reference "):])
+	assert.Contains(t, logs.String(), "secret_table")
+}
+
+func TestRecovererLetsTheServerAbortAHandler(t *testing.T) {
+	logger, _ := newLogger()
+	handler := httpx.Recoverer(logger)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))
+
+	assert.PanicsWithValue(t, http.ErrAbortHandler, func() {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil))
+	})
+}
+
+func TestRecovererRequiresALogger(t *testing.T) {
+	assert.Panics(t, func() { httpx.Recoverer(nil) })
+}

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -225,7 +227,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			ResolveProjectByKey: projGetH,
 		}),
 	}
-	mux := apiv1.NewMux(server, authMw)
+	mux := apiv1.NewMux(server, authMw, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	return &testFixture{
 		mux:         mux,

@@ -12,6 +12,11 @@
 
 ### Server
 
+- **Fixed: an unexpected server error no longer shows its text.** The answer
+  is `500` with `internal error, reference <id>` and the server logs the
+  whole error under the same reference; errors with a known kind answer
+  `400`, `403`, `404` or `409` with their message, and a panic in a handler
+  answers the same `500`. The web shows the reason of `4xx` answers.
 - **Added: `POST /projects/{key}/quality-gate`** sets the first gate (`201`,
   or `409` when the project has rules) with the `project_sync` scope or an
   administrator; `PUT` stays administrator only.

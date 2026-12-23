@@ -458,3 +458,36 @@ func TestProjectQueryListWithNoProjects(t *testing.T) {
 	assert.Equal(t, 0, total)
 	assert.Empty(t, items)
 }
+
+func TestProjectQueryListPagesEveryProjectExactlyOnceWhenCreatedAtTies(t *testing.T) {
+	testDB := setupDB(t)
+	projRepo := projectpostgres.NewRepository(testDB)
+	query := projectpostgres.NewProjectFinder(testDB)
+	ctx := context.Background()
+
+	const total = 60
+	for i := range total {
+		key := fmt.Sprintf("tie-%02d", i)
+		p, err := projectagg.NewProject(testTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//tie/..."))
+		require.NoError(t, err)
+		require.NoError(t, projRepo.Save(ctx, p))
+	}
+	_, err := testDB.ExecContext(ctx, "UPDATE projects SET created_at = (SELECT MIN(created_at) FROM projects)")
+	require.NoError(t, err)
+
+	seen := make(map[string]int, total)
+	const pageSize = 7
+	for offset := 0; offset < total; offset += pageSize {
+		items, count, err := query.List(ctx, testTenantID, pageSize, offset)
+		require.NoError(t, err)
+		require.Equal(t, total, count)
+		for _, item := range items {
+			seen[item.ID]++
+		}
+	}
+
+	assert.Len(t, seen, total)
+	for id, times := range seen {
+		assert.Equal(t, 1, times, "project %s appeared %d times", id, times)
+	}
+}

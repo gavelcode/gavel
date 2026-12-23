@@ -34,7 +34,7 @@ func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limi
 		        WHERE project_id = p.id ORDER BY started_at DESC LIMIT 1) as total_findings
 		FROM projects p
 		WHERE p.tenant_id = ?
-		ORDER BY p.created_at DESC
+		ORDER BY p.created_at DESC, p.id
 		LIMIT ? OFFSET ?
 	`, tenantID.UUID(), limit, offset)
 	if err != nil {

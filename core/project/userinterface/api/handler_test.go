@@ -383,3 +383,38 @@ func TestListProjects_FinderError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, resp)
 }
+
+func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T) {
+	repo := memproject.NewProjectRepository()
+	handler := project.New(project.Deps{
+		ListProjects:             projectlist.NewHandler(&fakeListFinder{}),
+		GetProject:               projectgetbykey.NewHandler(&fakeGetByKeyFinder{}),
+		CreateProject:            projectcreate.NewHandler(repo),
+		UpdateProjectLanguages:   updatelanguages.NewHandler(repo),
+		UpdateProjectQualityGate: updatequalitygate.NewHandler(repo),
+	})
+
+	body := gen.CreateProjectRequest{Key: "whole", Name: "Whole"}
+	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.CreateProject201JSONResponse)
+	require.True(t, ok, "expected 201 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByKey(context.Background(), tid, "whole")
+	require.NoError(t, err)
+	assert.Equal(t, "//...", stored.TargetPattern())
+}
+
+func TestCreateProject_ExplicitEmptyTargetPatternIsRejected(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{})
+
+	empty := ""
+	body := gen.CreateProjectRequest{Key: "empty", Name: "Empty", TargetPattern: &empty}
+	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.CreateProject400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}

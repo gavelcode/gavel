@@ -337,8 +337,9 @@ type CreateGavelspaceRequest struct {
 }
 
 type CreateProjectRequest struct {
-	Key           string  `json:"key"`
-	Name          string  `json:"name"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+
 	TargetPattern *string `json:"target_pattern,omitempty"`
 }
 

@@ -27,6 +27,8 @@ type Handler struct {
 	deps Deps
 }
 
+const wholeRepositoryPattern = "//..."
+
 func New(deps Deps) *Handler {
 	return &Handler{deps: deps}
 }
@@ -63,7 +65,7 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	if req.Body == nil {
 		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	target := ""
+	target := wholeRepositoryPattern
 	if req.Body.TargetPattern != nil {
 		target = *req.Body.TargetPattern
 	}

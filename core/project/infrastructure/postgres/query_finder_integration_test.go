@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -249,4 +251,47 @@ func TestProjectQueryListPagesEveryProjectExactlyOnceWhenCreatedAtTies(t *testin
 	for id, times := range seen {
 		assert.Equal(t, 1, times, "project %s appeared %d times", id, times)
 	}
+}
+
+func TestProjectFinderKeysOfReturnsTheKeyOfEveryAskedProject(t *testing.T) {
+	db := setupDB(t)
+	projRepo := projectpostgres.NewRepository(db)
+	ctx := context.Background()
+	alpha, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
+	require.NoError(t, err)
+	beta, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "beta"), projecttest.Name(t, "Beta"), projecttest.TargetPattern(t, "//beta/..."))
+	require.NoError(t, err)
+	unasked, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "gamma"), projecttest.Name(t, "Gamma"), projecttest.TargetPattern(t, "//gamma/..."))
+	require.NoError(t, err)
+	for _, project := range []projectagg.Project{alpha, beta, unasked} {
+		require.NoError(t, projRepo.Save(ctx, project))
+	}
+
+	keys, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, testTenantID, []string{alpha.ID().String(), beta.ID().String(), mustGenerateProjectID(t).String()})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{alpha.ID().String(): "alpha", beta.ID().String(): "beta"}, keys)
+}
+
+func TestProjectFinderKeysOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
+	db := setupDB(t)
+	ctx := context.Background()
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
+	require.NoError(t, err)
+	require.NoError(t, projectpostgres.NewRepository(db).Save(ctx, project))
+
+	keys, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
+
+	require.NoError(t, err)
+	assert.Empty(t, keys)
+}
+
+func TestProjectFinderKeysOfReturnsErrorOnCancelledContext(t *testing.T) {
+	db := setupDB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, testTenantID, []string{mustGenerateProjectID(t).String()})
+
+	require.Error(t, err)
 }

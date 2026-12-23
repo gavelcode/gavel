@@ -506,3 +506,46 @@ func TestRepoFindByNameReturnsErrorOnCorruptedTargetPattern(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "project ref")
 }
+
+func TestFinderProjectIDsOfListsTheProjectsOfTheGavelspaceOnly(t *testing.T) {
+	testDB := setupDB(t)
+	inside := insertProject(t, testDB, "inside", "Inside")
+	other := insertProject(t, testDB, "other", "Other")
+	insertGavelspaceWithProjects(t, testDB, "mine", []projectagg.Project{inside})
+	insertGavelspaceWithProjects(t, testDB, "theirs", []projectagg.Project{other})
+
+	ids, err := gspostgres.NewGavelspaceFinder(testDB).ProjectIDsOf(context.Background(), testTenantID, "mine")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{inside.ID().String()}, ids)
+}
+
+func TestFinderProjectIDsOfAnUnknownGavelspaceIsEmptyNotAnError(t *testing.T) {
+	testDB := setupDB(t)
+
+	ids, err := gspostgres.NewGavelspaceFinder(testDB).ProjectIDsOf(context.Background(), testTenantID, "nowhere")
+
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+}
+
+func TestFinderProjectIDsOfIgnoresTheGavelspaceOfAnotherTenant(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertProject(t, testDB, "inside", "Inside")
+	insertGavelspaceWithProjects(t, testDB, "mine", []projectagg.Project{project})
+
+	ids, err := gspostgres.NewGavelspaceFinder(testDB).ProjectIDsOf(context.Background(), tenant.NewTenantID(uuid.New()), "mine")
+
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+}
+
+func TestFinderProjectIDsOfReturnsErrorOnCancelledContext(t *testing.T) {
+	testDB := setupDB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := gspostgres.NewGavelspaceFinder(testDB).ProjectIDsOf(ctx, testTenantID, "mine")
+
+	require.Error(t, err)
+}

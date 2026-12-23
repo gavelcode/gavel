@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "gavelspace_finder.go",
         "gavelspace_repository.go",
+        "project_ids_finder.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres",
     visibility = ["//visibility:public"],

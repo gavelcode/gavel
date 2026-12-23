@@ -48,14 +48,22 @@ func buildAffectedFileSet(workspace string, changedFiles []string) string {
 	labels := make([]string, 0, len(changedFiles))
 	for _, f := range changedFiles {
 		rel := strings.TrimPrefix(f, workspace+"/")
-		switch {
-		case !strings.Contains(rel, `"`):
-			labels = append(labels, `"`+rel+`"`)
-		case !strings.Contains(rel, "'"):
-			labels = append(labels, "'"+rel+"'")
+		if quoted, ok := quoteQueryWord(rel); ok {
+			labels = append(labels, quoted)
 		}
 	}
 	return strings.Join(labels, " ")
+}
+
+func quoteQueryWord(word string) (string, bool) {
+	switch {
+	case !strings.Contains(word, `"`):
+		return `"` + word + `"`, true
+	case !strings.Contains(word, "'"):
+		return "'" + word + "'", true
+	default:
+		return "", false
+	}
 }
 
 func buildRdepsQuery(fileSet, scope string) string {
@@ -67,10 +75,15 @@ func buildRdepsQuery(fileSet, scope string) string {
 }
 
 func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, file string) (string, error) {
+	word, ok := quoteQueryWord(file)
+	if !ok {
+		return "", fmt.Errorf("bazel query owner: %s contains both quote characters and cannot be written in a Bazel query", file)
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", file, "--output=package")
+	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", word, "--output=package")
 	if err != nil {
 		return "", fmt.Errorf("bazel query owner: %w\n%s", err, string(stderr))
 	}

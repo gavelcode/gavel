@@ -179,6 +179,32 @@ func TestFindOwnerTarget_Success(t *testing.T) {
 	assert.Equal(t, "//pkg/data/service:all", target)
 }
 
+func TestFindOwnerTarget_QuotesFileInQuery(t *testing.T) {
+	fake := &fakeRunner{results: []fakeResult{
+		{Stdout: []byte("web/(group)\n")},
+	}}
+	resolver := NewBazelTargetResolver(fake)
+
+	target, err := resolver.FindOwnerTarget(t.Context(), "/ws", "web/(group)/page.go")
+
+	require.NoError(t, err)
+	assert.Equal(t, "//web/(group):all", target)
+	require.Len(t, fake.calls, 1)
+	assert.Equal(t, `"web/(group)/page.go"`, fake.calls[0].Args[1])
+}
+
+func TestFindOwnerTarget_InexpressibleNameSkipsBazel(t *testing.T) {
+	fake := &fakeRunner{}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, err := resolver.FindOwnerTarget(t.Context(), "/ws", `a'b"c.go`)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "bazel query owner:")
+	assert.Contains(t, err.Error(), `a'b"c.go`)
+	assert.Empty(t, fake.calls)
+}
+
 func TestFindOwnerTarget_EmptyPackage(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stdout: []byte("\n")},

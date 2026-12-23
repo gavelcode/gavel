@@ -70,23 +70,6 @@ func TestExtractFindingsPreservesOrderFirstSeen(t *testing.T) {
 	assert.Equal(t, "r3", got[2].RuleID)
 }
 
-func TestExtractFingerprints(t *testing.T) {
-	findings := []evidencedto.Finding{
-		{FingerprintID: "fp1"},
-		{FingerprintID: ""},
-		{FingerprintID: "fp3"},
-	}
-
-	got := evidencedto.ExtractFingerprints(findings)
-
-	assert.Equal(t, []string{"fp1", "fp3"}, got)
-}
-
-func TestExtractFingerprints_Empty(t *testing.T) {
-	got := evidencedto.ExtractFingerprints(nil)
-	assert.Empty(t, got)
-}
-
 func TestExtractViolations_NilEvidence(t *testing.T) {
 	got := evidencedto.ExtractViolations(nil)
 	assert.Nil(t, got)
@@ -113,62 +96,30 @@ func TestExtractViolations_WithViolations(t *testing.T) {
 	assert.Equal(t, "LayerRule", got[0].Rule)
 }
 
-func TestExtractArchIDs(t *testing.T) {
-	violations := []evidencedto.Violation{
-		{Rule: "layer_violation", SourcePkg: "com.api", TargetPkg: "com.domain"},
-		{Rule: "dependency_rule", SourcePkg: "com.infra", TargetPkg: "com.app"},
-	}
-
-	got := evidencedto.ExtractArchIDs(violations)
-
-	assert.Equal(t, []string{
-		"layer_violation:com.api:com.domain",
-		"dependency_rule:com.infra:com.app",
-	}, got)
-}
-
-func TestExtractArchIDs_Empty(t *testing.T) {
-	got := evidencedto.ExtractArchIDs(nil)
-	assert.Empty(t, got)
-}
-
-func TestFilterNewViolations(t *testing.T) {
-	evidence := &evidencedto.Evidence{
-		Subtype: "architecture",
-		Architecture: &evidencedto.Architecture{
-			Violations: []evidencedto.Violation{
-				{Rule: "layer", SourcePkg: "a", TargetPkg: "b", Message: "existing"},
-				{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "new one"},
-				{Rule: "dep", SourcePkg: "e", TargetPkg: "f", Message: "also new"},
-			},
-		},
-	}
-	newIDs := map[string]bool{
-		"layer:c:d": true,
-		"dep:e:f":   true,
-	}
-
-	got := evidencedto.FilterNewViolations(evidence, newIDs)
-
-	require.NotNil(t, got.Architecture)
-	assert.Len(t, got.Architecture.Violations, 2)
-	assert.Equal(t, "new one", got.Architecture.Violations[0].Message)
-	assert.Equal(t, "also new", got.Architecture.Violations[1].Message)
-}
-
-func TestFilterNewViolations_NilEvidence(t *testing.T) {
-	got := evidencedto.FilterNewViolations(nil, map[string]bool{"x:y:z": true})
-	assert.Nil(t, got)
-}
-
-func TestFilterNewViolations_NoArchitecture(t *testing.T) {
-	ev := &evidencedto.Evidence{Subtype: "code_quality"}
-	got := evidencedto.FilterNewViolations(ev, map[string]bool{"x:y:z": true})
-	assert.Equal(t, ev, got)
-}
-
 func TestViolationID(t *testing.T) {
 	violation := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain"}
 
 	assert.Equal(t, "layer:api:domain", violation.ID())
+}
+
+func TestNewViolationsKeepsEveryViolationWhoseIDIsNew(t *testing.T) {
+	violations := []evidencedto.Violation{
+		{Rule: "layer", SourcePkg: "a", TargetPkg: "b", Message: "existing"},
+		{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "new one"},
+		{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "new one again"},
+		{Rule: "dep", SourcePkg: "e", TargetPkg: "f", Message: "also new"},
+	}
+	newIDs := map[string]bool{"layer:c:d": true, "dep:e:f": true}
+
+	got := evidencedto.NewViolations(violations, newIDs)
+
+	require.Len(t, got, 3)
+	assert.Equal(t, "new one", got[0].Message)
+	assert.Equal(t, "new one again", got[1].Message)
+	assert.Equal(t, "also new", got[2].Message)
+}
+
+func TestNewViolationsOfNothingIsNothing(t *testing.T) {
+	assert.Empty(t, evidencedto.NewViolations(nil, map[string]bool{"x:y:z": true}))
+	assert.Empty(t, evidencedto.NewViolations([]evidencedto.Violation{{Rule: "a", SourcePkg: "b", TargetPkg: "c"}}, nil))
 }

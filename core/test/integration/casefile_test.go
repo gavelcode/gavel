@@ -44,7 +44,7 @@ func TestCaseFileSubmitChainFullPipeline(t *testing.T) {
 		buildCoverageEvidence(100, 85),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, false, false)
+		false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestCaseFileSubmitChainFailingGate(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1", "fp-2"}, nil, false, false)
+		false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-1", "fp-2"),
 	}
 	firstCmd := mustSubmitCommand(t, project.ID().String(), "abc111", "main", firstEvidences,
-		[]string{"fp-1", "fp-2"}, nil, false, false)
+		false, false)
 
 	firstResult, err := handler.Execute(context.Background(), firstCmd)
 	require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestCaseFileSubmitChainBaselineDelta(t *testing.T) {
 		buildFindingEvidence("fp-2", "fp-3"),
 	}
 	secondCmd := mustSubmitCommand(t, project.ID().String(), "abc222", "main", secondEvidences,
-		[]string{"fp-2", "fp-3"}, nil, false, false)
+		false, false)
 
 	secondResult, err := handler.Execute(context.Background(), secondCmd)
 	require.NoError(t, err)
@@ -176,7 +176,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 		buildFindingEvidence("fp-existing", "fp-new"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-existing", "fp-new"}, nil, false, true)
+		false, true)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -200,7 +200,7 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 		buildFindingEvidence("fp-1"),
 	}
 	cmd := mustSubmitCommand(t, project.ID().String(), "abc123", "main", evidences,
-		[]string{"fp-1"}, nil, false, false)
+		false, false)
 
 	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -237,13 +237,12 @@ func mustSubmitCommand(
 	t *testing.T,
 	projectID, commitSHA, branch string,
 	evidences []evidencedto.Evidence,
-	fingerprints, archIDs []string,
 	quick, absolute bool,
 ) submit.Command {
 	t.Helper()
 	cmd, err := submit.NewCommand(
 		tenant.LocalTenantID.String(), projectID, commitSHA, branch,
-		evidences, fingerprints, archIDs,
+		evidences,
 		nil, quick, absolute,
 		time.Now().UTC(),
 	)

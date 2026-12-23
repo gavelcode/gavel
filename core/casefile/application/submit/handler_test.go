@@ -40,8 +40,6 @@ func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 
 	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
-		[]string{"fp-new", "fp-existing"},
-		nil,
 		false,
 	)
 
@@ -68,8 +66,6 @@ func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 
 	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"},
-		[]string{"arch-1"},
 		false,
 	)
 
@@ -94,7 +90,6 @@ func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc123", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"}, nil,
 		[]evidencedto.FileCoverage{{FilePath: "file.go", Covered: []int{1, 2}, Uncovered: []int{3}}},
 		false, false, time.Now().UTC())
 	require.NoError(t, err)
@@ -111,7 +106,7 @@ func TestExecuteSeedsBaselineWithFileCoverage(t *testing.T) {
 }
 
 func TestExecuteInvalidCommandRejected(t *testing.T) {
-	_, err := submit.NewCommand("", "", "sha", "main", nil, nil, nil, nil, false, false, time.Now())
+	_, err := submit.NewCommand("", "", "sha", "main", nil, nil, false, false, time.Now())
 	assert.ErrorIs(t, err, submit.ErrInvalidCommand)
 }
 
@@ -127,7 +122,7 @@ func TestExecuteCreateCaseFileCommandError(t *testing.T) {
 
 	cmd, err := submit.NewCommand(testTenant.String(), project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"}, nil, nil, false, false, time.Time{})
+		nil, false, false, time.Time{})
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), cmd)
@@ -144,8 +139,6 @@ func TestExecuteCreateCaseFileError(t *testing.T) {
 
 	cmd := mustCommand(t, "00000000-0000-0000-0000-000000000001", "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"},
-		nil,
 		false,
 	)
 
@@ -165,8 +158,6 @@ func TestExecuteIngestCommandError(t *testing.T) {
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
-		nil,
-		nil,
 		nil,
 		false,
 	)
@@ -188,8 +179,6 @@ func TestExecuteIngestExecuteError(t *testing.T) {
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{{Subtype: "INVALID", Source: "test", CollectedAt: time.Now().UTC()}},
-		nil,
-		nil,
 		false,
 	)
 
@@ -213,8 +202,6 @@ func TestExecuteFinalizeError(t *testing.T) {
 
 	cmd := mustCommand(t, project.ID().String(), "abc", "main",
 		[]evidencedto.Evidence{findingsEvidence("fp-1")},
-		[]string{"fp-1"},
-		nil,
 		false,
 	)
 
@@ -255,9 +242,9 @@ func mustProject(t *testing.T) aggregates.Project {
 	return p
 }
 
-func mustCommand(t *testing.T, projectID, commitSHA, branch string, evidences []evidencedto.Evidence, fps, archIDs []string, quick bool) submit.Command {
+func mustCommand(t *testing.T, projectID, commitSHA, branch string, evidences []evidencedto.Evidence, quick bool) submit.Command {
 	t.Helper()
-	cmd, err := submit.NewCommand(testTenant.String(), projectID, commitSHA, branch, evidences, fps, archIDs, nil, quick, false, time.Now().UTC())
+	cmd, err := submit.NewCommand(testTenant.String(), projectID, commitSHA, branch, evidences, nil, quick, false, time.Now().UTC())
 	require.NoError(t, err)
 	return cmd
 }

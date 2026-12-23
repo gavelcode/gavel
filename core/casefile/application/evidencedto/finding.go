@@ -35,16 +35,6 @@ func ExtractFindings(evidences []Evidence) []Finding {
 	return out
 }
 
-func ExtractFingerprints(findings []Finding) []string {
-	out := make([]string, 0, len(findings))
-	for _, finding := range findings {
-		if finding.FingerprintID != "" {
-			out = append(out, finding.FingerprintID)
-		}
-	}
-	return out
-}
-
 func fromDomainFindings(findings []finding.Finding) []Finding {
 	out := make([]Finding, 0, len(findings))
 	for _, domainFinding := range findings {

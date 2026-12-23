@@ -15,7 +15,6 @@ go_library(
         "new_code_coverage.go",
         "toolexecution.go",
         "violation.go",
-        "violations_delta.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/evidencedto",
     visibility = ["//visibility:public"],

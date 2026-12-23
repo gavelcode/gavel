@@ -188,7 +188,12 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := grouped[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
 		ids := make([]string, 0, len(content.Violations()))
+		seen := make(map[string]struct{}, len(content.Violations()))
 		for _, violation := range content.Violations() {
+			if _, duplicate := seen[violation.ID()]; duplicate {
+				continue
+			}
+			seen[violation.ID()] = struct{}{}
 			ids = append(ids, violation.ID())
 		}
 		violations = standing.KnownViolations(ids)
@@ -213,9 +218,18 @@ func (cf *CaseFile) findings() []finding.Finding {
 }
 
 func fingerprintsOf(findings []finding.Finding) []string {
+	if len(findings) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(findings))
 	values := make([]string, 0, len(findings))
 	for _, found := range findings {
-		values = append(values, found.ID().Value())
+		value := found.ID().Value()
+		if _, duplicate := seen[value]; duplicate {
+			continue
+		}
+		seen[value] = struct{}{}
+		values = append(values, value)
 	}
 	return values
 }

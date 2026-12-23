@@ -108,7 +108,6 @@ func buildCollectedEvidence(t *testing.T, fingerprints []string, coveragePct flo
 		Evidences:     evidences,
 		FindingsCount: len(fingerprints),
 		CovPercent:    coveragePct,
-		Fingerprints:  fingerprints,
 		Findings:      findingDTOs,
 	}
 }

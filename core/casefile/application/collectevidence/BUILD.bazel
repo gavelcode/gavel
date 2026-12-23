@@ -18,7 +18,6 @@ go_library(
         "//core/casefile/application/parsefindings",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
-        "//core/casefile/domain/valueobjects/tracking",
         "//core/shared/domain/failure",
     ],
 )

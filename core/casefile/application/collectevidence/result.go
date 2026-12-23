@@ -16,11 +16,7 @@ type Result struct {
 	RawLCOV           []byte
 	SARIFDocs         [][]byte
 	Findings          []evidencedto.Finding
-	Fingerprints      []string
 	Violations        []evidencedto.Violation
-	ArchIDs           []string
-	ArchEvidence      *evidencedto.Evidence
-	ArchDelta         evidencedto.ViolationsDelta
 	BuildWarning      string
 	CoverageWarning   CoverageWarning
 	NoCoverageData    bool

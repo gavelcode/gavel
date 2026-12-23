@@ -101,7 +101,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	}
 	submitCmd, err := submit.NewCommand(
 		testTenant, projectID, "abc123", "main",
-		evidences, []string{"fp-gate-1"}, nil,
+		evidences,
 		nil, false, false,
 		time.Now().UTC(),
 	)
@@ -125,7 +125,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	}
 	passCmd, err := submit.NewCommand(
 		testTenant, projectID, "def456", "main",
-		emptyEvidences, nil, nil,
+		emptyEvidences,
 		nil, false, false,
 		time.Now().UTC(),
 	)
@@ -174,7 +174,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	}
 	submitCmd, err := submit.NewCommand(
 		testTenant, projectID, "aaa111", "main",
-		evidences, []string{"fp-gs-1"}, nil,
+		evidences,
 		nil, false, false,
 		time.Now().UTC(),
 	)

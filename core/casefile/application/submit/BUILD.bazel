@@ -15,7 +15,6 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
-        "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/standing",
         "//core/shared/application/event",
         "//core/shared/domain/failure",

@@ -10,9 +10,9 @@ import (
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
@@ -72,19 +72,9 @@ type finalization struct {
 	policy        judgingpolicy.Policy
 }
 
-type measurements struct {
-	fingerprints     []string
-	archIDs          []string
-	archEvaluated    bool
-	archViolations   standing.Violations
-	coveragePercent  float64
-	coverageMeasured bool
-}
-
 type ruling struct {
-	verdict  verdict.Result
-	events   []event.Event
-	tracking *tracking.Result
+	verdict verdict.Result
+	events  []event.Event
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -92,31 +82,42 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	measured, err := measure(run.caseFile, cmd)
+	observed, err := run.caseFile.Observed()
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
 
 	absolute := cmd.Absolute() || run.caseFile.IsFreshEvaluation()
-	var reference referenceBaseline
-	var delta Delta
+	circumstance := cmd.circumstances()
+	var reference standing.Standing
+	var compared *comparison.Comparison
 	if !absolute {
 		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.defaultBranch)
 		if err != nil {
 			return Result{}, err
 		}
-		delta = reference.deltaOf(measured)
+		circumstance = circumstance.ComparedWith(reference)
+		measuredAgainst, err := run.caseFile.ComparedWith(reference)
+		if err != nil {
+			return Result{}, fmt.Errorf("compare with the baseline: %w", err)
+		}
+		compared = &measuredAgainst
 	}
 
-	decided, err := h.decide(ctx, &run, cmd, reference, absolute)
+	decided, err := h.decide(ctx, &run, circumstance)
 	if err != nil {
 		return Result{}, err
 	}
 
-	baselineCreated := h.recordBaselineOf(ctx, run, cmd, absolute, measured, decided.verdict, reference, delta)
+	var delta Delta
+	if compared != nil {
+		delta = deltaOf(*compared, reference)
+	}
+	baselineCreated := h.recordBaselineOf(ctx, run, cmd, absolute, observed, decided.verdict, reference, delta)
 
-	counters := buildCounters(measured.coveragePercent, measured.fingerprints, decided.tracking)
-	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(decided.tracking))
+	percent, _ := observed.Coverage().Percent()
+	counters := buildCounters(percent, len(observed.Fingerprints()), compared)
+	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(compared))
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
@@ -153,40 +154,11 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	return finalization{caseFile: caseFile, branch: branch, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
 }
 
-func measure(caseFile casefileagg.CaseFile, cmd Command) (measurements, error) {
-	fingerprints := cmd.Fingerprints()
-	if fingerprints == nil {
-		fingerprints = extractFingerprintStrings(extractFindings(caseFile.Evidences()))
-	}
-	archIDs := cmd.ArchIDs()
-	archEvaluated := archIDs != nil
-	if archIDs == nil {
-		archIDs, archEvaluated = extractArchIDStrings(caseFile.Evidences())
-	}
-	archViolations := standing.UnknownViolations()
-	if archEvaluated {
-		archViolations = standing.KnownViolations(archIDs)
-	}
-
-	mergedCoverage, hasCoverageEvidence, err := caseFile.Coverage()
-	if err != nil {
-		return measurements{}, fmt.Errorf("merge coverage: %w", err)
-	}
-	return measurements{
-		fingerprints:     fingerprints,
-		archIDs:          archIDs,
-		archEvaluated:    archEvaluated,
-		archViolations:   archViolations,
-		coveragePercent:  mergedCoverage.Percent(),
-		coverageMeasured: cmd.UnmeasuredCoverage() == nil && (hasCoverageEvidence || len(cmd.FileCoverage()) > 0),
-	}, nil
-}
-
-func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, absolute bool, measured measurements, judged verdict.Result, reference referenceBaseline, delta Delta) bool {
+func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, absolute bool, observed standing.Standing, judged verdict.Result, reference standing.Standing, delta Delta) bool {
 	if absolute || cmd.NoBaselineUpdate() {
 		return false
 	}
-	current := h.currentStanding(ctx, measured, cmd)
+	current := h.currentStanding(ctx, observed, cmd)
 	seeded := h.recordBaseline(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch, judged, current, reference)
 	return seeded && !delta.HasPrevious
 }
@@ -200,27 +172,29 @@ func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Co
 	}
 }
 
-func newFingerprintsOf(result *tracking.Result) map[string]bool {
-	if result != nil {
-		fingerprints := make(map[string]bool, len(result.NewFindings()))
-		for _, f := range result.NewFindings() {
-			fingerprints[f.ID().Value()] = true
-		}
-		return fingerprints
+func newFingerprintsOf(compared *comparison.Comparison) map[string]bool {
+	if compared == nil {
+		return nil
 	}
-	return nil
+	newFindings := compared.Findings().NewFindings()
+	fingerprints := make(map[string]bool, len(newFindings))
+	for _, f := range newFindings {
+		fingerprints[f.ID().Value()] = true
+	}
+	return fingerprints
 }
 
-func buildCounters(coveragePercent float64, fingerprints []string, result *tracking.Result) Counters {
+func buildCounters(coveragePercent float64, findingsCount int, compared *comparison.Comparison) Counters {
 	out := Counters{
-		FindingsCount:   len(fingerprints),
+		FindingsCount:   findingsCount,
 		CoveragePercent: coveragePercent,
 	}
-	if result != nil {
+	if compared != nil {
+		findings := compared.Findings()
 		out.HasTracking = true
-		out.NewCount = len(result.NewFindings())
-		out.ExistingCount = len(result.ExistingFindings())
-		out.ResolvedCount = result.ResolvedCount()
+		out.NewCount = len(findings.NewFindings())
+		out.ExistingCount = len(findings.ExistingFindings())
+		out.ResolvedCount = findings.ResolvedCount()
 	}
 	return out
 }

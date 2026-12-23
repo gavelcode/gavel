@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 )
 
 type Ruling struct {
@@ -34,11 +35,7 @@ type Judgement struct {
 	Counters Counters
 }
 
-type Report struct {
-	Tests       string
-	CoverageGap string
-	NewCodeGap  bool
-}
+type Report = finalize.Reported
 
 type GateRule struct {
 	Subtype     string

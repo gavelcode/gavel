@@ -1431,7 +1431,6 @@ func TestCaseFileJudgeLeavesEveryRuleWithoutEvidenceAloneWhenNothingIsRequired(t
 	}
 }
 
-
 func comparedWith(reference standing.Standing) circumstances.Circumstances {
 	return circumstances.New().ComparedWith(reference)
 }

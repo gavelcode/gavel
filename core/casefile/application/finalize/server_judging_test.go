@@ -174,24 +174,6 @@ func TestExecuteCountsResolvedArchitectureViolationsForMinResolved(t *testing.T)
 	assert.Equal(t, 1, result.Delta.FixedViolationsCount)
 }
 
-func TestExecuteFilteringArchitectureEvidenceThatIsAlreadyNewChangesNothing(t *testing.T) {
-	known := mustViolation(t, "layer", "api", "domain", "forbidden import")
-	added := mustViolation(t, "layer", "web", "domain", "forbidden import")
-	run := func(violations ...architecture.Violation) finalize.Result {
-		env := newEnvironment()
-		project := projectWithGate(t, env, maxViolationsGate(t, 0))
-		env.baseline(t, project, "main", nil, []string{known.ID()}, nil, nil)
-		return executeFinalizeOutcome(t, env, project, caseFileWithArchitectureEvidence(t, project, violations...), finalize.WithArchIDs([]string{known.ID(), added.ID()}))
-	}
-
-	everything := run(known, added)
-	alreadyFiltered := run(added)
-
-	assert.Equal(t, everything.Verdict.Rulings, alreadyFiltered.Verdict.Rulings)
-	assert.Equal(t, everything.Delta.NewViolationsCount, alreadyFiltered.Delta.NewViolationsCount)
-	assert.Equal(t, everything.Delta.FixedViolationsCount, alreadyFiltered.Delta.FixedViolationsCount)
-}
-
 func TestExecuteJudgesEveryArchitectureViolationOfAFreshEvaluation(t *testing.T) {
 	env := newEnvironment()
 	project := projectWithGate(t, env, maxViolationsGate(t, 0))

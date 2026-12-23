@@ -193,8 +193,7 @@ func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *t
 	require.NoError(t, projectRepo.Save(context.Background(), project))
 	fingerprint := "fp-1"
 	collected := collectevidence.Result{
-		Evidences:     []evidencedto.Evidence{minimalEvidence()},
-		Fingerprints:  []string{fingerprint},
+		Evidences:     []evidencedto.Evidence{findingsEvidence(fingerprint)},
 		FindingsCount: 1,
 	}
 
@@ -214,8 +213,7 @@ func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
 		standing.New([]string{"fp-known", "fp-gone"}, casefiletest.Violations(nil), standing.Unmeasured()))
 	baselines.SaveAttempts = map[string]int{}
 	collected := collectevidence.Result{
-		Evidences:     []evidencedto.Evidence{minimalEvidence()},
-		Fingerprints:  []string{"fp-known", "fp-new"},
+		Evidences:     []evidencedto.Evidence{findingsEvidence("fp-known", "fp-new")},
 		FindingsCount: 2,
 	}
 
@@ -367,9 +365,7 @@ func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t
 	known := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain", Message: "known"}
 	fresh := evidencedto.Violation{Rule: "layer", SourcePkg: "ui", TargetPkg: "infra", Message: "new"}
 	collected := collectevidence.Result{
-		Evidences:    []evidencedto.Evidence{minimalEvidence(), *architectureEvidence(fresh)},
-		ArchEvidence: architectureEvidence(known, fresh),
-		ArchIDs:      []string{"layer:api:domain", "layer:ui:infra"},
+		Evidences: []evidencedto.Evidence{minimalEvidence(), *architectureEvidence(known, fresh)},
 	}
 	server := newRecordingServer()
 
@@ -382,7 +378,7 @@ func TestRunServer_SendsTheFullArchitectureEvidenceIncludingTheKnownViolations(t
 }
 
 func TestRunServer_SendsArchitectureEvidenceWithoutViolationsWhenItWasEvaluatedAndFoundNone(t *testing.T) {
-	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, ArchEvidence: architectureEvidence(), ArchIDs: []string{}}
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence(), *architectureEvidence()}}
 	server := newRecordingServer()
 
 	_, _, err := runServer(t, server, collected, Options{})

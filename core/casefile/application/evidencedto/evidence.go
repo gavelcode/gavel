@@ -73,21 +73,6 @@ func EvidenceToDomain(input Evidence) (evidence.Evidence, error) {
 	return evidence.ReconstituteEvidence(id, subtype, input.Source, content, input.CollectedAt)
 }
 
-func FilterNewViolations(evidence *Evidence, newIDs map[string]bool) *Evidence {
-	if evidence == nil || evidence.Architecture == nil {
-		return evidence
-	}
-	var filtered []Violation
-	for _, v := range evidence.Architecture.Violations {
-		if newIDs[v.ID()] {
-			filtered = append(filtered, v)
-		}
-	}
-	result := *evidence
-	result.Architecture = &Architecture{Violations: filtered}
-	return &result
-}
-
 func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content, error) {
 	switch subtype {
 	case evidence.SubtypeCoverage:

@@ -156,10 +156,8 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 	deps.log.Debug("resolved git info", "commit", commitSHA, "branch", branch)
 
-	var violationsByProject map[string][]string
 	if !opts.Absolute {
 		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, deps.server != nil && !opts.NoBaselineUpdate && !opts.Quick)
-		violationsByProject = previousViolations(blResult)
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {
 				return err
@@ -173,7 +171,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	startedAt := time.Now().UTC()
-	results, err := executeProjects(ctx, writer, deps, workspace, view.TenantID, view.Projects, violationsByProject, commitSHA, branch, startedAt, opts)
+	results, err := executeProjects(ctx, writer, deps, workspace, view.TenantID, view.Projects, commitSHA, branch, startedAt, opts)
 	if err != nil {
 		return err
 	}
@@ -267,7 +265,6 @@ func executeProjects(
 	workspace string,
 	tenantID string,
 	projects []loadgavelspace.ProjectView,
-	violationsByProject map[string][]string,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -280,7 +277,7 @@ func executeProjects(
 				return nil, err
 			}
 		}
-		projResult, err := runProject(ctx, writer, deps, workspace, tenantID, project, violationsByProject[project.Name], commitSHA, branch, startedAt, opts, interactive)
+		projResult, err := runProject(ctx, writer, deps, workspace, tenantID, project, commitSHA, branch, startedAt, opts, interactive)
 		if err != nil {
 			if errors.Is(err, errProjectOutOfScope) {
 				continue
@@ -440,7 +437,6 @@ func runProject(
 	workspace string,
 	tenantID string,
 	project loadgavelspace.ProjectView,
-	previousViolations []string,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -476,7 +472,7 @@ func runProject(
 		cmdOpts = append(cmdOpts, collectevidence.WithBridges(bridges))
 	}
 
-	collectCmd, err := collectevidence.NewCommand(workspace, project.TargetPattern, project.Name, project.DefaultBranch, project.Languages, opts.Quick, opts.Absolute, previousViolations, cmdOpts...)
+	collectCmd, err := collectevidence.NewCommand(workspace, project.TargetPattern, project.Name, project.DefaultBranch, project.Languages, opts.Quick, cmdOpts...)
 	if err != nil {
 		return pipeline.Result{}, err
 	}

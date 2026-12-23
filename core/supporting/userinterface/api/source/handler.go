@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
@@ -23,8 +22,13 @@ type Blobs interface {
 	Save(ctx context.Context, projectID, commitSHA, filePath string, content []byte, contentType string) error
 }
 
+type FileCoverage struct {
+	Covered   []int
+	Uncovered []int
+}
+
 type FileCoverageFetcher interface {
-	Fetch(ctx context.Context, caseFileID, filePath string) (*evidencedto.FileCoverage, error)
+	Fetch(ctx context.Context, tenantID, caseFileID, filePath string) (*FileCoverage, error)
 }
 
 type FindingsByFileFetcher interface {
@@ -129,7 +133,7 @@ func (h *Handler) sourceWithContext(ctx context.Context, tenantID string, conten
 	}
 
 	if h.deps.FileCoverage != nil {
-		cov, err := h.deps.FileCoverage.Fetch(ctx, caseFileID, filePath)
+		cov, err := h.deps.FileCoverage.Fetch(ctx, tenantID, caseFileID, filePath)
 		if err != nil {
 			return nil, err
 		}

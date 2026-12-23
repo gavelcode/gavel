@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "filecoverage",
+    srcs = ["filecoverage.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/filecoverage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/getfilecoverage",
+        "//core/supporting/userinterface/api/source",
+    ],
+)
+
+go_test(
+    name = "filecoverage_test",
+    srcs = ["filecoverage_test.go"],
+    deps = [
+        ":filecoverage",
+        "//core/casefile/application/getfilecoverage",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

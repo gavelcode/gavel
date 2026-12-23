@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
@@ -95,6 +96,7 @@ import (
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/filecoverage"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
 	sourcev1 "github.com/usegavel/gavel/core/supporting/userinterface/api/source"
@@ -407,7 +409,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 		SourceHandler: sourcev1.New(sourcev1.Deps{
 			Blobs:        sourceBlobRepo,
 			ProjectIDs:   supportingprojectids.New(projectIDH),
-			FileCoverage: fileCoverageStore,
+			FileCoverage: filecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
 			Findings:     findingsbyfile.NewHandler(sqlFindingQuery, projectKeys),
 		}),
 	}

@@ -107,7 +107,7 @@ func TestFileCoverageFetchErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := store.Fetch(ctx, "00000000-0000-0000-0000-000000000000", "src/main.go")
+	_, err := store.Find(ctx, testTenantID.String(), "00000000-0000-0000-0000-000000000000", "src/main.go")
 	assert.Error(t, err)
 }
 

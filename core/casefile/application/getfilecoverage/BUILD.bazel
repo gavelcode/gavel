@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "getfilecoverage",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/getfilecoverage",
+    visibility = ["//visibility:public"],
+    deps = ["//core/shared/domain/failure"],
+)
+
+go_test(
+    name = "getfilecoverage_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":getfilecoverage",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

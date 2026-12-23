@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -21,8 +20,7 @@ func TestGetProjectSourceWithCasefileReturnsCoverageAndFindings(t *testing.T) {
 	projectID := testProjectID
 	casefileID := testCasefileID
 	blobs := &fakeBlobs{content: []byte("package main\n"), ct: "text/plain"}
-	coverage := &fakeCoverageFetcher{result: &evidencedto.FileCoverage{
-		FilePath:  "main.go",
+	coverage := &fakeCoverageFetcher{result: &source.FileCoverage{
 		Covered:   []int{1},
 		Uncovered: []int{2},
 	}}
@@ -53,6 +51,7 @@ func TestGetProjectSourceWithCasefileReturnsCoverageAndFindings(t *testing.T) {
 	require.NotNil(t, jsonResp.Coverage)
 	assert.Equal(t, []int32{1}, jsonResp.Coverage.CoveredLines)
 	assert.Equal(t, []int32{2}, jsonResp.Coverage.UncoveredLines)
+	assert.Equal(t, testTenant, coverage.tenant)
 	require.NotNil(t, jsonResp.Findings)
 	require.Len(t, *jsonResp.Findings, 1)
 	assert.Equal(t, "golint", (*jsonResp.Findings)[0].Tool)

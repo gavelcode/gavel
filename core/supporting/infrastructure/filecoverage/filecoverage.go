@@ -1,0 +1,37 @@
+package filecoverage
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	"github.com/usegavel/gavel/core/supporting/userinterface/api/source"
+)
+
+var _ source.FileCoverageFetcher = (*Resolver)(nil)
+
+type Resolver struct {
+	coverage *getfilecoverage.Handler
+}
+
+func New(coverage *getfilecoverage.Handler) *Resolver {
+	if coverage == nil {
+		panic("filecoverage: getfilecoverage handler must not be nil")
+	}
+	return &Resolver{coverage: coverage}
+}
+
+func (r *Resolver) Fetch(ctx context.Context, tenantID, caseFileID, filePath string) (*source.FileCoverage, error) {
+	query, err := getfilecoverage.NewQuery(tenantID, caseFileID, filePath)
+	if err != nil {
+		return nil, fmt.Errorf("file coverage query: %w", err)
+	}
+	found, err := r.coverage.Execute(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("coverage of file: %w", err)
+	}
+	if !found.Found {
+		return nil, nil
+	}
+	return &source.FileCoverage{Covered: found.Covered, Uncovered: found.Uncovered}, nil
+}

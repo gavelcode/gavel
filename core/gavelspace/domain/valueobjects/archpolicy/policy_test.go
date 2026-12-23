@@ -56,17 +56,20 @@ func TestNewArchitecturePolicy(t *testing.T) {
 	})
 
 	t.Run("shouldRejectDuplicateLayerNames", func(t *testing.T) {
-		domain1, _ := archpolicy.NewLayer("domain", []string{"pkg1/..."})
-		domain2, _ := archpolicy.NewLayer("domain", []string{"pkg2/..."})
+		domain1, err := archpolicy.NewLayer("domain", []string{"pkg1/..."})
+		require.NoError(t, err)
+		domain2, err := archpolicy.NewLayer("domain", []string{"pkg2/..."})
+		require.NoError(t, err)
 
-		_, err := archpolicy.NewPolicy([]archpolicy.Layer{domain1, domain2}, nil, false)
+		_, err = archpolicy.NewPolicy([]archpolicy.Layer{domain1, domain2}, nil, false)
 		require.Error(t, err)
 		assert.ErrorIs(t, err, archpolicy.ErrInvalidPolicy)
 	})
 
 	t.Run("shouldRejectRuleWithUnknownSourceLayer", func(t *testing.T) {
 		layers := validLayers(t)
-		badRule, _ := archpolicy.NewDenyRule("bad", "nonexistent", []string{"domain"})
+		badRule, ruleErr := archpolicy.NewDenyRule("bad", "nonexistent", []string{"domain"})
+		require.NoError(t, ruleErr)
 
 		_, err := archpolicy.NewPolicy(layers, []archpolicy.DenyRule{badRule}, false)
 		require.Error(t, err)
@@ -75,7 +78,8 @@ func TestNewArchitecturePolicy(t *testing.T) {
 
 	t.Run("shouldRejectRuleWithUnknownDenyLayer", func(t *testing.T) {
 		layers := validLayers(t)
-		badRule, _ := archpolicy.NewDenyRule("bad", "domain", []string{"nonexistent"})
+		badRule, ruleErr := archpolicy.NewDenyRule("bad", "domain", []string{"nonexistent"})
+		require.NoError(t, ruleErr)
 
 		_, err := archpolicy.NewPolicy(layers, []archpolicy.DenyRule{badRule}, false)
 		require.Error(t, err)
@@ -84,7 +88,8 @@ func TestNewArchitecturePolicy(t *testing.T) {
 
 	t.Run("shouldRejectRuleDenyingSelfSource", func(t *testing.T) {
 		layers := validLayers(t)
-		selfRule, _ := archpolicy.NewDenyRule("self-deny", "domain", []string{"domain"})
+		selfRule, ruleErr := archpolicy.NewDenyRule("self-deny", "domain", []string{"domain"})
+		require.NoError(t, ruleErr)
 
 		_, err := archpolicy.NewPolicy(layers, []archpolicy.DenyRule{selfRule}, false)
 		require.Error(t, err)

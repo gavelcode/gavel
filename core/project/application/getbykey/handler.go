@@ -37,7 +37,7 @@ func (h *Handler) Execute(ctx context.Context, q Query) (*ProjectDetail, error) 
 	}
 	found, err := h.getter.GetByKey(ctx, tenantID, q.Key())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	detail := *found
 	detail.SeverityCounts = map[string]int{}

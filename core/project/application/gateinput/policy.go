@@ -41,7 +41,11 @@ func toPolicyRule(input RuleInput) (gatepolicy.Rule, error) {
 	if input.MinDelta != nil {
 		opts = append(opts, gatepolicy.WithMinDelta(*input.MinDelta))
 	}
-	return gatepolicy.NewRule(input.Subtype, input.Strategy.Type, opts...)
+	rule, err := gatepolicy.NewRule(input.Subtype, input.Strategy.Type, opts...)
+	if err != nil {
+		return gatepolicy.Rule{}, fmt.Errorf("%w", err)
+	}
+	return rule, nil
 }
 
 func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {

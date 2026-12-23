@@ -43,7 +43,11 @@ func mapToDomain(dto configDTO) (archpolicy.Policy, error) {
 
 	detectCycles := dto.DetectCycles || (dto.Generic != nil && dto.Generic.NoCircularDeps)
 
-	return archpolicy.NewPolicy(layers, rules, detectCycles)
+	policy, err := archpolicy.NewPolicy(layers, rules, detectCycles)
+	if err != nil {
+		return archpolicy.Policy{}, fmt.Errorf("%w", err)
+	}
+	return policy, nil
 }
 
 func buildLayers(raw map[string][]string) ([]archpolicy.Layer, error) {

@@ -81,8 +81,8 @@ layers: {}
 `)
 
 	_, err := archconfig.Parse(data)
-	assert.Error(t, err)
-	assert.ErrorIs(t, err, archconfig.ErrParseConfig,
+	require.Error(t, err)
+	require.ErrorIs(t, err, archconfig.ErrParseConfig,
 		"empty layers must classify as ErrParseConfig")
 }
 
@@ -97,8 +97,8 @@ rules:
 `)
 
 	_, err := archconfig.Parse(data)
-	assert.Error(t, err)
-	assert.ErrorIs(t, err, archconfig.ErrParseConfig,
+	require.Error(t, err)
+	require.ErrorIs(t, err, archconfig.ErrParseConfig,
 		"unknown layer reference must classify as ErrParseConfig")
 }
 
@@ -154,7 +154,7 @@ rules:
 func TestParseInvalidYAMLReturnsParseConfigError(t *testing.T) {
 	_, err := archconfig.Parse([]byte(`{invalid yaml`))
 	require.Error(t, err)
-	assert.ErrorIs(t, err, archconfig.ErrParseConfig)
+	require.ErrorIs(t, err, archconfig.ErrParseConfig)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 

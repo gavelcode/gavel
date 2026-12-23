@@ -123,21 +123,19 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 	return nil
 }
 
-func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.ProjectID) (aggregates.Project, error) {
+func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
 	var version int
 	err := r.db.QueryRowContext(ctx,
 		"SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?",
-		id.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
+		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, id.String())
+			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, projectID.String())
 		}
 		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
 	}
-
-	projectID := valueobjects.NewProjectID(idVal)
 
 	languages, err := r.loadLanguages(ctx, idVal)
 	if err != nil {
@@ -153,7 +151,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, id 
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}
-	project, err := aggregates.ReconstituteProject(projectID, tenantID, key, name, branch, pattern, languages, gatePolicy, version)
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, key, name, branch, pattern, languages, gatePolicy, version)
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("reconstitute project: %w", err)
 	}

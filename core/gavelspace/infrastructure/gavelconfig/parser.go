@@ -106,7 +106,7 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 
 	declared, err := workspace.New(gavelspacevo.NewServerConfig(dto.Server.URL, dto.Server.Token), dto.BazelConfig, plans)
 	if err != nil {
-		return WorkspaceConfig{}, err
+		return WorkspaceConfig{}, fmt.Errorf("%w", err)
 	}
 
 	return WorkspaceConfig{
@@ -131,15 +131,15 @@ func buildDefaultBranch(value *string) (*projectvo.Branch, error) {
 func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time) (projectagg.Project, analysisplan.Plan, error) {
 	key, err := projectvo.NewKey(slugify(dto.Name))
 	if err != nil {
-		return projectagg.Project{}, analysisplan.Plan{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("%w", err)
 	}
 	name, err := projectvo.NewName(dto.Name)
 	if err != nil {
-		return projectagg.Project{}, analysisplan.Plan{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("%w", err)
 	}
 	pattern, err := projectvo.NewTargetPattern(dto.Pattern)
 	if err != nil {
-		return projectagg.Project{}, analysisplan.Plan{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("%w", err)
 	}
 	var opts []projectagg.Option
 	if defaultBranch != nil {
@@ -147,7 +147,7 @@ func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time
 	}
 	project, err := projectagg.NewProject(tenant.LocalTenantID, key, name, pattern, opts...)
 	if err != nil {
-		return projectagg.Project{}, analysisplan.Plan{}, err
+		return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("%w", err)
 	}
 
 	languages, selection, err := buildTooling(dto.Tooling)

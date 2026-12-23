@@ -46,7 +46,7 @@ func TestNewBridgeValidation(t *testing.T) {
 			_, err := analysisplan.NewBridge(tcase.bridge, tcase.aspect, tcase.suffix, tcase.flags)
 
 			require.Error(t, err)
-			assert.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
+			require.ErrorIs(t, err, analysisplan.ErrInvalidBridge)
 			assert.Contains(t, err.Error(), tcase.message)
 		})
 	}

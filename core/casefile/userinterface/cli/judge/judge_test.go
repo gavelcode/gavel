@@ -264,7 +264,7 @@ type fakeFinder struct {
 func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
 	declared, err := workspace.New(f.server, nil, nil)
 	if err != nil {
-		return loadgavelspace.Declaration{}, err
+		return loadgavelspace.Declaration{}, fmt.Errorf("fake workspace: %w", err)
 	}
 	return loadgavelspace.Declaration{Gavelspace: f.gavelspace, Projects: f.projects, Workspace: declared}, f.err
 }

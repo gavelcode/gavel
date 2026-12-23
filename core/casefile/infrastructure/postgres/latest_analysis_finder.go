@@ -19,8 +19,8 @@ func NewLatestAnalysisFinder(db *database.DB) *LatestAnalysisFinder {
 	return &LatestAnalysisFinder{db: db}
 }
 
-func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
-	analyses := make(map[string]latestanalysis.Analysis, len(projectIDs))
+func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (analyses map[string]latestanalysis.Analysis, err error) {
+	analyses = make(map[string]latestanalysis.Analysis, len(projectIDs))
 	if len(projectIDs) == 0 {
 		return analyses, nil
 	}
@@ -51,7 +51,11 @@ func (f *LatestAnalysisFinder) OfProjects(ctx context.Context, tenantID tenant.T
 	if err != nil {
 		return nil, fmt.Errorf("query latest analyses: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			analyses, err = nil, fmt.Errorf("close latest analyses: %w", closeErr)
+		}
+	}()
 
 	for rows.Next() {
 		var projectID string

@@ -18,8 +18,9 @@ func planOf(t *testing.T, config gavelconfig.WorkspaceConfig, project projectagg
 }
 
 func excludesOf(plan analysisplan.Plan) []string {
-	excludes := make([]string, 0)
-	for _, exclude := range plan.Scope().Excludes() {
+	scoped := plan.Scope().Excludes()
+	excludes := make([]string, 0, len(scoped))
+	for _, exclude := range scoped {
 		excludes = append(excludes, exclude.String())
 	}
 	return excludes

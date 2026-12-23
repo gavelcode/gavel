@@ -81,8 +81,8 @@ func TestNewRejectsABazelConfigNameBazelCannotTake(t *testing.T) {
 			_, err := workspace.New(valueobjects.ServerConfig{}, []string{"fine", testCase.config}, nil)
 
 			require.Error(t, err)
-			assert.EqualError(t, err, testCase.message)
-			assert.ErrorIs(t, err, workspace.ErrInvalidBazelConfig)
+			require.EqualError(t, err, testCase.message)
+			require.ErrorIs(t, err, workspace.ErrInvalidBazelConfig)
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}

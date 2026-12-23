@@ -21,11 +21,11 @@ import (
 
 var analysisEpoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 
-func insertProjectNamed(t *testing.T, db *dbpkg.DB, owner tenant.TenantID, key string) projectagg.Project {
+func insertProjectNamed(t *testing.T, testDB *dbpkg.DB, owner tenant.TenantID, key string) projectagg.Project {
 	t.Helper()
 	project, err := projectagg.NewProject(owner, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//"+key+"/..."))
 	require.NoError(t, err)
-	require.NoError(t, projectpostgres.NewRepository(db).Save(context.Background(), project))
+	require.NoError(t, projectpostgres.NewRepository(testDB).Save(context.Background(), project))
 	return project
 }
 
@@ -46,9 +46,9 @@ func severityEvidence(t *testing.T, severities ...finding.Severity) evidence.Evi
 	return collected
 }
 
-func saveAnalysis(t *testing.T, db *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, judged bool, severities ...finding.Severity) string {
+func saveAnalysis(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, judged bool, severities ...finding.Severity) string {
 	t.Helper()
-	repo := casefilepostgres.NewRepository(db)
+	repo := casefilepostgres.NewRepository(testDB)
 	caseFile := newCaseFileAt(t, project.ID(), sha, "main", startedAt)
 	if len(severities) > 0 {
 		require.NoError(t, caseFile.AddEvidence(severityEvidence(t, severities...), time.Now().UTC()))
@@ -64,17 +64,17 @@ func saveAnalysis(t *testing.T, db *dbpkg.DB, project projectagg.Project, sha st
 }
 
 func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
-	alpha := insertProjectNamed(t, db, testTenantID, "alpha")
-	beta := insertProjectNamed(t, db, testTenantID, "beta")
-	gamma := insertProjectNamed(t, db, testTenantID, "gamma")
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	alpha := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	beta := insertProjectNamed(t, testDB, testTenantID, "beta")
+	gamma := insertProjectNamed(t, testDB, testTenantID, "gamma")
 
-	saveAnalysis(t, db, alpha, "a-old", analysisEpoch, true, finding.SeverityError, finding.SeverityError, finding.SeverityError)
-	saveAnalysis(t, db, alpha, "a-new", analysisEpoch.Add(time.Hour), true, finding.SeverityError, finding.SeverityWarning, finding.SeverityWarning, finding.SeverityNote)
-	saveAnalysis(t, db, alpha, "a-mid", analysisEpoch.Add(30*time.Minute), true, finding.SeverityNote)
-	saveAnalysis(t, db, beta, "b-old", analysisEpoch.Add(2*time.Hour), true, finding.SeverityWarning)
-	saveAnalysis(t, db, beta, "b-new", analysisEpoch.Add(3*time.Hour), true, finding.SeverityNote, finding.SeverityNote)
+	saveAnalysis(t, testDB, alpha, "a-old", analysisEpoch, true, finding.SeverityError, finding.SeverityError, finding.SeverityError)
+	saveAnalysis(t, testDB, alpha, "a-new", analysisEpoch.Add(time.Hour), true, finding.SeverityError, finding.SeverityWarning, finding.SeverityWarning, finding.SeverityNote)
+	saveAnalysis(t, testDB, alpha, "a-mid", analysisEpoch.Add(30*time.Minute), true, finding.SeverityNote)
+	saveAnalysis(t, testDB, beta, "b-old", analysisEpoch.Add(2*time.Hour), true, finding.SeverityWarning)
+	saveAnalysis(t, testDB, beta, "b-new", analysisEpoch.Add(3*time.Hour), true, finding.SeverityNote, finding.SeverityNote)
 
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{alpha.ID().String(), beta.ID().String(), gamma.ID().String()})
 
@@ -89,11 +89,11 @@ func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing
 }
 
 func TestLatestAnalysisFinderReportsALatestCaseFileThatIsNotJudgedYet(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
-	project := insertProjectNamed(t, db, testTenantID, "pending")
-	saveAnalysis(t, db, project, "judged", analysisEpoch, true, finding.SeverityError)
-	saveAnalysis(t, db, project, "pending", analysisEpoch.Add(time.Hour), false)
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "pending")
+	saveAnalysis(t, testDB, project, "judged", analysisEpoch, true, finding.SeverityError)
+	saveAnalysis(t, testDB, project, "pending", analysisEpoch.Add(time.Hour), false)
 
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
 
@@ -106,12 +106,12 @@ func TestLatestAnalysisFinderReportsALatestCaseFileThatIsNotJudgedYet(t *testing
 }
 
 func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
-	project := insertProjectNamed(t, db, testTenantID, "tie")
-	first := saveAnalysis(t, db, project, "tie-1", analysisEpoch, true, finding.SeverityError)
-	second := saveAnalysis(t, db, project, "tie-2", analysisEpoch, true, finding.SeverityNote, finding.SeverityNote)
-	_, err := db.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T10:00:00Z' WHERE project_id = ?", project.ID().UUID())
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "tie")
+	first := saveAnalysis(t, testDB, project, "tie-1", analysisEpoch, true, finding.SeverityError)
+	second := saveAnalysis(t, testDB, project, "tie-2", analysisEpoch, true, finding.SeverityNote, finding.SeverityNote)
+	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T10:00:00Z' WHERE project_id = ?", project.ID().UUID())
 	require.NoError(t, err)
 	winner := first
 	if second < first {
@@ -125,7 +125,7 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the lowest id wins a full tie, every time")
 	}
 
-	_, err = db.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)
+	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)
 	require.NoError(t, err)
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
 	require.NoError(t, err)
@@ -133,19 +133,19 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 }
 
 func TestLatestAnalysisFinderNeverAnswersForAnotherTenant(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
-	_, err := db.ExecContext(context.Background(),
+	_, err := testDB.ExecContext(context.Background(),
 		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES (?, ?, ?, ?, ?)`,
 		otherTenant.UUID(), "other-tenant", "Other Tenant", "active", dbpkg.Now())
 	require.NoError(t, err)
-	mine := insertProjectNamed(t, db, testTenantID, "mine")
-	theirs := insertProjectNamed(t, db, otherTenant, "theirs")
-	saveAnalysis(t, db, mine, "mine-1", analysisEpoch, true, finding.SeverityError)
+	mine := insertProjectNamed(t, testDB, testTenantID, "mine")
+	theirs := insertProjectNamed(t, testDB, otherTenant, "theirs")
+	saveAnalysis(t, testDB, mine, "mine-1", analysisEpoch, true, finding.SeverityError)
 	otherCaseFile := newCaseFileAt(t, theirs.ID(), "theirs-1", "main", analysisEpoch)
-	require.NoError(t, casefilepostgres.NewRepository(db).Save(context.Background(), otherCaseFile))
-	_, err = db.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), otherCaseFile.ID().UUID())
+	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), otherCaseFile))
+	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), otherCaseFile.ID().UUID())
 	require.NoError(t, err)
 
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{mine.ID().String(), theirs.ID().String()})
@@ -156,16 +156,16 @@ func TestLatestAnalysisFinderNeverAnswersForAnotherTenant(t *testing.T) {
 }
 
 func TestLatestAnalysisFinderIgnoresACaseFileOfTheProjectThatBelongsToAnotherTenant(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
-	_, err := db.ExecContext(context.Background(),
+	_, err := testDB.ExecContext(context.Background(),
 		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES (?, ?, ?, ?, ?)`,
 		otherTenant.UUID(), "other-tenant", "Other Tenant", "active", dbpkg.Now())
 	require.NoError(t, err)
-	project := insertProjectNamed(t, db, testTenantID, "shared")
-	id := saveAnalysis(t, db, project, "shared-1", analysisEpoch, true, finding.SeverityError)
-	_, err = db.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), id)
+	project := insertProjectNamed(t, testDB, testTenantID, "shared")
+	id := saveAnalysis(t, testDB, project, "shared-1", analysisEpoch, true, finding.SeverityError)
+	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), id)
 	require.NoError(t, err)
 
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, []string{project.ID().String()})
@@ -175,8 +175,8 @@ func TestLatestAnalysisFinderIgnoresACaseFileOfTheProjectThatBelongsToAnotherTen
 }
 
 func TestLatestAnalysisFinderAsksNothingOfAnEmptyList(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 
 	analyses, err := finder.OfProjects(context.Background(), testTenantID, nil)
 
@@ -185,8 +185,8 @@ func TestLatestAnalysisFinderAsksNothingOfAnEmptyList(t *testing.T) {
 }
 
 func TestLatestAnalysisFinderReturnsErrorOnCancelledContext(t *testing.T) {
-	db := setupDB(t)
-	finder := casefilepostgres.NewLatestAnalysisFinder(db)
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

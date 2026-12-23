@@ -48,15 +48,6 @@ func TestBetweenClassifiesTheFindingsAgainstTheReference(t *testing.T) {
 	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
 }
 
-func TestBetweenCountsAFindingReportedTwiceTwiceButItsFingerprintOnce(t *testing.T) {
-	current := standingOf([]string{"twice"}, standing.UnknownViolations(), standing.Unmeasured())
-
-	compared := comparison.Between(standing.Standing{}, current, []finding.Finding{findingWith(t, "twice"), findingWith(t, "twice")})
-
-	assert.Len(t, compared.Findings().NewFindings(), 2)
-	assert.Equal(t, 1, compared.Fingerprints().NewCount())
-}
-
 func TestBetweenIgnoresStoredFingerprintsThatAreNotValid(t *testing.T) {
 	reference := standingOf([]string{""}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standingOf([]string{"fresh"}, standing.UnknownViolations(), standing.Unmeasured())

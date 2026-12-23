@@ -213,14 +213,26 @@ func (cf *CaseFile) observedFindings() standing.Findings {
 	return standing.UnknownFindings()
 }
 
+func (cf *CaseFile) Findings() []finding.Finding { return cf.findings() }
+
 func (cf *CaseFile) findings() []finding.Finding {
-	var all []finding.Finding
+	var distinct []finding.Finding
+	seen := make(map[string]struct{})
 	for _, held := range cf.evidences {
-		if content, ok := held.Content().(finding.Content); ok {
-			all = append(all, content.Findings()...)
+		content, ok := held.Content().(finding.Content)
+		if !ok {
+			continue
+		}
+		for _, found := range content.Findings() {
+			fingerprint := found.ID().Value()
+			if _, duplicate := seen[fingerprint]; duplicate {
+				continue
+			}
+			seen[fingerprint] = struct{}{}
+			distinct = append(distinct, found)
 		}
 	}
-	return all
+	return distinct
 }
 
 func fingerprintsOf(findings []finding.Finding) []string {

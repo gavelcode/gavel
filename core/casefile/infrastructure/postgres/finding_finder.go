@@ -10,6 +10,8 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
+const firstReportOfEachFingerprint = "f.id = (SELECT MIN(first.id) FROM findings first WHERE first.casefile_id = f.casefile_id AND first.fingerprint = f.fingerprint)"
+
 type FindingFinder struct {
 	db *database.DB
 }
@@ -71,6 +73,7 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, fi
 		LEFT JOIN evidences e ON f.evidence_id = e.id
 		LEFT JOIN casefiles cf ON cf.id = f.casefile_id
 		WHERE f.casefile_id = ? AND f.file_path = ? AND cf.tenant_id = ?
+		  AND `+firstReportOfEachFingerprint+`
 		ORDER BY f.line ASC, f.id
 	`, caseFileID, filePath, tenantID)
 	if err != nil {
@@ -92,7 +95,7 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, fi
 }
 
 func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (string, []any) {
-	conditions := []string{"f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)"}
+	conditions := []string{"f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)", firstReportOfEachFingerprint}
 	args := []any{tenantID.UUID()}
 
 	if filters.ProjectID != "" {

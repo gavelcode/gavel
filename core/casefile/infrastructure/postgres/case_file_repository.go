@@ -97,7 +97,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    is_fresh_evaluation = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, countTotalFindings(caseFile), caseFile.IsFreshEvaluation(),
+		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()), caseFile.IsFreshEvaluation(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -132,7 +132,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
-		countTotalFindings(caseFile),
+		len(caseFile.Findings()),
 		caseFile.IsFreshEvaluation())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
@@ -710,18 +710,4 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	}
 
 	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
-}
-
-func countTotalFindings(cf casefileagg.CaseFile) int {
-	seen := make(map[string]struct{})
-	for _, ev := range cf.Evidences() {
-		fc, ok := ev.Content().(finding.Content)
-		if !ok {
-			continue
-		}
-		for _, f := range fc.Findings() {
-			seen[f.ID().Value()] = struct{}{}
-		}
-	}
-	return len(seen)
 }

@@ -1575,3 +1575,31 @@ func TestCaseFileJudgeDemandingEvidenceFailsTheRuleOfEvidenceThatWasNotSubmitted
 	require.NoError(t, err)
 	assert.Equal(t, "no license evidence was submitted", rulingFor(v, evidence.SubtypeLicense).Detail())
 }
+
+func TestCaseFileHasOneFindingPerFingerprintWhateverTheNumberOfReports(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	twice := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "first", mustFingerprintID(t, "fp-twice"))
+	again := mustFinding(t, "spotbugs", "r2", finding.SeverityWarning, "b.go", 2, "second", mustFingerprintID(t, "fp-twice"))
+	other := mustFinding(t, "pmd", "r3", finding.SeverityNote, "c.go", 3, "other", mustFingerprintID(t, "fp-other"))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice, other}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{again}), testTime))
+
+	listed := caseF.Findings()
+
+	require.Len(t, listed, 2)
+	assert.Equal(t, "first", listed[0].Message())
+	assert.Equal(t, "fp-other", listed[1].ID().Value())
+}
+
+func TestCaseFileCountsAFindingReportedTwiceOnceWhenComparing(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	twice := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "first", mustFingerprintID(t, "fp-twice"))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{twice}), testTime))
+
+	compared, err := caseF.ComparedWith(standing.Standing{})
+
+	require.NoError(t, err)
+	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
+}

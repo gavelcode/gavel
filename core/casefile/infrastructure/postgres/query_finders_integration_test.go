@@ -15,6 +15,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -470,4 +472,80 @@ func evidenceCollectedAt(t *testing.T, original evidence.Evidence, collectedAt t
 	ev, err := evidence.ReconstituteEvidence(original.ID(), original.Subtype(), original.Source(), original.Content(), collectedAt)
 	require.NoError(t, err)
 	return ev
+}
+
+func repeatedFindingEvidence(t *testing.T, source string, fingerprints ...string) evidence.Evidence {
+	t.Helper()
+	findings := make([]finding.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		id, err := finding.NewFingerprintID(fingerprint)
+		require.NoError(t, err)
+		reported, err := finding.NewFinding(source, "UnusedVariable", finding.SeverityWarning, "src/Foo.java", 10, "reported by "+source, id)
+		require.NoError(t, err)
+		findings = append(findings, reported)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, source, content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func saveCaseFileWithAFindingReportedTwice(t *testing.T, db *dbpkg.DB, project projectagg.Project) casefileagg.CaseFile {
+	t.Helper()
+	caseFile := newTestCaseFile(t, project.ID(), "twice", "main")
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "pmd", "fp-twice", "fp-once"), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "spotbugs", "fp-twice"), time.Now().UTC()))
+	require.NoError(t, casefilepostgres.NewRepository(db).Save(context.Background(), caseFile))
+	return caseFile
+}
+
+func TestFindingFinderListsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: caseFile.ID().String()}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	seen := map[string]string{}
+	for _, item := range items {
+		seen[item.FingerprintID] = item.Tool
+	}
+	assert.Equal(t, map[string]string{"fp-twice": "pmd", "fp-once": "pmd"}, seen)
+}
+
+func TestFindingFinderListByFileListsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	items, err := casefilepostgres.NewFindingFinder(db).ListByFile(context.Background(), testTenantID.String(), caseFile.ID().String(), "src/Foo.java")
+
+	require.NoError(t, err)
+	assert.Len(t, items, 2)
+}
+
+func TestFindingSearchFinderReturnsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	matches, err := casefilepostgres.NewFindingSearchFinder(db).Find(context.Background(), testTenantID, "UnusedVariable", 10)
+
+	require.NoError(t, err)
+	assert.Len(t, matches, 2)
+}
+
+func TestCaseFileStoresTheTotalOfDistinctFindings(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	var total int
+	require.NoError(t, db.QueryRowContext(context.Background(), "SELECT total_findings FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&total))
+
+	assert.Equal(t, 2, total)
 }

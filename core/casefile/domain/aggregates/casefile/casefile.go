@@ -193,7 +193,7 @@ func (cf *CaseFile) RecordVerdict(v verdict.Result) error {
 		return fmt.Errorf("%w: cannot record verdict after judgment", ErrAlreadyJudged)
 	}
 	cf.verdict = &v
-	cf.events = append(cf.events, NewVerdictRendered(cf.id, cf.projectID, v.Outcome(), v.EvaluatedAt()))
+	cf.emitVerdictEvents(v, v.Rulings(), v.EvaluatedAt())
 	return nil
 }
 

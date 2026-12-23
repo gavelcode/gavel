@@ -25,6 +25,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -825,6 +826,7 @@ func TestExecuteWithPrecomputedVerdictUsesProvidedOutcome(t *testing.T) {
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "fail",
+			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
 			EvaluatedAt: time.Now().UTC(),
 		}),
 	)
@@ -851,6 +853,7 @@ func TestExecuteWithPrecomputedVerdictComputesDelta(t *testing.T) {
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "fail",
+			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
 			EvaluatedAt: time.Now().UTC(),
 		}),
 	)
@@ -880,6 +883,7 @@ func TestExecuteWithPrecomputedVerdictSeedsBaseline(t *testing.T) {
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "fail",
+			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
 			EvaluatedAt: time.Now().UTC(),
 		}),
 	)
@@ -912,6 +916,7 @@ func TestExecuteWithPrecomputedVerdictRatchetsBaseline(t *testing.T) {
 		finalize.WithFingerprints([]string{"fp-existing", "fp-new"}),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "fail",
+			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
 			EvaluatedAt: time.Now().UTC(),
 		}),
 	)
@@ -1813,4 +1818,52 @@ func TestExecuteADegradedToolFailureStillRecordsTheBaseline(t *testing.T) {
 
 	assert.Equal(t, "pass", result.Verdict.Outcome)
 	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
+}
+
+func TestExecuteRejectsAVerdictThatContradictsItsRulings(t *testing.T) {
+	tests := []struct {
+		name    string
+		outcome string
+		rulings []finalize.RulingInput
+	}{
+		{
+			name:    "pass with a failed ruling",
+			outcome: "pass",
+			rulings: []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "5 errors"}},
+		},
+		{
+			name:    "fail without a failed ruling",
+			outcome: "fail",
+			rulings: []finalize.RulingInput{{Subtype: "code_quality", Passed: true}},
+		},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			cfRepo := newFakeCaseFileRepo()
+			env := newEnvironment()
+			project := mustProject(t, "test", "test", "//test/...")
+			env.seed(t, project)
+			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+			require.NoError(t, cfRepo.Save(context.Background(), caseF))
+			handler := newHandler(cfRepo, env)
+
+			cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+				finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
+					Outcome:     tcase.outcome,
+					Rulings:     tcase.rulings,
+					EvaluatedAt: time.Now().UTC(),
+				}),
+			)
+			require.NoError(t, err)
+
+			_, err = handler.Execute(context.Background(), cmd)
+
+			assert.ErrorIs(t, err, verdict.ErrInvalidVerdict)
+			stored, findErr := cfRepo.FindByID(context.Background(), testTenant, caseF.ID())
+			require.NoError(t, findErr)
+			assert.False(t, stored.IsJudged())
+			assert.Equal(t, 0, env.saves(), "baseline must not be touched")
+		})
+	}
 }

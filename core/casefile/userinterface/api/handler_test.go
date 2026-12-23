@@ -1103,3 +1103,25 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }
+
+func TestFinalizeCaseFile_ContradictoryVerdictReturns400(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	rulings := []gen.Ruling{{Subtype: "code_quality", Passed: false, Detail: "5 errors"}}
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{
+			Verdict: gen.Verdict{
+				Outcome:     gen.Pass,
+				Rulings:     &rulings,
+				EvaluatedAt: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.FinalizeCaseFile400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}

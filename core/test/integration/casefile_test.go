@@ -151,6 +151,7 @@ func TestCaseFileSubmitChainPrecomputedVerdict(t *testing.T) {
 	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID,
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
 			Outcome:     "fail",
+			Rulings:     []finalize.RulingInput{{Subtype: "code_quality", Passed: false, Detail: "1 error"}},
 			EvaluatedAt: now,
 		}),
 	)

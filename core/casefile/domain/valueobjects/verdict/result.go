@@ -27,6 +27,17 @@ func Compose(rulings []Ruling, evaluatedAt time.Time) (Result, error) {
 	}, nil
 }
 
+func Declare(outcome Outcome, rulings []Ruling, evaluatedAt time.Time) (Result, error) {
+	composed, err := Compose(rulings, evaluatedAt)
+	if err != nil {
+		return Result{}, err
+	}
+	if !composed.outcome.Equal(outcome) {
+		return Result{}, fmt.Errorf("%w: declared %s but the rulings amount to %s", ErrInvalidVerdict, outcome, composed.outcome)
+	}
+	return composed, nil
+}
+
 func determineOutcome(rulings []Ruling) Outcome {
 	for _, r := range rulings {
 		if !r.Passed() {

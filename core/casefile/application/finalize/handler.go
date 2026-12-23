@@ -214,6 +214,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func domainVerdict(view judge.VerdictView) (verdict.Result, error) {
+	outcome, err := verdict.NewOutcome(view.Outcome)
+	if err != nil {
+		return verdict.Result{}, fmt.Errorf("verdict outcome: %w", err)
+	}
 	rulings := make([]verdict.Ruling, 0, len(view.Rulings))
 	for _, r := range view.Rulings {
 		subtype, err := evidence.NewSubtype(r.Subtype)
@@ -222,26 +226,31 @@ func domainVerdict(view judge.VerdictView) (verdict.Result, error) {
 		}
 		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
 	}
-	result, err := verdict.ReconstituteResult(view.Outcome, rulings, view.EvaluatedAt)
+	result, err := verdict.Declare(outcome, rulings, view.EvaluatedAt)
 	if err != nil {
-		return verdict.Result{}, fmt.Errorf("reconstitute verdict: %w", err)
+		return verdict.Result{}, fmt.Errorf("declare verdict: %w", err)
 	}
 	return result, nil
 }
 
 func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {
-	var rulings []verdict.Ruling
+	rulingViews := make([]judge.RulingView, 0, len(precomputed.Rulings))
 	for _, r := range precomputed.Rulings {
-		subtype, err := evidence.NewSubtype(r.Subtype)
-		if err != nil {
-			return judge.VerdictView{}, nil, fmt.Errorf("ruling subtype: %w", err)
-		}
-		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
+		rulingViews = append(rulingViews, judge.RulingView{
+			Subtype: r.Subtype,
+			Passed:  r.Passed,
+			Detail:  r.Detail,
+		})
+	}
+	view := judge.VerdictView{
+		Outcome:     precomputed.Outcome,
+		Rulings:     rulingViews,
+		EvaluatedAt: precomputed.EvaluatedAt,
 	}
 
-	v, err := verdict.ReconstituteResult(precomputed.Outcome, rulings, precomputed.EvaluatedAt)
+	v, err := domainVerdict(view)
 	if err != nil {
-		return judge.VerdictView{}, nil, fmt.Errorf("reconstitute verdict: %w", err)
+		return judge.VerdictView{}, nil, err
 	}
 
 	if err := caseFile.RecordVerdict(v); err != nil {
@@ -255,20 +264,7 @@ func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefi
 		return judge.VerdictView{}, nil, fmt.Errorf("save case file: %w", err)
 	}
 
-	rulingViews := make([]judge.RulingView, 0, len(precomputed.Rulings))
-	for _, r := range precomputed.Rulings {
-		rulingViews = append(rulingViews, judge.RulingView{
-			Subtype: r.Subtype,
-			Passed:  r.Passed,
-			Detail:  r.Detail,
-		})
-	}
-
-	return judge.VerdictView{
-		Outcome:     precomputed.Outcome,
-		Rulings:     rulingViews,
-		EvaluatedAt: precomputed.EvaluatedAt,
-	}, events, nil
+	return view, events, nil
 }
 
 func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters Counters) {

@@ -843,19 +843,38 @@ func TestCaseFileRecordVerdictEmitsEvents(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	caseF.ClearEvents()
 
-	v, err := verdict.ReconstituteResult("fail", nil, testTime)
+	rulings := []verdict.Ruling{mustRuling(t, evidence.SubtypeCodeQuality, false, "5 errors")}
+	v, err := verdict.Compose(rulings, testTime)
 	require.NoError(t, err)
 
 	err = caseF.RecordVerdict(v)
 	require.NoError(t, err)
 
 	events := caseF.Events()
-	require.Len(t, events, 1)
+	require.Len(t, events, 2)
 	rendered, ok := events[0].(casefileagg.VerdictRendered)
 	require.True(t, ok)
 	assert.True(t, caseF.ID().Equal(rendered.CaseFileID()))
 	assert.True(t, caseF.ProjectID().Equal(rendered.ProjectID()))
 	assert.Equal(t, "fail", rendered.Outcome())
+	failed, ok := events[1].(casefileagg.QualityGateFailed)
+	require.True(t, ok)
+	assert.Equal(t, []string{evidence.SubtypeCodeQuality.String()}, failed.FailingSubtypes())
+}
+
+func TestCaseFileRecordVerdictOfPassEmitsOnlyVerdictRendered(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	caseF.ClearEvents()
+
+	v, err := verdict.Compose([]verdict.Ruling{mustRuling(t, evidence.SubtypeCodeQuality, true, "")}, testTime)
+	require.NoError(t, err)
+
+	require.NoError(t, caseF.RecordVerdict(v))
+
+	events := caseF.Events()
+	require.Len(t, events, 1)
+	_, ok := events[0].(casefileagg.VerdictRendered)
+	assert.True(t, ok)
 }
 
 func TestCaseFileRecordVerdictBlocksAddEvidence(t *testing.T) {

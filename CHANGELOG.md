@@ -55,6 +55,9 @@
   `gavel judge`, and a value that Bazel would not accept (an unknown test size,
   spaces in a filter) is a configuration error. Tests left out do not count for
   the result nor for coverage.
+- **Fixed: `gavel trends --limit` above 200 shows as many runs as asked**,
+  following the pages of the server, instead of the 200 the server answers
+  at most.
 - **Added: the first run against a server without a gate sets it from
   `gavel.yaml`** and says so; `--json` prints the notice on stderr.
 - **Added: `judged_by` (`local` or `server`) per project in `--json`.**

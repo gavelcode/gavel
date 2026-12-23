@@ -912,3 +912,183 @@ func TestEvidenceToWire_ToolExecution(t *testing.T) {
 	require.NotNil(t, wire.ToolExecution.Failures[1].Provenance)
 	assert.Equal(t, "bridge", string(*wire.ToolExecution.Failures[1].Provenance))
 }
+
+type pagedRuns struct {
+	total    int
+	requests []url.Values
+}
+
+func (p *pagedRuns) serve(t *testing.T) http.HandlerFunc {
+	t.Helper()
+	return func(writer http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query()
+		p.requests = append(p.requests, query)
+		limit := 50
+		if raw := query.Get("limit"); raw != "" {
+			_, err := fmt.Sscanf(raw, "%d", &limit)
+			require.NoError(t, err)
+		}
+		require.LessOrEqual(t, limit, 200)
+		offset := 0
+		if cursor := query.Get("cursor"); cursor != "" {
+			_, err := fmt.Sscanf(cursor, "after-%d", &offset)
+			require.NoError(t, err)
+		}
+		end := min(offset+limit, p.total)
+		items := make([]map[string]any, 0, end-offset)
+		for i := offset; i < end; i++ {
+			items = append(items, map[string]any{
+				"id":                "00000000-0000-0000-0000-000000000001",
+				"project_id":        "00000000-0000-0000-0000-000000000099",
+				"commit_sha":        fmt.Sprintf("sha%04d", i),
+				"branch":            "main",
+				"total_findings":    1,
+				"new_findings":      0,
+				"existing_findings": 1,
+				"resolved_findings": 0,
+				"verdict_outcome":   "pass",
+				"started_at":        "2026-06-14T10:00:00Z",
+				"created_at":        "2026-06-14T10:01:00Z",
+			})
+		}
+		var next any
+		if end < p.total {
+			next = fmt.Sprintf("after-%d", end)
+		}
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": items, "next_cursor": next}))
+	}
+}
+
+func TestListRuns_FollowsTheCursorUntilItHasAsManyRunsAsAsked(t *testing.T) {
+	server := &pagedRuns{total: 1000}
+	testSrv := httptest.NewServer(server.serve(t))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 450)
+
+	require.NoError(t, err)
+	require.Len(t, runs, 450)
+	assert.Equal(t, "sha0000", runs[0].CommitSHA)
+	assert.Equal(t, "sha0449", runs[449].CommitSHA)
+	require.Len(t, server.requests, 3)
+	assert.Equal(t, "200", server.requests[0].Get("limit"))
+	assert.Empty(t, server.requests[0].Get("cursor"))
+	assert.Equal(t, "200", server.requests[1].Get("limit"))
+	assert.Equal(t, "after-200", server.requests[1].Get("cursor"))
+	assert.Equal(t, "50", server.requests[2].Get("limit"))
+	assert.Equal(t, "after-400", server.requests[2].Get("cursor"))
+}
+
+func TestListRuns_AskingForAFullPageIsOneRequest(t *testing.T) {
+	server := &pagedRuns{total: 1000}
+	testSrv := httptest.NewServer(server.serve(t))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 200)
+
+	require.NoError(t, err)
+	assert.Len(t, runs, 200)
+	assert.Len(t, server.requests, 1)
+}
+
+func TestListRuns_StopsWhenTheServerHasNoMoreRuns(t *testing.T) {
+	server := &pagedRuns{total: 230}
+	testSrv := httptest.NewServer(server.serve(t))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 500)
+
+	require.NoError(t, err)
+	assert.Len(t, runs, 230)
+	assert.Len(t, server.requests, 2)
+}
+
+func TestListRuns_StopsWhenTheServerRepeatsACursor(t *testing.T) {
+	requests := 0
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests++
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{
+			"items": []map[string]any{{
+				"id": "00000000-0000-0000-0000-000000000001", "project_id": "00000000-0000-0000-0000-000000000099",
+				"commit_sha": "same", "branch": "main", "total_findings": 1, "new_findings": 0, "existing_findings": 1,
+				"resolved_findings": 0, "verdict_outcome": "pass", "started_at": "2026-06-14T10:00:00Z", "created_at": "2026-06-14T10:01:00Z",
+			}},
+			"next_cursor": "stuck",
+		}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 1000)
+
+	require.NoError(t, err)
+	assert.Len(t, runs, 2)
+	assert.Equal(t, 2, requests)
+}
+
+func TestListRuns_StopsWhenAnEmptyPageComesWithACursor(t *testing.T) {
+	requests := 0
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests++
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": fmt.Sprintf("c%d", requests)}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 1000)
+
+	require.NoError(t, err)
+	assert.Empty(t, runs)
+	assert.Equal(t, 1, requests)
+}
+
+func TestListRuns_ReturnsNoMoreThanAskedWhenTheServerAnswersMore(t *testing.T) {
+	server := &pagedRuns{total: 50}
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		q.Set("limit", "50")
+		req.URL.RawQuery = q.Encode()
+		server.serve(t)(writer, req)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	runs, err := apiClient.ListRuns(context.Background(), "core", 5)
+
+	require.NoError(t, err)
+	assert.Len(t, runs, 5)
+}
+
+func TestListRuns_AFailureOnALaterPageIsReported(t *testing.T) {
+	requests := 0
+	server := &pagedRuns{total: 1000}
+	serve := server.serve(t)
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		requests++
+		if requests == 2 {
+			writer.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		serve(writer, req)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", 450)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 500")
+}

@@ -67,6 +67,9 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {
+		if database.IsUniqueViolation(err, "projects_tenant_key_key") {
+			return fmt.Errorf("%w: %s", aggregates.ErrDuplicateProjectKey, project.Key())
+		}
 		return fmt.Errorf("upsert project: %w", err)
 	}
 	affected, err := result.RowsAffected()

@@ -1,4 +1,4 @@
-package postgres
+package database
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func isUniqueViolation(err error, constraintHint string) bool {
+func IsUniqueViolation(err error, constraint string) bool {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {
 		return false
@@ -15,8 +15,8 @@ func isUniqueViolation(err error, constraintHint string) bool {
 	if pgErr.Code != "23505" {
 		return false
 	}
-	if constraintHint == "" {
+	if constraint == "" {
 		return true
 	}
-	return strings.Contains(pgErr.ConstraintName, constraintHint)
+	return strings.Contains(pgErr.ConstraintName, constraint)
 }

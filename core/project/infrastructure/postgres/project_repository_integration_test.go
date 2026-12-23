@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
@@ -181,7 +182,8 @@ func TestCoreProjectRepoDuplicateKeyConflict(t *testing.T) {
 	require.NoError(t, err)
 
 	err = repo.Save(ctx, p2)
-	assert.Error(t, err)
+	require.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
 }
 
 func TestCoreProjectRepoSaveReturnsErrorOnCancelledContext(t *testing.T) {

@@ -4,7 +4,6 @@ go_library(
     name = "postgres",
     srcs = [
         "apitoken_repo.go",
-        "helpers.go",
         "scanner.go",
         "session_repo.go",
         "tenant_provisioner.go",
@@ -26,7 +25,6 @@ go_library(
         "//core/iam/domain/valueobjects/user",
         "//core/platform/infrastructure/database",
         "@com_github_google_uuid//:uuid",
-        "@com_github_jackc_pgx_v5//pgconn",
     ],
 )
 

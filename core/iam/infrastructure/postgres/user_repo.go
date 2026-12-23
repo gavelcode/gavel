@@ -49,7 +49,7 @@ func (r *UserRepo) Save(ctx context.Context, user useragg.User) error {
 		user.MustChangePassword(), user.IsActive(), user.CreatedAt(), lastLogin,
 	)
 	if err != nil {
-		if isUniqueViolation(err, "iam_users_tenant_id_email_key") {
+		if database.IsUniqueViolation(err, "iam_users_tenant_id_email_key") {
 			return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email())
 		}
 		return fmt.Errorf("save user: %w", err)

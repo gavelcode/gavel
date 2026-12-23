@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
 type Client struct {
-	api   *gen.ClientWithResponses
+	api   *gavelapi.ClientWithResponses
 	token string
 }
 
 func New(baseURL, token string) (*Client, error) {
 	serverURL := strings.TrimRight(baseURL, "/") + "/api/v1"
-	api, err := gen.NewClientWithResponses(serverURL, gen.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -38,7 +38,7 @@ type ProjectDetail struct {
 }
 
 func (c *Client) FetchProject(ctx context.Context, projectKey string) (*ProjectDetail, error) {
-	resp, err := c.api.GetProjectWithResponse(ctx, gen.ProjectKey(projectKey))
+	resp, err := c.api.GetProjectWithResponse(ctx, gavelapi.ProjectKey(projectKey))
 	if err != nil {
 		return nil, fmt.Errorf("fetch project: %w", err)
 	}
@@ -56,7 +56,7 @@ func (c *Client) FetchProject(ctx context.Context, projectKey string) (*ProjectD
 
 func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern string) (*ProjectDetail, error) {
 	tp := targetPattern
-	body := gen.CreateProjectJSONRequestBody{
+	body := gavelapi.CreateProjectJSONRequestBody{
 		Key:           key,
 		Name:          name,
 		TargetPattern: &tp,
@@ -73,7 +73,7 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern str
 
 func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, freshEvaluation bool) (string, error) {
 	fresh := freshEvaluation
-	body := gen.CreateCaseFileJSONRequestBody{
+	body := gavelapi.CreateCaseFileJSONRequestBody{
 		ProjectId:       mustUUID(projectID),
 		CommitSha:       commitSHA,
 		Branch:          branch,
@@ -89,8 +89,8 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 	return resp.JSON201.CaseFileId.String(), nil
 }
 
-func (c *Client) IngestCaseFileEvidence(ctx context.Context, caseFileID string, ev gen.IngestEvidenceRequest) (string, error) {
-	body := gen.IngestCaseFileEvidenceJSONRequestBody(ev)
+func (c *Client) IngestCaseFileEvidence(ctx context.Context, caseFileID string, ev gavelapi.IngestEvidenceRequest) (string, error) {
+	body := gavelapi.IngestCaseFileEvidenceJSONRequestBody(ev)
 	resp, err := c.api.IngestCaseFileEvidenceWithResponse(ctx, mustUUID(caseFileID), body)
 	if err != nil {
 		return "", fmt.Errorf("ingest evidence: %w", err)
@@ -129,22 +129,22 @@ type CountersResult struct {
 }
 
 func (c *Client) FinalizeCaseFileWithVerdict(ctx context.Context, caseFileID string, verdict VerdictResult, counters CountersResult) (*SubmitResult, error) {
-	outcome := gen.VerdictOutcome(verdict.Outcome)
-	rulings := make([]gen.Ruling, 0, len(verdict.Rulings))
+	outcome := gavelapi.VerdictOutcome(verdict.Outcome)
+	rulings := make([]gavelapi.Ruling, 0, len(verdict.Rulings))
 	for _, raw := range verdict.Rulings {
-		rulings = append(rulings, gen.Ruling{
+		rulings = append(rulings, gavelapi.Ruling{
 			Subtype: raw.Subtype,
 			Passed:  raw.Passed,
 			Detail:  raw.Detail,
 		})
 	}
-	body := gen.FinalizeCaseFileJSONRequestBody{
-		Verdict: gen.Verdict{
+	body := gavelapi.FinalizeCaseFileJSONRequestBody{
+		Verdict: gavelapi.Verdict{
 			Outcome:     outcome,
 			Rulings:     &rulings,
 			EvaluatedAt: verdict.EvaluatedAt,
 		},
-		Counters: gen.AnalysisCounters{
+		Counters: gavelapi.AnalysisCounters{
 			FindingsCount:   int32(counters.FindingsCount),
 			CoveragePercent: counters.CoveragePercent,
 			NewCount:        int32(counters.NewCount),
@@ -156,7 +156,7 @@ func (c *Client) FinalizeCaseFileWithVerdict(ctx context.Context, caseFileID str
 	return c.finalizeCaseFileWithBody(ctx, caseFileID, body)
 }
 
-func (c *Client) finalizeCaseFileWithBody(ctx context.Context, caseFileID string, body gen.FinalizeCaseFileJSONRequestBody) (*SubmitResult, error) {
+func (c *Client) finalizeCaseFileWithBody(ctx context.Context, caseFileID string, body gavelapi.FinalizeCaseFileJSONRequestBody) (*SubmitResult, error) {
 	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, mustUUID(caseFileID), body)
 	if err != nil {
 		return nil, fmt.Errorf("finalize: %w", err)
@@ -201,8 +201,8 @@ type Baseline struct {
 }
 
 func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*Baseline, error) {
-	params := &gen.GetProjectBaselineParams{Branch: &branch}
-	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gen.ProjectKey(projectKey), params)
+	params := &gavelapi.GetProjectBaselineParams{Branch: &branch}
+	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
 	if err != nil {
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}
@@ -220,7 +220,7 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 }
 
 func (c *Client) FilePleading(ctx context.Context, projectKey string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA string) (string, error) {
-	body := gen.FileProjectPleadingJSONRequestBody{
+	body := gavelapi.FileProjectPleadingJSONRequestBody{
 		Number:       int32(number),
 		Title:        title,
 		Petitioner:   petitioner,
@@ -228,7 +228,7 @@ func (c *Client) FilePleading(ctx context.Context, projectKey string, number int
 		TargetBranch: targetBranch,
 		CommitSha:    commitSHA,
 	}
-	resp, err := c.api.FileProjectPleadingWithResponse(ctx, gen.ProjectKey(projectKey), nil, body)
+	resp, err := c.api.FileProjectPleadingWithResponse(ctx, gavelapi.ProjectKey(projectKey), nil, body)
 	if err != nil {
 		return "", fmt.Errorf("file pleading: %w", err)
 	}
@@ -238,9 +238,9 @@ func (c *Client) FilePleading(ctx context.Context, projectKey string, number int
 	return resp.JSON201.PleadingId.String(), nil
 }
 
-func EvidenceToWire(input evidencedto.Evidence) gen.IngestEvidenceRequest {
-	subtype := gen.IngestEvidenceRequestSubtype(input.Subtype)
-	out := gen.IngestEvidenceRequest{
+func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
+	subtype := gavelapi.IngestEvidenceRequestSubtype(input.Subtype)
+	out := gavelapi.IngestEvidenceRequest{
 		Subtype:     subtype,
 		Source:      input.Source,
 		CollectedAt: input.CollectedAt,
@@ -249,9 +249,9 @@ func EvidenceToWire(input evidencedto.Evidence) gen.IngestEvidenceRequest {
 		out.Id = &input.ID
 	}
 	if input.Findings != nil {
-		findings := make([]gen.IngestFinding, 0, len(input.Findings))
+		findings := make([]gavelapi.IngestFinding, 0, len(input.Findings))
 		for _, finding := range input.Findings {
-			findings = append(findings, gen.IngestFinding{
+			findings = append(findings, gavelapi.IngestFinding{
 				Tool:        finding.Tool,
 				RuleId:      finding.RuleID,
 				Severity:    finding.Severity,
@@ -264,23 +264,23 @@ func EvidenceToWire(input evidencedto.Evidence) gen.IngestEvidenceRequest {
 		out.Findings = &findings
 	}
 	if input.Coverage != nil {
-		byLang := make([]gen.IngestLanguageStats, 0, len(input.Coverage.ByLanguage))
+		byLang := make([]gavelapi.IngestLanguageStats, 0, len(input.Coverage.ByLanguage))
 		for _, l := range input.Coverage.ByLanguage {
-			byLang = append(byLang, gen.IngestLanguageStats{
+			byLang = append(byLang, gavelapi.IngestLanguageStats{
 				Language:     l.Language,
 				TotalLines:   int32(l.TotalLines),
 				CoveredLines: int32(l.CoveredLines),
 			})
 		}
-		cov := gen.IngestCoverage{
+		cov := gavelapi.IngestCoverage{
 			TotalLines:   int32(input.Coverage.TotalLines),
 			CoveredLines: int32(input.Coverage.CoveredLines),
 			ByLanguage:   &byLang,
 		}
 		if len(input.Coverage.ByFile) > 0 {
-			byFile := make([]gen.IngestFileCoverage, 0, len(input.Coverage.ByFile))
+			byFile := make([]gavelapi.IngestFileCoverage, 0, len(input.Coverage.ByFile))
 			for _, fc := range input.Coverage.ByFile {
-				byFile = append(byFile, gen.IngestFileCoverage{
+				byFile = append(byFile, gavelapi.IngestFileCoverage{
 					FilePath:       fc.FilePath,
 					CoveredLines:   toInt32Slice(fc.Covered),
 					UncoveredLines: toInt32Slice(fc.Uncovered),
@@ -291,22 +291,22 @@ func EvidenceToWire(input evidencedto.Evidence) gen.IngestEvidenceRequest {
 		out.Coverage = &cov
 	}
 	if input.NewCodeCoverage != nil {
-		out.NewCodeCoverage = &gen.IngestNewCodeCoverage{
+		out.NewCodeCoverage = &gavelapi.IngestNewCodeCoverage{
 			CoveredLines:   int32(input.NewCodeCoverage.CoveredLines),
 			CoverableLines: int32(input.NewCodeCoverage.CoverableLines),
 		}
 	}
 	if input.Architecture != nil {
-		violations := make([]gen.IngestViolation, 0, len(input.Architecture.Violations))
+		violations := make([]gavelapi.IngestViolation, 0, len(input.Architecture.Violations))
 		for _, v := range input.Architecture.Violations {
-			violations = append(violations, gen.IngestViolation{
+			violations = append(violations, gavelapi.IngestViolation{
 				Rule:      v.Rule,
 				SourcePkg: v.SourcePkg,
 				TargetPkg: v.TargetPkg,
 				Message:   v.Message,
 			})
 		}
-		out.Architecture = &gen.IngestArchitecture{Violations: violations}
+		out.Architecture = &gavelapi.IngestArchitecture{Violations: violations}
 	}
 	return out
 }
@@ -323,9 +323,9 @@ type TrendEntry struct {
 }
 
 func (c *Client) ListProjectCaseFiles(ctx context.Context, projectKey string, limit int) ([]TrendEntry, error) {
-	lim := gen.Limit(limit)
-	params := &gen.ListProjectCaseFilesParams{Limit: &lim}
-	resp, err := c.api.ListProjectCaseFilesWithResponse(ctx, gen.ProjectKey(projectKey), params)
+	lim := gavelapi.Limit(limit)
+	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim}
+	resp, err := c.api.ListProjectCaseFilesWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
 	if err != nil {
 		return nil, fmt.Errorf("list project casefiles: %w", err)
 	}
@@ -357,18 +357,18 @@ func (c *Client) UploadSource(ctx context.Context, projectKey, commitSHA string,
 	if len(files) == 0 {
 		return nil
 	}
-	genFiles := make([]gen.SourceFile, 0, len(files))
+	genFiles := make([]gavelapi.SourceFile, 0, len(files))
 	for _, finding := range files {
-		genFiles = append(genFiles, gen.SourceFile{
+		genFiles = append(genFiles, gavelapi.SourceFile{
 			Path:    finding.Path,
 			Content: finding.Content,
 		})
 	}
-	body := gen.UploadProjectSourceJSONRequestBody{
+	body := gavelapi.UploadProjectSourceJSONRequestBody{
 		Commit: commitSHA,
 		Files:  genFiles,
 	}
-	resp, err := c.api.UploadProjectSourceWithResponse(ctx, gen.ProjectKey(projectKey), body)
+	resp, err := c.api.UploadProjectSourceWithResponse(ctx, gavelapi.ProjectKey(projectKey), body)
 	if err != nil {
 		return fmt.Errorf("upload source: %w", err)
 	}
@@ -386,8 +386,8 @@ func toInt32Slice(ints []int) []int32 {
 	return out
 }
 
-func mustUUID(s string) gen.CaseFileID {
-	var id gen.CaseFileID
+func mustUUID(s string) gavelapi.CaseFileID {
+	var id gavelapi.CaseFileID
 	_ = id.UnmarshalText([]byte(s))
 	return id
 }

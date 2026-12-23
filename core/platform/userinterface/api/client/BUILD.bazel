@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
-        "//core/platform/userinterface/api/gen",
+        "//core/platform/infrastructure/gavelapi/gen",
     ],
 )
 

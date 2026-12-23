@@ -3,6 +3,8 @@ OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@
 
 V1_DIR := core/platform/userinterface/api
 V1_GEN_DIR := $(V1_DIR)/gen
+V1_CLIENT_DIR := core/platform/infrastructure/gavelapi
+V1_CLIENT_GEN_DIR := $(V1_CLIENT_DIR)/gen
 V1_SPEC := openapi/v1/openapi.yaml
 V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
@@ -16,12 +18,14 @@ openapi-bundle:
 openapi-gen: openapi-bundle openapi-gen-ts
 	cd $(V1_GEN_DIR) && $(OAPI_CODEGEN) -config oapi-codegen.yaml $(V1_BUNDLE)
 	cd tools && go run ./stripcomments ../$(V1_GEN_DIR)/api.gen.go
+	cd $(V1_CLIENT_GEN_DIR) && $(OAPI_CODEGEN) -config oapi-codegen.yaml $(V1_BUNDLE)
+	cd tools && go run ./stripcomments ../$(V1_CLIENT_GEN_DIR)/api.gen.go
 
 openapi-gen-ts: openapi-bundle
 	cd apps/web && pnpm run openapi-gen
 
 openapi-check: openapi-gen
-	@git diff --exit-code -- $(V1_DIR) apps/web/src/shared/api/v1.gen.ts \
+	@git diff --exit-code -- $(V1_DIR) $(V1_CLIENT_DIR) apps/web/src/shared/api/v1.gen.ts \
 		|| (echo "openapi drift detected: run 'make openapi-gen' and commit"; exit 1)
 
 clispec-gen:

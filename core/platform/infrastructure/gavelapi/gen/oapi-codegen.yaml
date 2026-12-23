@@ -1,0 +1,8 @@
+package: gavelapi
+output: api.gen.go
+generate:
+  models: true
+  client: true
+  embedded-spec: false
+output-options:
+  skip-prune: true

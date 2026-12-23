@@ -1,4 +1,4 @@
-package updatequalitygate
+package gateinput
 
 const (
 	StrategyTypeCountBySeverity    = "count_by_severity"

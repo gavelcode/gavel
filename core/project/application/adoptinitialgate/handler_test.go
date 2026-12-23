@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
-	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -22,18 +22,18 @@ func mustProject(t *testing.T) aggregates.Project {
 	return project
 }
 
-func strictGateInput() updatequalitygate.Input {
-	return updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+func strictGateInput() gateinput.Input {
+	return gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype:  "code_quality",
-				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 			},
 		},
 	}
 }
 
-func mustCommand(t *testing.T, projectID string, input updatequalitygate.Input) adoptinitialgate.Command {
+func mustCommand(t *testing.T, projectID string, input gateinput.Input) adoptinitialgate.Command {
 	t.Helper()
 	cmd, err := adoptinitialgate.NewCommand(testTenant.String(), projectID, input)
 	require.NoError(t, err)
@@ -63,9 +63,9 @@ func TestHandlerRefusesAProjectThatAlreadyHasRules(t *testing.T) {
 	handler := adoptinitialgate.NewHandler(projects)
 	_, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), strictGateInput()))
 	require.NoError(t, err)
-	other := updatequalitygate.Input{Rules: []updatequalitygate.RuleInput{{
+	other := gateinput.Input{Rules: []gateinput.RuleInput{{
 		Subtype:  "sast",
-		Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+		Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 	}}}
 
 	_, err = handler.Execute(context.Background(), mustCommand(t, project.ID().String(), other))
@@ -98,23 +98,23 @@ func TestHandlerPropagatesASaveFailure(t *testing.T) {
 	require.ErrorIs(t, err, projects.saveErr)
 }
 
-func TestNewCommandReusesTheGateInputValidation(t *testing.T) {
-	broken := updatequalitygate.Input{Rules: []updatequalitygate.RuleInput{{
+func TestNewCommandRejectsAGateTheInputCannotBuild(t *testing.T) {
+	broken := gateinput.Input{Rules: []gateinput.RuleInput{{
 		Subtype:  "coverage",
-		Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeMinPercentage},
+		Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage},
 	}}}
 
 	_, err := adoptinitialgate.NewCommand(testTenant.String(), "proj-1", broken)
 
-	require.ErrorIs(t, err, updatequalitygate.ErrInvalidCommand)
+	require.ErrorIs(t, err, adoptinitialgate.ErrInvalidCommand)
 }
 
 func TestNewCommandRejectsBlankIdentifiers(t *testing.T) {
-	_, err := adoptinitialgate.NewCommand("", "proj-1", updatequalitygate.Input{})
-	require.ErrorIs(t, err, updatequalitygate.ErrInvalidCommand)
+	_, err := adoptinitialgate.NewCommand("", "proj-1", gateinput.Input{})
+	require.ErrorIs(t, err, adoptinitialgate.ErrInvalidCommand)
 
-	_, err = adoptinitialgate.NewCommand(testTenant.String(), " ", updatequalitygate.Input{})
-	require.ErrorIs(t, err, updatequalitygate.ErrInvalidCommand)
+	_, err = adoptinitialgate.NewCommand(testTenant.String(), " ", gateinput.Input{})
+	require.ErrorIs(t, err, adoptinitialgate.ErrInvalidCommand)
 }
 
 func TestNewHandlerRejectsNilRepo(t *testing.T) {

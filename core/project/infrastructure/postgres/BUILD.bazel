@@ -46,6 +46,7 @@ go_test(
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
+        "//core/project/application/gateinput",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",
         "//core/project/domain/aggregates",

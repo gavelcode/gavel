@@ -42,6 +42,7 @@ go_test(
         "//core/pleading/domain/valueobjects",
         "//core/pleading/infrastructure/memory",
         "//core/project/application/create",
+        "//core/project/application/gateinput",
         "//core/project/application/getpolicy",
         "//core/project/application/updatelanguages",
         "//core/project/application/updatequalitygate",

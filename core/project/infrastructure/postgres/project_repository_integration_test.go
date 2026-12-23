@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/application/gateinput"
+
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
@@ -737,16 +739,16 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 
 	minResolved := 2
 	minDelta := 0.0
-	command, err := updatequalitygate.NewCommand(testTenantID.String(), project.ID().String(), updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	command, err := updatequalitygate.NewCommand(testTenantID.String(), project.ID().String(), gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype:  "coverage",
-				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeMinPercentage, MinPercentage: &updatequalitygate.MinPercentage{Min: 80}},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: 80}},
 				MinDelta: &minDelta,
 			},
 			{
 				Subtype:     "code_quality",
-				Strategy:    updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				Strategy:    gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 				MinResolved: &minResolved,
 			},
 		},

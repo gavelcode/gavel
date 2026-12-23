@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -28,10 +29,10 @@ func TestConcurrentUseCasesOnTheSameProjectKeepBothChanges(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, repo.Save(ctx, created))
 
-		gateCommand, err := updatequalitygate.NewCommand(testTenantID.String(), created.ID().String(), updatequalitygate.Input{
-			Rules: []updatequalitygate.RuleInput{{
+		gateCommand, err := updatequalitygate.NewCommand(testTenantID.String(), created.ID().String(), gateinput.Input{
+			Rules: []gateinput.RuleInput{{
 				Subtype:  "code_quality",
-				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
 			}},
 		})
 		require.NoError(t, err)

@@ -1,4 +1,4 @@
-package updatequalitygate
+package gateinput
 
 type MinPercentage struct {
 	Min float64

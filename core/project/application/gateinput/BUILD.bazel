@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gateinput",
+    srcs = [
+        "count_by_severity.go",
+        "errors.go",
+        "forbidden_list.go",
+        "input.go",
+        "max_violations.go",
+        "min_new_code_coverage.go",
+        "min_percentage.go",
+        "policy.go",
+        "rule_input.go",
+        "strategy_input.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/project/application/gateinput",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/project/domain/valueobjects/gatepolicy",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "gateinput_test",
+    srcs = ["policy_test.go"],
+    deps = [
+        ":gateinput",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

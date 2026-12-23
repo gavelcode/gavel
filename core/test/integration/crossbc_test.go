@@ -21,6 +21,7 @@ import (
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
@@ -79,12 +80,12 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	require.NoError(t, err)
 	projectID := createRes.ProjectID
 
-	gateInput := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	gateInput := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "code_quality",
-				Strategy: updatequalitygate.StrategyInput{
-					Type: updatequalitygate.StrategyTypeZeroTolerance,
+				Strategy: gateinput.StrategyInput{
+					Type: gateinput.StrategyTypeZeroTolerance,
 				},
 			},
 		},

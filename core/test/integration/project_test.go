@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/application/updatetargetpattern"
@@ -66,12 +67,12 @@ func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
 	project := mustCreateAndFindProject(t, repo, "gate-proj")
 
 	handler := updatequalitygate.NewHandler(repo)
-	input := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	input := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "code_quality",
-				Strategy: updatequalitygate.StrategyInput{
-					Type: updatequalitygate.StrategyTypeZeroTolerance,
+				Strategy: gateinput.StrategyInput{
+					Type: gateinput.StrategyTypeZeroTolerance,
 				},
 			},
 		},
@@ -140,20 +141,20 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	projectID := project.ID().String()
 
 	gateHandler := updatequalitygate.NewHandler(repo)
-	gateInput := updatequalitygate.Input{
-		Rules: []updatequalitygate.RuleInput{
+	gateInput := gateinput.Input{
+		Rules: []gateinput.RuleInput{
 			{
 				Subtype: "code_quality",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:            updatequalitygate.StrategyTypeCountBySeverity,
-					CountBySeverity: &updatequalitygate.CountBySeverity{MaxError: 0, MaxWarning: 5, MaxNote: 10},
+				Strategy: gateinput.StrategyInput{
+					Type:            gateinput.StrategyTypeCountBySeverity,
+					CountBySeverity: &gateinput.CountBySeverity{MaxError: 0, MaxWarning: 5, MaxNote: 10},
 				},
 			},
 			{
 				Subtype: "coverage",
-				Strategy: updatequalitygate.StrategyInput{
-					Type:          updatequalitygate.StrategyTypeMinPercentage,
-					MinPercentage: &updatequalitygate.MinPercentage{Min: 80},
+				Strategy: gateinput.StrategyInput{
+					Type:          gateinput.StrategyTypeMinPercentage,
+					MinPercentage: &gateinput.MinPercentage{Min: 80},
 				},
 			},
 		},

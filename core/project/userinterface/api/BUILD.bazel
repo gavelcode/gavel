@@ -14,6 +14,7 @@ go_library(
         "//core/platform/userinterface/api/httpx/auth",
         "//core/project/application/adoptinitialgate",
         "//core/project/application/create",
+        "//core/project/application/gateinput",
         "//core/project/application/getbykey",
         "//core/project/application/list",
         "//core/project/application/updatedefaultbranch",

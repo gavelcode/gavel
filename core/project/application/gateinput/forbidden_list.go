@@ -1,4 +1,4 @@
-package updatequalitygate
+package gateinput
 
 type ForbiddenList struct {
 	Forbidden []string

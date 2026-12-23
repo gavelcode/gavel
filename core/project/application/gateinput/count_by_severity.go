@@ -1,4 +1,4 @@
-package updatequalitygate
+package gateinput
 
 type CountBySeverity struct {
 	MaxError   int

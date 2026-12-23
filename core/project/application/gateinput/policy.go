@@ -1,4 +1,4 @@
-package updatequalitygate
+package gateinput
 
 import (
 	"fmt"
@@ -6,7 +6,15 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
-func toPolicy(input Input) (gatepolicy.Policy, error) {
+func (input Input) Policy() (gatepolicy.Policy, error) {
+	policy, err := input.toPolicy()
+	if err != nil {
+		return gatepolicy.Policy{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
+	}
+	return policy, nil
+}
+
+func (input Input) toPolicy() (gatepolicy.Policy, error) {
 	rules := make([]gatepolicy.Rule, 0, len(input.Rules))
 	for i, r := range input.Rules {
 		rule, err := toPolicyRule(r)
@@ -40,7 +48,7 @@ func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {
 	switch input.Type {
 	case StrategyTypeCountBySeverity:
 		if input.CountBySeverity == nil {
-			return nil, fmt.Errorf("%w: %s requires countBySeverity payload", ErrInvalidCommand, input.Type)
+			return nil, fmt.Errorf("%s requires countBySeverity payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{
 			gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, float64(input.CountBySeverity.MaxError)),
@@ -51,25 +59,25 @@ func strategyOptions(input StrategyInput) ([]gatepolicy.RuleOption, error) {
 		return nil, nil
 	case StrategyTypeMinPercentage:
 		if input.MinPercentage == nil {
-			return nil, fmt.Errorf("%w: %s requires minPercentage payload", ErrInvalidCommand, input.Type)
+			return nil, fmt.Errorf("%s requires minPercentage payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMin, input.MinPercentage.Min)}, nil
 	case StrategyTypeForbiddenList:
 		if input.ForbiddenList == nil {
-			return nil, fmt.Errorf("%w: %s requires forbiddenList payload", ErrInvalidCommand, input.Type)
+			return nil, fmt.Errorf("%s requires forbiddenList payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{gatepolicy.WithForbidden(input.ForbiddenList.Forbidden)}, nil
 	case StrategyTypeMaxViolations:
 		if input.MaxViolations == nil {
-			return nil, fmt.Errorf("%w: %s requires maxViolations payload", ErrInvalidCommand, input.Type)
+			return nil, fmt.Errorf("%s requires maxViolations payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMax, float64(input.MaxViolations.Max))}, nil
 	case StrategyTypeMinNewCodeCoverage:
 		if input.MinNewCodeCoverage == nil {
-			return nil, fmt.Errorf("%w: %s requires minNewCodeCoverage payload", ErrInvalidCommand, input.Type)
+			return nil, fmt.Errorf("%s requires minNewCodeCoverage payload", input.Type)
 		}
 		return []gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMin, input.MinNewCodeCoverage.Min)}, nil
 	default:
-		return nil, fmt.Errorf("%w: unknown strategy type %q", ErrInvalidCommand, input.Type)
+		return nil, fmt.Errorf("unknown strategy type %q", input.Type)
 	}
 }

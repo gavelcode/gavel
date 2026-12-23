@@ -40,10 +40,10 @@ import (
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
 func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
-	return newHandlerWithCounterWriter(cfRepo, env, nil)
+	return newHandlerWithDeltaWriter(cfRepo, env, nil)
 }
 
-func newHandlerWithCounterWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.CounterWriter) *finalize.Handler {
+func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.DeltaWriter) *finalize.Handler {
 	policies := judgingPolicies(env.projects)
 	return finalize.NewHandler(cfRepo, policies, env.baselines, classify.NewHandler(env.baselines), judge.NewHandler(cfRepo, policies), cw)
 }
@@ -723,7 +723,7 @@ func TestExecuteDerivesFingerprointsFromEvidenceWhenNotProvided(t *testing.T) {
 func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-	counterWr := &fakeCounterWriter{}
+	deltaWr := &fakeDeltaWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
@@ -732,7 +732,7 @@ func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithFingerprints([]string{"fp-new", "fp-existing"}),
@@ -742,10 +742,96 @@ func TestExecuteWritesCountersAfterEvaluation(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	require.NotNil(t, counterWr.lastWritten, "CounterWriter must be called after finalize")
-	assert.Equal(t, caseF.ID().String(), counterWr.lastCaseFileID)
-	assert.Equal(t, 2, counterWr.lastWritten.FindingsCount)
-	assert.True(t, counterWr.lastWritten.HasTracking)
+	require.NotNil(t, deltaWr.lastWritten, "DeltaWriter must be called after finalize")
+	assert.Equal(t, caseF.ID().String(), deltaWr.lastCaseFileID)
+	assert.Equal(t, 2, deltaWr.lastWritten.FindingsCount)
+	assert.True(t, deltaWr.lastWritten.HasTracking)
+}
+
+func TestExecuteHandsTheNewFingerprintsToTheDeltaWriterWhenThereIsAPreviousBaseline(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	deltaWr := &fakeDeltaWriter{}
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithFingerprints([]string{"fp-new", "fp-existing"}),
+	)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]bool{"fp-new": true}, deltaWr.lastFingerprint)
+	assert.Equal(t, 1, deltaWr.calls)
+}
+
+func TestExecuteHandsTheNewFingerprintsOfAPrecomputedVerdictAgainstAPreviousBaseline(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	deltaWr := &fakeDeltaWriter{}
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-new", "fp-existing"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
+	)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]bool{"fp-new": true}, deltaWr.lastFingerprint)
+}
+
+func TestExecuteHandsAnEmptySetWhenNothingIsNewAgainstAPreviousBaseline(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	deltaWr := &fakeDeltaWriter{}
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"fp-existing"}, nil, nil, nil)
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithFingerprints([]string{"fp-existing"}),
+	)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	require.NotNil(t, deltaWr.lastFingerprint)
+	assert.Empty(t, deltaWr.lastFingerprint)
+}
+
+func TestExecuteLeavesTheStatusesAloneWithoutAPreviousBaseline(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	deltaWr := &fakeDeltaWriter{}
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
+	)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, deltaWr.calls)
+	assert.Nil(t, deltaWr.lastFingerprint)
 }
 
 func TestExecuteSeedsDefaultBranchBaselineWhenAbsent(t *testing.T) {
@@ -933,7 +1019,7 @@ func TestExecuteWithPrecomputedVerdictRatchetsBaseline(t *testing.T) {
 func TestExecuteWithPrecomputedVerdictWritesCounters(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-	counterWr := &fakeCounterWriter{}
+	deltaWr := &fakeDeltaWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.seed(t, project)
@@ -941,7 +1027,7 @@ func TestExecuteWithPrecomputedVerdictWritesCounters(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1", "fp-2"})
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
 		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
@@ -954,9 +1040,9 @@ func TestExecuteWithPrecomputedVerdictWritesCounters(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	require.NotNil(t, counterWr.lastWritten, "counters must be written for precomputed verdict")
-	assert.Equal(t, caseF.ID().String(), counterWr.lastCaseFileID)
-	assert.Equal(t, 2, counterWr.lastWritten.FindingsCount)
+	require.NotNil(t, deltaWr.lastWritten, "counters must be written for precomputed verdict")
+	assert.Equal(t, caseF.ID().String(), deltaWr.lastCaseFileID)
+	assert.Equal(t, 2, deltaWr.lastWritten.FindingsCount)
 }
 
 func TestNewCommandRejectsEmptyPrecomputedOutcome(t *testing.T) {
@@ -972,7 +1058,7 @@ func TestNewCommandRejectsEmptyPrecomputedOutcome(t *testing.T) {
 func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-	counterWr := &fakeCounterWriter{}
+	deltaWr := &fakeDeltaWriter{}
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.baseline(t, project, "main", []string{"fp-existing", "fp-resolved"}, nil, nil, nil)
@@ -984,7 +1070,7 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	)
 	require.NoError(t, cfRepo.Save(context.Background(), caseFile))
 
-	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 
 	cmd, err := finalize.NewCommand(testTenant.String(), caseFile.ID().String())
 	require.NoError(t, err)
@@ -996,8 +1082,8 @@ func TestExecuteDeduplicatesFingerprintsAcrossEvidence(t *testing.T) {
 	assert.Equal(t, 1, result.Delta.ExistingCount, "fp-existing counted once")
 	assert.Equal(t, 1, result.Delta.FixedCount, "fp-resolved no longer present")
 
-	require.NotNil(t, counterWr.lastWritten)
-	assert.Equal(t, 2, counterWr.lastWritten.FindingsCount, "deduplicated finding count")
+	require.NotNil(t, deltaWr.lastWritten)
+	assert.Equal(t, 2, deltaWr.lastWritten.FindingsCount, "deduplicated finding count")
 }
 
 func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.ProjectID, branch string, fps1, fps2 []string) casefileagg.CaseFile {
@@ -1136,10 +1222,10 @@ func TestExecuteReferenceBaselineLoadError(t *testing.T) {
 	assert.Contains(t, err.Error(), "load reference baseline")
 }
 
-func TestExecuteCounterWriterError(t *testing.T) {
+func TestExecuteDeltaWriterError(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-	counterWr := &fakeCounterWriter{err: errors.New("write failed")}
+	deltaWr := &fakeDeltaWriter{err: errors.New("write failed")}
 
 	project := mustProject(t, "test", "test", "//test/...")
 	env.seed(t, project)
@@ -1147,7 +1233,7 @@ func TestExecuteCounterWriterError(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := newHandlerWithCounterWriter(cfRepo, env, counterWr)
+	handler := newHandlerWithDeltaWriter(cfRepo, env, deltaWr)
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String())
 	require.NoError(t, err)
 

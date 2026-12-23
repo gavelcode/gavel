@@ -23,18 +23,18 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-type CounterWriter interface {
-	WriteCounters(ctx context.Context, caseFileID string, counters Counters) error
+type DeltaWriter interface {
+	WriteDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) error
 }
 
 type Handler struct {
-	caseFiles     casefilerepo.CaseFileRepository
-	policies      services.JudgingPolicies
-	baselines     casefilerepo.BaselineRepository
-	classify      *classify.Handler
-	judge         *judge.Handler
-	counterWriter CounterWriter
-	log           *slog.Logger
+	caseFiles   casefilerepo.CaseFileRepository
+	policies    services.JudgingPolicies
+	baselines   casefilerepo.BaselineRepository
+	classify    *classify.Handler
+	judge       *judge.Handler
+	deltaWriter DeltaWriter
+	log         *slog.Logger
 }
 
 type HandlerOption func(*Handler)
@@ -49,7 +49,7 @@ func NewHandler(
 	baselines casefilerepo.BaselineRepository,
 	classifyH *classify.Handler,
 	judgeH *judge.Handler,
-	counterWriter CounterWriter,
+	deltaWriter DeltaWriter,
 	opts ...HandlerOption,
 ) *Handler {
 	if caseFiles == nil {
@@ -68,13 +68,13 @@ func NewHandler(
 		panic("finalize: judge handler must not be nil")
 	}
 	handler := &Handler{
-		caseFiles:     caseFiles,
-		policies:      policies,
-		baselines:     baselines,
-		classify:      classifyH,
-		judge:         judgeH,
-		counterWriter: counterWriter,
-		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
+		caseFiles:   caseFiles,
+		policies:    policies,
+		baselines:   baselines,
+		classify:    classifyH,
+		judge:       judgeH,
+		deltaWriter: deltaWriter,
+		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	for _, opt := range opts {
 		opt(handler)
@@ -200,7 +200,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	counters := buildCounters(caseFile.Evidences(), fingerprints, trackingPtr, delta)
-	h.writeCounters(ctx, caseFile.ID().String(), counters)
+	h.writeDelta(ctx, caseFile.ID().String(), counters, newFingerprintsOf(trackingPtr, delta))
 
 	return Result{
 		CaseFileID: caseFile.ID().String(),
@@ -267,13 +267,30 @@ func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefi
 	return view, events, nil
 }
 
-func (h *Handler) writeCounters(ctx context.Context, caseFileID string, counters Counters) {
-	if h.counterWriter == nil {
+func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) {
+	if h.deltaWriter == nil {
 		return
 	}
-	if err := h.counterWriter.WriteCounters(ctx, caseFileID, counters); err != nil {
-		h.log.Warn("failed to write counters", "caseFileID", caseFileID, "error", err)
+	if err := h.deltaWriter.WriteDelta(ctx, caseFileID, counters, newFingerprints); err != nil {
+		h.log.Warn("failed to write delta", "caseFileID", caseFileID, "error", err)
 	}
+}
+
+func newFingerprintsOf(tracking *evidencedto.Tracking, delta Delta) map[string]bool {
+	if tracking != nil {
+		fingerprints := make(map[string]bool, len(tracking.NewFindings))
+		for _, f := range tracking.NewFindings {
+			fingerprints[f.FingerprintID] = true
+		}
+		return fingerprints
+	}
+	if delta.HasPrevious {
+		if delta.NewFingerprints == nil {
+			return map[string]bool{}
+		}
+		return delta.NewFingerprints
+	}
+	return nil
 }
 
 func buildBaselineDelta(delta Delta, coveragePercent float64, coverageMeasured bool) casefilevo.BaselineDelta {

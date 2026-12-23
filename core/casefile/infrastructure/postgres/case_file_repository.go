@@ -281,12 +281,36 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 	return nil
 }
 
-func (r *Repository) WriteCounters(ctx context.Context, caseFileID string, counters finalize.Counters) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *Repository) WriteDelta(ctx context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
+	transaction, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+
+	_, err = transaction.ExecContext(ctx, `
 		UPDATE casefiles SET new_findings = ?, existing_findings = ?, resolved_findings = ?
 		WHERE id = ?
 	`, counters.NewCount, counters.ExistingCount, counters.ResolvedCount, caseFileID)
-	return err
+	if err != nil {
+		return fmt.Errorf("write counters: %w", err)
+	}
+
+	if newFingerprints != nil {
+		fingerprints := make([]string, 0, len(newFingerprints))
+		for fingerprint := range newFingerprints {
+			fingerprints = append(fingerprints, fingerprint)
+		}
+		_, err = transaction.ExecContext(ctx, `
+			UPDATE findings SET status = 'existing'
+			WHERE casefile_id = ? AND NOT (fingerprint = ANY(?::text[]))
+		`, caseFileID, fingerprints)
+		if err != nil {
+			return fmt.Errorf("write finding statuses: %w", err)
+		}
+	}
+
+	return transaction.Commit()
 }
 
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {

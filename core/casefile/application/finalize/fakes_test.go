@@ -60,16 +60,20 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFi
 	return caseFile, nil
 }
 
-type fakeCounterWriter struct {
-	lastCaseFileID string
-	lastWritten    *finalize.Counters
-	err            error
+type fakeDeltaWriter struct {
+	lastCaseFileID  string
+	lastWritten     *finalize.Counters
+	lastFingerprint map[string]bool
+	calls           int
+	err             error
 }
 
-func (w *fakeCounterWriter) WriteCounters(_ context.Context, caseFileID string, counters finalize.Counters) error {
+func (w *fakeDeltaWriter) WriteDelta(_ context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
+	w.calls++
 	w.lastCaseFileID = caseFileID
 	c := counters
 	w.lastWritten = &c
+	w.lastFingerprint = newFingerprints
 	return w.err
 }
 

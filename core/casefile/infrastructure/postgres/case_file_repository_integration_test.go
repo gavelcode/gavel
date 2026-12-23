@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -409,7 +410,7 @@ func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
 	assert.Equal(t, "same-commit", found.CommitSHA())
 }
 
-func TestCaseFileRepoWriteCounters(t *testing.T) {
+func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
 	repo := casefilepostgres.NewRepository(db)
@@ -424,7 +425,7 @@ func TestCaseFileRepoWriteCounters(t *testing.T) {
 		ExistingCount: 3,
 		ResolvedCount: 2,
 	}
-	require.NoError(t, repo.WriteCounters(ctx, caseFile.ID().String(), counters))
+	require.NoError(t, repo.WriteDelta(ctx, caseFile.ID().String(), counters, nil))
 
 	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID().String())
 	require.NoError(t, err)
@@ -642,4 +643,98 @@ func TestCaseFileRepoSavingTheSameEvidenceAgainChangesNothing(t *testing.T) {
 	var findings int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", caseFile.ID().UUID()).Scan(&findings))
 	assert.Equal(t, 2, findings)
+}
+
+func findingStatuses(t *testing.T, db *dbpkg.DB, caseFileID string) map[string]string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), "SELECT fingerprint, status FROM findings WHERE casefile_id = ?", caseFileID)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	statuses := map[string]string{}
+	for rows.Next() {
+		var fingerprint, status string
+		require.NoError(t, rows.Scan(&fingerprint, &status))
+		statuses[fingerprint] = status
+	}
+	require.NoError(t, rows.Err())
+	return statuses
+}
+
+func savedWithFindings(t *testing.T, repo *casefilepostgres.Repository, project projectagg.Project, commitSHA string) casefileagg.CaseFile {
+	t.Helper()
+	caseFile := newTestCaseFile(t, project.ID(), commitSHA, "main")
+	require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
+	require.NoError(t, repo.Save(context.Background(), caseFile))
+	return caseFile
+}
+
+func TestCaseFileRepoWriteDeltaMarksTheFindingsThatAreNotNewAsExisting(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	caseFile := savedWithFindings(t, repo, project, "statuses")
+
+	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 1, ExistingCount: 1}, map[string]bool{"fp-aaa": true})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "existing"}, findingStatuses(t, db, caseFile.ID().String()))
+}
+
+func TestCaseFileRepoWriteDeltaWithNoNewFindingMarksEveryFindingExisting(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	caseFile := savedWithFindings(t, repo, project, "none-new")
+
+	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{ExistingCount: 2}, map[string]bool{})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, db, caseFile.ID().String()))
+}
+
+func TestCaseFileRepoWriteDeltaWithoutAClassificationLeavesTheStatuses(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	caseFile := savedWithFindings(t, repo, project, "no-previous")
+
+	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 2}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "new"}, findingStatuses(t, db, caseFile.ID().String()))
+}
+
+func TestCaseFileRepoWriteDeltaHandlesThousandsOfFingerprints(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	caseFile := savedWithFindings(t, repo, project, "many")
+	fingerprints := make(map[string]bool, 40000)
+	for i := range 40000 {
+		fingerprints[fmt.Sprintf("other-%d", i)] = true
+	}
+
+	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{}, fingerprints)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, db, caseFile.ID().String()))
+}
+
+func TestCaseFileRepoWriteDeltaRollsBackTheCountersWhenTheStatusesFail(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	caseFile := savedWithFindings(t, repo, project, "atomic")
+	_, err := db.ExecContext(context.Background(), "ALTER TABLE findings RENAME COLUMN status TO status_gone")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "ALTER TABLE findings RENAME COLUMN status_gone TO status")
+	})
+
+	err = repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 9}, map[string]bool{})
+
+	require.Error(t, err)
+	var newFindings int
+	require.NoError(t, db.QueryRowContext(context.Background(), "SELECT new_findings FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&newFindings))
+	assert.Equal(t, 0, newFindings)
 }

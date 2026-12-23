@@ -63,14 +63,14 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 	}
 	baseline.standsFor = startedAt
 	if result.Outcome().ShouldRecordAsBaseline() {
-		baseline.standing = current.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+		baseline.standing = current.KeepingUnknownOf(baseline.standing)
 		return
 	}
 	baseline.standing = baseline.standing.RetainingOnly(current)
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+	baseline.standing = published.KeepingUnknownOf(baseline.standing)
 }
 
 func (baseline *Baseline) Forget() {

@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -51,7 +52,7 @@ func newFileFixture(t *testing.T) fileFixture {
 	return fileFixture{
 		deps: pipeline.Deps{
 			Log:    slog.Default(),
-			Submit: submit.NewHandler(createCF, ingestEv, finalizeH),
+			Submit: submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
 		},
 		baselines: baselines,
 		projRepo:  projRepo,

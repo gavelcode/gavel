@@ -137,7 +137,6 @@ func TestExecuteJudgesAFreshEvaluationAsAbsolute(t *testing.T) {
 		assert.NotContains(t, ruling.Detail, "resolved", "no delta is evaluated")
 	}
 	assert.False(t, result.Counters.HasTracking)
-	assert.False(t, result.BaselineCreated)
 	assert.Zero(t, env.saves(), "a fresh evaluation does not write the baseline")
 	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
 }

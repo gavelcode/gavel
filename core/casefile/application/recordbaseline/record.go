@@ -1,92 +1,76 @@
-package services
+package recordbaseline
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
-	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func RecordBaseline(
+func (h *Handler) record(
 	ctx context.Context,
-	baselines repositories.BaselineRepository,
-	tenantID tenant.TenantID,
-	projectID projectvo.ProjectID,
+	caseFile casefileagg.CaseFile,
 	branch, defaultBranch casefilevo.Branch,
-	startedAt time.Time,
 	judged verdict.Result,
 	current, reference standing.Standing,
 ) (casefilevo.BaselineRecording, error) {
-	if !judged.AnalysisCompleted() {
-		return casefilevo.BaselineRecording{}, nil
-	}
-	own, err := baselines.FindByBranch(ctx, tenantID, projectID, branch)
+	own, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
-		return seedBranch(ctx, baselines, tenantID, projectID, branch, defaultBranch, startedAt, current, reference)
+		return h.seedBranch(ctx, caseFile, branch, defaultBranch, current.KeepingUnknownOf(reference))
 	}
 	if err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
 	}
-	own.ApplyVerdict(judged, current, startedAt)
-	if err := baselines.Save(ctx, own); err != nil {
+	own.ApplyVerdict(judged, current, caseFile.StartedAt())
+	if err := h.baselines.Save(ctx, own); err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
 	return casefilevo.BaselineRecording{}, nil
 }
 
-func seedBranch(
+func (h *Handler) seedBranch(
 	ctx context.Context,
-	baselines repositories.BaselineRepository,
-	tenantID tenant.TenantID,
-	projectID projectvo.ProjectID,
+	caseFile casefileagg.CaseFile,
 	branch, defaultBranch casefilevo.Branch,
-	startedAt time.Time,
-	current, reference standing.Standing,
+	first standing.Standing,
 ) (casefilevo.BaselineRecording, error) {
-	first := current.KeepingFindingsOf(reference).KeepingViolationsOf(reference).KeepingCoverageOf(reference)
-	seed, err := baseline.SeedFromRun(tenantID, projectID, branch, first, startedAt)
+	seed, err := baseline.SeedFromRun(caseFile.TenantID(), caseFile.ProjectID(), branch, first, caseFile.StartedAt())
 	if err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
 	}
-	if err := baselines.Save(ctx, seed); err != nil {
+	if err := h.baselines.Save(ctx, seed); err != nil {
 		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
 	if branch.Equal(defaultBranch) {
 		return casefilevo.NewBaselineRecording(true, false, nil), nil
 	}
-	seeded, failure := seedDefaultBranch(ctx, baselines, tenantID, projectID, defaultBranch, startedAt, first)
+	seeded, failure := h.seedDefaultBranch(ctx, caseFile, defaultBranch, first)
 	return casefilevo.NewBaselineRecording(true, seeded, failure), nil
 }
 
-func seedDefaultBranch(
+func (h *Handler) seedDefaultBranch(
 	ctx context.Context,
-	baselines repositories.BaselineRepository,
-	tenantID tenant.TenantID,
-	projectID projectvo.ProjectID,
+	caseFile casefileagg.CaseFile,
 	defaultBranch casefilevo.Branch,
-	startedAt time.Time,
 	first standing.Standing,
 ) (bool, error) {
-	_, err := baselines.FindByBranch(ctx, tenantID, projectID, defaultBranch)
+	_, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), defaultBranch)
 	if err == nil {
 		return false, nil
 	}
 	if !errors.Is(err, baseline.ErrBaselineNotFound) {
 		return false, fmt.Errorf("load baseline of %s: %w", defaultBranch, err)
 	}
-	seed, err := baseline.SeedFromRun(tenantID, projectID, defaultBranch, first, startedAt)
+	seed, err := baseline.SeedFromRun(caseFile.TenantID(), caseFile.ProjectID(), defaultBranch, first, caseFile.StartedAt())
 	if err != nil {
 		return false, fmt.Errorf("seed baseline of %s: %w", defaultBranch, err)
 	}
-	err = baselines.Save(ctx, seed)
+	err = h.baselines.Save(ctx, seed)
 	if errors.Is(err, baseline.ErrConcurrentUpdate) {
 		return false, nil
 	}
@@ -94,4 +78,15 @@ func seedDefaultBranch(
 		return false, fmt.Errorf("save baseline of %s: %w", defaultBranch, err)
 	}
 	return true, nil
+}
+
+func (h *Handler) reportDefaultBranch(ctx context.Context, recording casefilevo.BaselineRecording, from, defaultBranch casefilevo.Branch) {
+	if err := recording.DefaultBranchFailure(); err != nil {
+		h.log.WarnContext(ctx, "default branch baseline not seeded", "error", err)
+		return
+	}
+	if recording.DefaultBranchSeeded() {
+		h.log.InfoContext(ctx, "seeded default branch baseline from feature branch analysis",
+			"branch", from.String(), "defaultBranch", defaultBranch.String())
+	}
 }

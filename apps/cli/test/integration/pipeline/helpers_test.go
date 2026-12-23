@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -52,7 +53,7 @@ func newLocalFixture(t *testing.T) localFixture {
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
-	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
+	submitH := submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
 	return localFixture{
 		deps: pipeline.Deps{

@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
@@ -330,6 +331,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 		CreateCaseFile:   createH,
 		IngestEvidence:   ingestH,
 		FinalizeCaseFile: finalizeH,
+		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	return handler, cfRepo, projRepo
@@ -933,6 +935,7 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil),
+		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 }
@@ -1133,4 +1136,12 @@ func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
 	_, ok := resp.(gen.ListFindings200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", resp)
 	assert.Equal(t, "fp-wanted", finder.filters.Fingerprint)
+}
+
+func TestNewPanicsWhenFinalizeComesWithoutTheBaselineRecorder(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.NewBaselineRepository(), nil)
+
+	assert.Panics(t, func() { casefile.New(casefile.Deps{FinalizeCaseFile: finalizeH}) })
 }

@@ -66,6 +66,10 @@ func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
 	}
 }
 
+func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
+	return standing.KeepingFindingsOf(previous).KeepingViolationsOf(previous).KeepingCoverageOf(previous)
+}
+
 func (standing Standing) RetainingOnly(current Standing) Standing {
 	return Standing{
 		findings:   standing.findings.retainingOnly(current.findings),

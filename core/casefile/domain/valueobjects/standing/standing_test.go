@@ -333,3 +333,28 @@ func TestWithCoverageKeepsTheFindingsAndTheViolations(t *testing.T) {
 	assert.Equal(t, []string{"v"}, got.ViolationIDs())
 	assert.True(t, got.Coverage().IsMeasured())
 }
+
+func TestKeepingUnknownOfTakesFromThePreviousOnlyWhatTheRunDidNotObserve(t *testing.T) {
+	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), measured(t, 80))
+	observedFindingsOnly := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
+
+	got := observedFindingsOnly.KeepingUnknownOf(previous)
+
+	assert.Equal(t, []string{"new"}, got.Fingerprints())
+	assert.Equal(t, []string{"a:b:c"}, got.ViolationIDs())
+	percent, isMeasured := got.Coverage().Percent()
+	assert.True(t, isMeasured)
+	assert.InDelta(t, 80.0, percent, 0.001)
+}
+
+func TestKeepingUnknownOfKeepsAnEmptyListTheRunObserved(t *testing.T) {
+	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), standing.Unmeasured())
+	observed := standing.New(standing.KnownFindings([]string{}), standing.KnownViolations([]string{}), standing.Unmeasured())
+
+	got := observed.KeepingUnknownOf(previous)
+
+	assert.True(t, got.Findings().IsKnown())
+	assert.Empty(t, got.Fingerprints())
+	assert.True(t, got.Violations().IsKnown())
+	assert.Empty(t, got.ViolationIDs())
+}

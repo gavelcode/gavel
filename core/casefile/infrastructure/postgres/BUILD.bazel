@@ -75,6 +75,7 @@ go_test(
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
         "//core/casefile/application/listfindingsbyfile",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",

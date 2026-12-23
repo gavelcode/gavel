@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
@@ -13,6 +15,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/projectids"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -27,6 +30,8 @@ type Deps struct {
 	CreateCaseFile   *createcasefile.Handler
 	IngestEvidence   *ingestevidence.Handler
 	FinalizeCaseFile *finalize.Handler
+	RecordBaseline   *recordbaseline.Handler
+	Logger           *slog.Logger
 	ProjectIDs       projectids.ProjectIDs
 	Now              func() time.Time
 }
@@ -38,6 +43,12 @@ type Handler struct {
 func New(deps Deps) *Handler {
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.FinalizeCaseFile != nil && deps.RecordBaseline == nil {
+		panic("casefile api: RecordBaseline must not be nil when FinalizeCaseFile is set")
+	}
+	if deps.Logger == nil {
+		deps.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	return &Handler{deps: deps}
 }

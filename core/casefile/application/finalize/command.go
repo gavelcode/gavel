@@ -6,7 +6,6 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 type Reported struct {
@@ -16,13 +15,11 @@ type Reported struct {
 }
 
 type Command struct {
-	tenantID         string
-	caseFileID       string
-	quick            bool
-	absolute         bool
-	noBaselineUpdate bool
-	fileCoverage     []standing.FileCoverage
-	circumstance     circumstances.Circumstances
+	tenantID     string
+	caseFileID   string
+	quick        bool
+	absolute     bool
+	circumstance circumstances.Circumstances
 }
 
 func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
@@ -51,14 +48,6 @@ func WithQuick(q bool) Option {
 
 func WithAbsolute(a bool) Option {
 	return func(c *Command) { c.absolute = a }
-}
-
-func WithoutBaselineUpdate(skip bool) Option {
-	return func(c *Command) { c.noBaselineUpdate = skip }
-}
-
-func WithFileCoverage(fc []standing.FileCoverage) Option {
-	return func(c *Command) { c.fileCoverage = fc }
 }
 
 func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
@@ -91,11 +80,13 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 	return circumstance, nil
 }
 
-func (c Command) TenantID() string                      { return c.tenantID }
-func (c Command) CaseFileID() string                    { return c.caseFileID }
-func (c Command) Quick() bool                           { return c.quick }
-func (c Command) Absolute() bool                        { return c.absolute }
-func (c Command) NoBaselineUpdate() bool                { return c.noBaselineUpdate }
-func (c Command) FileCoverage() []standing.FileCoverage { return c.fileCoverage }
+func (c Command) TenantID() string   { return c.tenantID }
+func (c Command) CaseFileID() string { return c.caseFileID }
+func (c Command) Quick() bool        { return c.quick }
+func (c Command) Absolute() bool     { return c.absolute }
 
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
+
+func (r Reported) CoverageUnmeasured() bool {
+	return r.CoverageGap == "tests_failed" || r.CoverageGap == "no_data"
+}

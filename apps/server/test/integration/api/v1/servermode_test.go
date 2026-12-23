@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -221,6 +222,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
+			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

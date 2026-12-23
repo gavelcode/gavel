@@ -113,8 +113,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if compared != nil {
 		delta = deltaOf(*compared, reference)
 	}
-	baselineCreated := h.recordBaselineOf(ctx, run, cmd, absolute, observed, decided.verdict, reference, delta)
-
 	percent, _ := observed.Coverage().Percent()
 	counters := buildCounters(percent, len(observed.Fingerprints()), compared)
 	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(compared))
@@ -125,8 +123,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Counters:   counters,
 		Delta:      delta,
 		Events:     decided.events,
-
-		BaselineCreated: baselineCreated,
 	}, nil
 }
 
@@ -152,15 +148,6 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 		return finalization{}, fmt.Errorf("case file branch: %w", err)
 	}
 	return finalization{caseFile: caseFile, branch: branch, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
-}
-
-func (h *Handler) recordBaselineOf(ctx context.Context, run finalization, cmd Command, absolute bool, observed standing.Standing, judged verdict.Result, reference standing.Standing, delta Delta) bool {
-	if absolute || cmd.NoBaselineUpdate() {
-		return false
-	}
-	current := h.currentStanding(ctx, observed, cmd)
-	seeded := h.recordBaseline(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.branch, run.defaultBranch, run.caseFile.StartedAt(), judged, current, reference)
-	return seeded && !delta.HasPrevious
 }
 
 func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) {

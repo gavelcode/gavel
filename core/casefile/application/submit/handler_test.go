@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -236,16 +237,22 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
-	assert.Panics(t, func() { submit.NewHandler(nil, ingestH, finalizeH) })
-	assert.Panics(t, func() { submit.NewHandler(createH, nil, finalizeH) })
-	assert.Panics(t, func() { submit.NewHandler(createH, ingestH, nil) })
+	assert.Panics(t, func() {
+		submit.NewHandler(nil, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
+	assert.Panics(t, func() {
+		submit.NewHandler(createH, nil, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
+	assert.Panics(t, func() {
+		submit.NewHandler(createH, ingestH, nil, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	return submit.NewHandler(createH, ingestH, finalizeH)
+	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 }
 
 func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project aggregates.Project) {

@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -125,6 +126,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if err != nil {
 		return mapFinalizeError(err)
 	}
+	h.recordBaseline(ctx, principal.TenantID, res.CaseFileID, reported)
 
 	rulings := make([]gen.Ruling, 0, len(res.Verdict.Rulings))
 	for _, r := range res.Verdict.Rulings {
@@ -146,6 +148,20 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 			HasTracking:     res.Counters.HasTracking,
 		},
 	}, nil
+}
+
+func (h *Handler) recordBaseline(ctx context.Context, tenantID, caseFileID string, reported finalize.Reported) {
+	var opts []recordbaseline.Option
+	if reported.CoverageUnmeasured() {
+		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
+	}
+	cmd, err := recordbaseline.NewCommand(tenantID, caseFileID, opts...)
+	if err == nil {
+		_, err = h.deps.RecordBaseline.Execute(ctx, cmd)
+	}
+	if err != nil {
+		h.deps.Logger.WarnContext(ctx, "baseline not recorded", "caseFileID", caseFileID, "error", err)
+	}
 }
 
 const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"

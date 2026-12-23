@@ -1,0 +1,55 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "recordbaseline",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "record.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/recordbaseline",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/aggregates/baseline",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/repositories",
+        "//core/casefile/domain/services",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/domain/valueobjects/verdict",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "recordbaseline_test",
+    srcs = [
+        "fixtures_test.go",
+        "handler_test.go",
+    ],
+    deps = [
+        ":recordbaseline",
+        "//core/casefile/casefiletest",
+        "//core/casefile/domain/aggregates/baseline",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/circumstances",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
+        "//core/casefile/domain/valueobjects/judgingpolicy",
+        "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/domain/valueobjects/standing",
+        "//core/casefile/infrastructure/memory",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -93,13 +93,15 @@ func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, project
 	ruling := verdict.NewRuling(evidence.SubtypeCodeQuality, true, "0 errors")
 	verdictResult, err := verdict.Compose([]verdict.Ruling{ruling}, startedAt)
 	require.NoError(t, err)
+	repo := casefilepostgres.NewRepository(testDB)
+	require.NoError(t, repo.Save(context.Background(), caseFile))
 	caseFile, err = casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), caseFile.Evidences(), &verdictResult, false,
+		1,
 	)
 	require.NoError(t, err)
 
-	repo := casefilepostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 }
 

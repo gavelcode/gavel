@@ -8,6 +8,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -27,13 +28,44 @@ func NewCaseFileRepository() *CaseFileRepository {
 	}
 }
 
-func (r *CaseFileRepository) Save(_ context.Context, caseFile casefileagg.CaseFile) error {
+func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	id := caseFile.ID().String()
-	r.byID[id] = caseFile
+	id := toSave.ID().String()
+	current, exists := r.byID[id]
+	if toSave.Version() == 0 && exists {
+		return casefileagg.ErrConcurrentUpdate
+	}
+	if toSave.Version() > 0 && (!exists || current.Version() != toSave.Version()) {
+		return casefileagg.ErrConcurrentUpdate
+	}
+	next, err := advance(toSave)
+	if err != nil {
+		return fmt.Errorf("advance case file version: %w", err)
+	}
+	if toSave.Version() == 0 {
+		r.dropReplacedBy(toSave)
+	}
+	r.byID[id] = next
 	return nil
+}
+
+func (r *CaseFileRepository) dropReplacedBy(toSave casefileagg.CaseFile) {
+	for id, stored := range r.byID {
+		if stored.ProjectID().Equal(toSave.ProjectID()) && stored.CommitSHA() == toSave.CommitSHA() {
+			delete(r.byID, id)
+		}
+	}
+}
+
+func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
+	var judged *verdict.Result
+	if v, ok := toSave.Verdict(); ok {
+		judged = &v
+	}
+	return casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
+		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsFreshEvaluation(), toSave.Version()+1)
 }
 
 func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {

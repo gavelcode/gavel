@@ -1254,6 +1254,28 @@ func TestExecutePrecomputedVerdictSaveError(t *testing.T) {
 	assert.Contains(t, err.Error(), "save case file")
 }
 
+func TestExecutePrecomputedVerdictReturnsTheConflictWithoutRetrying(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.seed(t, project)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cfRepo.saveErr = casefileagg.ErrConcurrentUpdate
+	cfRepo.saveCalls = 0
+
+	handler := newHandler(cfRepo, env)
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(),
+		finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{Outcome: "pass", EvaluatedAt: time.Now().UTC()}),
+	)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	assert.Equal(t, 1, cfRepo.saveCalls)
+}
+
 func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()

@@ -29,6 +29,7 @@ type CaseFile struct {
 	evidences         []evidence.Evidence
 	verdict           *verdict.Result
 	isFreshEvaluation bool
+	version           int
 	events            []event.DomainEvent
 }
 
@@ -54,7 +55,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	}, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
 	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
 	if err != nil {
 		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
@@ -66,6 +67,9 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
 		return CaseFile{}, err
 	}
+	if version < 1 {
+		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
+	}
 	return CaseFile{
 		id:                caseFileID,
 		tenantID:          tenantID,
@@ -76,6 +80,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		evidences:         copyEvidences(evidences),
 		verdict:           verdict,
 		isFreshEvaluation: isFreshEvaluation,
+		version:           version,
 	}, nil
 }
 
@@ -379,6 +384,8 @@ func (cf *CaseFile) Verdict() (verdict.Result, bool) {
 	}
 	return *cf.verdict, true
 }
+
+func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsJudged() bool { return cf.verdict != nil }
 

@@ -2,6 +2,7 @@ package ingestevidence_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -97,4 +100,83 @@ func newFindings(t *testing.T) evidencedto.Evidence {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+type conflictingCaseFiles struct {
+	*casefilememory.CaseFileRepository
+	conflicts int
+	saves     int
+}
+
+func (r *conflictingCaseFiles) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {
+	r.saves++
+	if r.conflicts > 0 {
+		r.conflicts--
+		return casefileagg.ErrConcurrentUpdate
+	}
+	return r.CaseFileRepository.Save(ctx, caseFile)
+}
+
+func TestExecuteRetriesWhenTheCaseFileWasChangedConcurrently(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 2}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+
+	res, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, caseFiles.saves)
+	stored := loadCaseFile(t, caseFiles.CaseFileRepository, cfID)
+	require.Len(t, stored.Evidences(), 1)
+	assert.Equal(t, []string{stored.Evidences()[0].ID().String()}, res.EvidenceIDs, "the ids reported are the ones stored")
+}
+
+func TestExecuteGivesUpAfterThreeConflicts(t *testing.T) {
+	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 10}
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	assert.Equal(t, 3, caseFiles.saves)
+}
+
+func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {
+	caseFiles := casefilememory.NewCaseFileRepository()
+	projects := projectmemory.NewProjectRepository()
+	cfID := seedCaseFile(t, caseFiles, projects)
+	handler := ingestevidence.NewHandler(caseFiles)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
+		require.NoError(t, err)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = handler.Execute(context.Background(), cmd)
+		}()
+	}
+	wg.Wait()
+
+	require.NoError(t, errs[0])
+	require.NoError(t, errs[1])
+	assert.Len(t, loadCaseFile(t, caseFiles, cfID).Evidences(), 2)
+}
+
+func loadCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, id string) *casefileagg.CaseFile {
+	t.Helper()
+	parsed, err := casefilevo.ParseCaseFileID(id)
+	require.NoError(t, err)
+	found, err := caseFiles.FindByID(context.Background(), testTenantExternal, parsed)
+	require.NoError(t, err)
+	return &found
 }

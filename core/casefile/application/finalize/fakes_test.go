@@ -26,6 +26,8 @@ type fakeCaseFileRepo struct {
 	store   map[string]casefileagg.CaseFile
 	findErr error
 	saveErr error
+
+	saveCalls int
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
@@ -37,6 +39,7 @@ func newFakeCaseFileRepo() *fakeCaseFileRepo {
 func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.saveCalls++
 	if r.saveErr != nil {
 		return r.saveErr
 	}

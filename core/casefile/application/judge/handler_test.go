@@ -161,6 +161,21 @@ func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestHandlerExecuteReturnsTheConflictWithoutRetrying(t *testing.T) {
+	caseFiles := newFakeCaseFileRepo()
+	projects := newFakePolicies()
+	caseFile, _ := seedPassingScenario(t, caseFiles, projects)
+	caseFiles.saveErr = casefileagg.ErrConcurrentUpdate
+
+	handler := judge.NewHandler(caseFiles, projects)
+	cmd := mustCommand(t, caseFile.ID().String(), nil)
+
+	_, err := handler.Execute(context.Background(), cmd)
+
+	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+	assert.Equal(t, 1, caseFiles.saveCalls)
+}
+
 func TestNewHandlerRejectsNilDependencies(t *testing.T) {
 	assert.Panics(t, func() { judge.NewHandler(nil, newFakePolicies()) })
 	assert.Panics(t, func() { judge.NewHandler(newFakeCaseFileRepo(), nil) })

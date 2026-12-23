@@ -200,7 +200,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.evidences, tcase.verdict, false)
+			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.evidences, tcase.verdict, false, 1)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -241,11 +241,11 @@ func TestCaseFileMarkFreshEvaluation(t *testing.T) {
 func TestReconstituteCaseFilePreservesFreshEvaluation(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
-	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true)
+	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true, 1)
 	require.NoError(t, err)
 	assert.True(t, caseF.IsFreshEvaluation())
 
-	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false)
+	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 1)
 	require.NoError(t, err)
 	assert.False(t, cf2.IsFreshEvaluation())
 }
@@ -1178,4 +1178,23 @@ func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) 
 
 	require.NoError(t, err)
 	assert.Equal(t, "coverage was not measured: no coverage data", rulingFor(verdictResult, evidence.SubtypeNewCodeCoverage).Detail())
+}
+
+func TestNewCaseFileHasNeverBeenStored(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	assert.Equal(t, 0, caseF.Version())
+}
+
+func TestReconstituteCaseFileKeepsItsVersion(t *testing.T) {
+	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 4)
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, caseF.Version())
+}
+
+func TestReconstituteCaseFileRejectsAVersionBelowOne(t *testing.T) {
+	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 0)
+
+	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }

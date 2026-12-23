@@ -21,6 +21,7 @@ go_library(
         "migrations/00007_baseline_aggregate.sql",
         "migrations/00008_project_version.sql",
         "migrations/00009_gate_rule_conditions.sql",
+        "migrations/00010_casefile_integrity.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -52,6 +53,7 @@ go_test(
         "migrations/00007_baseline_aggregate.sql",
         "migrations/00008_project_version.sql",
         "migrations/00009_gate_rule_conditions.sql",
+        "migrations/00010_casefile_integrity.sql",
     ],
     deps = [
         ":database",

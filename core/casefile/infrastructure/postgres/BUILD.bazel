@@ -51,6 +51,7 @@ go_test(
         ":postgres",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
+        "//core/casefile/application/ingestevidence",
         "//core/casefile/application/listfindings",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",

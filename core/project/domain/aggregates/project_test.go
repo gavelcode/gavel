@@ -389,3 +389,47 @@ func TestRescopeRejectsZeroScope(t *testing.T) {
 	assert.Equal(t, "//core/...", project.TargetPattern())
 	assert.Empty(t, project.Events(), "a rejected rescope records no event")
 }
+
+func mustBranch(t *testing.T, name string) valueobjects.Branch {
+	t.Helper()
+	branch, err := valueobjects.NewBranch(name)
+	require.NoError(t, err)
+	return branch
+}
+
+func TestFollowDefaultBranchAdoptsAnotherBranch(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed, err := project.FollowDefaultBranch(mustBranch(t, "develop"), testTime)
+
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "develop", project.DefaultBranch())
+	events := project.Events()
+	require.Len(t, events, 1)
+	evt, ok := events[0].(aggregates.DefaultBranchChanged)
+	require.True(t, ok)
+	assert.True(t, project.ID().Equal(evt.ProjectID()))
+}
+
+func TestFollowDefaultBranchIsANoOpForTheBranchAlreadyFollowed(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed, err := project.FollowDefaultBranch(mustBranch(t, "main"), testTime)
+
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Equal(t, "main", project.DefaultBranch())
+	assert.Empty(t, project.Events())
+}
+
+func TestFollowDefaultBranchRejectsAZeroBranch(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	changed, err := project.FollowDefaultBranch(valueobjects.Branch{}, testTime)
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.False(t, changed)
+	assert.Equal(t, "main", project.DefaultBranch())
+	assert.Empty(t, project.Events())
+}

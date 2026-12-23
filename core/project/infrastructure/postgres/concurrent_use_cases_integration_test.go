@@ -63,3 +63,24 @@ func TestConcurrentUseCasesOnTheSameProjectKeepBothChanges(t *testing.T) {
 		assert.Len(t, found.Languages(), 2, "round %d: the language change survives", round)
 	}
 }
+
+func TestUpdateLanguagesStoresARepeatedLanguageOnce(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	handler := updatelanguages.NewHandler(repo)
+
+	created, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "repeated"), projecttest.Name(t, "Repeated"), projecttest.TargetPattern(t, "//r/..."))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, created))
+	command, err := updatelanguages.NewCommand(testTenantID.String(), created.ID().String(), []string{"go", "Go"})
+	require.NoError(t, err)
+
+	_, err = handler.Execute(ctx, command)
+	require.NoError(t, err)
+
+	found, err := repo.FindByID(ctx, testTenantID, created.ID())
+	require.NoError(t, err)
+	require.Len(t, found.Languages(), 1)
+	assert.Equal(t, "go", found.Languages()[0].String())
+}

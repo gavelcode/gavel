@@ -8,11 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
@@ -180,7 +182,8 @@ func TestCoreProjectRepoDuplicateKeyConflict(t *testing.T) {
 	require.NoError(t, err)
 
 	err = repo.Save(ctx, p2)
-	assert.Error(t, err)
+	require.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
 }
 
 func TestCoreProjectRepoSaveReturnsErrorOnCancelledContext(t *testing.T) {
@@ -690,4 +693,71 @@ func TestCoreProjectRepoRetryAfterConflictKeepsBothChanges(t *testing.T) {
 	assert.Len(t, found.GatePolicy().Rules(), 1)
 	assert.Len(t, found.Languages(), 1)
 	assert.Equal(t, 3, found.Version())
+}
+
+func TestCoreProjectRepoKeepsRuleConditions(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+
+	policy := mustPolicy(t,
+		mustRule(t, "coverage", gatepolicy.StrategyMinPercentage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80), gatepolicy.WithMinDelta(0)),
+		mustRule(t, "code_quality", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(3)),
+		mustRule(t, "sast", gatepolicy.StrategyZeroTolerance),
+	)
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "conditions"), projecttest.Name(t, "Conditions"), projecttest.TargetPattern(t, "//c/..."))
+	require.NoError(t, err)
+	project.EnforceGate(policy, time.Now().UTC())
+	require.NoError(t, repo.Save(ctx, project))
+
+	found, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+
+	assert.True(t, policy.Equal(found.GatePolicy()))
+	rules := found.GatePolicy().Rules()
+	require.NotNil(t, rules[0].MinDelta())
+	assert.Equal(t, 0.0, *rules[0].MinDelta())
+	assert.Nil(t, rules[0].MinResolved())
+	require.NotNil(t, rules[1].MinResolved())
+	assert.Equal(t, 3, *rules[1].MinResolved())
+	assert.Nil(t, rules[2].MinResolved())
+	assert.Nil(t, rules[2].MinDelta())
+}
+
+func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	handler := updatequalitygate.NewHandler(repo)
+
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "idempotent"), projecttest.Name(t, "Idempotent"), projecttest.TargetPattern(t, "//i/..."))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+
+	minResolved := 2
+	minDelta := 0.0
+	command, err := updatequalitygate.NewCommand(testTenantID.String(), project.ID().String(), updatequalitygate.Input{
+		Rules: []updatequalitygate.RuleInput{
+			{
+				Subtype:  "coverage",
+				Strategy: updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeMinPercentage, MinPercentage: &updatequalitygate.MinPercentage{Min: 80}},
+				MinDelta: &minDelta,
+			},
+			{
+				Subtype:     "code_quality",
+				Strategy:    updatequalitygate.StrategyInput{Type: updatequalitygate.StrategyTypeZeroTolerance},
+				MinResolved: &minResolved,
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	first, err := handler.Execute(ctx, command)
+	require.NoError(t, err)
+	second, err := handler.Execute(ctx, command)
+	require.NoError(t, err)
+
+	assert.True(t, first.Changed)
+	assert.False(t, second.Changed)
 }

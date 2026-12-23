@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "valueobjects",
     srcs = [
+        "branch.go",
         "bridge.go",
         "errors.go",
         "key.go",
@@ -24,6 +25,7 @@ go_library(
 go_test(
     name = "valueobjects_test",
     srcs = [
+        "branch_test.go",
         "bridge_test.go",
         "key_test.go",
         "name_test.go",

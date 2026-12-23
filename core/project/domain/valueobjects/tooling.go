@@ -31,7 +31,7 @@ func NewTooling(languages []language.Language, selection map[string][]string, br
 		}
 	}
 	return Tooling{
-		languages: slices.Clone(languages),
+		languages: distinctLanguages(languages),
 		selection: copySelection(selection),
 		bridges:   slices.Clone(bridges),
 	}, nil
@@ -39,7 +39,7 @@ func NewTooling(languages []language.Language, selection map[string][]string, br
 
 func (tooling Tooling) ForLanguages(languages []language.Language) Tooling {
 	return Tooling{
-		languages: slices.Clone(languages),
+		languages: distinctLanguages(languages),
 		selection: copySelection(tooling.selection),
 		bridges:   slices.Clone(tooling.bridges),
 	}
@@ -64,4 +64,14 @@ func copySelection(selection map[string][]string) map[string][]string {
 		copied[languageName] = slices.Clone(tools)
 	}
 	return copied
+}
+
+func distinctLanguages(languages []language.Language) []language.Language {
+	distinct := make([]language.Language, 0, len(languages))
+	for _, candidate := range languages {
+		if !slices.ContainsFunc(distinct, candidate.Equal) {
+			distinct = append(distinct, candidate)
+		}
+	}
+	return distinct
 }

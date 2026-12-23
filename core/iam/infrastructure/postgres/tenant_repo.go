@@ -40,7 +40,7 @@ func (r *TenantRepo) Save(ctx context.Context, tenant tenantagg.Tenant) error {
 		tenant.CreatedAt(),
 	)
 	if err != nil {
-		if isUniqueViolation(err, "iam_tenants_slug_key") {
+		if database.IsUniqueViolation(err, "iam_tenants_slug_key") {
 			return fmt.Errorf("%w: %s", tenantagg.ErrSlugTaken, tenant.Slug())
 		}
 		return fmt.Errorf("save tenant: %w", err)

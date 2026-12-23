@@ -2,7 +2,6 @@ package aggregates
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,7 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/event"
 )
 
-const defaultBranch = "main"
+const initialDefaultBranch = "main"
 
 type Project struct {
 	id                 valueobjects.ProjectID
@@ -24,7 +23,7 @@ type Project struct {
 	name               valueobjects.Name
 	scope              valueobjects.Scope
 	tooling            valueobjects.Tooling
-	defaultBranch      string
+	defaultBranch      valueobjects.Branch
 	gatePolicy         gatepolicy.Policy
 	architecturePolicy *archpolicy.Policy
 	version            int
@@ -45,13 +44,17 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 	if err != nil {
 		return Project{}, err
 	}
+	branch, err := valueobjects.NewBranch(initialDefaultBranch)
+	if err != nil {
+		return Project{}, fmt.Errorf("default branch: %w", err)
+	}
 	return Project{
 		id:            valueobjects.NewProjectID(uuid.New()),
 		tenantID:      tenantID,
 		key:           key,
 		name:          name,
 		scope:         scope,
-		defaultBranch: defaultBranch,
+		defaultBranch: branch,
 	}, nil
 }
 
@@ -73,8 +76,9 @@ func ReconstituteProject(
 	if scope.Pattern().IsZero() {
 		return Project{}, fmt.Errorf("%w: scope must have a target pattern", valueobjects.ErrInvalidProject)
 	}
-	if strings.TrimSpace(branch) == "" {
-		return Project{}, fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)
+	branchVO, err := valueobjects.NewBranch(branch)
+	if err != nil {
+		return Project{}, fmt.Errorf("default branch: %w", err)
 	}
 	if version < 1 {
 		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
@@ -86,7 +90,7 @@ func ReconstituteProject(
 		name:               nameVO,
 		scope:              scope,
 		tooling:            tooling,
-		defaultBranch:      branch,
+		defaultBranch:      branchVO,
 		gatePolicy:         gatePolicy,
 		architecturePolicy: architecturePolicy,
 		version:            version,
@@ -129,6 +133,18 @@ func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bo
 	p.gatePolicy = policy
 	p.events = append(p.events, NewQualityGateUpdated(p.id, occurredAt))
 	return true
+}
+
+func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt time.Time) (bool, error) {
+	if branch.IsZero() {
+		return false, fmt.Errorf("%w: branch must not be empty", valueobjects.ErrInvalidProject)
+	}
+	if p.defaultBranch.Equal(branch) {
+		return false, nil
+	}
+	p.defaultBranch = branch
+	p.events = append(p.events, NewDefaultBranchChanged(p.id, occurredAt))
+	return true, nil
 }
 
 func (p *Project) EnforceArchitecture(policy archpolicy.Policy, occurredAt time.Time) {
@@ -176,7 +192,7 @@ func (p Project) Name() string {
 }
 
 func (p Project) DefaultBranch() string {
-	return p.defaultBranch
+	return p.defaultBranch.String()
 }
 
 func (p Project) GatePolicy() gatepolicy.Policy {

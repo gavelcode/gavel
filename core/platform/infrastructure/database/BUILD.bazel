@@ -9,6 +9,7 @@ go_library(
         "db.go",
         "querier.go",
         "tx.go",
+        "unique_violation.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -19,10 +20,12 @@ go_library(
         "migrations/00006_tenant_scoped_uniqueness.sql",
         "migrations/00007_baseline_aggregate.sql",
         "migrations/00008_project_version.sql",
+        "migrations/00009_gate_rule_conditions.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
     deps = [
+        "@com_github_jackc_pgx_v5//pgconn",
         "@com_github_jackc_pgx_v5//stdlib",
         "@com_github_pressly_goose_v3//:goose",
         "@com_github_pressly_goose_v3//lock",
@@ -37,6 +40,7 @@ go_test(
         "escape_test.go",
         "migration_data_integration_test.go",
         "seed_integration_test.go",
+        "unique_violation_test.go",
     ],
     embedsrcs = [
         "migrations/00001_bootstrap.sql",
@@ -47,6 +51,7 @@ go_test(
         "migrations/00006_tenant_scoped_uniqueness.sql",
         "migrations/00007_baseline_aggregate.sql",
         "migrations/00008_project_version.sql",
+        "migrations/00009_gate_rule_conditions.sql",
     ],
     deps = [
         ":database",
@@ -60,6 +65,7 @@ go_test(
         "//core/platform/infrastructure/database/testkit",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgconn",
         "@com_github_pressly_goose_v3//:goose",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

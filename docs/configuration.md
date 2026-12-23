@@ -28,6 +28,7 @@ Defines the workspace name, projects, quality gate rules, and server connection.
 
 ```yaml
 name: <string>                              # workspace name (required)
+default_branch: <string>                    # branch that baselines and changed lines compare against (optional, default "main")
 bazel_config: [<string>]                    # bazel --config(s) to activate for analysis (optional)
 
 projects:                                    # list of projects (required, at least one)

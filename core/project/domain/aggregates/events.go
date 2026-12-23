@@ -13,6 +13,7 @@ const (
 	EventNameTargetPatternUpdated      = "project.target_pattern_updated"
 	EventNameScopeUpdated              = "project.scope_updated"
 	EventNameToolingUpdated            = "project.tooling_updated"
+	EventNameDefaultBranchChanged      = "project.default_branch_changed"
 )
 
 type QualityGateUpdated struct {
@@ -92,3 +93,16 @@ func NewArchitecturePolicyUpdated(projectID valueobjects.ProjectID, occurredAt t
 func (e ArchitecturePolicyUpdated) EventName() string                 { return EventNameArchitecturePolicyUpdated }
 func (e ArchitecturePolicyUpdated) OccurredAt() time.Time             { return e.occurredAt }
 func (e ArchitecturePolicyUpdated) ProjectID() valueobjects.ProjectID { return e.projectID }
+
+type DefaultBranchChanged struct {
+	projectID  valueobjects.ProjectID
+	occurredAt time.Time
+}
+
+func NewDefaultBranchChanged(projectID valueobjects.ProjectID, occurredAt time.Time) DefaultBranchChanged {
+	return DefaultBranchChanged{projectID: projectID, occurredAt: occurredAt}
+}
+
+func (e DefaultBranchChanged) EventName() string                 { return EventNameDefaultBranchChanged }
+func (e DefaultBranchChanged) OccurredAt() time.Time             { return e.occurredAt }
+func (e DefaultBranchChanged) ProjectID() valueobjects.ProjectID { return e.projectID }

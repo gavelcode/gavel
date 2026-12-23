@@ -240,6 +240,7 @@ components:
           type: string
         target_pattern:
           type: string
+          description: Bazel target pattern of the project. Defaults to `//...`, the whole repository.
 
     CreatedProject:
       type: object

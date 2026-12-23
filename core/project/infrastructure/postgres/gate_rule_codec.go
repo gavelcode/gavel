@@ -37,24 +37,36 @@ func serializeRule(rule gatepolicy.Rule) (string, string, error) {
 	return rule.Strategy(), string(params), nil
 }
 
-func deserializeRule(subtype, strategyType, paramsJSON string) (gatepolicy.Rule, error) {
+func deserializeRule(subtype, strategyType, paramsJSON string, conditions ...gatepolicy.RuleOption) (gatepolicy.Rule, error) {
+	params, err := strategyOptions(strategyType, paramsJSON)
+	if err != nil {
+		return gatepolicy.Rule{}, fmt.Errorf("unmarshal %s params: %w", strategyType, err)
+	}
+	rule, err := gatepolicy.NewRule(subtype, strategyType, append(params, conditions...)...)
+	if err != nil {
+		return gatepolicy.Rule{}, fmt.Errorf("new rule: %w", err)
+	}
+	return rule, nil
+}
+
+func strategyOptions(strategyType, paramsJSON string) ([]gatepolicy.RuleOption, error) {
 	switch strategyType {
 	case gatepolicy.StrategyZeroTolerance:
-		return gatepolicy.NewRule(subtype, strategyType)
+		return nil, nil
 	case gatepolicy.StrategyForbiddenList:
 		var params forbiddenParams
 		if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-			return gatepolicy.Rule{}, fmt.Errorf("unmarshal %s params: %w", strategyType, err)
+			return nil, fmt.Errorf("forbidden list: %w", err)
 		}
-		return gatepolicy.NewRule(subtype, strategyType, gatepolicy.WithForbidden(params.Forbidden))
+		return []gatepolicy.RuleOption{gatepolicy.WithForbidden(params.Forbidden)}, nil
 	}
 	var thresholds map[string]float64
 	if err := json.Unmarshal([]byte(paramsJSON), &thresholds); err != nil {
-		return gatepolicy.Rule{}, fmt.Errorf("unmarshal %s params: %w", strategyType, err)
+		return nil, fmt.Errorf("thresholds: %w", err)
 	}
 	opts := make([]gatepolicy.RuleOption, 0, len(thresholds))
 	for name, value := range thresholds {
 		opts = append(opts, gatepolicy.WithThreshold(name, value))
 	}
-	return gatepolicy.NewRule(subtype, strategyType, opts...)
+	return opts, nil
 }

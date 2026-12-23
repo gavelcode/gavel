@@ -67,6 +67,9 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {
+		if database.IsUniqueViolation(err, "projects_tenant_key_key") {
+			return fmt.Errorf("%w: %s", aggregates.ErrDuplicateProjectKey, project.Key())
+		}
 		return fmt.Errorf("upsert project: %w", err)
 	}
 	affected, err := result.RowsAffected()
@@ -109,10 +112,10 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 		}
 		_, err = transaction.ExecContext(ctx, `
 			INSERT INTO project_quality_gate_rules
-			    (project_id, subtype, strategy_type, strategy_params, sort_order)
-			VALUES (?, ?, ?, ?, ?)
+			    (project_id, subtype, strategy_type, strategy_params, sort_order, min_resolved, min_delta)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 		`, project.ID().UUID(), rule.Subtype(),
-			strategyType, strategyParams, sortOrder)
+			strategyType, strategyParams, sortOrder, rule.MinResolved(), rule.MinDelta())
 		if err != nil {
 			return err
 		}
@@ -201,7 +204,7 @@ func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]
 
 func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatepolicy.Policy, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT subtype, strategy_type, strategy_params
+		SELECT subtype, strategy_type, strategy_params, min_resolved, min_delta
 		FROM project_quality_gate_rules
 		WHERE project_id = ? ORDER BY sort_order
 	`, projectID)
@@ -213,10 +216,19 @@ func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (g
 	var rules []gatepolicy.Rule
 	for rows.Next() {
 		var subtype, strategyType, strategyParams string
-		if err := rows.Scan(&subtype, &strategyType, &strategyParams); err != nil {
+		var minResolved sql.NullInt64
+		var minDelta sql.NullFloat64
+		if err := rows.Scan(&subtype, &strategyType, &strategyParams, &minResolved, &minDelta); err != nil {
 			return gatepolicy.Policy{}, err
 		}
-		rule, err := deserializeRule(subtype, strategyType, strategyParams)
+		var conditions []gatepolicy.RuleOption
+		if minResolved.Valid {
+			conditions = append(conditions, gatepolicy.WithMinResolved(int(minResolved.Int64)))
+		}
+		if minDelta.Valid {
+			conditions = append(conditions, gatepolicy.WithMinDelta(minDelta.Float64))
+		}
+		rule, err := deserializeRule(subtype, strategyType, strategyParams, conditions...)
 		if err != nil {
 			return gatepolicy.Policy{}, fmt.Errorf("deserialize strategy %q: %w", strategyType, err)
 		}

@@ -1,22 +1,20 @@
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import * as casefileApi from "@/entities/casefile/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 import { timeAgo } from "@/shared/lib/format";
-
-const PAGE_SIZE = 50;
 
 export function CaseFilesTab() {
   const { name } = useParams<{ name: string }>();
-  const { data, isLoading } = useQuery({
-    queryKey: ["gavelspace-casefiles", name],
-    queryFn: () => casefileApi.listCaseFiles({ limit: PAGE_SIZE, gavelspace: name }),
-    enabled: !!name,
-  });
-
-  const casefiles = data?.items ?? [];
+  const { items: casefiles, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } =
+    usePagedList({
+      queryKey: ["gavelspace-casefiles", name],
+      fetchPage: (cursor) => casefileApi.listCaseFiles({ gavelspace: name, cursor }),
+      enabled: !!name,
+    });
 
   return (
     <div data-testid="gs-tab-case-files">
@@ -70,6 +68,13 @@ export function CaseFilesTab() {
               </tbody>
             </table>
           )}
+          <LoadMore
+            shown={casefiles.length}
+            hasMore={hasMore}
+            onLoadMore={loadMore}
+            isLoading={isLoadingMore}
+            failed={loadMoreFailed}
+          />
         </CardContent>
       </Card>
     </div>

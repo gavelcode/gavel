@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { renderApp } from "@/test/render";
-import "@/test/msw-server";
+import { server } from "@/test/msw-server";
+import { pagedHandler, wirePleadings } from "@/test/paged-handler";
 import { GavelspaceDetailPage } from "../gavelspace-detail";
 import { PRChecksTab } from "./pr-checks";
 
@@ -36,5 +37,21 @@ describe("PRChecksTab (Phase 12)", () => {
     const prTitle = await screen.findByText(/posting pipeline/i);
     await user.click(prTitle.closest("[role='link']")!);
     expect(screen.getByTestId("pr-detail-stub")).toBeInTheDocument();
+  });
+});
+
+describe("PRChecksTab — pagination", () => {
+  it("reads the list to the end with Load more", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/pleadings", wirePleadings(120)));
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    await screen.findByText("Pull request 1");
+    expect(screen.getAllByText(/^Pull request \d+$/)).toHaveLength(50);
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByText(/^Pull request \d+$/)).toHaveLength(100));
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByText(/^Pull request \d+$/)).toHaveLength(120));
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });

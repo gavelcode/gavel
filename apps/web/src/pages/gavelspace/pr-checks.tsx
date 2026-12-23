@@ -1,10 +1,11 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import type { Pleading } from "@/entities/pleading/model";
 import * as pleadingApi from "@/entities/pleading/api";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 
 function gateStatus(pr: Pleading): "pass" | "fail" | "none" {
   if (!pr.gateResult) return "none";
@@ -24,9 +25,9 @@ function GateStatusBadge({ pr }: { pr: Pleading }) {
 export function PRChecksTab() {
   const { name } = useParams<{ name: string }>();
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
+  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspace-prs", name],
-    queryFn: () => pleadingApi.listPleadings({ limit: 20, gavelspace: name }),
+    fetchPage: (cursor) => pleadingApi.listPleadings({ gavelspace: name, cursor }),
     enabled: !!name,
   });
 
@@ -39,11 +40,11 @@ export function PRChecksTab() {
           ))}
         </div>
       )}
-      {data && data.items.length === 0 && (
+      {!isLoading && items.length === 0 && (
         <p className="text-sm text-muted-foreground">No pull requests found.</p>
       )}
       <div className="space-y-3">
-        {data?.items.map((pr) => (
+        {items.map((pr) => (
           <Card
             key={pr.id}
             className="cursor-pointer p-4 transition-colors duration-fast hover:bg-muted/50"
@@ -84,6 +85,13 @@ export function PRChecksTab() {
           </Card>
         ))}
       </div>
+      <LoadMore
+        shown={items.length}
+        hasMore={hasMore}
+        onLoadMore={loadMore}
+        isLoading={isLoadingMore}
+        failed={loadMoreFailed}
+      />
     </div>
   );
 }

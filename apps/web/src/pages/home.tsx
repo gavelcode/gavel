@@ -1,16 +1,17 @@
 import { Navigate, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import * as gsApi from "@/entities/gavelspace/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Card } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
 import { Spinner } from "@/shared/ui/spinner";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
+  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
-    queryFn: () => gsApi.listGavelspaces(),
+    fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
   });
 
   if (isLoading) {
@@ -22,9 +23,7 @@ export function HomePage() {
     );
   }
 
-  const items = data?.items ?? [];
-
-  if (items.length === 1) {
+  if (items.length === 1 && !hasMore) {
     return <Navigate to={`/gavelspaces/${encodeURIComponent(items[0].name)}`} replace />;
   }
 
@@ -68,6 +67,13 @@ export function HomePage() {
             </Card>
           ))}
         </div>
+        <LoadMore
+          shown={items.length}
+          hasMore={hasMore}
+          onLoadMore={loadMore}
+          isLoading={isLoadingMore}
+          failed={loadMoreFailed}
+        />
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
-import { screen } from "@testing-library/react";
-import "@/test/msw-server";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { server } from "@/test/msw-server";
+import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { ProjectDetailPage } from "./project-detail";
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -70,5 +72,23 @@ describe("Project Detail", () => {
     const casefileLinks = screen.getAllByRole("link");
     const casefileLink = casefileLinks.find((l) => l.getAttribute("href")?.startsWith("/casefiles/"));
     expect(casefileLink).toBeDefined();
+  });
+});
+
+describe("Project Detail — findings", () => {
+  it("titles the list with the project total and reads it to the end", async () => {
+    const user = userEvent.setup();
+    server.use(pagedHandler("/api/v1/findings", wireFindings(120)));
+    renderDetailPage();
+
+    expect(await screen.findByText("Findings (12)")).toBeInTheDocument();
+    await screen.findByText("message 0");
+    expect(screen.getAllByText(/^message \d+$/)).toHaveLength(50);
+
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByText(/^message \d+$/)).toHaveLength(100));
+    await user.click(screen.getByRole("button", { name: /load more/i }));
+    await waitFor(() => expect(screen.getAllByText(/^message \d+$/)).toHaveLength(120));
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });

@@ -1,17 +1,18 @@
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import * as gsApi from "@/entities/gavelspace/api";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
 import { EmptyState } from "@/shared/ui/empty-state";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 
 export function GavelspacesPage() {
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
+  const { items, isLoading, hasMore, loadMore, isLoadingMore, loadMoreFailed } = usePagedList({
     queryKey: ["gavelspaces"],
-    queryFn: () => gsApi.listGavelspaces(),
+    fetchPage: (cursor) => gsApi.listGavelspaces({ cursor }),
   });
 
   return (
@@ -25,11 +26,11 @@ export function GavelspacesPage() {
             ))}
           </div>
         )}
-        {data && data.items.length === 0 && (
+        {!isLoading && items.length === 0 && (
           <EmptyState title="No gavelspaces found" />
         )}
         <div className="space-y-3">
-          {data?.items.map((gs) => (
+          {items.map((gs) => (
             <Card
               key={gs.name}
               className="cursor-pointer p-4 transition-colors duration-fast hover:bg-muted/50"
@@ -50,6 +51,13 @@ export function GavelspacesPage() {
             </Card>
           ))}
         </div>
+        <LoadMore
+          shown={items.length}
+          hasMore={hasMore}
+          onLoadMore={loadMore}
+          isLoading={isLoadingMore}
+          failed={loadMoreFailed}
+        />
       </div>
     </div>
   );

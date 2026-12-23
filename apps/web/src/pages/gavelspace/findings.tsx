@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import type { Finding, FindingFilters, Severity as SeverityType } from "@/entities/finding/model";
 import * as findingApi from "@/entities/finding/api";
 import { Badge } from "@/shared/ui/badge";
@@ -8,6 +7,8 @@ import { Severity } from "@/shared/ui/severity";
 import { Card } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 import { cn } from "@/shared/lib/utils";
 
 const SEVERITY_OPTIONS: SeverityType[] = ["error", "warning", "note"];
@@ -92,13 +93,18 @@ export function FindingsTab() {
 
   const effectiveFilters: FindingFilters = { ...filters, gavelspace: name };
 
-  const { data, isLoading } = useQuery({
+  const {
+    items: findings,
+    isLoading,
+    hasMore,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+  } = usePagedList({
     queryKey: ["gavelspace-findings", name, filters],
-    queryFn: () => findingApi.listGlobalFindings(effectiveFilters),
+    fetchPage: (cursor) => findingApi.listGlobalFindings(effectiveFilters, { cursor }),
     enabled: !!name,
   });
-
-  const findings = data?.items ?? [];
   const selected =
     findings.find((f) => f.fingerprint === selectedFingerprint) ?? findings[0] ?? null;
 
@@ -149,7 +155,7 @@ export function FindingsTab() {
             }
           />
           <div className="text-xs text-muted-foreground" data-testid="finding-count">
-            {findings.length} findings
+            {findings.length}{hasMore ? "+" : ""} findings
           </div>
         </div>
         <div className="flex-1 overflow-auto">
@@ -168,6 +174,13 @@ export function FindingsTab() {
               />
             ))
           )}
+          <LoadMore
+            shown={findings.length}
+            hasMore={hasMore}
+            onLoadMore={loadMore}
+            isLoading={isLoadingMore}
+            failed={loadMoreFailed}
+          />
         </div>
       </div>
 

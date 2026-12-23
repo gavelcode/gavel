@@ -12,6 +12,8 @@ import { Skeleton, SkeletonText } from "@/shared/ui/skeleton";
 import { timeAgo } from "@/shared/lib/format";
 import { GitBranch } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import { LoadMore } from "@/shared/ui/load-more";
+import { usePagedList } from "@/shared/lib/use-paged-list";
 import {
   BarChart,
   Bar,
@@ -45,9 +47,15 @@ export function ProjectDetailPage() {
     enabled: !!project,
   });
 
-  const { data: findingsData } = useQuery({
+  const {
+    items: findings,
+    hasMore,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+  } = usePagedList({
     queryKey: ["findings", { projectId: key }],
-    queryFn: () => findingApi.listGlobalFindings({ projectId: project!.id }),
+    fetchPage: (cursor) => findingApi.listGlobalFindings({ projectId: project!.id }, { cursor }),
     enabled: !!project,
   });
 
@@ -78,7 +86,6 @@ export function ProjectDetailPage() {
   }
 
   const casefiles = casefilesData?.items ?? [];
-  const findings = findingsData?.items ?? [];
   const trendCasefiles = trendData?.items ?? [];
 
   const coverageTrend = [...trendCasefiles]
@@ -251,7 +258,7 @@ export function ProjectDetailPage() {
 
         <Card className="p-4">
           <div className="mb-3.5 text-label font-medium">
-            Findings ({findings.length})
+            Findings ({project.totalFindings})
           </div>
           {findings.length === 0 ? (
             <p className="text-xs text-muted-foreground">No findings</p>
@@ -279,6 +286,13 @@ export function ProjectDetailPage() {
               ))}
             </div>
           )}
+          <LoadMore
+            shown={findings.length}
+            hasMore={hasMore}
+            onLoadMore={loadMore}
+            isLoading={isLoadingMore}
+            failed={loadMoreFailed}
+          />
         </Card>
       </div>
     </div>

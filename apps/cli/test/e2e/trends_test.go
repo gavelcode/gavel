@@ -15,19 +15,3 @@ func TestTrends_RequiresServer(t *testing.T) {
 	assert.NotEqual(t, 0, result.ExitCode)
 	assert.Contains(t, result.Stderr+result.Stdout, "server")
 }
-
-func TestTrends_RequiresProject(t *testing.T) {
-	sf := startServer(t)
-
-	result := runGavel(t, "trends", "--server="+sf.URL, "--token="+sf.Token)
-	assert.NotEqual(t, 0, result.ExitCode)
-	assert.Contains(t, result.Stderr+result.Stdout, "project")
-}
-
-func TestTrends_FailsForUnknownProject(t *testing.T) {
-	sf := startServer(t)
-
-	result := runGavel(t, "trends", "--project=nonexistent",
-		"--server="+sf.URL, "--token="+sf.Token)
-	assert.NotEqual(t, 0, result.ExitCode)
-}

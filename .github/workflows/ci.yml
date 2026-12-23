@@ -195,3 +195,58 @@ jobs:
             | ($probe | length == 1) and ($probe[0].is_new == true) and ($probe[0].covered_lines == 0)' result.json > /dev/null \
             || fail "coverage delta not reproducible (expected baseline_probe.go new and fully uncovered)"
           echo "new-vs-baseline delta reproduced: 4 new findings, 1 new arch violation, 1 new uncovered file"
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26"
+
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/bazel
+          key: bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            bazel-dogfood-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}-
+            bazel-dogfood-${{ runner.os }}-
+
+      - name: Install Bazelisk
+        run: |
+          sudo curl -fsSL -o /usr/local/bin/bazel \
+            https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+          sudo chmod +x /usr/local/bin/bazel
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install pnpm
+        run: npm install -g pnpm@9.15.4
+
+      - name: Install web deps
+        run: cd apps/web && pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: cd apps/web && pnpm exec playwright install --with-deps chromium
+
+      - name: CLI end-to-end suite
+        run: make e2e-cli
+
+      - name: Server end-to-end suite
+        run: make e2e-server
+
+      - name: Web end-to-end suite
+        run: make e2e-web
+
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: apps/web/test-results
+          if-no-files-found: ignore

@@ -34,12 +34,12 @@ else
     -e POSTGRES_PASSWORD="$PG_PASS" \
     -e POSTGRES_DB="$PG_DB" \
     -p "${PG_PORT}:5432" \
-    postgres:16-alpine
+    docker.io/library/postgres:16-alpine
 fi
 
 echo "Waiting for PostgreSQL..." >&2
 for i in $(seq 1 30); do
-  if podman exec "$PG_CONTAINER" pg_isready -U "$PG_USER" &>/dev/null; then
+  if podman exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U "$PG_USER" &>/dev/null; then
     break
   fi
   if [[ $i -eq 30 ]]; then

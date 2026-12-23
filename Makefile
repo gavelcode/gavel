@@ -8,7 +8,7 @@ V1_BUNDLE := /tmp/gavel-openapi-bundled.yaml
 
 CATALOG_DST := core/platform/infrastructure/bazel/catalog/catalog.yaml
 
-.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check e2e release
+.PHONY: openapi-bundle openapi-gen openapi-gen-ts openapi-check clispec-gen clispec-check catalog-sync catalog-check e2e e2e-web e2e-server e2e-cli release
 
 openapi-bundle:
 	cd apps/web && npx redocly bundle ../../$(V1_SPEC) -o $(V1_BUNDLE)
@@ -40,9 +40,17 @@ catalog-check: catalog-sync
 	@git diff --exit-code -- $(CATALOG_DST) \
 		|| (echo "catalog drift detected: run 'make catalog-sync' and commit"; exit 1)
 
-e2e:
+e2e: e2e-cli e2e-server e2e-web
+
+e2e-web:
 	bazel build //apps/server/cmd/gavel-server
 	cd apps/web && npx playwright test
+
+e2e-server:
+	bash apps/server/test/e2e/run.sh
+
+e2e-cli:
+	bash apps/cli/test/e2e/run.sh
 
 release:
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=X.Y.Z"; exit 1; }

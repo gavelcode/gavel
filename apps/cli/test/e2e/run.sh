@@ -3,20 +3,24 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 
-git checkout -- apps/cli/test/e2e/BUILD.bazel 2>/dev/null || true
+dirty="$(git status --porcelain -- .gavel BUILD.bazel examples/go-repo)"
+if [ -n "$dirty" ]; then
+  echo "refusing to run: the suite runs git checkout and git clean on .gavel, BUILD.bazel and examples/go-repo, which have uncommitted changes:" >&2
+  echo "$dirty" >&2
+  exit 1
+fi
 
-echo "Building gavel binary and test binary..."
-bazel build //apps/cli/cmd/gavel //apps/cli/test/e2e:e2e_test 2>&1 | tail -3
+bazel build //apps/cli/cmd/gavel
 
-GAVEL_BINARY="$(pwd)/$(bazel cquery //apps/cli/cmd/gavel --output=files 2>/dev/null | tail -1)"
-TEST_BINARY="$(pwd)/$(bazel cquery //apps/cli/test/e2e:e2e_test --output=files 2>/dev/null | tail -1)"
-
-echo "Gavel binary: $GAVEL_BINARY"
-echo "Test binary:  $TEST_BINARY"
-echo "Running E2E tests..."
-echo ""
-
-export GAVEL_BINARY
+export GAVEL_BINARY="$(pwd)/$(bazel cquery //apps/cli/cmd/gavel --output=files 2>/dev/null | tail -1)"
 export BUILD_WORKSPACE_DIRECTORY="$(pwd)"
 
-exec "$TEST_BINARY" -test.v -test.timeout=900s "$@"
+output="$(mktemp)"
+trap 'rm -f "$output"' EXIT
+
+go test -tags e2e -count=1 -v -timeout 900s "$@" ./apps/cli/test/e2e/ | tee "$output"
+
+if grep -q -- '--- SKIP' "$output"; then
+  echo "FAIL: tests were skipped" >&2
+  exit 1
+fi

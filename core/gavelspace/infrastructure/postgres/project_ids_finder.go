@@ -7,7 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
-func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) ([]string, error) {
+func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) (ids []string, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT project_id FROM gavelspace_projects
 		WHERE gavelspace_name = ? AND tenant_id = ?
@@ -16,15 +16,21 @@ func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.Ten
 	if err != nil {
 		return nil, fmt.Errorf("list project ids of gavelspace: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close project ids of gavelspace: %w", closeErr)
+		}
+	}()
 
-	var ids []string
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		if scanErr := rows.Scan(&id); scanErr != nil {
+			return nil, fmt.Errorf("scan project id: %w", scanErr)
 		}
 		ids = append(ids, id)
 	}
-	return ids, rows.Err()
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, fmt.Errorf("read project ids: %w", rowsErr)
+	}
+	return ids, nil
 }

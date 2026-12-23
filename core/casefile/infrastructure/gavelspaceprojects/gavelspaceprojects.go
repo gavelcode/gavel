@@ -33,7 +33,7 @@ func (r *Resolver) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, g
 	}
 	result, err := r.projectIDs.Execute(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("project ids of gavelspace: %w", err)
 	}
 	return result.ProjectIDs, nil
 }

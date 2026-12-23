@@ -34,7 +34,11 @@ func (h *Handler) ListByFile(ctx context.Context, tenantID, caseFileID, filePath
 	}
 	views, err := h.finder.ListByFile(ctx, tenantID, caseFileID, filePath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list findings of file: %w", err)
 	}
-	return listfindings.NameProjects(ctx, h.keys, tenantUUID, views)
+	named, err := listfindings.NameProjects(ctx, h.keys, tenantUUID, views)
+	if err != nil {
+		return nil, fmt.Errorf("name projects of findings: %w", err)
+	}
+	return named, nil
 }

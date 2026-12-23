@@ -73,11 +73,11 @@ func TestListByFilePropagatesFailures(t *testing.T) {
 	boom := errors.New("down")
 
 	_, err := listfindingsbyfile.NewHandler(&fakeFinder{err: boom}, &fakeKeys{}).ListByFile(context.Background(), testTenant, "cf-1", "f")
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, boom)
 
 	failing := &fakeFinder{views: []listfindings.FindingView{{ProjectID: "p-1"}}}
 	_, err = listfindingsbyfile.NewHandler(failing, &fakeKeys{err: boom}).ListByFile(context.Background(), testTenant, "cf-1", "f")
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, boom)
 
 	_, err = listfindingsbyfile.NewHandler(failing, &fakeKeys{}).ListByFile(context.Background(), "not-a-tenant", "cf-1", "f")
 	require.Error(t, err)

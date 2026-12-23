@@ -62,13 +62,13 @@ func WithFileCoverage(fc []standing.FileCoverage) Option {
 }
 
 func WithReported(reported Reported) Option {
-	return func(c *Command) {
+	return func(cmd *Command) {
 		circumstance, err := circumstancesOf(reported)
 		if err != nil {
-			c.reportErr = err
+			cmd.reportErr = err
 			return
 		}
-		c.circumstance = circumstance
+		cmd.circumstance = circumstance
 	}
 }
 

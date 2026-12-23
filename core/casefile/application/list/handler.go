@@ -22,22 +22,22 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects) *Handler {
 	return &Handler{lister: lister, gavelspaces: gavelspaces}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+	tenantID, err := tenant.ParseTenantID(query.TenantID())
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
 	var inProjects []string
-	if q.Gavelspace() != "" {
-		inProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, q.Gavelspace())
+	if query.Gavelspace() != "" {
+		inProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, query.Gavelspace())
 		if err != nil {
-			return Result{}, fmt.Errorf("projects of gavelspace %s: %w", q.Gavelspace(), err)
+			return Result{}, fmt.Errorf("projects of gavelspace %s: %w", query.Gavelspace(), err)
 		}
 		if len(inProjects) == 0 {
 			return Result{}, nil
 		}
 	}
-	items, total, err := h.lister.ListByProject(ctx, tenantID, q.ProjectID(), inProjects, q.Limit(), q.Offset())
+	items, total, err := h.lister.ListByProject(ctx, tenantID, query.ProjectID(), inProjects, query.Limit(), query.Offset())
 	if err != nil {
 		return Result{}, err
 	}

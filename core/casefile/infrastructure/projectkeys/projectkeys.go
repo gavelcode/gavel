@@ -29,7 +29,7 @@ func (r *Resolver) KeysOf(ctx context.Context, tenantID tenant.TenantID, project
 	}
 	result, err := r.keys.Execute(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("keys of projects: %w", err)
 	}
 	return result.Keys, nil
 }

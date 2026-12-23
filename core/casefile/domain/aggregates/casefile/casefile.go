@@ -365,8 +365,8 @@ func filterToNewFindings(sub evidence.Subtype, fc finding.Content, compared *com
 	return content, nil
 }
 
-func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison, circumstance circumstances.Circumstances) []verdict.Ruling {
-	rules := qg.Rules()
+func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison, circumstance circumstances.Circumstances) []verdict.Ruling {
+	rules := gate.Rules()
 	rulings := make([]verdict.Ruling, 0, len(rules))
 
 	for _, rule := range rules {
@@ -375,7 +375,7 @@ func (cf *CaseFile) evaluateRules(qg qualitygate.Gate, grouped map[evidence.Subt
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
-		if qg.DemandsEvidence() && !hasEvidence {
+		if gate.DemandsEvidence() && !hasEvidence {
 			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
 			continue
 		}

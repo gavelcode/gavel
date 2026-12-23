@@ -26,19 +26,19 @@ import (
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {
-	db := setupDB(t)
+	database := setupDB(t)
 	ctx := context.Background()
-	inside := insertProjectKeyed(t, db, "inside")
-	outside := insertProjectKeyed(t, db, "outside")
+	inside := insertProjectKeyed(t, database, "inside")
+	outside := insertProjectKeyed(t, database, "outside")
 
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "mine"))
 	require.NoError(t, err)
 	ref, err := gavelspacevo.NewProjectRef(inside.ID(), projecttest.TargetPattern(t, "//inside/..."))
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
-	require.NoError(t, gspostgres.NewRepository(db).Save(ctx, gavelspace))
+	require.NoError(t, gspostgres.NewRepository(database).Save(ctx, gavelspace))
 
-	cfRepo := casefilepostgres.NewRepository(db)
+	cfRepo := casefilepostgres.NewRepository(database)
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
 		caseFile := newTestCaseFile(t, projectID, "abc123", "main")
 		require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
@@ -48,10 +48,10 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	insideCaseFile := saveCaseFileOf(inside.ID())
 	saveCaseFileOf(outside.ID())
 
-	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(db)))
-	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(db)))
-	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(db), resolver)
-	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(db), resolver, keys)
+	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
+	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
+	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver)
+	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys)
 	tenantID := testTenantID.String()
 
 	caseFilesQuery, err := casefilelist.NewQuery(tenantID, "", "mine", 10, 0)
@@ -79,7 +79,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 		assert.Equal(t, "inside", item.ProjectKey)
 	}
 
-	byFile, err := listfindingsbyfile.NewHandler(casefilepostgres.NewFindingFinder(db), keys).ListByFile(ctx, tenantID, insideCaseFile, "src/Foo.java")
+	byFile, err := listfindingsbyfile.NewHandler(casefilepostgres.NewFindingFinder(database), keys).ListByFile(ctx, tenantID, insideCaseFile, "src/Foo.java")
 	require.NoError(t, err)
 	require.Len(t, byFile, 1)
 	assert.Equal(t, "inside", byFile[0].ProjectKey)

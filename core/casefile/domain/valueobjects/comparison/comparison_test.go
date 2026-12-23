@@ -76,8 +76,8 @@ func TestViolationsAreComparedOnlyWhenTheCurrentStandingEvaluatedThem(t *testing
 	reference := standingOf(nil, standing.KnownViolations([]string{"old", "gone"}), standing.Unmeasured())
 
 	evaluated := comparison.Between(reference, standingOf(nil, standing.KnownViolations([]string{"old", "fresh"}), standing.Unmeasured()), nil)
-	violations, ok := evaluated.Violations()
-	require.True(t, ok)
+	violations, known := evaluated.Violations()
+	require.True(t, known)
 	assert.Equal(t, 1, violations.NewCount())
 	assert.Equal(t, 1, violations.ExistingCount())
 	assert.Equal(t, 1, violations.ResolvedCount())
@@ -85,8 +85,8 @@ func TestViolationsAreComparedOnlyWhenTheCurrentStandingEvaluatedThem(t *testing
 	assert.True(t, evaluated.ViolationIsNew("fresh"))
 
 	skipped := comparison.Between(reference, standingOf(nil, standing.UnknownViolations(), standing.Unmeasured()), nil)
-	_, ok = skipped.Violations()
-	assert.False(t, ok)
+	_, known = skipped.Violations()
+	assert.False(t, known)
 	assert.False(t, skipped.ViolationIsNew("fresh"))
 }
 
@@ -125,12 +125,12 @@ func TestCoverageChangeNeedsBothCoveragesMeasured(t *testing.T) {
 	}
 	unmeasured := standingOf(nil, standing.UnknownViolations(), standing.Unmeasured())
 
-	change, ok := comparison.Between(measured(60), measured(75.5), nil).CoverageChange()
-	require.True(t, ok)
+	change, comparable := comparison.Between(measured(60), measured(75.5), nil).CoverageChange()
+	require.True(t, comparable)
 	assert.InDelta(t, 15.5, change, 0.001)
 
-	_, ok = comparison.Between(unmeasured, measured(75), nil).CoverageChange()
-	assert.False(t, ok)
-	_, ok = comparison.Between(measured(60), unmeasured, nil).CoverageChange()
-	assert.False(t, ok)
+	_, comparable = comparison.Between(unmeasured, measured(75), nil).CoverageChange()
+	assert.False(t, comparable)
+	_, comparable = comparison.Between(measured(60), unmeasured, nil).CoverageChange()
+	assert.False(t, comparable)
 }

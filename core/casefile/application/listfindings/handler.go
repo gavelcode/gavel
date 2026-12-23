@@ -26,12 +26,12 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, keys ProjectKeys)
 	return &Handler{lister: lister, gavelspaces: gavelspaces, keys: keys}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+	tenantID, err := tenant.ParseTenantID(query.TenantID())
 	if err != nil {
 		return Result{}, fmt.Errorf("tenant id: %w", err)
 	}
-	filters := q.Filters()
+	filters := query.Filters()
 	if filters.Gavelspace != "" {
 		filters.ProjectIDs, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, filters.Gavelspace)
 		if err != nil {
@@ -42,7 +42,7 @@ func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
 		}
 		filters.Gavelspace = ""
 	}
-	items, total, err := h.lister.List(ctx, tenantID, filters, q.Limit(), q.Offset())
+	items, total, err := h.lister.List(ctx, tenantID, filters, query.Limit(), query.Offset())
 	if err != nil {
 		return Result{}, err
 	}

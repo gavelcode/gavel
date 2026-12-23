@@ -41,13 +41,13 @@ func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
 	return newHandlerWithDeltaWriter(cfRepo, env, nil)
 }
 
-func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, cw finalize.DeltaWriter) *finalize.Handler {
+func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, deltaWriter finalize.DeltaWriter) *finalize.Handler {
 	var opts []projectpolicy.Option
 	if env.demandsEvidence {
 		opts = append(opts, projectpolicy.DemandingEvidence())
 	}
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects), opts...)
-	return finalize.NewHandler(cfRepo, policies, env.baselines, cw)
+	return finalize.NewHandler(cfRepo, policies, env.baselines, deltaWriter)
 }
 
 func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {

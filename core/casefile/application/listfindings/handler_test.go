@@ -171,11 +171,11 @@ func TestExecutePropagatesGavelspaceAndKeyFailures(t *testing.T) {
 	withGavelspace, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "gavel"}, 10, 0)
 	require.NoError(t, err)
 	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{err: boom}, &fakeKeys{}).Execute(context.Background(), withGavelspace)
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, boom)
 
 	plain, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
 	require.NoError(t, err)
 	paged := &fakeFindingLister{items: []list.FindingView{{ProjectID: "p-1"}}, total: 1}
 	_, err = list.NewHandler(paged, &fakeGavelspaces{}, &fakeKeys{err: boom}).Execute(context.Background(), plain)
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, boom)
 }

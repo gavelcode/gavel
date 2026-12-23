@@ -254,8 +254,8 @@ func TestProjectQueryListPagesEveryProjectExactlyOnceWhenCreatedAtTies(t *testin
 }
 
 func TestProjectFinderKeysOfReturnsTheKeyOfEveryAskedProject(t *testing.T) {
-	db := setupDB(t)
-	projRepo := projectpostgres.NewRepository(db)
+	database := setupDB(t)
+	projRepo := projectpostgres.NewRepository(database)
 	ctx := context.Background()
 	alpha, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
 	require.NoError(t, err)
@@ -267,20 +267,20 @@ func TestProjectFinderKeysOfReturnsTheKeyOfEveryAskedProject(t *testing.T) {
 		require.NoError(t, projRepo.Save(ctx, project))
 	}
 
-	keys, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, testTenantID, []string{alpha.ID().String(), beta.ID().String(), mustGenerateProjectID(t).String()})
+	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, testTenantID, []string{alpha.ID().String(), beta.ID().String(), mustGenerateProjectID(t).String()})
 
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{alpha.ID().String(): "alpha", beta.ID().String(): "beta"}, keys)
 }
 
 func TestProjectFinderKeysOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
-	db := setupDB(t)
+	database := setupDB(t)
 	ctx := context.Background()
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "alpha"), projecttest.Name(t, "Alpha"), projecttest.TargetPattern(t, "//alpha/..."))
 	require.NoError(t, err)
-	require.NoError(t, projectpostgres.NewRepository(db).Save(ctx, project))
+	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
 
-	keys, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
+	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
 
 	require.NoError(t, err)
 	assert.Empty(t, keys)

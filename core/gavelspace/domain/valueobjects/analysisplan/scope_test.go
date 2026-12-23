@@ -37,7 +37,7 @@ func TestNewScopeRejectsExcludeOutsidePattern(t *testing.T) {
 	_, err := analysisplan.NewScope(pattern(t, "//core/..."), []valueobjects.TargetPattern{pattern(t, "//apps/cli/...")})
 
 	require.Error(t, err)
-	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	require.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
 	assert.Contains(t, err.Error(), `exclude "//apps/cli/..." must resolve within "//core/..."`)
 }
 
@@ -45,14 +45,14 @@ func TestNewScopeRejectsZeroPattern(t *testing.T) {
 	_, err := analysisplan.NewScope(valueobjects.TargetPattern{}, nil)
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
 }
 
 func TestNewScopeRejectsZeroExclude(t *testing.T) {
 	_, err := analysisplan.NewScope(pattern(t, "//core/..."), []valueobjects.TargetPattern{{}})
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
 }
 
 func TestScopeCopiesExcludesOnTheWayIn(t *testing.T) {

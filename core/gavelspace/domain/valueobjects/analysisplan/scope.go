@@ -15,15 +15,15 @@ type Scope struct {
 
 func NewScope(pattern valueobjects.TargetPattern, excludes []valueobjects.TargetPattern) (Scope, error) {
 	if pattern.IsZero() {
-		return Scope{}, fmt.Errorf("%w: targetPattern must not be empty", valueobjects.ErrInvalidProject)
+		return Scope{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidPlan)
 	}
 	within := strings.TrimSuffix(pattern.String(), "...")
 	for _, exclude := range excludes {
 		if exclude.IsZero() {
-			return Scope{}, fmt.Errorf("%w: exclude must not be empty", valueobjects.ErrInvalidProject)
+			return Scope{}, fmt.Errorf("%w: exclude must not be empty", ErrInvalidPlan)
 		}
 		if !strings.HasPrefix(exclude.String(), within) {
-			return Scope{}, fmt.Errorf("%w: exclude %q must resolve within %q", valueobjects.ErrInvalidProject, exclude.String(), pattern.String())
+			return Scope{}, fmt.Errorf("%w: exclude %q must resolve within %q", ErrInvalidPlan, exclude.String(), pattern.String())
 		}
 	}
 	return Scope{pattern: pattern, excludes: slices.Clone(excludes)}, nil

@@ -45,7 +45,7 @@ func mapToDomain(dto configDTO) (archpolicy.Policy, error) {
 
 	policy, err := archpolicy.NewPolicy(layers, rules, detectCycles)
 	if err != nil {
-		return archpolicy.Policy{}, fmt.Errorf("%w", err)
+		return archpolicy.Policy{}, fmt.Errorf("build policy: %w", err)
 	}
 	return policy, nil
 }

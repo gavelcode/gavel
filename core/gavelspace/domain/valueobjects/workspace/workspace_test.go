@@ -69,11 +69,11 @@ func TestNewRejectsABazelConfigNameBazelCannotTake(t *testing.T) {
 		config  string
 		message string
 	}{
-		{name: "empty", config: "", message: "bazel_config: config name must not be empty"},
-		{name: "space", config: "re mote", message: `bazel_config: invalid config name "re mote": must not contain whitespace or '='`},
-		{name: "tab", config: "re\tmote", message: "bazel_config: invalid config name \"re\\tmote\": must not contain whitespace or '='"},
-		{name: "equals", config: "a=b", message: `bazel_config: invalid config name "a=b": must not contain whitespace or '='`},
-		{name: "dash", config: "-bad", message: `bazel_config: invalid config name "-bad": must not start with '-'`},
+		{name: "empty", config: "", message: "invalid bazel config name: must not be empty"},
+		{name: "space", config: "re mote", message: `invalid bazel config name: "re mote" must not contain whitespace or '='`},
+		{name: "tab", config: "re\tmote", message: "invalid bazel config name: \"re\\tmote\" must not contain whitespace or '='"},
+		{name: "equals", config: "a=b", message: `invalid bazel config name: "a=b" must not contain whitespace or '='`},
+		{name: "dash", config: "-bad", message: `invalid bazel config name: "-bad" must not start with '-'`},
 	}
 
 	for _, testCase := range tests {

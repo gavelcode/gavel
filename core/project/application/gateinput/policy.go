@@ -43,7 +43,7 @@ func toPolicyRule(input RuleInput) (gatepolicy.Rule, error) {
 	}
 	rule, err := gatepolicy.NewRule(input.Subtype, input.Strategy.Type, opts...)
 	if err != nil {
-		return gatepolicy.Rule{}, fmt.Errorf("%w", err)
+		return gatepolicy.Rule{}, fmt.Errorf("rule %q: %w", input.Subtype, err)
 	}
 	return rule, nil
 }

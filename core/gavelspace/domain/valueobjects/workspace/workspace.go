@@ -64,13 +64,13 @@ func (w Workspace) Architecture() (archpolicy.Policy, bool) {
 
 func validateBazelConfigName(name string) error {
 	if name == "" {
-		return fmt.Errorf("%w: config name must not be empty", ErrInvalidBazelConfig)
+		return fmt.Errorf("%w: must not be empty", ErrInvalidBazelConfig)
 	}
 	if strings.ContainsAny(name, " \t\n=") {
-		return fmt.Errorf("%w: invalid config name %q: must not contain whitespace or '='", ErrInvalidBazelConfig, name)
+		return fmt.Errorf("%w: %q must not contain whitespace or '='", ErrInvalidBazelConfig, name)
 	}
 	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("%w: invalid config name %q: must not start with '-'", ErrInvalidBazelConfig, name)
+		return fmt.Errorf("%w: %q must not start with '-'", ErrInvalidBazelConfig, name)
 	}
 	return nil
 }

@@ -6,6 +6,7 @@ go_library(
         "content.go",
         "errors.go",
         "violation.go",
+        "violation_id.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture",
     visibility = ["//visibility:public"],

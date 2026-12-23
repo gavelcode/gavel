@@ -129,7 +129,7 @@ func (h *Handler) recordBaseline(
 	return false
 }
 
-func (h *Handler) reportDefaultBranch(ctx context.Context, recording services.BaselineRecording, from, defaultBranch casefilevo.Branch) {
+func (h *Handler) reportDefaultBranch(ctx context.Context, recording casefilevo.BaselineRecording, from, defaultBranch casefilevo.Branch) {
 	if err := recording.DefaultBranchFailure(); err != nil {
 		h.log.WarnContext(ctx, "default branch baseline not seeded", "error", err)
 		return

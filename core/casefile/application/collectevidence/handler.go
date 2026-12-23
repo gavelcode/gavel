@@ -14,17 +14,17 @@ import (
 )
 
 type Handler struct {
-	findings      FindingsCollector
-	coverage      CoverageCollector
-	architecture  ArchitectureCollector
-	parseFindings    *parsefind.Handler
-	parseCoverage     *parsecov.Handler
-	measureNewCode     *measurenewcode.Handler
-	changedLines  ChangedLinesSource
-	perLine       measurenewcode.PerLineParser
-	toolExecution ToolExecutionParser
-	bridges       BridgeCollector
-	batcher       Batcher
+	findings       FindingsCollector
+	coverage       CoverageCollector
+	architecture   ArchitectureCollector
+	parseFindings  *parsefind.Handler
+	parseCoverage  *parsecov.Handler
+	measureNewCode *measurenewcode.Handler
+	changedLines   ChangedLinesSource
+	perLine        measurenewcode.PerLineParser
+	toolExecution  ToolExecutionParser
+	bridges        BridgeCollector
+	batcher        Batcher
 }
 
 type HandlerOption func(*Handler)
@@ -59,12 +59,12 @@ func NewHandler(
 	opts ...HandlerOption,
 ) *Handler {
 	handler := &Handler{
-		findings:     findings,
-		coverage:     coverage,
-		architecture: architecture,
-		parseFindings:   parseFindings,
-		parseCoverage:    parseCoverage,
-		measureNewCode:    measureNewCode,
+		findings:       findings,
+		coverage:       coverage,
+		architecture:   architecture,
+		parseFindings:  parseFindings,
+		parseCoverage:  parseCoverage,
+		measureNewCode: measureNewCode,
 	}
 	for _, o := range opts {
 		o(handler)

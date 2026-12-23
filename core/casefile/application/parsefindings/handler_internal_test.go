@@ -22,7 +22,7 @@ func (s *stubParser) Parse(_ context.Context, _ []byte) ([]Parsed, error) {
 }
 
 func TestExecuteToDomainFindingsError(t *testing.T) {
-	fpID, _ := finding.NewFingerprintID("fp-1")
+	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
@@ -40,8 +40,8 @@ func TestExecuteToDomainFindingsError(t *testing.T) {
 }
 
 func TestExecuteNewContentError(t *testing.T) {
-	sev, _ := finding.NewSeverity("warning")
-	fpID, _ := finding.NewFingerprintID("fp-1")
+	sev := mustSeverity(t, "warning")
+	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
@@ -59,8 +59,8 @@ func TestExecuteNewContentError(t *testing.T) {
 }
 
 func TestExecuteNewEvidenceError(t *testing.T) {
-	sev, _ := finding.NewSeverity("warning")
-	fpID, _ := finding.NewFingerprintID("fp-1")
+	sev := mustSeverity(t, "warning")
+	fpID := mustFingerprint(t, "fp-1")
 	handler := &Handler{
 		parsers: map[string]Parser{
 			"sarif": &stubParser{result: []Parsed{{
@@ -75,4 +75,18 @@ func TestExecuteNewEvidenceError(t *testing.T) {
 	_, err := handler.Execute(context.Background(), query)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "build evidence")
+}
+
+func mustFingerprint(t *testing.T, value string) finding.FingerprintID {
+	t.Helper()
+	fingerprint, err := finding.NewFingerprintID(value)
+	require.NoError(t, err)
+	return fingerprint
+}
+
+func mustSeverity(t *testing.T, value string) finding.Severity {
+	t.Helper()
+	severity, err := finding.NewSeverity(value)
+	require.NoError(t, err)
+	return severity
 }

@@ -14,18 +14,6 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-type BaselineRecording struct {
-	ownBranchSeeded     bool
-	defaultBranchSeeded bool
-	defaultBranchFailed error
-}
-
-func (recording BaselineRecording) OwnBranchSeeded() bool { return recording.ownBranchSeeded }
-
-func (recording BaselineRecording) DefaultBranchSeeded() bool { return recording.defaultBranchSeeded }
-
-func (recording BaselineRecording) DefaultBranchFailure() error { return recording.defaultBranchFailed }
-
 func RecordBaseline(
 	ctx context.Context,
 	baselines repositories.BaselineRepository,
@@ -34,22 +22,22 @@ func RecordBaseline(
 	branch, defaultBranch casefilevo.Branch,
 	judged verdict.Result,
 	current, reference standing.Standing,
-) (BaselineRecording, error) {
+) (casefilevo.BaselineRecording, error) {
 	if !judged.AnalysisCompleted() {
-		return BaselineRecording{}, nil
+		return casefilevo.BaselineRecording{}, nil
 	}
 	own, err := baselines.FindByBranch(ctx, tenantID, projectID, branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
 		return seedBranch(ctx, baselines, tenantID, projectID, branch, defaultBranch, current, reference)
 	}
 	if err != nil {
-		return BaselineRecording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
+		return casefilevo.BaselineRecording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
 	}
 	own.ApplyVerdict(judged, current)
 	if err := baselines.Save(ctx, own); err != nil {
-		return BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
+		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
-	return BaselineRecording{}, nil
+	return casefilevo.BaselineRecording{}, nil
 }
 
 func seedBranch(
@@ -59,21 +47,20 @@ func seedBranch(
 	projectID projectvo.ProjectID,
 	branch, defaultBranch casefilevo.Branch,
 	current, reference standing.Standing,
-) (BaselineRecording, error) {
+) (casefilevo.BaselineRecording, error) {
 	first := current.KeepingViolationsOf(reference).KeepingCoverageOf(reference)
 	seed, err := baseline.Seed(tenantID, projectID, branch, first)
 	if err != nil {
-		return BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
+		return casefilevo.BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
 	}
 	if err := baselines.Save(ctx, seed); err != nil {
-		return BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
+		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
-	recording := BaselineRecording{ownBranchSeeded: true}
 	if branch.Equal(defaultBranch) {
-		return recording, nil
+		return casefilevo.NewBaselineRecording(true, false, nil), nil
 	}
-	recording.defaultBranchSeeded, recording.defaultBranchFailed = seedDefaultBranch(ctx, baselines, tenantID, projectID, defaultBranch, first)
-	return recording, nil
+	seeded, failure := seedDefaultBranch(ctx, baselines, tenantID, projectID, defaultBranch, first)
+	return casefilevo.NewBaselineRecording(true, seeded, failure), nil
 }
 
 func seedDefaultBranch(

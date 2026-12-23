@@ -3,6 +3,7 @@ package services_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -38,14 +39,21 @@ func (scripted *scriptedBaselines) Save(ctx context.Context, toSave baseline.Bas
 	if err := scripted.saveFailsOn[toSave.Branch().String()]; err != nil {
 		return err
 	}
-	return scripted.Baselines.Save(ctx, toSave)
+	if err := scripted.Baselines.Save(ctx, toSave); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
 }
 
 func (scripted *scriptedBaselines) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
 	if err := scripted.findFailsOn[branch.String()]; err != nil {
 		return baseline.Baseline{}, err
 	}
-	return scripted.Baselines.FindByBranch(ctx, tenantID, projectID, branch)
+	found, err := scripted.Baselines.FindByBranch(ctx, tenantID, projectID, branch)
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("find: %w", err)
+	}
+	return found, nil
 }
 
 func passed(t *testing.T) verdict.Result {
@@ -73,9 +81,13 @@ func measuring(fingerprints ...string) standing.Standing {
 	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
 }
 
-func record(t *testing.T, repository *scriptedBaselines, branch string, judged verdict.Result, current, reference standing.Standing) (services.BaselineRecording, error) {
+func record(t *testing.T, repository *scriptedBaselines, branch string, judged verdict.Result, current, reference standing.Standing) (casefilevo.BaselineRecording, error) {
 	t.Helper()
-	return services.RecordBaseline(context.Background(), repository, testTenant, testProject, casefiletest.Branch(t, branch), casefiletest.Branch(t, "main"), judged, current, reference)
+	recording, err := services.RecordBaseline(context.Background(), repository, testTenant, testProject, casefiletest.Branch(t, branch), casefiletest.Branch(t, "main"), judged, current, reference)
+	if err != nil {
+		return recording, fmt.Errorf("record: %w", err)
+	}
+	return recording, nil
 }
 
 func TestRecordBaselineRecordsNothingWhenTheAnalysisDidNotComplete(t *testing.T) {
@@ -151,7 +163,7 @@ func TestRecordBaselineSeedsTheDefaultBranchOnTheFirstRunOfAnotherBranch(t *test
 	require.NoError(t, err)
 	assert.True(t, recording.OwnBranchSeeded())
 	assert.True(t, recording.DefaultBranchSeeded())
-	assert.NoError(t, recording.DefaultBranchFailure())
+	require.NoError(t, recording.DefaultBranchFailure())
 	stored := casefiletest.LoadBaseline(t, repository, testTenant, testProject, "main")
 	assert.Equal(t, []string{"fp-1"}, stored.Standing().Fingerprints())
 }
@@ -238,7 +250,7 @@ func TestRecordBaselineTreatsAConcurrentSeedOfTheDefaultBranchAsNoError(t *testi
 	require.NoError(t, err)
 	assert.True(t, recording.OwnBranchSeeded())
 	assert.False(t, recording.DefaultBranchSeeded())
-	assert.NoError(t, recording.DefaultBranchFailure())
+	require.NoError(t, recording.DefaultBranchFailure())
 }
 
 func TestRecordBaselineReportsTheOwnSeedWhenTheDefaultBranchFailsToSave(t *testing.T) {

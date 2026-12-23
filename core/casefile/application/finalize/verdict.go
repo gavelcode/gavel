@@ -82,11 +82,7 @@ func judgeOptions(cmd Command) []casefileagg.JudgeOption {
 func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (ruling, error) {
 	rulingViews := make([]RulingView, 0, len(precomputed.Rulings))
 	for _, r := range precomputed.Rulings {
-		rulingViews = append(rulingViews, RulingView{
-			Subtype: r.Subtype,
-			Passed:  r.Passed,
-			Detail:  r.Detail,
-		})
+		rulingViews = append(rulingViews, RulingView(r))
 	}
 	view := VerdictView{
 		Outcome:     precomputed.Outcome,

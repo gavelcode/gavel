@@ -38,7 +38,7 @@ func TestHandlerExecuteUnknownFormat(t *testing.T) {
 	_, err := handler.Execute(context.Background(), query)
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, parsefindings.ErrUnknownFormat)
+	require.ErrorIs(t, err, parsefindings.ErrUnknownFormat)
 	assert.Equal(t, 0, parser.calls)
 }
 
@@ -51,8 +51,8 @@ func TestHandlerExecuteParserError(t *testing.T) {
 	_, err := handler.Execute(context.Background(), query)
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, parsefindings.ErrParseFailed)
-	assert.ErrorIs(t, err, boom)
+	require.ErrorIs(t, err, parsefindings.ErrParseFailed)
+	require.ErrorIs(t, err, boom)
 }
 
 func TestHandlerExecuteEmptyFindingsListProducesValidEvidence(t *testing.T) {

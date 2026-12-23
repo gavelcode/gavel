@@ -3,6 +3,7 @@ package finalize_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -26,7 +27,11 @@ func executeOn(t *testing.T, cfRepo *fakeCaseFileRepo, env *environment, caseFil
 	t.Helper()
 	cmd, err := finalize.NewCommand(testTenant.String(), caseFileID, opts...)
 	require.NoError(t, err)
-	return newHandler(cfRepo, env).Execute(context.Background(), cmd)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
+	if err != nil {
+		return result, fmt.Errorf("execute: %w", err)
+	}
+	return result, nil
 }
 
 func TestExecuteClassifiesAgainstTheBaselineOfTheDefaultBranch(t *testing.T) {

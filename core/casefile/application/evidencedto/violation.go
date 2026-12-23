@@ -25,5 +25,5 @@ func ExtractArchIDs(violations []Violation) []string {
 }
 
 func (v Violation) ID() string {
-	return architecture.ViolationID(v.Rule, v.SourcePkg, v.TargetPkg)
+	return architecture.NewViolationID(v.Rule, v.SourcePkg, v.TargetPkg).String()
 }

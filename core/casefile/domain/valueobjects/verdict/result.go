@@ -3,6 +3,8 @@ package verdict
 import (
 	"fmt"
 	"time"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 type Result struct {
@@ -60,3 +62,12 @@ func (v Result) Rulings() []Ruling {
 }
 
 func (v Result) EvaluatedAt() time.Time { return v.evaluatedAt }
+
+func (v Result) AnalysisCompleted() bool {
+	for _, ruling := range v.rulings {
+		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.Passed() {
+			return false
+		}
+	}
+	return true
+}

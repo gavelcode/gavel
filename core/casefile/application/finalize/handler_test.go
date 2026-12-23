@@ -23,6 +23,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -1710,4 +1711,102 @@ func TestExecuteSeedingAFeatureBranchWithoutArchitectureInformationTakesTheRefer
 	stored := env.loaded(t, project, "feature").Standing()
 	assert.True(t, stored.Violations().IsKnown())
 	assert.Equal(t, []string{"arch-old"}, stored.ViolationIDs())
+}
+
+const failedBuildDetail = "bazel: some targets failed to build, so they were not analyzed"
+
+func incompleteAnalysisVerdict() finalize.Option {
+	return finalize.WithPrecomputedVerdict(finalize.PrecomputedVerdict{
+		Outcome:     "fail",
+		Rulings:     []finalize.RulingInput{{Subtype: "tool_execution", Passed: false, Detail: failedBuildDetail}},
+		EvaluatedAt: time.Now().UTC(),
+	})
+}
+
+func caseFileWithToolFailure(t *testing.T, project projectagg.Project, branch string, fingerprints []string, degraded bool) casefileagg.CaseFile {
+	t.Helper()
+	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
+	var failed toolexecution.Failure
+	var err error
+	if degraded {
+		failed, err = toolexecution.NewDegradedFailure("golangci-lint", "timed out")
+	} else {
+		failed, err = toolexecution.NewFailure("bazel", "some targets failed to build, so they were not analyzed")
+	}
+	require.NoError(t, err)
+	content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "bazel", content, now)
+	require.NoError(t, err)
+	require.NoError(t, caseF.AddEvidence(ev, now))
+	return caseF
+}
+
+func TestExecuteIncompleteAnalysisLeavesTheBaselineUntouched(t *testing.T) {
+	for name, build := range map[string]func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option){
+		"judged": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+			return caseFileWithToolFailure(t, project, "main", []string{"fp-existing"}, false), nil
+		},
+		"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+			return mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-existing"}), []finalize.Option{incompleteAnalysisVerdict()}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newEnvironment()
+			project := mustProject(t, "test", "test", "//test/...")
+			cov := 75.0
+			env.baseline(t, project, "main", []string{"fp-existing", "fp-other"}, []string{"a1"}, &cov, nil)
+			env.seed(t, project)
+			caseF, opts := build(t, project)
+
+			result := executeFinalizeOutcome(t, env, project, caseF, append([]finalize.Option{finalize.WithFingerprints([]string{"fp-existing"})}, opts...)...)
+
+			assert.Equal(t, "fail", result.Verdict.Outcome)
+			stored := env.loaded(t, project, "main")
+			assert.Equal(t, []string{"fp-existing", "fp-other"}, stored.Standing().Fingerprints())
+			assert.Equal(t, []string{"a1"}, stored.Standing().ViolationIDs())
+			assert.InDelta(t, 75.0, measuredPercent(t, stored), 0.001)
+			assert.Zero(t, env.saves())
+		})
+	}
+}
+
+func TestExecuteIncompleteAnalysisSeedsNoBaseline(t *testing.T) {
+	for _, branch := range []string{"main", "feature"} {
+		for name, build := range map[string]func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option){
+			"judged": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+				return caseFileWithToolFailure(t, project, branch, []string{"fp-1"}, false), nil
+			},
+			"precomputed": func(t *testing.T, project projectagg.Project) (casefileagg.CaseFile, []finalize.Option) {
+				return mustCaseFileWithFindings(t, project.ID(), branch, []string{"fp-1"}), []finalize.Option{incompleteAnalysisVerdict()}
+			},
+		} {
+			t.Run(branch+"/"+name, func(t *testing.T) {
+				env := newEnvironment()
+				project := mustProject(t, "test", "test", "//test/...")
+				env.seed(t, project)
+				caseF, opts := build(t, project)
+
+				result := executeFinalizeOutcome(t, env, project, caseF, opts...)
+
+				assert.False(t, result.BaselineCreated)
+				assert.False(t, casefiletest.HasBaseline(t, env.baselines, testTenant, project.ID(), "main"))
+				assert.False(t, casefiletest.HasBaseline(t, env.baselines, testTenant, project.ID(), "feature"))
+			})
+		}
+	}
+}
+
+func TestExecuteADegradedToolFailureStillRecordsTheBaseline(t *testing.T) {
+	env := newEnvironment()
+	project := mustProject(t, "test", "test", "//test/...")
+	env.baseline(t, project, "main", []string{"fp-1", "fp-gone"}, nil, nil, nil)
+	env.seed(t, project)
+	caseF := caseFileWithToolFailure(t, project, "main", []string{"fp-1"}, true)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	assert.Equal(t, "pass", result.Verdict.Outcome)
+	assert.Equal(t, []string{"fp-1"}, env.loaded(t, project, "main").Standing().Fingerprints())
 }

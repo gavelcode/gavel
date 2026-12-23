@@ -105,3 +105,27 @@ func passRuling(_ *testing.T, subtype evidence.Subtype) verdict.Ruling {
 func failRuling(_ *testing.T, subtype evidence.Subtype, detail string) verdict.Ruling {
 	return verdict.NewRuling(subtype, false, detail)
 }
+
+func TestAnalysisCompleted(t *testing.T) {
+	now := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name     string
+		rulings  []verdict.Ruling
+		expected bool
+	}{
+		{"no rulings", nil, true},
+		{"every ruling passes", []verdict.Ruling{passRuling(t, evidence.SubtypeToolExecution), passRuling(t, evidence.SubtypeCodeQuality)}, true},
+		{"a finding rule fails", []verdict.Ruling{failRuling(t, evidence.SubtypeCodeQuality, "too many")}, true},
+		{"tests fail", []verdict.Ruling{failRuling(t, evidence.SubtypeTests, "tests failed")}, true},
+		{"coverage was not measured", []verdict.Ruling{failRuling(t, evidence.SubtypeCoverage, "coverage was not measured: no data")}, true},
+		{"a tool failed to run", []verdict.Ruling{passRuling(t, evidence.SubtypeCodeQuality), failRuling(t, evidence.SubtypeToolExecution, "bazel: failed")}, false},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			result, err := verdict.Compose(tcase.rulings, now)
+			require.NoError(t, err)
+
+			assert.Equal(t, tcase.expected, result.AnalysisCompleted())
+		})
+	}
+}

@@ -30,7 +30,8 @@ inspected directly; `coverage.json` is JSON.
 The baseline is created automatically on the **first `gavel judge` run**,
 regardless of the verdict. Even if the quality gate fails (e.g., coverage
 below threshold), the baseline is seeded with the current state so that
-delta tracking works from the second run onward.
+delta tracking works from the second run onward. A run whose analysis did not
+complete (see below) seeds nothing.
 
 ## When it is updated
 
@@ -50,6 +51,12 @@ When `--absolute` is used, the baseline is not updated at all. A scoped run
 (`gavel lint --target-file`) never updates it either, since it sees only part of
 the project. Such runs and `--no-baseline-update` runs are not submitted to the
 server either.
+
+A run whose analysis did not complete never changes the baseline, whatever
+the verdict: a tool failed to run or some targets failed to build (a failed
+`tool_execution` ruling), so findings that were not analyzed would otherwise
+read as resolved. Failed tests do not count; "incomplete analysis" passes
+(degraded tools) still update it.
 
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage

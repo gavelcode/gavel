@@ -2,6 +2,7 @@ package baseline_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -49,9 +51,18 @@ func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
 	return got
 }
 
-func outcome(t *testing.T, value string) verdict.Outcome {
+var evaluatedAt = time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
+
+func outcome(t *testing.T, value string) verdict.Result {
 	t.Helper()
-	result, err := verdict.NewOutcome(value)
+	result, err := verdict.ReconstituteResult(value, nil, evaluatedAt)
+	require.NoError(t, err)
+	return result
+}
+
+func incompleteAnalysis(t *testing.T) verdict.Result {
+	t.Helper()
+	result, err := verdict.Compose([]verdict.Ruling{verdict.NewRuling(evidence.SubtypeToolExecution, false, "bazel: some targets failed to build")}, evaluatedAt)
 	require.NoError(t, err)
 	return result
 }
@@ -237,4 +248,13 @@ func TestCompareClassifiesAgainstTheStanding(t *testing.T) {
 	assert.True(t, result.NewIdentifiers()["fresh"])
 	assert.Equal(t, 1, result.ExistingCount())
 	assert.Equal(t, 1, result.ResolvedCount())
+}
+
+func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) {
+	first := snap([]string{"fp1", "fp2"}, []string{"v1", "v2"}, coverageOf(t, 70))
+	current := seeded(t, first)
+
+	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{"fp2"}, []string{"v1"}, coverageOf(t, 10)))
+
+	assert.Equal(t, first, current.Standing())
 }

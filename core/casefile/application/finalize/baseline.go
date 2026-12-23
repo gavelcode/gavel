@@ -108,12 +108,11 @@ func (h *Handler) recordBaseline(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
 	branch, defaultBranch casefilevo.Branch,
-	outcomeValue string,
+	result verdict.Result,
 	current standing.Standing,
 	reference referenceBaseline,
 ) bool {
-	outcome, err := verdict.NewOutcome(outcomeValue)
-	if err != nil {
+	if !result.AnalysisCompleted() {
 		return false
 	}
 	for attempt := 0; attempt < maxBaselineAttempts; attempt++ {
@@ -129,7 +128,7 @@ func (h *Handler) recordBaseline(
 			h.log.WarnContext(ctx, "failed to load baseline", "error", err)
 			return false
 		}
-		own.ApplyVerdict(outcome, current)
+		own.ApplyVerdict(result, current)
 		err = h.baselines.Save(ctx, own)
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
 			continue

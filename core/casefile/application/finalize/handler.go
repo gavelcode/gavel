@@ -190,8 +190,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	baselineCreated := false
 	if !cmd.Absolute() && !cmd.NoBaselineUpdate() {
 		current := h.currentStanding(ctx, fingerprints, archViolations, cmd.Quick(), coverageMeasured, coveragePercent, cmd.FileCoverage())
-		seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, verdictView.Outcome, current, reference)
-		baselineCreated = seeded && !delta.HasPrevious
+		judged, err := domainVerdict(verdictView)
+		if err != nil {
+			h.log.WarnContext(ctx, "baseline not updated", "error", err)
+		} else {
+			seeded := h.recordBaseline(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, judged, current, reference)
+			baselineCreated = seeded && !delta.HasPrevious
+		}
 	}
 
 	counters := buildCounters(caseFile.Evidences(), fingerprints, trackingPtr, delta)
@@ -206,6 +211,18 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 		BaselineCreated: baselineCreated,
 	}, nil
+}
+
+func domainVerdict(view judge.VerdictView) (verdict.Result, error) {
+	rulings := make([]verdict.Ruling, 0, len(view.Rulings))
+	for _, r := range view.Rulings {
+		subtype, err := evidence.NewSubtype(r.Subtype)
+		if err != nil {
+			return verdict.Result{}, fmt.Errorf("ruling subtype: %w", err)
+		}
+		rulings = append(rulings, verdict.NewRuling(subtype, r.Passed, r.Detail))
+	}
+	return verdict.ReconstituteResult(view.Outcome, rulings, view.EvaluatedAt)
 }
 
 func (h *Handler) recordPrecomputedVerdict(ctx context.Context, caseFile *casefileagg.CaseFile, precomputed *PrecomputedVerdict) (judge.VerdictView, []event.Event, error) {

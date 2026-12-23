@@ -41,6 +41,16 @@ func FollowingBranch(branch valueobjects.Branch) Option {
 	}
 }
 
+func RegisteredAt(occurredAt time.Time) Option {
+	return func(p *Project) error {
+		if occurredAt.IsZero() {
+			return fmt.Errorf("%w: the registration needs a moment", valueobjects.ErrInvalidProject)
+		}
+		p.events = append(p.events, NewRegistered(p.id, p.tenantID, p.key, occurredAt))
+		return nil
+	}
+}
+
 func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobjects.Name, targetPattern valueobjects.TargetPattern, opts ...Option) (Project, error) {
 	if tenantID.IsZero() {
 		return Project{}, fmt.Errorf("%w: tenantID must not be zero", valueobjects.ErrInvalidProject)

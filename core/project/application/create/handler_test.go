@@ -26,6 +26,19 @@ func TestHandlerExecuteSuccessful(t *testing.T) {
 	assert.Equal(t, 1, projects.count())
 }
 
+func TestHandlerExecuteAnnouncesTheRegistrationOfTheProject(t *testing.T) {
+	handler := create.NewHandler(newFakeProjectRepo())
+	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service")
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, result.Events, 1)
+	assert.Equal(t, "project.registered", result.Events[0].Name)
+	assert.False(t, result.Events[0].OccurredAt.IsZero())
+}
+
 func TestHandlerExecuteWithoutTargetPatternCoversTheWholeRepository(t *testing.T) {
 	projects := newFakeProjectRepo()
 	cmd, err := create.NewCommand(testTenant.String(), "backend", "Backend Service")
@@ -92,7 +105,8 @@ func TestHandlerExecuteFollowsTheRequestedDefaultBranch(t *testing.T) {
 	stored, err := projects.FindByID(context.Background(), testTenant, projectID)
 	require.NoError(t, err)
 	assert.Equal(t, "master", stored.DefaultBranch())
-	assert.Empty(t, result.Events, "the branch a project is born with is not a change")
+	require.Len(t, result.Events, 1, "the branch a project is born with is not a change of its own")
+	assert.Equal(t, "project.registered", result.Events[0].Name)
 }
 
 func TestHandlerExecuteKeepsMainWhenNoDefaultBranchIsRequested(t *testing.T) {

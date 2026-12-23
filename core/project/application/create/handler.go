@@ -3,6 +3,7 @@ package create
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -44,7 +45,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 	}
 
-	var opts []aggregates.Option
+	opts := []aggregates.Option{aggregates.RegisteredAt(time.Now().UTC())}
 	if requested := cmd.DefaultBranch(); requested != "" {
 		branch, err := valueobjects.NewBranch(requested)
 		if err != nil {

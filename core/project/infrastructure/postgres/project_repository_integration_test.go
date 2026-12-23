@@ -761,8 +761,8 @@ func TestApplyingTheSameGateTwiceReportsNoChange(t *testing.T) {
 	second, err := handler.Execute(ctx, command)
 	require.NoError(t, err)
 
-	assert.True(t, first.Changed)
-	assert.False(t, second.Changed)
+	assert.NotEmpty(t, first.Events)
+	assert.Empty(t, second.Events)
 }
 
 func mustBranch(t *testing.T, name string) valueobjects.Branch {

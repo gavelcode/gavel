@@ -111,7 +111,7 @@ func TestReviseSavesTheChangeAndDrainsTheEvents(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), enforceStrictGate(t))
 
 	require.NoError(t, err)
-	assert.True(t, revision.Changed)
+	assert.NotEmpty(t, revision.Events)
 	require.Len(t, revision.Events, 1)
 	assert.Equal(t, aggregates.EventNameQualityGateUpdated, revision.Events[0].Name)
 	assert.Len(t, repo.stored.GatePolicy().Rules(), 1)
@@ -127,7 +127,7 @@ func TestReviseDoesNotSaveWhenTheChangeAppliesNothing(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), noChange)
 
 	require.NoError(t, err)
-	assert.False(t, revision.Changed)
+	assert.Empty(t, revision.Events)
 	assert.Empty(t, revision.Events)
 	assert.Equal(t, 0, repo.saves)
 }
@@ -145,7 +145,7 @@ func TestReviseReloadsAndAppliesTheSameChangeAgainAfterAConflict(t *testing.T) {
 	revision, err := reviser.Revise(context.Background(), testTenant, repo.stored.ID(), enforceStrictGate(t))
 
 	require.NoError(t, err)
-	assert.True(t, revision.Changed)
+	assert.NotEmpty(t, revision.Events)
 	assert.Equal(t, 2, repo.finds)
 	assert.Equal(t, 2, repo.saves)
 	assert.Len(t, repo.stored.GatePolicy().Rules(), 1, "the change survives")

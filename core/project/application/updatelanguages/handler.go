@@ -41,5 +41,5 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("revise project: %w", err)
 	}
 
-	return Result{Changed: revision.Changed, Events: revision.Events}, nil
+	return Result{Events: revision.Events}, nil
 }

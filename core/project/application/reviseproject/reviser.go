@@ -18,8 +18,7 @@ const maxAttempts = 3
 type Change func(project *aggregates.Project, now time.Time) (bool, error)
 
 type Revision struct {
-	Changed bool
-	Events  []event.Event
+	Events []event.Event
 }
 
 type Reviser struct {
@@ -54,7 +53,7 @@ func (r *Reviser) Revise(ctx context.Context, tenantID tenant.TenantID, projectI
 
 		err = r.projects.Save(ctx, project)
 		if err == nil {
-			return Revision{Changed: true, Events: event.EventsFromDomain(events)}, nil
+			return Revision{Events: event.EventsFromDomain(events)}, nil
 		}
 		if !errors.Is(err, aggregates.ErrConcurrentUpdate) {
 			return Revision{}, fmt.Errorf("save project: %w", err)

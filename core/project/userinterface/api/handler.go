@@ -125,10 +125,7 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 		}
 		return nil, err
 	}
-	input, err := qualityGateInput(*req.Body)
-	if err != nil {
-		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-	}
+	input := qualityGateInput(*req.Body)
 	cmd, err := updatequalitygate.NewCommand(principal.TenantID, projectID, input)
 	if err != nil {
 		return gen.UpdateProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
@@ -163,10 +160,7 @@ func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProj
 		}
 		return nil, err
 	}
-	input, err := qualityGateInput(*req.Body)
-	if err != nil {
-		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-	}
+	input := qualityGateInput(*req.Body)
 	cmd, err := adoptinitialgate.NewCommand(principal.TenantID, projectID, input)
 	if err != nil {
 		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil

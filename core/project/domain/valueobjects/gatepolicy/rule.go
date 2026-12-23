@@ -77,11 +77,6 @@ func NewRule(subtype, strategy string, opts ...RuleOption) (Rule, error) {
 func (rule Rule) Subtype() string  { return rule.subtype }
 func (rule Rule) Strategy() string { return rule.strategy }
 
-func (rule Rule) Threshold(name string) (float64, bool) {
-	value, ok := rule.thresholds[name]
-	return value, ok
-}
-
 func (rule Rule) Thresholds() map[string]float64 {
 	return maps.Clone(rule.thresholds)
 }

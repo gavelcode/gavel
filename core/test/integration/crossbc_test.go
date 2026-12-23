@@ -94,7 +94,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 	require.NoError(t, err)
 	gateRes, err := crossFixture.updateGate.Execute(ctx, gateCmd)
 	require.NoError(t, err)
-	assert.True(t, gateRes.Changed)
+	assert.NotEmpty(t, gateRes.Events)
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-gate-1"),

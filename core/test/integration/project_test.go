@@ -83,7 +83,7 @@ func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
 
 	result, err := handler.Execute(ctx, cmd)
 	require.NoError(t, err)
-	assert.True(t, result.Changed)
+	assert.NotEmpty(t, result.Events)
 
 	updated, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)

@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (
@@ -431,5 +432,43 @@ func TestFollowDefaultBranchRejectsAZeroBranch(t *testing.T) {
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 	assert.False(t, changed)
 	assert.Equal(t, "main", project.DefaultBranch())
+	assert.Empty(t, project.Events())
+}
+
+func TestAdoptInitialGateSetsTheGateOfAProjectWithNone(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	policy := policyOf(t, "code_quality")
+
+	err := project.AdoptInitialGate(policy, testTime)
+
+	require.NoError(t, err)
+	assert.True(t, policy.Equal(project.GatePolicy()))
+	events := project.Events()
+	require.Len(t, events, 1)
+	evt, ok := events[0].(aggregates.QualityGateUpdated)
+	require.True(t, ok)
+	assert.True(t, project.ID().Equal(evt.ProjectID()))
+}
+
+func TestAdoptInitialGateRefusesAProjectThatHasRules(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	project.EnforceGate(policyOf(t, "code_quality"), testTime)
+	project.ClearEvents()
+
+	err := project.AdoptInitialGate(policyOf(t, "sast"), testTime)
+
+	require.ErrorIs(t, err, aggregates.ErrGateAlreadySet)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	assert.True(t, policyOf(t, "code_quality").Equal(project.GatePolicy()))
+	assert.Empty(t, project.Events())
+}
+
+func TestAdoptInitialGateAcceptsAnEmptyPolicyWithoutAnEvent(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	err := project.AdoptInitialGate(gatepolicy.Policy{}, testTime)
+
+	require.NoError(t, err)
+	assert.Empty(t, project.GatePolicy().Rules())
 	assert.Empty(t, project.Events())
 }

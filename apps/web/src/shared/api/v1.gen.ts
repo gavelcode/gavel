@@ -227,6 +227,24 @@ export interface paths {
         };
         get?: never;
         put: operations["updateProjectQualityGate"];
+        post: operations["adoptProjectQualityGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{key}/default-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateProjectDefaultBranch"];
         post?: never;
         delete?: never;
         options?: never;
@@ -617,6 +635,7 @@ export interface components {
             key: string;
             name: string;
             target_pattern?: string;
+            default_branch?: string;
         };
         CreatedProject: {
             project_id: string;
@@ -862,6 +881,9 @@ export interface components {
             existing_count: number;
             resolved_count: number;
             has_tracking: boolean;
+        };
+        UpdateDefaultBranchRequest: {
+            default_branch: string;
         };
         IngestFileCoverage: {
             file_path: string;
@@ -1365,6 +1387,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["QualityGate"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adoptProjectQualityGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityGate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateProjectDefaultBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: components["parameters"]["ProjectKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDefaultBranchRequest"];
             };
         };
         responses: {

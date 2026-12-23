@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectview "github.com/usegavel/gavel/core/project/application/projectview"
+	"github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 func seedProject(f *testFixture, key, name string) string {
@@ -181,4 +182,190 @@ func TestGetProjectBaseline_Success(t *testing.T) {
 	mustDecode(t, res.Body.Bytes(), &body)
 	require.Equal(t, []string{"fp1"}, body.Fingerprints)
 	require.True(t, body.HasPrevious)
+}
+
+func createProjectViaAPI(t *testing.T, f *testFixture, cookie *http.Cookie, extra map[string]any) {
+	t.Helper()
+	body := map[string]any{"key": "core", "name": "Core", "target_pattern": "//core/..."}
+	for key, value := range extra {
+		body[key] = value
+	}
+	res := f.do(t, http.MethodPost, "/projects", body, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	var created struct {
+		ProjectID string `json:"project_id"`
+	}
+	mustDecode(t, res.Body.Bytes(), &created)
+	f.projects.put(&projectview.ProjectDetail{
+		ID: created.ProjectID, Key: "core", Name: "Core", DefaultBranch: "main",
+		TargetPattern: "//core/...", Languages: []string{"go"},
+		QualityGateRules: []projectview.QualityGateRuleView{}, SeverityCounts: map[string]int{},
+	})
+}
+
+func storedProject(t *testing.T, f *testFixture) aggregates.Project {
+	t.Helper()
+	tenantID, err := tenant.ParseTenantID(f.defTenantID)
+	require.NoError(t, err)
+	stored, err := f.projRepo.FindByKey(context.Background(), tenantID, "core")
+	require.NoError(t, err)
+	return stored
+}
+
+func zeroToleranceGateBody() map[string]any {
+	return map[string]any{"rules": []map[string]any{
+		{"subtype": "code_quality", "strategy": map[string]any{"type": "zero_tolerance"}},
+	}}
+}
+
+func TestAdoptProjectQualityGate_SetsTheFirstGateWithProjectSyncToken(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+	token := f.issueToken(t, cookie, "project_sync")
+
+	res := f.doBearer(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), token)
+
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	require.Len(t, storedProject(t, f).GatePolicy().Rules(), 1)
+}
+
+func TestAdoptProjectQualityGate_ConflictsWhenTheProjectHasRules(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+	token := f.issueToken(t, cookie, "project_sync")
+	first := f.doBearer(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), token)
+	require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+	other := map[string]any{"rules": []map[string]any{
+		{"subtype": "sast", "strategy": map[string]any{"type": "zero_tolerance"}},
+	}}
+
+	res := f.doBearer(t, http.MethodPost, "/projects/core/quality-gate", other, token)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	rules := storedProject(t, f).GatePolicy().Rules()
+	require.Len(t, rules, 1)
+	require.Equal(t, "code_quality", rules[0].Subtype())
+}
+
+func TestAdoptProjectQualityGate_RejectsAnInvalidGateAndAnUnknownProject(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+	invalid := map[string]any{"rules": []map[string]any{
+		{"subtype": "coverage", "strategy": map[string]any{"type": "min_percentage"}},
+	}}
+
+	bad := f.do(t, http.MethodPost, "/projects/core/quality-gate", invalid, cookie)
+	missing := f.do(t, http.MethodPost, "/projects/missing/quality-gate", zeroToleranceGateBody(), cookie)
+
+	require.Equal(t, http.StatusBadRequest, bad.Code, bad.Body.String())
+	require.Equal(t, http.StatusNotFound, missing.Code, missing.Body.String())
+}
+
+func TestAdoptProjectQualityGate_NeedsAuthenticationAndTheProjectSyncScopeOrAdminRole(t *testing.T) {
+	f := newTestFixture(t)
+	admin := f.loginCookie(t, adminEmail, adminPassword)
+	viewer := f.loginCookie(t, viewerEmail, viewerPassword)
+	createProjectViaAPI(t, f, admin, nil)
+	ingestOnly := f.issueToken(t, admin, "ingest")
+
+	anonymous := f.do(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), nil)
+	asViewer := f.do(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), viewer)
+	withIngest := f.doBearer(t, http.MethodPost, "/projects/core/quality-gate", zeroToleranceGateBody(), ingestOnly)
+
+	require.Equal(t, http.StatusUnauthorized, anonymous.Code)
+	require.Equal(t, http.StatusForbidden, asViewer.Code)
+	require.Equal(t, http.StatusForbidden, withIngest.Code)
+	require.Empty(t, storedProject(t, f).GatePolicy().Rules())
+}
+
+func TestReplaceProjectQualityGate_StaysAdminOnly(t *testing.T) {
+	f := newTestFixture(t)
+	admin := f.loginCookie(t, adminEmail, adminPassword)
+	viewer := f.loginCookie(t, viewerEmail, viewerPassword)
+	createProjectViaAPI(t, f, admin, nil)
+
+	asViewer := f.do(t, http.MethodPut, "/projects/core/quality-gate", zeroToleranceGateBody(), viewer)
+	asAdmin := f.do(t, http.MethodPut, "/projects/core/quality-gate", zeroToleranceGateBody(), admin)
+
+	require.Equal(t, http.StatusForbidden, asViewer.Code)
+	require.Equal(t, http.StatusNoContent, asAdmin.Code, asAdmin.Body.String())
+}
+
+func TestCreateProject_StoresTheRequestedDefaultBranch(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	createProjectViaAPI(t, f, cookie, map[string]any{"default_branch": "master"})
+
+	require.Equal(t, "master", storedProject(t, f).DefaultBranch())
+}
+
+func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	res := f.do(t, http.MethodPost, "/projects", map[string]any{
+		"key": "core", "name": "Core", "default_branch": "bad..name",
+	}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+}
+
+func TestUpdateProjectDefaultBranch_AdminChangesIt(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+
+	res := f.do(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "master"}, cookie)
+
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+	require.Equal(t, "master", storedProject(t, f).DefaultBranch())
+}
+
+func TestUpdateProjectDefaultBranch_RejectsAnInvalidBranch(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+
+	res := f.do(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "bad..name"}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	require.Equal(t, "main", storedProject(t, f).DefaultBranch())
+}
+
+func TestUpdateProjectDefaultBranch_IsRefusedToAProjectSyncToken(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+	syncToken := f.issueToken(t, cookie, "ingest", "project_sync")
+
+	res := f.doBearer(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "attacker"}, syncToken)
+
+	require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+	require.Equal(t, "main", storedProject(t, f).DefaultBranch())
+}
+
+func TestUpdateProjectDefaultBranch_IsRefusedToAViewer(t *testing.T) {
+	f := newTestFixture(t)
+	admin := f.loginCookie(t, adminEmail, adminPassword)
+	viewer := f.loginCookie(t, viewerEmail, viewerPassword)
+	createProjectViaAPI(t, f, admin, nil)
+
+	res := f.do(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "master"}, viewer)
+
+	require.Equal(t, http.StatusForbidden, res.Code)
+}
+
+func TestUpdateProjectDefaultBranch_AcceptsATokenWithTheAdminScope(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createProjectViaAPI(t, f, cookie, nil)
+	adminToken := f.issueToken(t, cookie, "admin")
+
+	res := f.doBearer(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "master"}, adminToken)
+
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
 }

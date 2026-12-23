@@ -10,9 +10,12 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
+	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/projectview"
+	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -412,6 +415,181 @@ func TestCreateProject_ExplicitEmptyTargetPatternIsRejected(t *testing.T) {
 
 	empty := ""
 	body := gen.CreateProjectRequest{Key: "empty", Name: "Empty", TargetPattern: &empty}
+	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.CreateProject400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}
+
+func storedCore(t *testing.T) (*memproject.ProjectRepository, aggregates.Project) {
+	t.Helper()
+	detail := testProjectDetail()
+	repo := memproject.NewProjectRepository()
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	proj, err := aggregates.NewProject(tid, projecttest.Key(t, detail.Key), projecttest.Name(t, detail.Name), projecttest.TargetPattern(t, detail.TargetPattern))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), proj))
+	return repo, proj
+}
+
+func handlerOver(repo *memproject.ProjectRepository, detail *projectview.ProjectDetail) *project.Handler {
+	return project.New(project.Deps{
+		ListProjects:               projectlist.NewHandler(&fakeListFinder{}),
+		GetProject:                 projectgetbykey.NewHandler(&fakeGetByKeyFinder{detail: detail}),
+		CreateProject:              projectcreate.NewHandler(repo),
+		UpdateProjectLanguages:     updatelanguages.NewHandler(repo),
+		UpdateProjectQualityGate:   updatequalitygate.NewHandler(repo),
+		AdoptProjectQualityGate:    adoptinitialgate.NewHandler(repo),
+		UpdateProjectDefaultBranch: updatedefaultbranch.NewHandler(repo),
+	})
+}
+
+func zeroToleranceGate() gen.QualityGate {
+	return gen.QualityGate{Rules: []gen.QualityGateRule{
+		{Subtype: "code_quality", Strategy: gen.QualityGateStrategy{Type: "zero_tolerance"}},
+	}}
+}
+
+func TestAdoptProjectQualityGate_SetsTheFirstGate(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	body := zeroToleranceGate()
+
+	resp, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.AdoptProjectQualityGate201Response)
+	require.True(t, ok, "expected 201 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Len(t, stored.GatePolicy().Rules(), 1)
+}
+
+func TestAdoptProjectQualityGate_ConflictsWhenTheProjectHasRules(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	body := zeroToleranceGate()
+	_, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &body})
+	require.NoError(t, err)
+	stricter := gen.QualityGate{Rules: []gen.QualityGateRule{
+		{Subtype: "sast", Strategy: gen.QualityGateStrategy{Type: "zero_tolerance"}},
+	}}
+
+	resp, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &stricter})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.AdoptProjectQualityGate409JSONResponse)
+	require.True(t, ok, "expected 409 response, got %T", resp)
+	assert.Equal(t, int32(http.StatusConflict), conflict.Status)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	require.Len(t, stored.GatePolicy().Rules(), 1)
+	assert.Equal(t, "code_quality", stored.GatePolicy().Rules()[0].Subtype())
+}
+
+func TestAdoptProjectQualityGate_RejectsAnInvalidGate(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	body := gen.QualityGate{Rules: []gen.QualityGateRule{
+		{Subtype: "coverage", Strategy: gen.QualityGateStrategy{Type: "min_percentage"}},
+	}}
+
+	resp, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.AdoptProjectQualityGate400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}
+
+func TestAdoptProjectQualityGate_NilBodyAndUnknownProject(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{detail: testProjectDetail()})
+	resp, err := handler.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "core"})
+	require.NoError(t, err)
+	_, ok := resp.(gen.AdoptProjectQualityGate400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+
+	missing := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{err: errNotFound})
+	body := zeroToleranceGate()
+	resp, err = missing.AdoptProjectQualityGate(authContext(), gen.AdoptProjectQualityGateRequestObject{Key: "missing", Body: &body})
+	require.NoError(t, err)
+	_, ok = resp.(gen.AdoptProjectQualityGate404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
+}
+
+func TestUpdateProjectDefaultBranch_Follows(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	body := gen.UpdateDefaultBranchRequest{DefaultBranch: "master"}
+
+	resp, err := handler.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.UpdateProjectDefaultBranch204Response)
+	require.True(t, ok, "expected 204 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
+	require.NoError(t, err)
+	assert.Equal(t, "master", stored.DefaultBranch())
+}
+
+func TestUpdateProjectDefaultBranch_RejectsAnInvalidBranch(t *testing.T) {
+	repo, proj := storedCore(t)
+	handler := handlerOver(repo, detailWithID(proj.ID().String()))
+	body := gen.UpdateDefaultBranchRequest{DefaultBranch: "bad..name"}
+
+	resp, err := handler.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "core", Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.UpdateProjectDefaultBranch400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+}
+
+func TestUpdateProjectDefaultBranch_NilBodyAndUnknownProject(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{detail: testProjectDetail()})
+	resp, err := handler.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "core"})
+	require.NoError(t, err)
+	_, ok := resp.(gen.UpdateProjectDefaultBranch400JSONResponse)
+	assert.True(t, ok, "expected 400 response, got %T", resp)
+
+	missing := newTestHandler(&fakeListFinder{}, &fakeGetByKeyFinder{err: errNotFound})
+	body := gen.UpdateDefaultBranchRequest{DefaultBranch: "master"}
+	resp, err = missing.UpdateProjectDefaultBranch(authContext(), gen.UpdateProjectDefaultBranchRequestObject{Key: "missing", Body: &body})
+	require.NoError(t, err)
+	_, ok = resp.(gen.UpdateProjectDefaultBranch404JSONResponse)
+	assert.True(t, ok, "expected 404 response, got %T", resp)
+}
+
+func TestCreateProject_WithADefaultBranch(t *testing.T) {
+	repo := memproject.NewProjectRepository()
+	handler := handlerOver(repo, nil)
+	branch := "master"
+	body := gen.CreateProjectRequest{Key: "svc", Name: "Svc", DefaultBranch: &branch}
+
+	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.CreateProject201JSONResponse)
+	require.True(t, ok, "expected 201 response, got %T", resp)
+	tid, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := repo.FindByKey(context.Background(), tid, "svc")
+	require.NoError(t, err)
+	assert.Equal(t, "master", stored.DefaultBranch())
+}
+
+func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {
+	repo := memproject.NewProjectRepository()
+	handler := handlerOver(repo, nil)
+	branch := "bad..name"
+	body := gen.CreateProjectRequest{Key: "svc", Name: "Svc", DefaultBranch: &branch}
+
 	resp, err := handler.CreateProject(authContext(), gen.CreateProjectRequestObject{Body: &body})
 
 	require.NoError(t, err)

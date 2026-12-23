@@ -82,6 +82,12 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware) h
 		authed.Group(func(projectSync chi.Router) {
 			projectSync.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeProjectSync.String(), user.RoleAdmin.String()))
 			projectSync.Post("/projects", wrap.CreateProject)
+			projectSync.Post("/projects/{key}/quality-gate", wrap.AdoptProjectQualityGate)
+		})
+
+		authed.Group(func(defaultBranch chi.Router) {
+			defaultBranch.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeAdmin.String(), user.RoleAdmin.String()))
+			defaultBranch.Put("/projects/{key}/default-branch", wrap.UpdateProjectDefaultBranch)
 		})
 
 		authed.Group(func(admin chi.Router) {

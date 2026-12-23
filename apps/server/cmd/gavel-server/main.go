@@ -65,10 +65,12 @@ import (
 	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
+	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -302,6 +304,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, caseFileRepo, finalize.WithLogger(logger))
 	createProjectH := projectcreate.NewHandler(coreProjectRepo)
 	updateQGH := updatequalitygate.NewHandler(coreProjectRepo)
+	adoptGateH := adoptinitialgate.NewHandler(coreProjectRepo)
+	updateDefaultBranchH := updatedefaultbranch.NewHandler(coreProjectRepo)
 	updateLangsH := updatelanguages.NewHandler(coreProjectRepo)
 	gsCreateH := gscreate.NewHandler(gavelspaceRepo)
 	gsRegisterH := gsregisterproject.NewHandler(gavelspaceRepo)
@@ -365,6 +369,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			GetProject:               projectGetH,
 			UpdateProjectLanguages:   updateLangsH,
 			UpdateProjectQualityGate: updateQGH,
+			AdoptProjectQualityGate:  adoptGateH,
+
+			UpdateProjectDefaultBranch: updateDefaultBranchH,
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: searchH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{

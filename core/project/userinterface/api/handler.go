@@ -2,14 +2,17 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	updatelanguages "github.com/usegavel/gavel/core/project/application/updatelanguages"
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
@@ -21,6 +24,9 @@ type Deps struct {
 	GetProject               *projectgetbykey.Handler
 	UpdateProjectLanguages   *updatelanguages.Handler
 	UpdateProjectQualityGate *updatequalitygate.Handler
+	AdoptProjectQualityGate  *adoptinitialgate.Handler
+
+	UpdateProjectDefaultBranch *updatedefaultbranch.Handler
 }
 
 type Handler struct {
@@ -69,7 +75,11 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	if req.Body.TargetPattern != nil {
 		target = *req.Body.TargetPattern
 	}
-	cmd, err := projectcreate.NewCommand(principal.TenantID, req.Body.Key, req.Body.Name, target)
+	var createOpts []projectcreate.Option
+	if req.Body.DefaultBranch != nil {
+		createOpts = append(createOpts, projectcreate.WithDefaultBranch(*req.Body.DefaultBranch))
+	}
+	cmd, err := projectcreate.NewCommand(principal.TenantID, req.Body.Key, req.Body.Name, target, createOpts...)
 	if err != nil {
 		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -138,6 +148,78 @@ func (h *Handler) UpdateProjectQualityGate(ctx context.Context, req gen.UpdatePr
 		}
 	}
 	return gen.UpdateProjectQualityGate204Response{}, nil
+}
+
+func (h *Handler) AdoptProjectQualityGate(ctx context.Context, req gen.AdoptProjectQualityGateRequestObject) (gen.AdoptProjectQualityGateResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.AdoptProjectQualityGate401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	if req.Body == nil {
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	if err != nil {
+		if apperr.Of(err) == apperr.NotFound {
+			return gen.AdoptProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
+		return nil, err
+	}
+	input, err := qualityGateInput(*req.Body)
+	if err != nil {
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	cmd, err := adoptinitialgate.NewCommand(principal.TenantID, detail.ID, input)
+	if err != nil {
+		return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	if _, err := h.deps.AdoptProjectQualityGate.Execute(ctx, cmd); err != nil {
+		switch apperr.Of(err) {
+		case apperr.NotFound:
+			return gen.AdoptProjectQualityGate404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		case apperr.Validation:
+			return gen.AdoptProjectQualityGate400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.AdoptProjectQualityGate409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+		default:
+			return nil, fmt.Errorf("adopt quality gate: %w", err)
+		}
+	}
+	return gen.AdoptProjectQualityGate201Response{}, nil
+}
+
+func (h *Handler) UpdateProjectDefaultBranch(ctx context.Context, req gen.UpdateProjectDefaultBranchRequestObject) (gen.UpdateProjectDefaultBranchResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.UpdateProjectDefaultBranch401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	if req.Body == nil {
+		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+	detail, err := h.fetchProjectDetail(ctx, principal.TenantID, string(req.Key))
+	if err != nil {
+		if apperr.Of(err) == apperr.NotFound {
+			return gen.UpdateProjectDefaultBranch404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		}
+		return nil, err
+	}
+	cmd, err := updatedefaultbranch.NewCommand(principal.TenantID, detail.ID, req.Body.DefaultBranch)
+	if err != nil {
+		return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	if _, err := h.deps.UpdateProjectDefaultBranch.Execute(ctx, cmd); err != nil {
+		switch apperr.Of(err) {
+		case apperr.NotFound:
+			return gen.UpdateProjectDefaultBranch404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		case apperr.Validation:
+			return gen.UpdateProjectDefaultBranch400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		case apperr.Conflict:
+			return gen.UpdateProjectDefaultBranch409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+		default:
+			return nil, fmt.Errorf("update default branch: %w", err)
+		}
+	}
+	return gen.UpdateProjectDefaultBranch204Response{}, nil
 }
 
 func (h *Handler) UpdateProjectLanguages(ctx context.Context, req gen.UpdateProjectLanguagesRequestObject) (gen.UpdateProjectLanguagesResponseObject, error) {

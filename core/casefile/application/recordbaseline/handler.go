@@ -68,10 +68,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() {
 		return Result{}, nil
 	}
-	branch, err := casefilevo.NewBranch(caseFile.Branch())
-	if err != nil {
-		return Result{}, fmt.Errorf("case file branch: %w", err)
-	}
+	branch := caseFile.Branch()
 	policy, err := h.policies.ForProject(ctx, tenantID, caseFile.ProjectID())
 	if err != nil {
 		return Result{}, fmt.Errorf("load project policy: %w", err)

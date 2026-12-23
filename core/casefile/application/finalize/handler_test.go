@@ -14,14 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
-	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -746,13 +744,6 @@ func mustViolation(t *testing.T, rule, sourcePkg, targetPkg, message string) arc
 	return v
 }
 
-func executeFinalizeWithViolations(t *testing.T, env *environment, project projectagg.Project, violations ...string) finalize.Result {
-	t.Helper()
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	addArchitecture(t, &caseF, violations...)
-	return executeFinalizeOutcome(t, env, project, caseF)
-}
-
 func addArchitecture(t *testing.T, caseF *casefileagg.CaseFile, ids ...string) {
 	t.Helper()
 	violations := make([]architecture.Violation, 0, len(ids))
@@ -875,25 +866,6 @@ func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Tran
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }
 
-func measuredPercent(t *testing.T, stored baseline.Baseline) float64 {
-	t.Helper()
-	percent, measured := stored.Standing().Coverage().Percent()
-	require.True(t, measured, "baseline coverage must be measured")
-	return percent
-}
-
-func finalizeBranch(t *testing.T, env *environment, project projectagg.Project, branch string, fingerprints ...string) finalize.Result {
-	t.Helper()
-	cfRepo := newFakeCaseFileRepo()
-	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
-	require.NoError(t, err)
-	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
-	require.NoError(t, err)
-	return result
-}
-
 func executeFinalizeOutcome(t *testing.T, env *environment, project projectagg.Project, caseF casefileagg.CaseFile) finalize.Result {
 	t.Helper()
 	cfRepo := newFakeCaseFileRepo()
@@ -922,26 +894,6 @@ func absoluteOrNot(t *testing.T, project projectagg.Project, opts []casefileagg.
 	return caseF
 }
 
-func projectWithArchBaseline(t *testing.T, env *environment, failing bool) projectagg.Project {
-	t.Helper()
-	project := mustProject(t, "test", "test", "//test/...")
-	if failing {
-		project.EnforceGate(mustFailingGate(), time.Now())
-	}
-	env.baseline(t, project, "main", []string{"fp-1"}, []string{"arch-old:s:t"}, nil, nil)
-	env.seed(t, project)
-	return project
-}
-
-func failingRunWithANewFinding(t *testing.T, env *environment, project projectagg.Project, violations ...string) finalize.Result {
-	t.Helper()
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1", "fp-new"})
-	if len(violations) > 0 {
-		addArchitecture(t, &caseF, violations...)
-	}
-	return executeFinalizeOutcome(t, env, project, caseF)
-}
-
 func TestExecuteAPreviousCleanBaselineWithKnownViolationsCountsAsPrevious(t *testing.T) {
 	env := newEnvironment()
 	project := mustProject(t, "test", "test", "//test/...")
@@ -951,50 +903,4 @@ func TestExecuteAPreviousCleanBaselineWithKnownViolationsCountsAsPrevious(t *tes
 	result := executeFinalize(t, env, project)
 
 	assert.True(t, result.Delta.HasPrevious)
-}
-
-func caseFileWithToolFailure(t *testing.T, project projectagg.Project, branch string, fingerprints []string, degraded bool) casefileagg.CaseFile {
-	t.Helper()
-	caseF := mustCaseFileWithFindings(t, project.ID(), branch, fingerprints)
-	var failed toolexecution.Failure
-	var err error
-	if degraded {
-		failed, err = toolexecution.NewDegradedFailure("golangci-lint", "timed out")
-	} else {
-		failed, err = toolexecution.NewFailure("bazel", "some targets failed to build, so they were not analyzed")
-	}
-	require.NoError(t, err)
-	content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
-	require.NoError(t, err)
-	now := time.Now().UTC()
-	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "bazel", content, now)
-	require.NoError(t, err)
-	require.NoError(t, caseF.AddEvidence(ev, now))
-	return caseF
-}
-
-func coverageOnlyGate(t *testing.T) gatepolicy.Policy {
-	t.Helper()
-	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90))
-	require.NoError(t, err)
-	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
-	require.NoError(t, err)
-	return gate
-}
-
-func addEmptyFindingsEvidence(t *testing.T, caseF *casefileagg.CaseFile) {
-	t.Helper()
-	now := time.Now().UTC()
-	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
-	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "test", content, now)
-	require.NoError(t, err)
-	require.NoError(t, caseF.AddEvidence(ev, now))
-}
-
-func startedAt(t *testing.T, caseF casefileagg.CaseFile, started time.Time) casefileagg.CaseFile {
-	t.Helper()
-	earlier, err := casefileagg.ReconstituteCaseFile(caseF.ID(), testTenant, caseF.ProjectID(), caseF.CommitSHA(), caseF.Branch(), started, caseF.Evidences(), nil, false, 1)
-	require.NoError(t, err)
-	return earlier
 }

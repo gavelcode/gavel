@@ -143,10 +143,7 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	if err != nil {
 		return finalization{}, fmt.Errorf("load project policy: %w", err)
 	}
-	branch, err := casefilevo.NewBranch(caseFile.Branch())
-	if err != nil {
-		return finalization{}, fmt.Errorf("case file branch: %w", err)
-	}
+	branch := caseFile.Branch()
 	return finalization{caseFile: caseFile, branch: branch, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
 }
 

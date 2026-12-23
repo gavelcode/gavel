@@ -36,6 +36,10 @@
 - **Fixed: a run with a server no longer shows a coverage change against
   `.gavel/baseline/`.** The coverage of the local files was kept when the
   server's baseline had none; now the run compares only with the server.
+- **Fixed: a run sent to a server says why the server refused an evidence**
+  (its reason) instead of only the status code.
+- **Fixed: the pull request comment of `gavel` is updated, not duplicated,**
+  when the pull request has more than 30 comments.
 
 ### Server
 

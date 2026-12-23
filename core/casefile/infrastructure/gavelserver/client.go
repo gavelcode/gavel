@@ -177,7 +177,7 @@ func (c *Client) IngestEvidence(ctx context.Context, caseFileID string, evidence
 		return fmt.Errorf("request: %w", err)
 	}
 	if resp.JSON201 == nil {
-		return fmt.Errorf("status %d", resp.StatusCode())
+		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	return nil
 }

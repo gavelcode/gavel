@@ -37,7 +37,7 @@ func minResolvedGate(t *testing.T, minimum int) gatepolicy.Policy {
 
 func maxViolationsGate(t *testing.T, maximum float64, opts ...gatepolicy.RuleOption) gatepolicy.Policy {
 	t.Helper()
-	all := append([]gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMax, maximum)})
+	all := append([]gatepolicy.RuleOption{gatepolicy.WithThreshold(gatepolicy.ThresholdMax, maximum)}, opts...)
 	return gateOf(t, ruleOf(t, "architecture", gatepolicy.StrategyMaxViolations, all...))
 }
 

@@ -108,7 +108,8 @@ func TestExecuteDrainsTheEventsAndPersistsTheVerdict(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.Events)
 	persisted := cfRepo.store[caseF.ID().String()]
-	assert.True(t, persisted.IsJudged())
+	_, judged := persisted.Verdict()
+	assert.True(t, judged)
 	assert.Empty(t, persisted.Events(), "events are drained before saving")
 }
 

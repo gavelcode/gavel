@@ -3,6 +3,7 @@ package casefile
 import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
+	ErrCaseFileNotFound = failure.New("case file not found", failure.NotFound)
 	ErrAlreadyJudged    = failure.New("case file already judged", failure.Conflict)
 	ErrConcurrentUpdate = failure.New("case file was changed concurrently", failure.Conflict)
 	ErrEvidenceTaken    = failure.New("evidence id belongs to another case file", failure.Conflict)

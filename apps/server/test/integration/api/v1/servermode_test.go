@@ -78,8 +78,8 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	detail := &casefileget.CaseFileDetail{
 		ID:        caseFile.ID().String(),
 		ProjectID: caseFile.ProjectID().String(),
-		CommitSHA: caseFile.CommitSHA(),
-		Branch:    caseFile.Branch(),
+		CommitSHA: caseFile.CommitSHA().String(),
+		Branch:    caseFile.Branch().String(),
 		StartedAt: caseFile.StartedAt(),
 		CreatedAt: caseFile.StartedAt(),
 	}

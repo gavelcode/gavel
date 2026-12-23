@@ -128,13 +128,13 @@ func TestNewCaseFile(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, testTenant.Equal(caseF.TenantID()))
 			assert.True(t, tcase.projectID.Equal(caseF.ProjectID()))
-			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA())
-			assert.Equal(t, tcase.branch, caseF.Branch())
+			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA().String())
+			assert.Equal(t, tcase.branch, caseF.Branch().String())
 			assert.Equal(t, tcase.startedAt, caseF.StartedAt())
 			assert.Empty(t, caseF.Evidences())
 			_, ok := caseF.Verdict()
 			assert.False(t, ok)
-			assert.False(t, caseF.IsJudged())
+			assert.False(t, isJudged(&caseF))
 		})
 	}
 }
@@ -214,20 +214,27 @@ func TestReconstituteCaseFile(t *testing.T) {
 			assert.True(t, tcase.id.Equal(caseF.ID()))
 			assert.True(t, testTenant.Equal(caseF.TenantID()))
 			assert.True(t, tcase.projectID.Equal(caseF.ProjectID()))
-			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA())
-			assert.Equal(t, tcase.branch, caseF.Branch())
+			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA().String())
+			assert.Equal(t, tcase.branch, caseF.Branch().String())
 			assert.Equal(t, tcase.startedAt, caseF.StartedAt())
 
 			_, hasVerdict := caseF.Verdict()
 			if tcase.verdict != nil {
 				assert.True(t, hasVerdict)
-				assert.True(t, caseF.IsJudged())
+				assert.True(t, isJudged(&caseF))
 			} else {
 				assert.False(t, hasVerdict)
-				assert.False(t, caseF.IsJudged())
+				assert.False(t, isJudged(&caseF))
 			}
 		})
 	}
+}
+
+func TestCaseFileExposesItsCommitAndBranchAsValueObjects(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+
+	assert.Equal(t, mustCommitSHA(t, "abc123"), caseF.CommitSHA())
+	assert.Equal(t, mustBranch(t, "main"), caseF.Branch())
 }
 
 func TestCaseFileIsNotAbsoluteByDefault(t *testing.T) {
@@ -299,7 +306,7 @@ func TestCaseFileJudgeSimplePass(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdict.Outcome().String())
-	assert.True(t, caseF.IsJudged())
+	assert.True(t, isJudged(caseF))
 	_, hasVerdict := caseF.Verdict()
 	assert.True(t, hasVerdict)
 }
@@ -1127,27 +1134,27 @@ func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
 	return evid
 }
 
-func TestCaseFileCoverageMergesEveryCoverageEvidence(t *testing.T) {
+func TestCaseFileObservedCoverageMergesEveryCoverageEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 100), testTime))
 	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 0), testTime))
 
-	merged, measured, err := caseF.Coverage()
+	observed, err := caseF.Observed()
 
 	require.NoError(t, err)
+	percent, measured := observed.Coverage().Percent()
 	assert.True(t, measured)
-	assert.Equal(t, 200, merged.TotalLines())
-	assert.InDelta(t, 50.0, merged.Percent(), 0.001)
+	assert.InDelta(t, 50.0, percent, 0.001)
 }
 
-func TestCaseFileCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
+func TestCaseFileObservedCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidence(t, "pmd", testTime), testTime))
 
-	_, measured, err := caseF.Coverage()
+	observed, err := caseF.Observed()
 
 	require.NoError(t, err)
-	assert.False(t, measured)
+	assert.False(t, observed.Coverage().IsMeasured())
 }
 
 func mustViolation(t *testing.T, rule, source, target string) architecture.Violation {
@@ -1621,4 +1628,9 @@ func TestNewCaseFileKeepsAStartBeforeItWasOpened(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, started, caseF.StartedAt())
+}
+
+func isJudged(caseF interface{ Verdict() (verdict.Result, bool) }) bool {
+	_, judged := caseF.Verdict()
+	return judged
 }

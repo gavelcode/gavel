@@ -161,7 +161,7 @@ func judgedCaseFile(t *testing.T, repo *casefilepostgres.Repository, caseFile ca
 	t.Helper()
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	reconstituted, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1,
 	)
 	if err != nil {

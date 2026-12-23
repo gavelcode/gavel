@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -174,6 +175,40 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 
 	assert.Equal(t, http.MethodPatch, method)
 	assert.Equal(t, "/repos/octo/repo/issues/comments/42", calledPath)
+}
+
+func TestUpsertCommentFindsTheCommentOnALaterPage(t *testing.T) {
+	var method, calledPath string
+	var pages []string
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodGet {
+			page := request.URL.Query().Get("page")
+			pages = append(pages, page)
+			writer.WriteHeader(http.StatusOK)
+			if page == "2" {
+				writeBody(t, writer, `[{"id": 142, "body": "<!-- gavel-report -->\nold"}]`)
+				return
+			}
+			others := make([]string, 0, 100)
+			for range 100 {
+				others = append(others, `{"id": 1, "body": "unrelated"}`)
+			}
+			writeBody(t, writer, "["+strings.Join(others, ",")+"]")
+			return
+		}
+		method, calledPath = request.Method, request.URL.Path
+		writer.WriteHeader(http.StatusOK)
+		writeBody(t, writer, `{"id": 142}`)
+	}))
+	defer server.Close()
+
+	publisher, err := github.NewPublisher(github.Config{Token: "secret", Repo: "octo/repo", BaseURL: server.URL})
+	require.NoError(t, err)
+	require.NoError(t, publisher.UpsertComment(context.Background(), 7, "new summary"))
+
+	assert.Equal(t, []string{"1", "2"}, pages)
+	assert.Equal(t, http.MethodPatch, method)
+	assert.Equal(t, "/repos/octo/repo/issues/comments/142", calledPath)
 }
 
 func TestUpsertCommentErrorsWhenListingFails(t *testing.T) {

@@ -142,7 +142,6 @@ func main() {
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselineRepo),
 		SourceContext:       sourceContext,
-		TargetQuery:         runner.NewBazelTargetQuery(execRunner),
 		Verifier:            inst,
 		ConfigInstaller:     inst,
 		ToolCatalog:         inst,

@@ -7,7 +7,6 @@ go_library(
     srcs = [
         "coveragewarning.go",
         "delta.go",
-        "delta_merge.go",
         "deps.go",
         "local.go",
         "options.go",
@@ -28,7 +27,6 @@ go_library(
 go_test(
     name = "pipeline_test",
     srcs = [
-        "delta_merge_test.go",
         "local_test.go",
         "options_test.go",
         "server_test.go",

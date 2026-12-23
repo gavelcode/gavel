@@ -101,7 +101,7 @@ func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, project
 	repo := casefilepostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	caseFile, err = casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt(), caseFile.Evidences(), &verdictResult, false,
 		1,
 	)

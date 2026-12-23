@@ -40,8 +40,8 @@ func TestCaseFileRepoSaveAndFindByID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, caseFile.ID(), found.ID())
 	assert.Equal(t, project.ID(), found.ProjectID())
-	assert.Equal(t, "abc123", found.CommitSHA())
-	assert.Equal(t, "main", found.Branch())
+	assert.Equal(t, "abc123", found.CommitSHA().String())
+	assert.Equal(t, "main", found.Branch().String())
 	assert.Equal(t, startedAt, found.StartedAt())
 }
 
@@ -74,7 +74,7 @@ func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 
 func TestCaseFileRepoSaveWithFindingsEvidence(t *testing.T) {
@@ -387,7 +387,7 @@ func TestCaseFileRepoSaveReplacesExistingForSameCommit(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, second.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA())
+	assert.Equal(t, "same-commit", found.CommitSHA().String())
 }
 
 func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
@@ -406,7 +406,7 @@ func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, second.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA())
+	assert.Equal(t, "same-commit", found.CommitSHA().String())
 }
 
 func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {

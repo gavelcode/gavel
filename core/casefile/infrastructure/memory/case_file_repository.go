@@ -10,12 +10,9 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
-
-var ErrCaseFileNotFound = failure.New("case file not found", failure.NotFound)
 
 type CaseFileRepository struct {
 	mu   sync.RWMutex
@@ -83,7 +80,7 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if v, ok := toSave.Verdict(); ok {
 		judged = &v
 	}
-	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
+	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA().String(), toSave.Branch().String(),
 		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
@@ -97,7 +94,7 @@ func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantI
 
 	cf, ok := r.byID[caseFileID.String()]
 	if !ok || !cf.TenantID().Equal(tenantID) {
-		return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", ErrCaseFileNotFound, caseFileID)
+		return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 	}
 	return cf, nil
 }

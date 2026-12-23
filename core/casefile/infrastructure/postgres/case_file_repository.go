@@ -26,7 +26,6 @@ import (
 )
 
 var (
-	errCaseFileNotFound   = failure.New("case file not found", failure.NotFound)
 	errUnsupportedContent = failure.New("evidence content cannot be stored", failure.Internal)
 )
 
@@ -288,7 +287,7 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 		return err
 	}
 
-	for i, ruling := range verdict.Rulings() {
+	for position, ruling := range verdict.Rulings() {
 		conditions, err := conditionsColumn(ruling.Conditions())
 		if err != nil {
 			return err
@@ -297,7 +296,7 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 			INSERT INTO rulings (casefile_id, subtype, passed, detail, conditions, sort_order)
 			VALUES (?, ?, ?, ?, ?, ?)
 		`, caseFileID, ruling.Subtype().String(),
-			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, i)
+			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, position)
 		if err != nil {
 			return err
 		}
@@ -348,7 +347,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", errCaseFileNotFound, caseFileID)
+			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 		}
 		return casefileagg.CaseFile{}, fmt.Errorf("query casefile: %w", err)
 	}

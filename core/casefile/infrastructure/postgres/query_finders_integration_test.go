@@ -562,7 +562,7 @@ func saveJudgedRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) ca
 	repo := casefilepostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	judgment := newTestVerdict(t)
-	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), judged))

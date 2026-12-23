@@ -309,15 +309,6 @@ func toolExecutionFailures(grouped map[evidence.Subtype]evidence.Content) []tool
 	return executions.Failures()
 }
 
-func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
-	grouped, err := cf.groupEvidenceBySubtype()
-	if err != nil {
-		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
-	}
-	merged, ok := grouped[evidence.SubtypeCoverage].(coverage.Content)
-	return merged, ok, nil
-}
-
 func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {
 	grouped := make(map[evidence.Subtype]evidence.Content)
 	for _, currentEvidence := range cf.evidences {
@@ -496,12 +487,12 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
 	return subtypes
 }
 
-func (cf *CaseFile) ID() casefilevo.CaseFileID      { return cf.id }
-func (cf *CaseFile) TenantID() tenant.TenantID      { return cf.tenantID }
-func (cf *CaseFile) ProjectID() projectvo.ProjectID { return cf.projectID }
-func (cf *CaseFile) CommitSHA() string              { return cf.commitSHA.String() }
-func (cf *CaseFile) Branch() string                 { return cf.branch.String() }
-func (cf *CaseFile) StartedAt() time.Time           { return cf.startedAt }
+func (cf *CaseFile) ID() casefilevo.CaseFileID       { return cf.id }
+func (cf *CaseFile) TenantID() tenant.TenantID       { return cf.tenantID }
+func (cf *CaseFile) ProjectID() projectvo.ProjectID  { return cf.projectID }
+func (cf *CaseFile) CommitSHA() casefilevo.CommitSHA { return cf.commitSHA }
+func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
+func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 
 func (cf *CaseFile) Evidences() []evidence.Evidence {
 	return copyEvidences(cf.evidences)
@@ -515,8 +506,6 @@ func (cf *CaseFile) Verdict() (verdict.Result, bool) {
 }
 
 func (cf *CaseFile) Version() int { return cf.version }
-
-func (cf *CaseFile) IsJudged() bool { return cf.verdict != nil }
 
 func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
 

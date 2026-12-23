@@ -30,5 +30,3 @@ func (p Provenance) String() string {
 }
 
 func (p Provenance) IsBridge() bool { return p.bridge }
-
-func (p Provenance) GuaranteedByGavel() bool { return !p.bridge }

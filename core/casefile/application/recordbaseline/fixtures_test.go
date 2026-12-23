@@ -68,13 +68,17 @@ type fixedPolicies struct{}
 func (fixedPolicies) ForProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID) (judgingpolicy.Policy, error) {
 	gate, err := qualitygate.NewGate(nil)
 	if err != nil {
-		return judgingpolicy.Policy{}, err
+		return judgingpolicy.Policy{}, fmt.Errorf("empty gate: %w", err)
 	}
 	branch, err := casefilevo.NewBranch("main")
 	if err != nil {
-		return judgingpolicy.Policy{}, err
+		return judgingpolicy.Policy{}, fmt.Errorf("default branch: %w", err)
 	}
-	return judgingpolicy.New(branch, gate)
+	policy, err := judgingpolicy.New(branch, gate)
+	if err != nil {
+		return judgingpolicy.Policy{}, fmt.Errorf("judging policy: %w", err)
+	}
+	return policy, nil
 }
 
 type world struct {

@@ -45,6 +45,8 @@ go_test(
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
         "//core/casefile/casefiletest",
+        "//core/casefile/domain/aggregates/casefile",
+        "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",

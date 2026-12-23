@@ -3,9 +3,11 @@ package pipeline
 import "github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 
 type Options struct {
+	ProjectKey       string
 	Quick            bool
 	Absolute         bool
 	NoBaselineUpdate bool
+	PartOfTheProject bool
 	PRNumber         int
 	PRTitle          string
 	PRAuthor         string
@@ -16,4 +18,8 @@ type Options struct {
 	ServerURL        string
 	DefaultBranch    string
 	Gate             sendtoserver.Gate
+}
+
+func (opts Options) ServerJudges(connected bool) bool {
+	return connected && !opts.NoBaselineUpdate && !opts.Quick
 }

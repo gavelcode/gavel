@@ -2,6 +2,7 @@ package baseline
 
 import (
 	"fmt"
+	"time"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -15,24 +16,29 @@ type Baseline struct {
 	projectID projectvo.ProjectID
 	branch    casefilevo.Branch
 	standing  standing.Standing
+	standsFor time.Time
 	version   int
 }
 
 func Seed(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, first standing.Standing) (Baseline, error) {
+	return SeedFromRun(tenantID, projectID, branch, first, time.Time{})
+}
+
+func SeedFromRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, first standing.Standing, startedAt time.Time) (Baseline, error) {
 	if err := validateIdentity(tenantID, projectID, branch); err != nil {
 		return Baseline{}, err
 	}
-	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: first}, nil
+	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: first, standsFor: startedAt}, nil
 }
 
-func Reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, stored standing.Standing, version int) (Baseline, error) {
+func Reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, stored standing.Standing, standsFor time.Time, version int) (Baseline, error) {
 	if err := validateIdentity(tenantID, projectID, branch); err != nil {
 		return Baseline{}, err
 	}
 	if version < 1 {
 		return Baseline{}, fmt.Errorf("%w: a stored baseline has a version of at least 1, got %d", ErrInvalidBaseline, version)
 	}
-	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: stored, version: version}, nil
+	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: stored, standsFor: standsFor, version: version}, nil
 }
 
 func validateIdentity(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) error {
@@ -48,19 +54,23 @@ func validateIdentity(tenantID tenant.TenantID, projectID projectvo.ProjectID, b
 	return nil
 }
 
-func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing) {
+func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing, startedAt time.Time) {
 	if !result.AnalysisCompleted() {
 		return
 	}
+	if startedAt.Before(baseline.standsFor) {
+		return
+	}
+	baseline.standsFor = startedAt
 	if result.Outcome().ShouldRecordAsBaseline() {
-		baseline.standing = current.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+		baseline.standing = current.KeepingUnknownOf(baseline.standing)
 		return
 	}
 	baseline.standing = baseline.standing.RetainingOnly(current)
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published.KeepingViolationsOf(baseline.standing).KeepingCoverageOf(baseline.standing)
+	baseline.standing = published.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing)
 }
 
 func (baseline *Baseline) Forget() {
@@ -74,5 +84,7 @@ func (baseline Baseline) ProjectID() projectvo.ProjectID { return baseline.proje
 func (baseline Baseline) Branch() casefilevo.Branch { return baseline.branch }
 
 func (baseline Baseline) Standing() standing.Standing { return baseline.standing }
+
+func (baseline Baseline) StandsFor() time.Time { return baseline.standsFor }
 
 func (baseline Baseline) Version() int { return baseline.version }

@@ -45,6 +45,11 @@ func ClassifyIdentifiers(current, previous []string) IdentifierResult {
 	}
 }
 
+func (c IdentifierResult) WithoutResolved() IdentifierResult {
+	c.resolvedCount = 0
+	return c
+}
+
 func (c IdentifierResult) NewIdentifiers() map[string]bool {
 	cp := make(map[string]bool, len(c.newIdentifiers))
 	for k, v := range c.newIdentifiers {

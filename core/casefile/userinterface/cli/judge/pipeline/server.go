@@ -41,7 +41,7 @@ func RunServer(
 	}
 	if sent.ServerDefaultBranch != "" {
 		log.WarnContext(ctx, "the default branch on the server differs from gavel.yaml; the server's one is used to judge",
-			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+projectName+"/default-branch")
+			"server", sent.ServerDefaultBranch, "gavel.yaml", opts.DefaultBranch, "change it with", "PUT /api/v1/projects/"+opts.ProjectKey+"/default-branch")
 	}
 
 	log.DebugContext(ctx, "run judged by the server", "outcome", sent.Judgement.Verdict.Outcome)
@@ -69,6 +69,7 @@ func sendCommand(
 	opts Options,
 ) (sendtoserver.Command, error) {
 	cmdOpts := []sendtoserver.CommandOption{
+		sendtoserver.WithProjectName(projectName),
 		sendtoserver.WithTargetPattern(opts.TargetPattern),
 		sendtoserver.WithDefaultBranch(opts.DefaultBranch),
 		sendtoserver.WithGate(opts.Gate),
@@ -85,34 +86,9 @@ func sendCommand(
 			SourceBranch: opts.PRBranch,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(projectName, commitSHA, branch, collected.Evidences, reportOf(collected), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, collected.Reported(), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}
 	return cmd, nil
-}
-
-func reportOf(collected collectevidence.Result) finalize.Reported {
-	report := finalize.Reported{Tests: "not_run", NewCodeGap: collected.NewCodeUnmeasured}
-	switch collected.Tests {
-	case collectevidence.TestsPassed:
-		report.Tests = "passed"
-	case collectevidence.TestsFailed:
-		report.Tests = "failed"
-	case collectevidence.TestsIncomplete:
-		report.Tests = "incomplete"
-	case collectevidence.TestsNotRun:
-	}
-	if !collected.NoCoverageData {
-		return report
-	}
-	switch collected.CoverageWarning {
-	case collectevidence.CoverageWarningTestsFailed:
-		report.CoverageGap = "tests_failed"
-	case collectevidence.CoverageWarningNoTests:
-		report.CoverageGap = "no_tests"
-	case collectevidence.CoverageWarningNone, collectevidence.CoverageWarningPartial:
-		report.CoverageGap = "no_data"
-	}
-	return report
 }

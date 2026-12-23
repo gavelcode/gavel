@@ -1,6 +1,7 @@
 package qualitygate_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -256,4 +257,86 @@ func TestNewRuleRejectsNegativeMinResolved(t *testing.T) {
 	)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+}
+
+func TestNewRuleAcceptsMinResolvedOnFindingSubjectsAndArchitecture(t *testing.T) {
+	findingBased := []evidence.Subtype{
+		evidence.SubtypeCodeQuality, evidence.SubtypeComplexity, evidence.SubtypeSAST, evidence.SubtypeSecrets,
+		evidence.SubtypeMalware, evidence.SubtypeDAST, evidence.SubtypeSCA,
+	}
+	for _, subtype := range findingBased {
+		_, err := qualitygate.NewRule(subtype, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(1))
+		require.NoError(t, err, subtype.String())
+	}
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	_, err = qualitygate.NewRule(evidence.SubtypeArchitecture, maxViolations, qualitygate.WithMinResolved(1))
+	require.NoError(t, err)
+}
+
+func TestNewRuleRejectsMinResolvedOnAnotherSubject(t *testing.T) {
+	percentage, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	newCode, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	forbidden, err := qualitygate.NewForbiddenList([]string{"GPL-3.0"})
+	require.NoError(t, err)
+	tests := map[string]struct {
+		subtype  evidence.Subtype
+		strategy qualitygate.Strategy
+	}{
+		"coverage":          {evidence.SubtypeCoverage, percentage},
+		"new code coverage": {evidence.SubtypeNewCodeCoverage, newCode},
+		"license":           {evidence.SubtypeLicense, forbidden},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := qualitygate.NewRule(testCase.subtype, testCase.strategy, qualitygate.WithMinResolved(1))
+
+			require.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+		})
+	}
+}
+
+func TestNewRuleAcceptsMinDeltaOnCoverage(t *testing.T) {
+	percentage, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+
+	_, err = qualitygate.NewRule(evidence.SubtypeCoverage, percentage, qualitygate.WithMinDelta(-1.5))
+
+	require.NoError(t, err)
+}
+
+func TestNewRuleRejectsMinDeltaOnAnotherSubject(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	newCode, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	tests := map[string]struct {
+		subtype  evidence.Subtype
+		strategy qualitygate.Strategy
+	}{
+		"findings":          {evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()},
+		"architecture":      {evidence.SubtypeArchitecture, maxViolations},
+		"new code coverage": {evidence.SubtypeNewCodeCoverage, newCode},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := qualitygate.NewRule(testCase.subtype, testCase.strategy, qualitygate.WithMinDelta(0))
+
+			require.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+		})
+	}
+}
+
+func TestNewRuleRejectsAMinDeltaThatIsNotFinite(t *testing.T) {
+	percentage, err := qualitygate.NewMinPercentage(80)
+	require.NoError(t, err)
+	for name, delta := range map[string]float64{"NaN": math.NaN(), "+Inf": math.Inf(1), "-Inf": math.Inf(-1)} {
+		t.Run(name, func(t *testing.T) {
+			_, err := qualitygate.NewRule(evidence.SubtypeCoverage, percentage, qualitygate.WithMinDelta(delta))
+
+			require.ErrorIs(t, err, qualitygate.ErrInvalidRule)
+		})
+	}
 }

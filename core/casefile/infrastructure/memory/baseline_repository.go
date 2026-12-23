@@ -41,7 +41,7 @@ func (r *BaselineRepository) Save(_ context.Context, toSave baseline.Baseline) e
 	if toSave.Version() > 0 && (!exists || current.Version() != toSave.Version()) {
 		return baseline.ErrConcurrentUpdate
 	}
-	next, err := baseline.Reconstitute(toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), toSave.Standing(), toSave.Version()+1)
+	next, err := baseline.Reconstitute(toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), toSave.Standing(), toSave.StandsFor(), toSave.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance baseline version: %w", err)
 	}

@@ -32,6 +32,7 @@ go_test(
         "//core/casefile/application/ingestevidence",
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects",

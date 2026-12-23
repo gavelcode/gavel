@@ -45,3 +45,19 @@ func TestScopeTargetsToPattern_DropsExcluded(t *testing.T) {
 
 	assert.Equal(t, []string{"//core/domain:model"}, scoped)
 }
+
+func TestScopeTargetsToPattern_RootPackageOfTheBase(t *testing.T) {
+	affected := []string{"//apps/web:web", "//apps/web/src:lib", "//apps/webx:other"}
+
+	scoped := scopeTargetsToPattern(affected, "//apps/web/...", nil)
+
+	assert.Equal(t, []string{"//apps/web:web", "//apps/web/src:lib"}, scoped)
+}
+
+func TestScopeTargetsToPattern_WholeWorkspace(t *testing.T) {
+	affected := []string{"//:root", "//core:lib"}
+
+	scoped := scopeTargetsToPattern(affected, "//...", nil)
+
+	assert.Equal(t, affected, scoped)
+}

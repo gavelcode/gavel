@@ -5,10 +5,9 @@ import (
 )
 
 type Result struct {
-	CaseFileID      string
-	Verdict         VerdictView
-	Counters        Counters
-	Delta           Delta
-	Events          []event.Event
-	BaselineCreated bool
+	CaseFileID string
+	Verdict    VerdictView
+	Counters   Counters
+	Delta      Delta
+	Events     []event.Event
 }

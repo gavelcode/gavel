@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -48,7 +49,7 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
 	deps := Deps{
 		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -83,6 +84,7 @@ func minimalEvidence() evidencedto.Evidence {
 		Subtype:     "code_quality",
 		Source:      "test.sarif",
 		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
 	}
 }
 
@@ -174,7 +176,7 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
 	require.NoError(t, err)
 	require.NoError(t, projectRepo.Save(context.Background(), project))
-	previous := standing.New(nil, standing.UnknownViolations(), casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 80.0, casefiletest.File(t, "pkg/a.go", []int{1, 2}, []int{3, 4})))
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", previous)
 
 	collected := collectevidence.Result{
@@ -400,7 +402,7 @@ func TestRunLocal_QuickRunReportsTheArchitectureViolations(t *testing.T) {
 func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 	project := projectWithCoverageGate(t, projectRepo)
-	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(nil, standing.UnknownViolations(), casefiletest.Measured(t, 85.0)))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", standing.New(standing.UnknownFindings(), standing.UnknownViolations(), casefiletest.Measured(t, 85.0)))
 	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, NoCoverageData: true}
 
 	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
@@ -515,4 +517,85 @@ func TestRunLocal_UnmeasuredNewCodeDoesNotChangeTheVerdictOfAProjectWithoutThatR
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
+}
+
+func TestMapSubmitResult_FindingsDeltaIsNewMinusFixedWhenThereWasABaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 5, FixedCount: 2}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, 3, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_FindingsDeltaIsNegativeWhenMoreWereFixedThanIntroduced(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: true, NewCount: 1, FixedCount: 4}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, -3, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_FindingsDeltaIsZeroWithoutABaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasPrevious: false, NewCount: 7}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Zero(t, got.Delta.FindingsDelta)
+}
+
+func TestMapSubmitResult_ViolationsDeltaIsNewMinusFixedWhenThereWereViolationsToCompareWith(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: true, NewViolationsCount: 2, FixedViolationsCount: 5}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Equal(t, -3, got.Delta.ViolationsDelta)
+}
+
+func TestMapSubmitResult_ViolationsDeltaIsZeroWithoutAnArchitectureBaseline(t *testing.T) {
+	submitted := submit.Result{Delta: finalize.Delta{HasArchPrevious: false, NewViolationsCount: 2}}
+
+	got := mapSubmitResult(submitted, collectevidence.Result{}, "web", Options{})
+
+	assert.Zero(t, got.Delta.ViolationsDelta)
+}
+
+func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
+	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
+
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{NoBaselineUpdate: true, PartOfTheProject: true},
+	)
+
+	require.NoError(t, err)
+	assert.True(t, result.Delta.HasPrevious)
+	assert.Zero(t, result.Delta.FixedCount)
+	assert.Zero(t, result.Delta.NewCount)
+	assert.Zero(t, result.Delta.FindingsDelta)
+	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
+	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
+
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{NoBaselineUpdate: true},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Delta.FixedCount)
+	assert.Equal(t, -2, result.Delta.FindingsDelta)
 }

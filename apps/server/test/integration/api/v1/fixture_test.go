@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -194,6 +195,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
+			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

@@ -155,7 +155,7 @@ func TestForProjectBuildsStrategyPerRule(t *testing.T) {
 			policy, err := newWorld().policyFor(t, tcase.policy)
 
 			require.NoError(t, err)
-			rule, ok := policy.Gate().RuleForSubtype(tcase.subtype)
+			rule, ok := ruleOf(policy.Gate(), tcase.subtype)
 			require.True(t, ok)
 			assert.True(t, tcase.expected.Equal(rule.Strategy()))
 		})
@@ -177,7 +177,7 @@ func TestForProjectAppliesRuleOptions(t *testing.T) {
 
 	policy, err := newWorld().policyFor(t, source)
 	require.NoError(t, err)
-	rule, found := policy.Gate().RuleForSubtype(evidence.SubtypeCoverage)
+	rule, found := ruleOf(policy.Gate(), evidence.SubtypeCoverage)
 	require.True(t, found)
 	require.NotNil(t, rule.MinDelta())
 	assert.InDelta(t, -0.5, *rule.MinDelta(), 0)
@@ -185,7 +185,7 @@ func TestForProjectAppliesRuleOptions(t *testing.T) {
 
 	policy, err = newWorld().policyFor(t, findings)
 	require.NoError(t, err)
-	rule, found = policy.Gate().RuleForSubtype(evidence.SubtypeSAST)
+	rule, found = ruleOf(policy.Gate(), evidence.SubtypeSAST)
 	require.True(t, found)
 	require.NotNil(t, rule.MinResolved())
 	assert.Equal(t, 3, *rule.MinResolved())
@@ -200,7 +200,7 @@ func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
 	policy, err := newWorld().policyFor(t, source)
 
 	require.NoError(t, err)
-	rule, _ := policy.Gate().RuleForSubtype(evidence.SubtypeCodeQuality)
+	rule, _ := ruleOf(policy.Gate(), evidence.SubtypeCodeQuality)
 	assert.True(t, expected.Equal(rule.Strategy()))
 }
 
@@ -253,4 +253,13 @@ func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 		}
 	}
 	assert.Positive(t, accepted)
+}
+
+func ruleOf(gate qualitygate.Gate, subtype evidence.Subtype) (qualitygate.Rule, bool) {
+	for _, rule := range gate.Rules() {
+		if rule.Subtype() == subtype {
+			return rule, true
+		}
+	}
+	return qualitygate.Rule{}, false
 }

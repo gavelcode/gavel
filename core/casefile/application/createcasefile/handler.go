@@ -53,13 +53,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("new case file: %w", err)
 	}
 
-	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, commitSHA, branch, cmd.StartedAt(), time.Now().UTC())
+	var opened []casefileagg.Option
+	if cmd.Absolute() {
+		opened = append(opened, casefileagg.Absolute())
+	}
+	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, commitSHA, branch, cmd.StartedAt(), time.Now().UTC(), opened...)
 	if err != nil {
 		return Result{}, fmt.Errorf("new case file: %w", err)
-	}
-
-	if cmd.FreshEvaluation() {
-		caseFile.MarkFreshEvaluation()
 	}
 
 	events := caseFile.Events()

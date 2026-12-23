@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
@@ -52,7 +53,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
 	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEv := ingestevidence.NewHandler(caseFileRepo)
-	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
+	submitH := submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
 	createGS := gscreate.NewHandler(gavelspaceRepo)
 	registerH := gsregister.NewHandler(gavelspaceRepo)
@@ -115,7 +116,7 @@ func TestCrossBC_ProjectGateControlsVerdict(t *testing.T) {
 			Subtype:     "code_quality",
 			Source:      "test",
 			CollectedAt: time.Now().UTC(),
-			Findings:    nil,
+			Findings:    []evidencedto.Finding{},
 		},
 	}
 	passCmd, err := submit.NewCommand(testTenant, projectID, "def456", "main", emptyEvidences, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now().UTC())

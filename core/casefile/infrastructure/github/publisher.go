@@ -25,6 +25,7 @@ const (
 	commentMarker     = "<!-- gavel-report -->"
 
 	maxAnnotationsPerRequest = 50
+	commentsPerPage          = 100
 )
 
 var (
@@ -210,21 +211,25 @@ func (p *Publisher) UpsertComment(ctx context.Context, prNumber int, body string
 }
 
 func (p *Publisher) findComment(ctx context.Context, prNumber int) (int64, error) {
-	endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments", p.baseURL, p.owner, p.repo, prNumber)
-	bodyBytes, err := p.request(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return 0, err
-	}
-	var comments []commentResponse
-	if err := json.Unmarshal(bodyBytes, &comments); err != nil {
-		return 0, fmt.Errorf("decode comments: %w", err)
-	}
-	for _, comment := range comments {
-		if strings.Contains(comment.Body, commentMarker) {
-			return comment.ID, nil
+	for page := 1; ; page++ {
+		endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d/comments?per_page=%d&page=%d", p.baseURL, p.owner, p.repo, prNumber, commentsPerPage, page)
+		bodyBytes, err := p.request(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return 0, err
+		}
+		var comments []commentResponse
+		if err := json.Unmarshal(bodyBytes, &comments); err != nil {
+			return 0, fmt.Errorf("decode comments: %w", err)
+		}
+		for _, comment := range comments {
+			if strings.Contains(comment.Body, commentMarker) {
+				return comment.ID, nil
+			}
+		}
+		if len(comments) < commentsPerPage {
+			return 0, nil
 		}
 	}
-	return 0, nil
 }
 
 func closeBody(body io.Closer, err *error) {

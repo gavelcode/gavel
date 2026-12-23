@@ -15,6 +15,7 @@ go_test(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/application/submit",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",

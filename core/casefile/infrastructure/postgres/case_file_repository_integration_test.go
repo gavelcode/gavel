@@ -40,31 +40,30 @@ func TestCaseFileRepoSaveAndFindByID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, caseFile.ID(), found.ID())
 	assert.Equal(t, project.ID(), found.ProjectID())
-	assert.Equal(t, "abc123", found.CommitSHA())
-	assert.Equal(t, "main", found.Branch())
+	assert.Equal(t, "abc123", found.CommitSHA().String())
+	assert.Equal(t, "main", found.Branch().String())
 	assert.Equal(t, startedAt, found.StartedAt())
 }
 
-func TestCaseFileRepoRoundTripPreservesFreshEvaluation(t *testing.T) {
+func TestCaseFileRepoRoundTripPreservesAbsolute(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
 	repo := casefilepostgres.NewRepository(db)
 	ctx := context.Background()
 
-	caseFile := newCaseFileAt(t, project.ID(), "fresh123", "main", time.Date(2024, 6, 15, 10, 30, 0, 0, time.UTC))
-	caseFile.MarkFreshEvaluation()
+	caseFile := newCaseFileAt(t, project.ID(), "fresh123", "main", time.Date(2024, 6, 15, 10, 30, 0, 0, time.UTC), casefileagg.Absolute())
 	require.NoError(t, repo.Save(ctx, caseFile))
 
 	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
-	assert.True(t, found.IsFreshEvaluation())
+	assert.True(t, found.IsAbsolute())
 
 	cf2 := newCaseFileAt(t, project.ID(), "normal456", "main", time.Date(2024, 6, 15, 11, 30, 0, 0, time.UTC))
 	require.NoError(t, repo.Save(ctx, cf2))
 
 	found2, err := repo.FindByID(ctx, testTenantID, cf2.ID())
 	require.NoError(t, err)
-	assert.False(t, found2.IsFreshEvaluation())
+	assert.False(t, found2.IsAbsolute())
 }
 
 func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
@@ -75,7 +74,7 @@ func TestCaseFileRepoFindByIDNotFound(t *testing.T) {
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 
 func TestCaseFileRepoSaveWithFindingsEvidence(t *testing.T) {
@@ -388,7 +387,7 @@ func TestCaseFileRepoSaveReplacesExistingForSameCommit(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, second.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA())
+	assert.Equal(t, "same-commit", found.CommitSHA().String())
 }
 
 func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
@@ -407,7 +406,7 @@ func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, second.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA())
+	assert.Equal(t, "same-commit", found.CommitSHA().String())
 }
 
 func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {

@@ -20,8 +20,11 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector/composite"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
@@ -29,13 +32,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/collector/composite"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
@@ -93,6 +95,7 @@ func main() {
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
+	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(lcovParser)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
@@ -115,7 +118,7 @@ func main() {
 		collectevidence.WithBatcher(bazelRunner),
 	)
 	inst := installer.NewInstaller()
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordBaselineHandler, submit.WithLogger(logger))
 	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(),
 		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
 		loadgavelspace.WithProjectSaver(projectRepo),
@@ -123,7 +126,7 @@ func main() {
 	)
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
-	targetAnalyzer := runner.NewBazelTargetAnalyzer(execRunner)
+	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner))
 	analyzeHandler := analyzetarget.NewHandler(targetAnalyzer)
 
 	deps := app.Deps{
@@ -139,7 +142,6 @@ func main() {
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselineRepo),
 		SourceContext:       sourceContext,
-		TargetQuery:         runner.NewBazelTargetQuery(execRunner),
 		Verifier:            inst,
 		ConfigInstaller:     inst,
 		ToolCatalog:         inst,

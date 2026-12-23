@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -46,6 +48,32 @@ func TestCreateCaseFile_Success(t *testing.T) {
 	require.NotEmpty(t, body.CaseFileID)
 	_, err := uuid.Parse(body.CaseFileID)
 	require.NoError(t, err)
+}
+
+func TestCreateCaseFile_AStartInTheFutureCountsAsTheMomentOfOpening(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	before := time.Now().UTC().Add(-time.Second)
+
+	res := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+		"started_at": "2099-01-01T00:00:00Z",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	var body struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+
+	id, err := valueobjects.ParseCaseFileID(body.CaseFileID)
+	require.NoError(t, err)
+	stored, err := fixture.cfRepo.FindByID(context.Background(), project.TenantID(), id)
+	require.NoError(t, err)
+	assert.True(t, stored.StartedAt().After(before))
+	assert.False(t, stored.StartedAt().After(time.Now().UTC().Add(time.Second)))
 }
 
 func TestCreateCaseFile_ProjectNotFound(t *testing.T) {
@@ -142,6 +170,56 @@ func TestIngestCaseFileEvidence_MissingContent(t *testing.T) {
 		"collected_at": time.Now().UTC().Format(time.RFC3339),
 	}, cookie)
 	require.Equal(t, http.StatusBadRequest, res.Code)
+}
+
+func TestIngestCaseFileEvidence_FindingSubtypeWithOnlyCoverageIsRejected(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	createRes := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, createRes.Code)
+	var created struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, createRes.Body.Bytes(), &created)
+
+	res := fixture.do(t, http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", map[string]any{
+		"subtype":      "code_quality",
+		"source":       "golangci-lint",
+		"collected_at": time.Now().UTC().Format(time.RFC3339),
+		"coverage":     map[string]any{"total_lines": 10, "covered_lines": 10},
+	}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+}
+
+func TestIngestCaseFileEvidence_FindingSubtypeWithAnEmptyListIsAccepted(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	createRes := fixture.do(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(),
+		"commit_sha": "abc123",
+		"branch":     "main",
+	}, cookie)
+	require.Equal(t, http.StatusCreated, createRes.Code)
+	var created struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	mustDecode(t, createRes.Body.Bytes(), &created)
+
+	res := fixture.do(t, http.MethodPost, "/casefiles/"+created.CaseFileID+"/evidence", map[string]any{
+		"subtype":      "code_quality",
+		"source":       "golangci-lint",
+		"collected_at": time.Now().UTC().Format(time.RFC3339),
+		"findings":     []map[string]any{},
+	}, cookie)
+
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
 }
 
 func TestIngestCaseFileEvidence_BodyTooLarge(t *testing.T) {

@@ -109,6 +109,9 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
+	_, err = provider.Up(ctx)
+	require.NoError(t, err)
+
 	repo := casefilepostgres.NewBaselineRepository(migrated)
 	main, err := casefilevo.NewBranch("main")
 	require.NoError(t, err)
@@ -126,7 +129,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 
-	loaded.Adopt(standing.New([]string{"fp-new"}, standing.UnknownViolations(), standing.Unmeasured()))
+	loaded.Adopt(standing.New(standing.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)

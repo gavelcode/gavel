@@ -3,7 +3,7 @@ package casefileverdicts
 import (
 	"context"
 	"fmt"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
@@ -18,11 +18,6 @@ var (
 )
 
 const outcomePass = "pass"
-
-var (
-	detailPatternPercent = regexp.MustCompile(`^([\d.]+%) .+ \(min ([\d.]+%)\)$`)
-	detailPatternCount   = regexp.MustCompile(`^(\d+) .+ \((?:max|threshold:?) (\d+)\)$`)
-)
 
 type Resolver struct {
 	verdicts *latestverdicts.Handler
@@ -66,7 +61,7 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	}
 	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass}
 	for _, ruling := range verdict.Rulings {
-		gate.Conditions = append(gate.Conditions, conditionOf(ruling))
+		gate.Conditions = append(gate.Conditions, conditionsOf(ruling)...)
 	}
 	return gate, nil
 }
@@ -83,25 +78,50 @@ func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits
 	return result, nil
 }
 
-func conditionOf(ruling latestverdicts.Ruling) get.GateCondition {
-	condition := get.GateCondition{
-		Label:    labelOf(ruling.Subtype),
-		Operator: ">=",
-		Value:    ruling.Detail,
-		Passed:   ruling.Passed,
+func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
+	if len(ruling.Conditions) == 0 {
+		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, Passed: ruling.Passed}}
 	}
-	if match := detailPatternPercent.FindStringSubmatch(ruling.Detail); match != nil {
-		condition.Value, condition.Threshold = match[1], match[2]
-	} else if match := detailPatternCount.FindStringSubmatch(ruling.Detail); match != nil {
-		condition.Value, condition.Threshold, condition.Operator = match[1], match[2], "<="
+	conditions := make([]get.GateCondition, 0, len(ruling.Conditions))
+	for _, condition := range ruling.Conditions {
+		conditions = append(conditions, get.GateCondition{
+			Label:     labelOfCondition(ruling.Subtype, condition.Name),
+			Operator:  operatorSymbols[condition.Operator],
+			Value:     formatted(condition.Measured, condition.Unit),
+			Threshold: formatted(condition.Limit, condition.Unit),
+			Passed:    condition.Passed,
+		})
 	}
-	return condition
+	return conditions
+}
+
+var operatorSymbols = map[string]string{
+	"at_most":  "<=",
+	"at_least": ">=",
+}
+
+func formatted(value float64, unit string) string {
+	if unit == "percent" {
+		return fmt.Sprintf("%.1f%%", value)
+	}
+	return strconv.FormatFloat(value, 'f', -1, 64)
+}
+
+func labelOfCondition(subtype, name string) string {
+	subjects := strings.ReplaceAll(subtype, "_", " ")
+	if strings.HasPrefix(name, subjects) {
+		return capitalised(name)
+	}
+	return capitalised(subjects + " " + name)
 }
 
 func labelOf(subtype string) string {
-	label := strings.ReplaceAll(subtype, "_", " ")
-	if label == "" {
-		return label
+	return capitalised(strings.ReplaceAll(subtype, "_", " "))
+}
+
+func capitalised(text string) string {
+	if text == "" {
+		return text
 	}
-	return strings.ToUpper(label[:1]) + label[1:]
+	return strings.ToUpper(text[:1]) + text[1:]
 }

@@ -52,8 +52,12 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
+	notice := incompleteAnalysisNotice(lintToolFailures(resp))
 	filtered := filterFindings(resp, input.Rule, input.Severity)
 	if len(filtered) == 0 {
+		if notice != "" {
+			return notice + "No finding was reported by the part of the analysis that ran.\n", nil
+		}
 		return "No findings.", nil
 	}
 
@@ -68,7 +72,7 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		shown = shown[:limit]
 	}
 
-	return renderFindings(filtered, shown, limit), nil
+	return notice + renderFindings(filtered, shown, limit), nil
 }
 
 func filterFindings(resp lintResponse, rule, severity string) []lintFinding {

@@ -14,15 +14,13 @@ go_library(
         "jscoverage.go",
         "query.go",
         "submissions.go",
-        "target_analyzer.go",
+        "target_build.go",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/catalog",
         "//core/platform/infrastructure/bazel/moduledeps",
-        "//core/supporting/application/analyzetarget",
     ],
 )
 

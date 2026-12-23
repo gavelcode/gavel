@@ -8,6 +8,7 @@ import { Avatar } from "@/shared/ui/avatar";
 import { Card } from "@/shared/ui/card";
 import { CheckRow } from "@/shared/ui/check-row";
 import { Skeleton, SkeletonText } from "@/shared/ui/skeleton";
+import { conditionValue } from "@/shared/lib/format";
 
 export function PRCheckDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -107,7 +108,7 @@ export function PRCheckDetailPage() {
                   key={c.label}
                   label={c.label}
                   status={c.passed ? "pass" : "fail"}
-                  value={`${c.value} ${c.operator} ${c.threshold}`}
+                  value={conditionValue(c)}
                 />
               ))}
             </div>

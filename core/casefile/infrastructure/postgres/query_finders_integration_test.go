@@ -11,10 +11,13 @@ import (
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
@@ -228,16 +231,15 @@ func TestFindingQueryListFilterByFilePath(t *testing.T) {
 }
 
 func TestFindingQueryListFilterByProjectID(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	cfRepo := casefilepostgres.NewRepository(db)
-	finder := casefilepostgres.NewFindingFinder(db)
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	finder := casefilepostgres.NewFindingFinder(database)
 	ctx := context.Background()
 
 	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
 	ev := newFindingsEvidence(t)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
+	saveJudgedRun(t, database, caseFile)
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
 		ProjectID: project.ID().String(),
@@ -258,14 +260,13 @@ func TestFindingQueryListFilterByProjectIDs(t *testing.T) {
 	database := setupDB(t)
 	project := insertTestProject(t, database)
 	other := insertProjectKeyed(t, database, "other-project")
-	cfRepo := casefilepostgres.NewRepository(database)
 	finder := casefilepostgres.NewFindingFinder(database)
 	ctx := context.Background()
 
 	for _, owner := range []projectvo.ProjectID{project.ID(), other.ID()} {
 		caseFile := newTestCaseFile(t, owner, "abc123", "main")
 		require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
-		require.NoError(t, cfRepo.Save(ctx, caseFile))
+		saveJudgedRun(t, database, caseFile)
 	}
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
@@ -396,14 +397,13 @@ func manyFindingsEvidence(t *testing.T, count int) evidence.Evidence {
 }
 
 func TestFindingFinderPagesEveryFindingExactlyOnce(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	cfRepo := casefilepostgres.NewRepository(db)
-	query := casefilepostgres.NewFindingFinder(db)
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	query := casefilepostgres.NewFindingFinder(database)
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "paging", "main")
 	require.NoError(t, caseFile.AddEvidence(manyFindingsEvidence(t, 500), time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
+	saveJudgedRun(t, database, caseFile)
 
 	seen := map[string]int{}
 	for offset := 0; offset < 500; offset += 50 {
@@ -470,4 +470,225 @@ func evidenceCollectedAt(t *testing.T, original evidence.Evidence, collectedAt t
 	ev, err := evidence.ReconstituteEvidence(original.ID(), original.Subtype(), original.Source(), original.Content(), collectedAt)
 	require.NoError(t, err)
 	return ev
+}
+
+func repeatedFindingEvidence(t *testing.T, source string, fingerprints ...string) evidence.Evidence {
+	t.Helper()
+	findings := make([]finding.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		id, err := finding.NewFingerprintID(fingerprint)
+		require.NoError(t, err)
+		reported, err := finding.NewFinding(source, "UnusedVariable", finding.SeverityWarning, "src/Foo.java", 10, "reported by "+source, id)
+		require.NoError(t, err)
+		findings = append(findings, reported)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, source, content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func saveCaseFileWithAFindingReportedTwice(t *testing.T, db *dbpkg.DB, project projectagg.Project) casefileagg.CaseFile {
+	t.Helper()
+	caseFile := newTestCaseFile(t, project.ID(), "twice", "main")
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "pmd", "fp-twice", "fp-once"), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "spotbugs", "fp-twice"), time.Now().UTC()))
+	require.NoError(t, casefilepostgres.NewRepository(db).Save(context.Background(), caseFile))
+	return caseFile
+}
+
+func TestFindingFinderListsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: caseFile.ID().String()}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	seen := map[string]string{}
+	for _, item := range items {
+		seen[item.FingerprintID] = item.Tool
+	}
+	assert.Equal(t, map[string]string{"fp-twice": "pmd", "fp-once": "pmd"}, seen)
+}
+
+func TestFindingFinderListByFileListsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	items, err := casefilepostgres.NewFindingFinder(db).ListByFile(context.Background(), testTenantID.String(), caseFile.ID().String(), "src/Foo.java")
+
+	require.NoError(t, err)
+	assert.Len(t, items, 2)
+}
+
+func TestFindingSearchFinderReturnsAFindingReportedTwiceOnce(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	matches, err := casefilepostgres.NewFindingSearchFinder(db).Find(context.Background(), testTenantID, "UnusedVariable", 10)
+
+	require.NoError(t, err)
+	assert.Len(t, matches, 2)
+}
+
+func TestCaseFileStoresTheTotalOfDistinctFindings(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
+
+	var total int
+	require.NoError(t, db.QueryRowContext(context.Background(), "SELECT total_findings FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&total))
+
+	assert.Equal(t, 2, total)
+}
+
+func saveRunWithFindings(t *testing.T, database *dbpkg.DB, owner projectvo.ProjectID, commit string, startedAt time.Time, evidences ...evidence.Evidence) casefileagg.CaseFile {
+	t.Helper()
+	caseFile := newCaseFileAt(t, owner, commit, "main", startedAt)
+	for _, ev := range evidences {
+		require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
+	}
+	return saveJudgedRun(t, database, caseFile)
+}
+
+func saveJudgedRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) casefileagg.CaseFile {
+	t.Helper()
+	repo := casefilepostgres.NewRepository(db)
+	require.NoError(t, repo.Save(context.Background(), caseFile))
+	judgment := newTestVerdict(t)
+	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
+		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), judged))
+	return judged
+}
+
+func TestFindingFinderWithoutACaseFileListsOnlyTheLatestRunOfEachProject(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	other := insertProjectKeyed(t, database, "other-project")
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	for run := range 4 {
+		saveRunWithFindings(t, database, project.ID(), fmt.Sprintf("alpha%d", run), start.Add(time.Duration(run)*time.Hour), newFindingsEvidence(t))
+	}
+	saveRunWithFindings(t, database, other.ID(), "beta0", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, database, other.ID(), "beta1", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, total)
+	require.Len(t, items, 4)
+	commits := map[string]int{}
+	for _, item := range items {
+		commits[item.CommitSHA]++
+	}
+	assert.Equal(t, map[string]int{"alpha3": 2, "beta1": 2}, commits)
+}
+
+func TestFindingFinderWithACaseFileListsThatRunEvenWhenItIsNotTheLatest(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	older := saveRunWithFindings(t, database, project.ID(), "older", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, database, project.ID(), "newer", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: older.ID().String()}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	for _, item := range items {
+		assert.Equal(t, "older", item.CommitSHA)
+	}
+}
+
+func TestFindingFinderPicksTheLatestRunBeforeApplyingTheMetadataFilters(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	saveRunWithFindings(t, database, project.ID(), "older", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, database, project.ID(), "newer", start.Add(time.Hour), repeatedFindingEvidence(t, "eslint", "fp-eslint"))
+
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Tool: "pmd"}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Zero(t, total)
+	assert.Empty(t, items)
+}
+
+func TestFindingFinderLatestRunRespectsTheScopeOfTheProjects(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	other := insertProjectKeyed(t, database, "other-project")
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	saveRunWithFindings(t, database, project.ID(), "alpha", start, newFindingsEvidence(t))
+	saveRunWithFindings(t, database, other.ID(), "beta", start.Add(time.Hour), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{ProjectIDs: []string{project.ID().String()}}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	for _, item := range items {
+		assert.Equal(t, "alpha", item.CommitSHA)
+	}
+}
+
+func TestFindingFinderFiltersByFingerprint(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	caseFile := saveRunWithFindings(t, db, project.ID(), "only", time.Now().UTC(), newFindingsEvidence(t))
+
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{Fingerprint: "fp-bbb"}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "fp-bbb", items[0].FingerprintID)
+	assert.Equal(t, caseFile.ID().String(), items[0].CaseFileID)
+}
+
+func TestFindingFinderIgnoresARunThatWasNeverJudged(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	start := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+	saveRunWithFindings(t, database, project.ID(), "judged", start, newFindingsEvidence(t))
+	open := newCaseFileAt(t, project.ID(), "open", "main", start.Add(time.Hour))
+	require.NoError(t, casefilepostgres.NewRepository(database).Save(context.Background(), open))
+
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	for _, item := range items {
+		assert.Equal(t, "judged", item.CommitSHA)
+	}
+}
+
+func TestAStartInTheFutureDoesNotHideTheFindingsOfTheNextRun(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	now := time.Now().UTC()
+	commit, err := casefilevo.NewCommitSHA("skewed")
+	require.NoError(t, err)
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	opened, err := casefileagg.NewCaseFile(testTenantID, project.ID(), commit, branch, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), now.Add(-time.Hour))
+	require.NoError(t, err)
+	require.NoError(t, opened.AddEvidence(repeatedFindingEvidence(t, "pmd", "fp-skewed"), now))
+	saveJudgedRun(t, database, opened)
+	saveRunWithFindings(t, database, project.ID(), "next", now, newFindingsEvidence(t))
+
+	items, _, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	for _, item := range items {
+		assert.Equal(t, "next", item.CommitSHA)
+	}
 }

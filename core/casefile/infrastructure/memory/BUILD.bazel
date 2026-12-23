@@ -16,7 +16,6 @@ go_library(
         "//core/casefile/domain/valueobjects/verdict",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 
@@ -28,6 +27,7 @@ go_test(
     ],
     deps = [
         ":memory",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",

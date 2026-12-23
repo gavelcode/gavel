@@ -91,6 +91,19 @@ func TestIngestEvidence_PostsTheEvidence(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestIngestEvidence_ARefusalSaysWhy(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusBadRequest, map[string]any{"title": "invalid evidence", "detail": "finding 3 has no fingerprint"}
+	})
+	defer srv.Close()
+
+	err := clientOf(t, srv).IngestEvidence(context.Background(), "00000000-0000-0000-0000-000000000003", evidencedto.Evidence{Subtype: "code_quality"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 400")
+	assert.Contains(t, err.Error(), "finding 3 has no fingerprint")
+}
+
 func TestFetchBaseline_ReturnsData(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Contains(t, req.URL.Path, "/baseline")
@@ -1108,4 +1121,18 @@ func TestListRuns_AFailureOnALaterPageIsReported(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "status 500")
+}
+
+func TestEvidenceToWire_AnEmptyListOfFindingsIsSentAsAnEmptyList(t *testing.T) {
+	wire := gavelserver.EvidenceToWire(evidencedto.Evidence{
+		Subtype:     "code_quality",
+		Source:      "golangci-lint",
+		CollectedAt: time.Now().UTC(),
+		Findings:    []evidencedto.Finding{},
+	})
+
+	encoded, err := json.Marshal(wire)
+
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"findings":[]`)
 }

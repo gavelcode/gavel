@@ -7,6 +7,7 @@ import (
 
 type ProjectInput struct {
 	ID            string
+	Key           string
 	Name          string
 	DefaultBranch string
 }
@@ -26,6 +27,9 @@ func NewCommand(tenantID string, projects []ProjectInput) (Command, error) {
 	for _, p := range projects {
 		if strings.TrimSpace(p.Name) == "" {
 			return Command{}, fmt.Errorf("%w: project name must not be empty", ErrInvalidCommand)
+		}
+		if strings.TrimSpace(p.Key) == "" {
+			return Command{}, fmt.Errorf("%w: project key must not be empty", ErrInvalidCommand)
 		}
 	}
 	cp := make([]ProjectInput, len(projects))

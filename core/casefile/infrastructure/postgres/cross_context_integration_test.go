@@ -38,12 +38,11 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
 	require.NoError(t, gspostgres.NewRepository(database).Save(ctx, gavelspace))
 
-	cfRepo := casefilepostgres.NewRepository(database)
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
 		caseFile := newTestCaseFile(t, projectID, "abc123", "main")
 		require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
-		require.NoError(t, cfRepo.Save(ctx, caseFile))
-		return caseFile.ID().String()
+		judged := saveJudgedRun(t, database, caseFile)
+		return judged.ID().String()
 	}
 	insideCaseFile := saveCaseFileOf(inside.ID())
 	saveCaseFileOf(outside.ID())

@@ -26,7 +26,6 @@ import (
 )
 
 var (
-	errCaseFileNotFound   = failure.New("case file not found", failure.NotFound)
 	errUnsupportedContent = failure.New("evidence content cannot be stored", failure.Internal)
 )
 
@@ -97,7 +96,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    is_fresh_evaluation = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, countTotalFindings(caseFile), caseFile.IsFreshEvaluation(),
+		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()), caseFile.IsAbsolute(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -132,8 +131,8 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
-		countTotalFindings(caseFile),
-		caseFile.IsFreshEvaluation())
+		len(caseFile.Findings()),
+		caseFile.IsAbsolute())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
@@ -288,12 +287,16 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 		return err
 	}
 
-	for i, ruling := range verdict.Rulings() {
-		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO rulings (casefile_id, subtype, passed, detail, sort_order)
-			VALUES (?, ?, ?, ?, ?)
+	for position, ruling := range verdict.Rulings() {
+		conditions, err := conditionsColumn(ruling.Conditions())
+		if err != nil {
+			return err
+		}
+		_, err = transaction.ExecContext(ctx, `
+			INSERT INTO rulings (casefile_id, subtype, passed, detail, conditions, sort_order)
+			VALUES (?, ?, ?, ?, ?, ?)
 		`, caseFileID, ruling.Subtype().String(),
-			database.BoolToInt(ruling.Passed()), ruling.Detail(), i)
+			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, position)
 		if err != nil {
 			return err
 		}
@@ -344,7 +347,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", errCaseFileNotFound, caseFileID)
+			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 		}
 		return casefileagg.CaseFile{}, fmt.Errorf("query casefile: %w", err)
 	}
@@ -684,7 +687,7 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	}
 
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT subtype, passed, detail
+		SELECT subtype, passed, detail, conditions
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)
 	if err != nil {
@@ -696,32 +699,23 @@ func (r *Repository) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outc
 	for rows.Next() {
 		var subtypeStr, detail string
 		var passedInt int
-		if err := rows.Scan(&subtypeStr, &passedInt, &detail); err != nil {
+		var conditionsJSON *string
+		if err := rows.Scan(&subtypeStr, &passedInt, &detail, &conditionsJSON); err != nil {
 			return verdict.Result{}, err
 		}
 		subtype, err := evidence.NewSubtype(subtypeStr)
 		if err != nil {
 			return verdict.Result{}, err
 		}
-		rulings = append(rulings, verdict.NewRuling(subtype, passedInt != 0, detail))
+		conditions, err := conditionsFrom(conditionsJSON)
+		if err != nil {
+			return verdict.Result{}, err
+		}
+		rulings = append(rulings, verdict.NewRuling(subtype, passedInt != 0, detail, conditions...))
 	}
 	if err := rows.Err(); err != nil {
 		return verdict.Result{}, err
 	}
 
 	return verdict.ReconstituteResult(outcomeStr, rulings, evaluatedAt)
-}
-
-func countTotalFindings(cf casefileagg.CaseFile) int {
-	seen := make(map[string]struct{})
-	for _, ev := range cf.Evidences() {
-		fc, ok := ev.Content().(finding.Content)
-		if !ok {
-			continue
-		}
-		for _, f := range fc.Findings() {
-			seen[f.ID().Value()] = struct{}{}
-		}
-	}
-	return len(seen)
 }

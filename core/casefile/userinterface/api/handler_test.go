@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
@@ -330,6 +331,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 		CreateCaseFile:   createH,
 		IngestEvidence:   ingestH,
 		FinalizeCaseFile: finalizeH,
+		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	return handler, cfRepo, projRepo
@@ -933,6 +935,7 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil),
+		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 }
@@ -1118,4 +1121,27 @@ func TestIngestCaseFileEvidence_ToolExecutionFailures(t *testing.T) {
 	judged, ok := finalized.(gen.FinalizeCaseFile200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", finalized)
 	assert.Equal(t, gen.Fail, judged.Verdict.Outcome, "a tool failure makes the analysis incomplete")
+}
+
+func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
+	finder := &fakeFindingFinder{items: []findinglist.FindingView{testFindingView()}, total: 1}
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, finder, &fakeProjectIDs{})
+	fingerprint := "fp-wanted"
+
+	resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{
+		Params: gen.ListFindingsParams{Fingerprint: &fingerprint},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListFindings200JSONResponse)
+	require.True(t, ok, "expected 200, got %T", resp)
+	assert.Equal(t, "fp-wanted", finder.filters.Fingerprint)
+}
+
+func TestNewPanicsWhenFinalizeComesWithoutTheBaselineRecorder(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.NewBaselineRepository(), nil)
+
+	assert.Panics(t, func() { casefile.New(casefile.Deps{FinalizeCaseFile: finalizeH}) })
 }

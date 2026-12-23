@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react";
 import { Routes, Route } from "react-router-dom";
+import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
-import "@/test/msw-server";
+import { server } from "@/test/msw-server";
 import { PRCheckDetailPage } from "./pr-check-detail";
 
 function renderDetail(id = "pr-aaa-111") {
@@ -44,5 +45,33 @@ describe("PRCheckDetailPage", () => {
     renderDetail();
     await screen.findByText("Use parameterized queries in posting pipeline");
     expect(screen.getByText("e8c1d2f")).toBeInTheDocument();
+  });
+});
+
+describe("PRCheckDetailPage conditions without numbers", () => {
+  it("prints only the value of a condition with no operator and keeps rows of one rule apart", async () => {
+    server.use(
+      http.get("/api/v1/pleadings/:id", () =>
+        HttpResponse.json({
+          id: "pr-aaa-111", project_id: "proj-aaa-111", number: 482,
+          title: "Use parameterized queries in posting pipeline",
+          petitioner: "Marek Novák", source_branch: "fix/posting-sql", target_branch: "main",
+          commit_sha: "e8c1d2f4a3b", status: "open",
+          created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
+          gate_result: {
+            passed: false,
+            conditions: [
+              { label: "Coverage", operator: ">=", value: "88.0%", threshold: "90.0%", passed: false },
+              { label: "Coverage change", operator: ">=", value: "-1.0%", threshold: "0.0%", passed: false },
+              { label: "Tests", operator: "", value: "tests failed", threshold: "", passed: false },
+            ],
+          },
+        }),
+      ),
+    );
+    renderDetail();
+    expect(await screen.findByText("88.0% >= 90.0%")).toBeInTheDocument();
+    expect(screen.getByText("-1.0% >= 0.0%")).toBeInTheDocument();
+    expect(screen.getByText("tests failed")).toBeInTheDocument();
   });
 });

@@ -14,12 +14,10 @@ func TestProvenanceZeroValueIsCatalog(t *testing.T) {
 
 	assert.Equal(t, evidence.ProvenanceCatalog, zero)
 	assert.Equal(t, "catalog", zero.String())
-	assert.True(t, zero.GuaranteedByGavel())
 }
 
-func TestProvenanceBridgeIsNotGuaranteed(t *testing.T) {
+func TestProvenanceBridgeIsABridge(t *testing.T) {
 	assert.Equal(t, "bridge", evidence.ProvenanceBridge.String())
-	assert.False(t, evidence.ProvenanceBridge.GuaranteedByGavel())
 	assert.True(t, evidence.ProvenanceBridge.IsBridge())
 	assert.False(t, evidence.ProvenanceCatalog.IsBridge())
 }

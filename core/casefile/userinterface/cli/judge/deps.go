@@ -16,10 +16,6 @@ type SourceContext interface {
 	Branch(ctx context.Context) (string, error)
 }
 
-type TargetQuery interface {
-	QueryTargetsOfKind(ctx context.Context, workspace, pattern string, kinds []string) ([]string, error)
-}
-
 type TargetResolver interface {
 	FindOwnerTarget(ctx context.Context, workspace, file string) (string, error)
 }
@@ -50,6 +46,5 @@ type deps struct {
 	sources          sendtoserver.SourceReader
 	server           RemoteServer
 	sendToServer     *sendtoserver.Handler
-	targetQuery      TargetQuery
 	targetResolver   TargetResolver
 }

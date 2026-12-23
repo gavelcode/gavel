@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -52,6 +53,28 @@ func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 	assert.Equal(t, 1, result.Delta.NewCount)
 	assert.Equal(t, 1, result.Delta.FixedCount)
 	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestExecuteOverPartOfTheProjectFixesNothingAndLeavesTheBaselineAlone(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	casefiletest.SeedBaseline(t, baselines, testTenant, project.ID(), "main", casefiletest.Standing([]string{"fp-existing", "fp-resolved"}, nil))
+	seedProject(t, projRepo, project)
+	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
+		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
+		false,
+	).WithoutBaselineUpdate(true).OverPartOfTheProject()
+
+	result, err := newSubmitHandler(cfRepo, projRepo, baselines).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Delta.NewCount)
+	assert.Zero(t, result.Delta.FixedCount)
+	assert.Zero(t, result.Counters.ResolvedCount)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Equal(t, []string{"fp-existing", "fp-resolved"}, stored.Standing().Fingerprints())
 }
 
 func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
@@ -236,16 +259,22 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
-	assert.Panics(t, func() { submit.NewHandler(nil, ingestH, finalizeH) })
-	assert.Panics(t, func() { submit.NewHandler(createH, nil, finalizeH) })
-	assert.Panics(t, func() { submit.NewHandler(createH, ingestH, nil) })
+	assert.Panics(t, func() {
+		submit.NewHandler(nil, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
+	assert.Panics(t, func() {
+		submit.NewHandler(createH, nil, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
+	assert.Panics(t, func() {
+		submit.NewHandler(createH, ingestH, nil, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	})
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	return submit.NewHandler(createH, ingestH, finalizeH)
+	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 }
 
 func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project aggregates.Project) {

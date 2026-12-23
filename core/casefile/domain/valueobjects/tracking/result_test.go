@@ -227,3 +227,16 @@ func mustFinding(t *testing.T, tool, ruleID string, severity finding.Severity, f
 	require.NoError(t, err)
 	return f
 }
+
+func TestWithoutResolvedKeepsWhatIsNewAndExistingAndCountsNoResolved(t *testing.T) {
+	result := tracking.NewResult(nil, nil, 4)
+	identifiers := tracking.ClassifyIdentifiers([]string{"kept", "added"}, []string{"kept", "gone"})
+
+	assert.Zero(t, result.WithoutResolved().ResolvedCount())
+	cleared := identifiers.WithoutResolved()
+	assert.Zero(t, cleared.ResolvedCount())
+	assert.Equal(t, 1, cleared.NewCount())
+	assert.Equal(t, 1, cleared.ExistingCount())
+	assert.True(t, cleared.WasAlreadyThere("kept"))
+	assert.Equal(t, 1, identifiers.ResolvedCount())
+}

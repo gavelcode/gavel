@@ -7,12 +7,12 @@ import (
 )
 
 type Command struct {
-	tenantID        string
-	projectID       string
-	commitSHA       string
-	branch          string
-	startedAt       time.Time
-	freshEvaluation bool
+	tenantID  string
+	projectID string
+	commitSHA string
+	branch    string
+	startedAt time.Time
+	absolute  bool
 }
 
 func NewCommand(tenantID, projectID, commitSHA, branch string, startedAt time.Time, opts ...Option) (Command, error) {
@@ -44,9 +44,9 @@ func NewCommand(tenantID, projectID, commitSHA, branch string, startedAt time.Ti
 	return cmd, nil
 }
 
-func (c Command) TenantID() string      { return c.tenantID }
-func (c Command) ProjectID() string     { return c.projectID }
-func (c Command) CommitSHA() string     { return c.commitSHA }
-func (c Command) Branch() string        { return c.branch }
-func (c Command) StartedAt() time.Time  { return c.startedAt }
-func (c Command) FreshEvaluation() bool { return c.freshEvaluation }
+func (c Command) TenantID() string     { return c.tenantID }
+func (c Command) ProjectID() string    { return c.projectID }
+func (c Command) CommitSHA() string    { return c.commitSHA }
+func (c Command) Branch() string       { return c.branch }
+func (c Command) StartedAt() time.Time { return c.startedAt }
+func (c Command) Absolute() bool       { return c.absolute }

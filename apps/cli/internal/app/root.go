@@ -41,7 +41,6 @@ type Deps struct {
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
 	SourceContext      judge.SourceContext
-	TargetQuery        judge.TargetQuery
 
 	Verifier        judge.StructureVerifier
 	ConfigInstaller initgavel.ConfigInstaller
@@ -85,7 +84,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		deps.SubmitHandler, deps.CollectEvHandler,
 		deps.LoadWsHandler, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
-		deps.Logger, deps.TargetQuery, deps.JudgeTargetResolver,
+		deps.Logger, deps.JudgeTargetResolver,
 		deps.ServerConnector, deps.SourceReader,
 	)
 	root.AddCommand(judge.NewCommand(runner))

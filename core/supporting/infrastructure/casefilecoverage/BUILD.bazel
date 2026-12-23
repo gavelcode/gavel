@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "casefilecoverage",
+    srcs = ["casefilecoverage.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/getfilecoverage",
+        "//core/supporting/application/filecoverage",
+    ],
+)
+
+go_test(
+    name = "casefilecoverage_test",
+    srcs = ["casefilecoverage_test.go"],
+    deps = [
+        ":casefilecoverage",
+        "//core/casefile/application/getfilecoverage",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

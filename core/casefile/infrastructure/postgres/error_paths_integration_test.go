@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
@@ -107,7 +108,7 @@ func TestFileCoverageFetchErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := store.Fetch(ctx, "00000000-0000-0000-0000-000000000000", "src/main.go")
+	_, err := store.Find(ctx, testTenantID.String(), "00000000-0000-0000-0000-000000000000", "src/main.go")
 	assert.Error(t, err)
 }
 
@@ -736,8 +737,7 @@ func TestCaseFileFinderGetByIDReturnsNotFoundForMissingCaseFile(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := finder.GetByID(ctx, testTenantID, "00000000-0000-0000-0000-999999999999")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 
 func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceSourceCorruption(t *testing.T) {

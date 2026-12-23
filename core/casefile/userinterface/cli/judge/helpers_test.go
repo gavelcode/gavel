@@ -219,7 +219,7 @@ func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 	dependencies := helperDeps()
 	projects := []loadgavelspace.ProjectView{
-		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
+		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
@@ -239,12 +239,27 @@ func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey, branch s
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: []string{"fp1", "fp2"}}, nil
 }
 
+func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {
+	server := &fakeRemoteServer{}
+	dependencies := helperDeps()
+	dependencies.server = server
+	projects := []loadgavelspace.ProjectView{
+		{ID: "33333333-3333-3333-3333-333333333333", Key: "my-service", Name: "My Service", DefaultBranch: "main"},
+	}
+
+	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
+
+	assert.Equal(t, []string{"my-service@main"}, server.fetched)
+	require.Len(t, result.Baselines, 1)
+	assert.Equal(t, "My Service", result.Baselines[0].ProjectName)
+}
+
 func TestPrepareBaselines_WithServer(t *testing.T) {
 	server := &fakeRemoteServer{}
 	dependencies := helperDeps()
 	dependencies.server = server
 	projects := []loadgavelspace.ProjectView{
-		{ID: "33333333-3333-3333-3333-333333333333", Name: "core", DefaultBranch: "main"},
+		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
 	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)

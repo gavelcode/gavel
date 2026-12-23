@@ -101,6 +101,9 @@ func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content
 		}
 		return toDomainToolExecution(*input.ToolExecution)
 	default:
+		if input.Findings == nil {
+			return nil, fmt.Errorf("%w: %s subtype requires findings payload (an empty list is valid)", ErrIncompatibleEvidence, subtype)
+		}
 		findings, err := toDomainFindings(input.Findings)
 		if err != nil {
 			return nil, err

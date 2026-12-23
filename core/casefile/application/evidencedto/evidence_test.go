@@ -295,3 +295,33 @@ func TestEvidenceToDomainRejectsUnknownProvenance(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestEvidenceToDomainFindingSubtypeWithoutFindingsRejected(t *testing.T) {
+	dto := evidencedto.Evidence{
+		Subtype:     evidence.SubtypeCodeQuality.String(),
+		Source:      "sarif",
+		CollectedAt: time.Now().UTC(),
+		Coverage:    &evidencedto.Coverage{TotalLines: 10, CoveredLines: 5},
+	}
+
+	_, err := evidencedto.EvidenceToDomain(dto)
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, evidencedto.ErrIncompatibleEvidence)
+}
+
+func TestEvidenceToDomainFindingSubtypeWithAnEmptyListOfFindingsIsValid(t *testing.T) {
+	dto := evidencedto.Evidence{
+		Subtype:     evidence.SubtypeCodeQuality.String(),
+		Source:      "sarif",
+		CollectedAt: time.Now().UTC(),
+		Findings:    []evidencedto.Finding{},
+	}
+
+	converted, err := evidencedto.EvidenceToDomain(dto)
+
+	require.NoError(t, err)
+	content, isFindings := converted.Content().(finding.Content)
+	require.True(t, isFindings)
+	assert.Empty(t, content.Findings())
+}

@@ -74,15 +74,3 @@ func TestQueryTargetsOfKind_Error(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query")
 }
-
-func TestBazelTargetQueryDelegatesToInternal(t *testing.T) {
-	fake := &fakeRunner{results: []fakeResult{
-		{Stdout: []byte("//x:y\n")},
-	}}
-	q := NewBazelTargetQuery(fake)
-
-	targets, err := q.QueryTargetsOfKind(t.Context(), "/ws", "//x/...", []string{"go_library"})
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"//x:y"}, targets)
-}

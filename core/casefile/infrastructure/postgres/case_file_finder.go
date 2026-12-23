@@ -8,6 +8,7 @@ import (
 
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -103,7 +104,7 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		&detail.ResolvedFindings, &coveragePct, &createdAtStr)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("%w: %s", errCaseFileNotFound, caseFileID)
+			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 		}
 		return nil, err
 	}

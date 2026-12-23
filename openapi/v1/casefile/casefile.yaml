@@ -263,8 +263,12 @@ paths:
       summary: List findings across projects (filterable)
       description: |
         Read-only access to the findings index. Use `project_id`,
-        `casefile_id`, `gavelspace`, and the metadata filters
-        (`tool`, `severity`, `status`, `file_path`) to scope the result.
+        `gavelspace`, and the metadata filters (`tool`, `severity`,
+        `status`, `file_path`, `fingerprint`) to scope the result.
+        Without `casefile_id` the index is what is true now: the findings of
+        the latest judged run of each project in scope (a run still receiving
+        evidence has no verdict and does not count), the metadata filters
+        applying to those findings. With `casefile_id` it is the findings of that run.
         Every parameter is optional.
       operationId: listFindings
       tags: [findings]
@@ -304,6 +308,11 @@ paths:
           schema:
             type: string
         - name: file_path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: fingerprint
           in: query
           required: false
           schema:
@@ -525,7 +534,9 @@ components:
           format: date-time
           description: |
             Optional explicit start time. Defaults to the server's `Now()`
-            when omitted, which is normally what the CLI wants.
+            when omitted, which is normally what the CLI wants. A start
+            later than the moment the server opens the case file counts as
+            that moment.
         fresh_evaluation:
           type: boolean
           description: |

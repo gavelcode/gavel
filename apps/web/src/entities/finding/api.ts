@@ -26,6 +26,7 @@ export async function listGlobalFindings(
         severity: filters.severity,
         status: filters.status,
         file_path: filters.filePath,
+        fingerprint: filters.fingerprint,
         gavelspace: filters.gavelspace,
       },
     },

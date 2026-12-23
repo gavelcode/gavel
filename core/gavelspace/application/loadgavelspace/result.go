@@ -23,6 +23,7 @@ type WorkspaceView struct {
 
 type ProjectView struct {
 	ID              string
+	Key             string
 	Name            string
 	TargetPattern   string
 	ExcludePatterns []string
@@ -116,6 +117,7 @@ func projectView(project projectagg.Project, declared workspace.Workspace, bazel
 
 	return ProjectView{
 		ID:              project.ID().String(),
+		Key:             project.Key(),
 		Name:            project.Name(),
 		TargetPattern:   project.Pattern().String(),
 		ExcludePatterns: excludes,

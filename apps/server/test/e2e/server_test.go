@@ -416,7 +416,12 @@ type judgeDelta struct {
 	ExistingViolations int `json:"existing_violations_count"`
 }
 
-func judgeAgainst(t *testing.T, workspace, serverURL, token, commit string) judgeDelta {
+type judgedProject struct {
+	Violations int         `json:"violations_count"`
+	Delta      *judgeDelta `json:"delta"`
+}
+
+func judgeAgainst(t *testing.T, workspace, serverURL, token, commit string) judgedProject {
 	t.Helper()
 	stdout, stderr, exitCode := runGavel(t, workspace,
 		"judge", "--project=api-gateway", "--commit="+commit, "--json",
@@ -425,14 +430,11 @@ func judgeAgainst(t *testing.T, workspace, serverURL, token, commit string) judg
 	require.NotContains(t, stderr, "server submission failed")
 
 	var parsed struct {
-		Projects []struct {
-			Delta *judgeDelta `json:"delta"`
-		} `json:"projects"`
+		Projects []judgedProject `json:"projects"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "stdout: %s", stdout)
 	require.Len(t, parsed.Projects, 1)
-	require.NotNil(t, parsed.Projects[0].Delta, "judge should report a delta; stdout: %s", stdout)
-	return *parsed.Projects[0].Delta
+	return parsed.Projects[0]
 }
 
 func TestServer_ArchitectureViolationsAreKnownToTheServerBaseline(t *testing.T) {
@@ -441,11 +443,13 @@ func TestServer_ArchitectureViolationsAreKnownToTheServerBaseline(t *testing.T) 
 	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
 
 	first := judgeAgainst(t, workspace, srv.URL, token, "aaa111")
-	require.Positive(t, first.NewViolations+first.ExistingViolations, "the example must have architecture violations for this test to mean anything")
+	require.Positive(t, first.Violations, "the example must have architecture violations for this test to mean anything")
+	assert.Nil(t, first.Delta, "the first run has no baseline to be compared with")
 	second := judgeAgainst(t, workspace, srv.URL, token, "bbb222")
 
-	assert.Equal(t, 0, second.NewViolations, "a violation recorded by the first run is not new in the second")
-	assert.Equal(t, first.NewViolations+first.ExistingViolations, second.ExistingViolations,
+	require.NotNil(t, second.Delta, "the second run is compared with the baseline of the first")
+	assert.Equal(t, 0, second.Delta.NewViolations, "a violation recorded by the first run is not new in the second")
+	assert.Equal(t, first.Violations, second.Delta.ExistingViolations,
 		"the second run knows every violation the first run saw")
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/projects/api-gateway/baseline", nil)
@@ -461,7 +465,7 @@ func TestServer_ArchitectureViolationsAreKnownToTheServerBaseline(t *testing.T) 
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&baseline))
 	assert.True(t, baseline.ArchitectureKnown, "the server baseline records the architecture violations")
-	assert.Len(t, baseline.ArchitectureIDs, first.NewViolations+first.ExistingViolations)
+	assert.Len(t, baseline.ArchitectureIDs, first.Violations)
 }
 
 func TestServer_IngestTokenOwnedByAdminCannotAdminister(t *testing.T) {

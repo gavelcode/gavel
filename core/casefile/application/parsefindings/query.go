@@ -47,14 +47,6 @@ func (c Query) WithProvenance(provenance evidence.Provenance) Query {
 	return c
 }
 
-func (c Query) WithProvenanceName(name string) (Query, error) {
-	provenance, err := evidence.NewProvenance(name)
-	if err != nil {
-		return Query{}, fmt.Errorf("%w: %w", ErrInvalidQuery, err)
-	}
-	return c.WithProvenance(provenance), nil
-}
-
 func (c Query) Provenance() evidence.Provenance { return c.provenance }
 
 func (c Query) Data() []byte {

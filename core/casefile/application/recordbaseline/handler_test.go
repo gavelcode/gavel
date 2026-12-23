@@ -1,0 +1,421 @@
+package recordbaseline_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+)
+
+func TestNewHandlerPanicsOnNilDependencies(t *testing.T) {
+	world := newWorld()
+
+	assert.Panics(t, func() { recordbaseline.NewHandler(nil, fixedPolicies{}, world.baselines) })
+	assert.Panics(t, func() { recordbaseline.NewHandler(world.cases, nil, world.baselines) })
+	assert.Panics(t, func() { recordbaseline.NewHandler(world.cases, fixedPolicies{}, nil) })
+}
+
+func TestNewCommandRejectsAnEmptyTenantOrCaseFile(t *testing.T) {
+	_, err := recordbaseline.NewCommand("", "id")
+	require.ErrorIs(t, err, recordbaseline.ErrInvalidCommand)
+	_, err = recordbaseline.NewCommand(testTenant.String(), " ")
+	require.ErrorIs(t, err, recordbaseline.ErrInvalidCommand)
+}
+
+func TestExecuteRefusesACaseFileThatWasNotJudged(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, unjudged: true})
+
+	_, err := world.record(t, id)
+
+	require.ErrorIs(t, err, recordbaseline.ErrNotJudged)
+	assert.False(t, world.has(t, "main"))
+}
+
+func TestExecuteRecordsNothingForAFreshEvaluation(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, fresh: true})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.False(t, world.has(t, "main"))
+}
+
+func TestExecuteRecordsNothingWhenTheAnalysisDidNotComplete(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, outcome: incomplete})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.False(t, world.has(t, "main"))
+	assert.Zero(t, world.baselines.SaveAttempts["main"])
+}
+
+func TestExecuteLeavesTheBaselineAloneWhenTheAnalysisDidNotComplete(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	id := world.judged(t, run{findings: []string{"fp-new"}, outcome: incomplete})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-old"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteSeedsABranchWithoutBaselineWhateverTheVerdict(t *testing.T) {
+	for _, outcome := range []string{passes, fails} {
+		t.Run(outcome, func(t *testing.T) {
+			world := newWorld()
+			id := world.judged(t, run{findings: []string{"fp-1"}, violations: []string{"layer:a:b"}, coverage: percent(85), outcome: outcome})
+
+			result, err := world.record(t, id)
+
+			require.NoError(t, err)
+			assert.True(t, result.BaselineCreated)
+			stored := world.stored(t, "main")
+			assert.Equal(t, []string{"fp-1"}, stored.Fingerprints())
+			assert.Equal(t, []string{"layer:a:b"}, stored.ViolationIDs())
+			measured, ok := stored.Coverage().Percent()
+			assert.True(t, ok)
+			assert.InDelta(t, 85.0, measured, 0.001)
+		})
+	}
+}
+
+func TestExecuteAppliesAPassingVerdictToTheExistingBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-new"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteRatchetsTheExistingBaselineWhenTheVerdictFails(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "gone:s:t"}), casefiletest.Measured(t, 75)))
+	id := world.judged(t, run{findings: []string{"fp-2", "fp-3"}, violations: []string{"a:s:t", "new:s:t"}, coverage: percent(90), outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	stored := world.stored(t, "main")
+	assert.Equal(t, []string{"fp-2"}, stored.Fingerprints(), "resolved items leave, new ones do not enter")
+	assert.Equal(t, []string{"a:s:t"}, stored.ViolationIDs())
+	measured, _ := stored.Coverage().Percent()
+	assert.InDelta(t, 75.0, measured, 0.001, "a failing run does not raise the coverage")
+}
+
+func TestExecuteDoesNotGoBackInTimeWhenAnEarlierRunIsRecordedLater(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("x"))
+	later := world.judged(t, run{startedAt: epoch.Add(time.Hour), findings: []string{}})
+	earlier := world.judged(t, run{startedAt: epoch, findings: []string{"x"}})
+
+	_, err := world.record(t, later)
+	require.NoError(t, err)
+	_, err = world.record(t, earlier)
+
+	require.NoError(t, err)
+	assert.Empty(t, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteCanBeRepeatedWithoutHarm(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, coverage: percent(80)})
+
+	first, err := world.record(t, id)
+	require.NoError(t, err)
+	afterFirst := world.stored(t, "main")
+	second, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, first.BaselineCreated)
+	assert.False(t, second.BaselineCreated)
+	assert.Equal(t, afterFirst, world.stored(t, "main"))
+}
+
+func TestExecuteRepeatedOnAFailingRunKeepsTheRatchet(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-1", "fp-2"))
+	id := world.judged(t, run{findings: []string{"fp-2", "fp-3"}, outcome: fails})
+
+	_, err := world.record(t, id)
+	require.NoError(t, err)
+	_, err = world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-2"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteSeedKeepsFromTheReferenceWhatTheRunDidNotMeasure(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-ref"}), standing.KnownViolations([]string{"arch:s:t"}), casefiletest.Measured(t, 80)))
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated, "the default branch already had a baseline")
+	stored := world.stored(t, "feature")
+	assert.Equal(t, []string{"fp-1"}, stored.Fingerprints())
+	assert.Equal(t, []string{"arch:s:t"}, stored.ViolationIDs())
+	measured, ok := stored.Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 80.0, measured, 0.001)
+}
+
+func TestExecuteSeedKeepsTheFindingsOfTheReferenceWhenTheRunSubmittedNone(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-ref"))
+	id := world.judged(t, run{branch: "feature", violations: []string{"arch:s:t"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	stored := world.stored(t, "feature")
+	assert.True(t, stored.Findings().IsKnown())
+	assert.Equal(t, []string{"fp-ref"}, stored.Fingerprints())
+}
+
+func TestExecuteSeedsTheDefaultBranchOnTheFirstRunOfAnotherBranch(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}, outcome: fails})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "feature").Fingerprints())
+}
+
+func TestExecuteLeavesAnExistingDefaultBranchBaselineAlone(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-main"))
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-main"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteSeedsTheDefaultBranchOnlyOnTheFirstRunOfTheBranch(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "feature", measuring("fp-old"))
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.False(t, world.has(t, "main"))
+}
+
+func TestExecuteWritesTheDefaultBranchOnceWhenRunningOnIt(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, world.baselines.SaveAttempts["main"])
+}
+
+func TestExecuteRetriesWhenTheBaselineChangedConcurrently(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	world.baselines.ConflictsOn["main"] = 2
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-new"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, 3, world.baselines.SaveAttempts["main"])
+}
+
+func TestExecuteGivesUpAfterThreeConcurrentChanges(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	world.baselines.ConflictsOn["main"] = 3
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+
+	_, err := world.record(t, id)
+
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+	assert.Equal(t, []string{"fp-old"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, 3, world.baselines.SaveAttempts["main"])
+}
+
+func TestExecuteReturnsAFailureToLoadTheBaselineOfTheBranch(t *testing.T) {
+	world := newWorld()
+	world.baselines.findFailsOn["feature"] = errors.New("db down")
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.ErrorIs(t, err, world.baselines.findFailsOn["feature"])
+	assert.NotErrorIs(t, err, baseline.ErrConcurrentUpdate)
+}
+
+func TestExecuteReturnsAFailureToSaveTheBaselineOfTheBranch(t *testing.T) {
+	world := newWorld()
+	world.baselines.saveFailsOn["feature"] = errors.New("disk full")
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.ErrorIs(t, err, world.baselines.saveFailsOn["feature"])
+}
+
+func TestExecuteReturnsAFailureToLoadTheReferenceBaseline(t *testing.T) {
+	world := newWorld()
+	world.baselines.findFailsOn["main"] = errors.New("db down")
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.ErrorIs(t, err, world.baselines.findFailsOn["main"])
+}
+
+func TestExecuteIgnoresAConcurrentSeedOfTheDefaultBranch(t *testing.T) {
+	world := newWorld()
+	world.baselines.ConflictsOn["main"] = 1
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, result.BaselineCreated)
+	assert.True(t, world.has(t, "feature"))
+}
+
+func TestExecuteReportsTheOwnSeedAndLogsWhenTheDefaultBranchFailsToSave(t *testing.T) {
+	world := newWorld()
+	world.baselines.saveFailsOn["main"] = errors.New("disk full")
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, result.BaselineCreated)
+	assert.True(t, world.has(t, "feature"))
+	assert.Contains(t, world.logs.String(), "default branch baseline not seeded")
+}
+
+func TestExecuteWithTheCoverageByFileStoresIt(t *testing.T) {
+	world := newWorld()
+	files := []standing.FileCoverage{casefiletest.File(t, "a.go", []int{1, 2}, []int{3})}
+	id := world.judged(t, run{findings: []string{}, coverage: percent(66)})
+
+	_, err := world.record(t, id, recordbaseline.WithFileCoverage(files))
+
+	require.NoError(t, err)
+	stored := world.stored(t, "main").Coverage()
+	require.Len(t, stored.Files(), 1)
+	assert.Equal(t, "a.go", stored.Files()[0].Path())
+}
+
+func TestExecuteWithUnmeasuredCoverageKeepsTheCoverageOfTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
+	id := world.judged(t, run{findings: []string{"fp-new"}, coverage: percent(0)})
+
+	_, err := world.record(t, id, recordbaseline.WithUnmeasuredCoverage())
+
+	require.NoError(t, err)
+	stored := world.stored(t, "main")
+	assert.Equal(t, []string{"fp-new"}, stored.Fingerprints())
+	measured, ok := stored.Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 70.0, measured, 0.001)
+}
+
+func TestExecuteWithUnmeasuredCoverageSeedsAFirstBaselineWithoutIt(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, coverage: percent(0)})
+
+	_, err := world.record(t, id, recordbaseline.WithUnmeasuredCoverage())
+
+	require.NoError(t, err)
+	assert.False(t, world.stored(t, "main").Coverage().IsMeasured())
+}
+
+func TestExecuteARunWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	measured, ok := world.stored(t, "main").Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 70.0, measured, 0.001)
+}
+
+func TestExecuteARunWithoutFindingsEvidenceDoesNotEmptyTheFindingsOfTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("a", "b", "c"))
+	id := world.judged(t, run{coverage: percent(90), outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteARunWithFindingsEvidenceAndNoFindingsResolvesTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("a", "b"))
+	id := world.judged(t, run{findings: []string{}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, world.stored(t, "main").Findings().IsKnown())
+	assert.Empty(t, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteAnEvaluatedEmptyListOfViolationsClearsTheOnesOfTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
+	id := world.judged(t, run{findings: []string{"fp"}, violations: []string{}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.True(t, world.stored(t, "main").Violations().IsKnown())
+	assert.Empty(t, world.stored(t, "main").ViolationIDs())
+}
+
+func TestExecuteWithoutArchitectureInformationKeepsTheViolationsOfTheBaseline(t *testing.T) {
+	for _, outcome := range []string{passes, fails} {
+		t.Run(outcome, func(t *testing.T) {
+			world := newWorld()
+			world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
+			id := world.judged(t, run{findings: []string{"fp"}, outcome: outcome})
+
+			_, err := world.record(t, id)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"a:s:t"}, world.stored(t, "main").ViolationIDs())
+		})
+	}
+}

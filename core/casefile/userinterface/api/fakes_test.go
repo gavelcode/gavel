@@ -37,12 +37,14 @@ func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ string) 
 }
 
 type fakeFindingFinder struct {
-	items []findinglist.FindingView
-	total int
-	err   error
+	items   []findinglist.FindingView
+	total   int
+	err     error
+	filters findinglist.Filters
 }
 
-func (f *fakeFindingFinder) List(_ context.Context, _ tenant.TenantID, _ findinglist.Filters, _, _ int) ([]findinglist.FindingView, int, error) {
+func (f *fakeFindingFinder) List(_ context.Context, _ tenant.TenantID, filters findinglist.Filters, _, _ int) ([]findinglist.FindingView, int, error) {
+	f.filters = filters
 	return f.items, f.total, f.err
 }
 

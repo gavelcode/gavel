@@ -7,22 +7,6 @@ import (
 	"strings"
 )
 
-type BazelTargetQuery struct {
-	runner CommandRunner
-}
-
-func NewBazelTargetQuery(cr CommandRunner) BazelTargetQuery {
-	return BazelTargetQuery{runner: cr}
-}
-
-func (q BazelTargetQuery) QueryTargetsOfKind(ctx context.Context, workspace, pattern string, kinds []string) ([]string, error) {
-	cmd := q.runner
-	if cmd == nil {
-		cmd = &ExecRunner{}
-	}
-	return queryTargetsOfKind(ctx, cmd, workspace, pattern, kinds)
-}
-
 func QueryTargetsOfKind(ctx context.Context, workspace, pattern string, kinds []string) ([]string, error) {
 	return queryTargetsOfKind(ctx, &ExecRunner{}, workspace, pattern, kinds)
 }

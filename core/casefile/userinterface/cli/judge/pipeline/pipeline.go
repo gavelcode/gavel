@@ -16,7 +16,7 @@ func RunProject(
 	startedAt time.Time,
 	opts Options,
 ) (Result, error) {
-	if deps.Server != nil && !opts.NoBaselineUpdate && !opts.Quick {
+	if opts.ServerJudges(deps.Server != nil) {
 		return RunServer(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)
 	}
 	return RunLocal(ctx, deps, workspace, collected, tenantID, projectID, projectName, commitSHA, branch, startedAt, opts)

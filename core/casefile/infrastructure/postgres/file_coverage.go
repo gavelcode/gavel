@@ -3,13 +3,17 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
+
+var _ getfilecoverage.Finder = (*FileCoverageStore)(nil)
 
 type FileCoverageStore struct {
 	db *database.DB
@@ -44,31 +48,29 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID string, entries
 	return transaction.Commit()
 }
 
-func (s *FileCoverageStore) Fetch(ctx context.Context, caseFileID, filePath string) (*evidencedto.FileCoverage, error) {
+func (s *FileCoverageStore) Find(ctx context.Context, tenantID, caseFileID, filePath string) (getfilecoverage.Result, error) {
 	var coveredStr, uncoveredStr string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT covered_lines::text, uncovered_lines::text FROM casefile_file_coverage
-		WHERE casefile_id = ? AND file_path = ?
-	`, caseFileID, filePath).Scan(&coveredStr, &uncoveredStr)
-	if err == sql.ErrNoRows {
-		return nil, nil
+		SELECT fc.covered_lines::text, fc.uncovered_lines::text
+		FROM casefile_file_coverage fc
+		JOIN casefiles cf ON cf.id = fc.casefile_id
+		WHERE fc.casefile_id = ? AND fc.file_path = ? AND cf.tenant_id = ?
+	`, caseFileID, filePath, tenantID).Scan(&coveredStr, &uncoveredStr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return getfilecoverage.Result{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("fetch file coverage: %w", err)
+		return getfilecoverage.Result{}, fmt.Errorf("fetch file coverage: %w", err)
 	}
 	covered, err := parsePgArray(coveredStr)
 	if err != nil {
-		return nil, fmt.Errorf("parse covered_lines: %w", err)
+		return getfilecoverage.Result{}, fmt.Errorf("parse covered_lines: %w", err)
 	}
 	uncovered, err := parsePgArray(uncoveredStr)
 	if err != nil {
-		return nil, fmt.Errorf("parse uncovered_lines: %w", err)
+		return getfilecoverage.Result{}, fmt.Errorf("parse uncovered_lines: %w", err)
 	}
-	return &evidencedto.FileCoverage{
-		FilePath:  filePath,
-		Covered:   covered,
-		Uncovered: uncovered,
-	}, nil
+	return getfilecoverage.Result{Found: true, Covered: covered, Uncovered: uncovered}, nil
 }
 
 func formatPgArray(ints []int) string {

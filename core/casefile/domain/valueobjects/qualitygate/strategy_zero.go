@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 type ZeroTolerance struct{}
@@ -23,9 +24,10 @@ func (z ZeroTolerance) Evaluate(content evidence.Content) Outcome {
 	if !ok {
 		return NewOutcome(true, "")
 	}
-	findings := fc.Findings()
-	if len(findings) == 0 {
-		return NewOutcome(true, "")
+	count := len(fc.Findings())
+	condition := verdict.AtMost("findings", float64(count), 0, verdict.UnitCount)
+	if count == 0 {
+		return NewOutcome(true, "", condition)
 	}
-	return NewOutcome(false, fmt.Sprintf("%d findings (max 0)", len(findings)))
+	return NewOutcome(false, fmt.Sprintf("%d findings (max 0)", count), condition)
 }

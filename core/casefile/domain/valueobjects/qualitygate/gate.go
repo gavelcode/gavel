@@ -44,32 +44,3 @@ func (g Gate) Rules() []Rule {
 	copy(copied, g.rules)
 	return copied
 }
-
-func (g Gate) RuleForSubtype(subtype evidence.Subtype) (Rule, bool) {
-	for _, r := range g.rules {
-		if r.Subtype() == subtype {
-			return r, true
-		}
-	}
-	return Rule{}, false
-}
-
-func (g Gate) Equal(other Gate) bool {
-	if len(g.rules) != len(other.rules) {
-		return false
-	}
-	byType := make(map[evidence.Subtype]Rule, len(g.rules))
-	for _, r := range g.rules {
-		byType[r.Subtype()] = r
-	}
-	for _, or := range other.rules {
-		gr, ok := byType[or.Subtype()]
-		if !ok {
-			return false
-		}
-		if !gr.Equal(or) {
-			return false
-		}
-	}
-	return true
-}

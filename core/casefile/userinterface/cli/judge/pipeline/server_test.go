@@ -43,6 +43,8 @@ type recordingServer struct {
 	ingested      []evidencedto.Evidence
 	reported      []sendtoserver.Report
 	filings       []sendtoserver.PleadingFiling
+	asked         []string
+	created       []string
 }
 
 func newRecordingServer() *recordingServer {
@@ -60,11 +62,17 @@ func (s *recordingServer) record(name string) error {
 	return s.failAt[name]
 }
 
-func (s *recordingServer) FindProject(_ context.Context, _ string) (sendtoserver.ProjectInfo, error) {
+func (s *recordingServer) FindProject(_ context.Context, key string) (sendtoserver.ProjectInfo, error) {
+	s.mu.Lock()
+	s.asked = append(s.asked, key)
+	s.mu.Unlock()
 	return sendtoserver.ProjectInfo{ID: testProjectID, DefaultBranch: s.defaultBranch, HasGate: true}, s.record("find")
 }
 
-func (s *recordingServer) CreateProject(_ context.Context, _, _, _, _ string) (sendtoserver.ProjectInfo, error) {
+func (s *recordingServer) CreateProject(_ context.Context, key, name, _, _ string) (sendtoserver.ProjectInfo, error) {
+	s.mu.Lock()
+	s.created = append(s.created, key+"|"+name)
+	s.mu.Unlock()
 	return sendtoserver.ProjectInfo{ID: testProjectID}, s.record("create")
 }
 
@@ -117,6 +125,11 @@ func (s *recordingServer) architecture() []evidencedto.Evidence {
 	return found
 }
 
+func withKey(opts Options) Options {
+	opts.ProjectKey = "backend"
+	return opts
+}
+
 type noSources struct{}
 
 func (noSources) ReadSource(_, _ string) ([]byte, error) {
@@ -153,7 +166,7 @@ func runServerOver(t *testing.T, server *recordingServer, collected collectevide
 	result, err := RunServer(
 		context.Background(), deps, "/workspace", collected,
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), opts,
+		time.Now(), withKey(opts),
 	)
 	return result, baselines, logs, err
 }
@@ -198,7 +211,7 @@ func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *t
 	}
 
 	result, err := RunServer(context.Background(), deps, "/workspace", collected,
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", result.Verdict)
@@ -210,7 +223,7 @@ func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
 	deps, projectRepo, baselines, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main",
-		standing.New([]string{"fp-known", "fp-gone"}, casefiletest.Violations(nil), standing.Unmeasured()))
+		standing.New(standing.KnownFindings([]string{"fp-known", "fp-gone"}), casefiletest.Violations(nil), standing.Unmeasured()))
 	baselines.SaveAttempts = map[string]int{}
 	collected := collectevidence.Result{
 		Evidences:     []evidencedto.Evidence{findingsEvidence("fp-known", "fp-new")},
@@ -218,7 +231,7 @@ func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
 	}
 
 	result, err := RunServer(context.Background(), deps, "/workspace", collected,
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
 
 	require.NoError(t, err)
 	assert.True(t, result.Delta.HasPrevious)
@@ -234,7 +247,7 @@ func TestRunServer_NeverWritesTheBaseline(t *testing.T) {
 	project := newTestProject(t, projectRepo)
 
 	result, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{}))
 
 	require.NoError(t, err)
 	assert.False(t, result.FirstRun)
@@ -450,7 +463,7 @@ func TestRunServer_SendsTheGateOfTheConfigurationToAProjectWithout(t *testing.T)
 	project := newTestProject(t, projectRepo)
 
 	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
-		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{Gate: gate})
+		localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), withKey(Options{Gate: gate}))
 
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.Gate{gate}, server.adopted)
@@ -462,6 +475,44 @@ func (g *gateless) FindProject(ctx context.Context, key string) (sendtoserver.Pr
 	project, err := g.recordingServer.FindProject(ctx, key)
 	project.HasGate = false
 	return project, err
+}
+
+func TestRunServer_AsksTheServerForTheKeyOfTheProjectNotForItsName(t *testing.T) {
+	server := newRecordingServer()
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"my-service"}, server.asked)
+}
+
+func TestRunServer_CreatesTheProjectWithItsKeyAndItsName(t *testing.T) {
+	server := newRecordingServer()
+	server.failAt["find"] = sendtoserver.ErrProjectNotFound
+	deps, projectRepo, _, _ := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"my-service|My Service"}, server.created)
+}
+
+func TestRunServer_NamesTheDefaultBranchHintAfterTheKey(t *testing.T) {
+	server := newRecordingServer()
+	server.defaultBranch = "master"
+	deps, projectRepo, _, logs := serverDeps(t, server)
+	project := newTestProject(t, projectRepo)
+
+	_, err := RunServer(context.Background(), deps, "/workspace", withMinimalEvidence(),
+		localTenantID, project.ID().String(), "My Service", "abc123", "main", time.Now(), Options{ProjectKey: "my-service", DefaultBranch: "main"})
+
+	require.NoError(t, err)
+	assert.Contains(t, logs.String(), "/api/v1/projects/my-service/default-branch")
 }
 
 func TestRunServer_WarnsOnceWhenTheDefaultBranchOfTheServerDiffers(t *testing.T) {
@@ -494,7 +545,7 @@ func runProjectWithServer(t *testing.T, opts Options) (Result, *recordingServer,
 	result, err := RunProject(
 		context.Background(), deps, "/workspace", withMinimalEvidence(),
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), opts,
+		time.Now(), withKey(opts),
 	)
 	return result, server, err
 }

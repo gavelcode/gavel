@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "verdict",
     srcs = [
+        "condition.go",
         "errors.go",
         "outcome.go",
         "result.go",
@@ -19,6 +20,7 @@ go_library(
 go_test(
     name = "verdict_test",
     srcs = [
+        "condition_test.go",
         "outcome_test.go",
         "result_test.go",
         "ruling_test.go",

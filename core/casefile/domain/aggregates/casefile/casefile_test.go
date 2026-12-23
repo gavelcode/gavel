@@ -128,13 +128,13 @@ func TestNewCaseFile(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, testTenant.Equal(caseF.TenantID()))
 			assert.True(t, tcase.projectID.Equal(caseF.ProjectID()))
-			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA())
-			assert.Equal(t, tcase.branch, caseF.Branch())
+			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA().String())
+			assert.Equal(t, tcase.branch, caseF.Branch().String())
 			assert.Equal(t, tcase.startedAt, caseF.StartedAt())
 			assert.Empty(t, caseF.Evidences())
 			_, ok := caseF.Verdict()
 			assert.False(t, ok)
-			assert.False(t, caseF.IsJudged())
+			assert.False(t, isJudged(&caseF))
 		})
 	}
 }
@@ -214,43 +214,49 @@ func TestReconstituteCaseFile(t *testing.T) {
 			assert.True(t, tcase.id.Equal(caseF.ID()))
 			assert.True(t, testTenant.Equal(caseF.TenantID()))
 			assert.True(t, tcase.projectID.Equal(caseF.ProjectID()))
-			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA())
-			assert.Equal(t, tcase.branch, caseF.Branch())
+			assert.Equal(t, tcase.commitSHA, caseF.CommitSHA().String())
+			assert.Equal(t, tcase.branch, caseF.Branch().String())
 			assert.Equal(t, tcase.startedAt, caseF.StartedAt())
 
 			_, hasVerdict := caseF.Verdict()
 			if tcase.verdict != nil {
 				assert.True(t, hasVerdict)
-				assert.True(t, caseF.IsJudged())
+				assert.True(t, isJudged(&caseF))
 			} else {
 				assert.False(t, hasVerdict)
-				assert.False(t, caseF.IsJudged())
+				assert.False(t, isJudged(&caseF))
 			}
 		})
 	}
 }
 
-func TestCaseFileIsFreshEvaluationDefaultsFalse(t *testing.T) {
+func TestCaseFileExposesItsCommitAndBranchAsValueObjects(t *testing.T) {
 	caseF := mustNewCaseFile(t)
-	assert.False(t, caseF.IsFreshEvaluation())
+
+	assert.Equal(t, mustCommitSHA(t, "abc123"), caseF.CommitSHA())
+	assert.Equal(t, mustBranch(t, "main"), caseF.Branch())
 }
 
-func TestCaseFileMarkFreshEvaluation(t *testing.T) {
+func TestCaseFileIsNotAbsoluteByDefault(t *testing.T) {
 	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
-	assert.True(t, caseF.IsFreshEvaluation())
+	assert.False(t, caseF.IsAbsolute())
 }
 
-func TestReconstituteCaseFilePreservesFreshEvaluation(t *testing.T) {
+func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
+	caseF := mustNewAbsoluteCaseFile(t)
+	assert.True(t, caseF.IsAbsolute())
+}
+
+func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
 	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, true, 1)
 	require.NoError(t, err)
-	assert.True(t, caseF.IsFreshEvaluation())
+	assert.True(t, caseF.IsAbsolute())
 
 	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, false, 1)
 	require.NoError(t, err)
-	assert.False(t, cf2.IsFreshEvaluation())
+	assert.False(t, cf2.IsAbsolute())
 }
 
 func TestCaseFileAddEvidence(t *testing.T) {
@@ -300,7 +306,7 @@ func TestCaseFileJudgeSimplePass(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdict.Outcome().String())
-	assert.True(t, caseF.IsJudged())
+	assert.True(t, isJudged(caseF))
 	_, hasVerdict := caseF.Verdict()
 	assert.True(t, hasVerdict)
 }
@@ -796,6 +802,13 @@ func mustNewCaseFile(t *testing.T) *casefileagg.CaseFile {
 	return &caseF
 }
 
+func mustNewAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
+	t.Helper()
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, casefileagg.Absolute())
+	require.NoError(t, err)
+	return &caseF
+}
+
 func mustCodeQualityEvidence(t *testing.T, source string, collectedAt time.Time) evidence.Evidence {
 	t.Helper()
 	return mustCodeQualityEvidenceWithFindings(t, source, collectedAt, nil)
@@ -1121,27 +1134,27 @@ func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
 	return evid
 }
 
-func TestCaseFileCoverageMergesEveryCoverageEvidence(t *testing.T) {
+func TestCaseFileObservedCoverageMergesEveryCoverageEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 100), testTime))
 	require.NoError(t, caseF.AddEvidence(coverageEvidenceOf(t, 100, 0), testTime))
 
-	merged, measured, err := caseF.Coverage()
+	observed, err := caseF.Observed()
 
 	require.NoError(t, err)
+	percent, measured := observed.Coverage().Percent()
 	assert.True(t, measured)
-	assert.Equal(t, 200, merged.TotalLines())
-	assert.InDelta(t, 50.0, merged.Percent(), 0.001)
+	assert.InDelta(t, 50.0, percent, 0.001)
 }
 
-func TestCaseFileCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
+func TestCaseFileObservedCoverageIsNotMeasuredWithoutCoverageEvidence(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidence(t, "pmd", testTime), testTime))
 
-	_, measured, err := caseF.Coverage()
+	observed, err := caseF.Observed()
 
 	require.NoError(t, err)
-	assert.False(t, measured)
+	assert.False(t, observed.Coverage().IsMeasured())
 }
 
 func mustViolation(t *testing.T, rule, source, target string) architecture.Violation {
@@ -1222,16 +1235,15 @@ func TestCaseFileJudgeMergesArchitectureEvidenceBeforeFilteringIt(t *testing.T) 
 	assert.Equal(t, "1 violations (max 0)", rulingFor(v, evidence.SubtypeArchitecture).Detail())
 }
 
-func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.T) {
+func TestCaseFileJudgeAnAbsoluteRunJudgesEveryFindingAndViolation(t *testing.T) {
 	known := mustViolation(t, "rule", "core/a", "core/b")
 	existing := mustFinding(t, "pmd", "rule1", finding.SeverityError, "a.go", 1, "old issue", mustFingerprintID(t, "fp-existing"))
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{existing}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, mustMaxViolations(t, 0)))
 
-	reference := standing.New([]string{"fp-existing"}, standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
+	reference := standing.New(standing.KnownFindings([]string{"fp-existing"}), standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
 
 	v, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
@@ -1240,9 +1252,8 @@ func TestCaseFileJudgeAFreshEvaluationJudgesEveryFindingAndViolation(t *testing.
 	assert.False(t, rulingFor(v, evidence.SubtypeArchitecture).Passed())
 }
 
-func TestCaseFileJudgeAFreshEvaluationEvaluatesNoDelta(t *testing.T) {
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+func TestCaseFileJudgeAnAbsoluteRunEvaluatesNoDelta(t *testing.T) {
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
 	rule := ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(5))
 
@@ -1436,18 +1447,18 @@ func comparedWith(reference standing.Standing) circumstances.Circumstances {
 }
 
 func fingerprintStanding(fingerprints ...string) standing.Standing {
-	return standing.New(fingerprints, standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }
 
 func violationStanding(ids ...string) standing.Standing {
-	return standing.New(nil, standing.KnownViolations(ids), standing.Unmeasured())
+	return standing.New(standing.UnknownFindings(), standing.KnownViolations(ids), standing.Unmeasured())
 }
 
 func coverageStanding(t *testing.T, percent float64) standing.Standing {
 	t.Helper()
 	coverage, err := standing.NewCoverage(percent, nil)
 	require.NoError(t, err)
-	return standing.New(nil, standing.UnknownViolations(), coverage)
+	return standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverage)
 }
 
 func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t *testing.T) {
@@ -1458,9 +1469,9 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{kept, added}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, violation), testTime))
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
-	reference := standing.New([]string{"fp-kept", "fp-gone"}, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+	reference := standing.New(standing.KnownFindings([]string{"fp-kept", "fp-gone"}), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
-	compared, err := caseF.ComparedWith(reference)
+	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 
 	require.NoError(t, err)
 	assert.Len(t, compared.Findings().NewFindings(), 1)
@@ -1476,9 +1487,9 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 func TestCaseFileComparedWithEvidenceWithoutArchitectureOrCoverageComparesNeither(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
-	reference := standing.New(nil, standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+	reference := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
-	compared, err := caseF.ComparedWith(reference)
+	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 
 	require.NoError(t, err)
 	_, evaluated := compared.Violations()
@@ -1516,6 +1527,27 @@ func TestCaseFileObservedClaimsNothingItDidNotMeasure(t *testing.T) {
 	assert.False(t, observed.Coverage().IsMeasured())
 }
 
+func TestCaseFileObservedKnowsTheFindingsOfAnEvidenceWithNoFindings(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.True(t, observed.Findings().IsKnown())
+	assert.Empty(t, observed.Fingerprints())
+}
+
+func TestCaseFileObservedDoesNotKnowTheFindingsWhenNoFindingEvidenceWasSubmitted(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
+
+	observed, err := caseF.Observed()
+
+	require.NoError(t, err)
+	assert.False(t, observed.Findings().IsKnown())
+}
+
 func mustMeasured(t *testing.T, percent float64) standing.Coverage {
 	t.Helper()
 	coverage, err := standing.NewCoverage(percent, nil)
@@ -1534,10 +1566,9 @@ func TestCaseFileJudgeOnlyCountsTheFindingsTheStandingDoesNotKnow(t *testing.T) 
 	assert.Equal(t, "pass", v.Outcome().String())
 }
 
-func TestCaseFileJudgeAFreshEvaluationIgnoresTheStanding(t *testing.T) {
+func TestCaseFileJudgeAnAbsoluteRunIgnoresTheStanding(t *testing.T) {
 	known := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "known", mustFingerprintID(t, "fp-known"))
-	caseF := mustNewCaseFile(t)
-	caseF.MarkFreshEvaluation()
+	caseF := mustNewAbsoluteCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{known}), testTime))
 
 	v, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), comparedWith(fingerprintStanding("fp-known")), testTime)
@@ -1553,4 +1584,53 @@ func TestCaseFileJudgeDemandingEvidenceFailsTheRuleOfEvidenceThatWasNotSubmitted
 
 	require.NoError(t, err)
 	assert.Equal(t, "no license evidence was submitted", rulingFor(v, evidence.SubtypeLicense).Detail())
+}
+
+func TestCaseFileHasOneFindingPerFingerprintWhateverTheNumberOfReports(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	twice := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "first", mustFingerprintID(t, "fp-twice"))
+	again := mustFinding(t, "spotbugs", "r2", finding.SeverityWarning, "b.go", 2, "second", mustFingerprintID(t, "fp-twice"))
+	other := mustFinding(t, "pmd", "r3", finding.SeverityNote, "c.go", 3, "other", mustFingerprintID(t, "fp-other"))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice, other}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{again}), testTime))
+
+	listed := caseF.Findings()
+
+	require.Len(t, listed, 2)
+	assert.Equal(t, "first", listed[0].Message())
+	assert.Equal(t, "fp-other", listed[1].ID().Value())
+}
+
+func TestCaseFileCountsAFindingReportedTwiceOnceWhenComparing(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	twice := mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "first", mustFingerprintID(t, "fp-twice"))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice}), testTime))
+	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{twice}), testTime))
+
+	compared, err := caseF.ComparedWith(standing.Standing{}, comparedWith(standing.Standing{}))
+
+	require.NoError(t, err)
+	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
+}
+
+func TestNewCaseFileCannotStartAfterItWasOpened(t *testing.T) {
+	opened := testTime
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), opened.Add(24*time.Hour), opened)
+
+	require.NoError(t, err)
+	assert.Equal(t, opened, caseF.StartedAt())
+}
+
+func TestNewCaseFileKeepsAStartBeforeItWasOpened(t *testing.T) {
+	started := testTime.Add(-time.Hour)
+	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), started, testTime)
+
+	require.NoError(t, err)
+	assert.Equal(t, started, caseF.StartedAt())
+}
+
+func isJudged(caseF interface{ Verdict() (verdict.Result, bool) }) bool {
+	_, judged := caseF.Verdict()
+	return judged
 }

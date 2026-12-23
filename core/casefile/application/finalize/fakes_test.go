@@ -107,7 +107,7 @@ func (e *environment) baseline(t *testing.T, project projectagg.Project, branch 
 	if coveragePercent != nil {
 		coverage = casefiletest.Measured(t, *coveragePercent, files...)
 	}
-	casefiletest.SeedBaseline(t, e.baselines, testTenant, project.ID(), branch, standing.New(fingerprints, casefiletest.Violations(violationIDs), coverage))
+	casefiletest.SeedBaseline(t, e.baselines, testTenant, project.ID(), branch, standing.New(casefiletest.Findings(fingerprints), casefiletest.Violations(violationIDs), coverage))
 	e.baselines.SaveAttempts = make(map[string]int)
 }
 

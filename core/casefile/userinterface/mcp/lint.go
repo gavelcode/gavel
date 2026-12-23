@@ -54,8 +54,9 @@ type lintResponse struct {
 }
 
 type lintProject struct {
-	Name     string        `json:"name"`
-	Findings []lintFinding `json:"findings"`
+	Name         string             `json:"name"`
+	Findings     []lintFinding      `json:"findings"`
+	ToolFailures []judgeToolFailure `json:"tool_failures,omitempty"`
 }
 
 func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (string, error) {
@@ -83,11 +84,16 @@ func runLintFile(ctx context.Context, cli *executor.CLI, input LintFileInput) (s
 		}
 	}
 
+	notice := incompleteAnalysisNotice(lintToolFailures(resp))
 	if len(matched) == 0 {
+		if notice != "" {
+			return notice + fmt.Sprintf("Nothing was reported for %s by the part of the analysis that ran.\n", input.File), nil
+		}
 		return fmt.Sprintf("No findings in %s", input.File), nil
 	}
 
 	var builder strings.Builder
+	builder.WriteString(notice)
 	fmt.Fprintf(&builder, "# Findings in %s (%d)\n\n", input.File, len(matched))
 	for _, f := range matched {
 		fmt.Fprintf(&builder, "Line %d: [%s] %s (%s:%s)", f.Line, f.Severity, f.Message, f.Tool, f.RuleID)

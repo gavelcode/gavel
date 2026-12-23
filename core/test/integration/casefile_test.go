@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -150,6 +151,10 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	require.NoError(t, err)
 	result, err := finalizeH.Execute(context.Background(), finalizeCmd)
 	require.NoError(t, err)
+	recordCmd, err := recordbaseline.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID)
+	require.NoError(t, err)
+	_, err = recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines).Execute(context.Background(), recordCmd)
+	require.NoError(t, err)
 
 	assert.Equal(t, "fail", result.Verdict.Outcome, "failed tests fail the verdict")
 
@@ -217,7 +222,7 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectR
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
-	return submit.NewHandler(createH, ingestH, finalizeH)
+	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 }
 
 func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *finalize.Handler {

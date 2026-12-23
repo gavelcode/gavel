@@ -39,9 +39,9 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 
 func snap(fingerprints, violations []string, coverage standing.Coverage) standing.Standing {
 	if violations == nil {
-		return standing.New(fingerprints, standing.UnknownViolations(), coverage)
+		return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
 	}
-	return standing.New(fingerprints, standing.KnownViolations(violations), coverage)
+	return standing.New(standing.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
 }
 
 func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
@@ -100,7 +100,7 @@ func TestSeedRejectsZeroProject(t *testing.T) {
 func TestReconstituteRestoresEveryField(t *testing.T) {
 	stored := snap([]string{"fp-1"}, []string{"v-1"}, coverageOf(t, 61.5))
 
-	got, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "release"), stored, 7)
+	got, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "release"), stored, time.Time{}, 7)
 
 	require.NoError(t, err)
 	assert.Equal(t, testTenant, got.TenantID())
@@ -124,7 +124,7 @@ func TestReconstituteRejectsInvalidState(t *testing.T) {
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
-			_, err := baseline.Reconstitute(testCase.tenant, testProject, testCase.branch, standing.Standing{}, testCase.version)
+			_, err := baseline.Reconstitute(testCase.tenant, testProject, testCase.branch, standing.Standing{}, time.Time{}, testCase.version)
 
 			require.ErrorIs(t, err, baseline.ErrInvalidBaseline)
 			assert.Equal(t, failure.Validation, failure.Of(err))
@@ -133,7 +133,7 @@ func TestReconstituteRejectsInvalidState(t *testing.T) {
 }
 
 func TestReconstituteRejectsZeroProject(t *testing.T) {
-	_, err := baseline.Reconstitute(testTenant, projectvo.ProjectID{}, branchOf(t, "main"), standing.Standing{}, 1)
+	_, err := baseline.Reconstitute(testTenant, projectvo.ProjectID{}, branchOf(t, "main"), standing.Standing{}, time.Time{}, 1)
 
 	require.ErrorIs(t, err, baseline.ErrInvalidBaseline)
 	assert.Equal(t, failure.Validation, failure.Of(err))
@@ -142,7 +142,7 @@ func TestReconstituteRejectsZeroProject(t *testing.T) {
 func TestApplyVerdictPassReplacesTheStanding(t *testing.T) {
 	current := seeded(t, snap([]string{"old"}, []string{"old-v"}, coverageOf(t, 70)))
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, []string{"new-v"}, coverageOf(t, 90)))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, []string{"new-v"}, coverageOf(t, 90)), time.Time{})
 
 	assert.Equal(t, []string{"new"}, current.Standing().Fingerprints())
 	assert.Equal(t, []string{"new-v"}, current.Standing().ViolationIDs())
@@ -153,7 +153,7 @@ func TestApplyVerdictPassReplacesTheStanding(t *testing.T) {
 func TestApplyVerdictPassKeepsKnownCoverageWhenTheRunCouldNotMeasureIt(t *testing.T) {
 	current := seeded(t, snap([]string{"old"}, nil, coverageOf(t, 70)))
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, nil, standing.Unmeasured()), time.Time{})
 
 	assert.Equal(t, []string{"new"}, current.Standing().Fingerprints())
 	percent, measured := current.Standing().Coverage().Percent()
@@ -164,7 +164,7 @@ func TestApplyVerdictPassKeepsKnownCoverageWhenTheRunCouldNotMeasureIt(t *testin
 func TestApplyVerdictPassKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *testing.T) {
 	current := seeded(t, snap([]string{"old"}, []string{"old-v"}, standing.Unmeasured()))
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, nil, standing.Unmeasured()), time.Time{})
 
 	assert.True(t, current.Standing().Violations().IsKnown())
 	assert.Equal(t, []string{"old-v"}, current.Standing().ViolationIDs())
@@ -173,7 +173,7 @@ func TestApplyVerdictPassKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *tes
 func TestApplyVerdictPassRecordsAnEvaluatedEmptyListOfViolations(t *testing.T) {
 	current := seeded(t, snap([]string{"old"}, []string{"old-v"}, standing.Unmeasured()))
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, []string{}, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"new"}, []string{}, standing.Unmeasured()), time.Time{})
 
 	assert.True(t, current.Standing().Violations().IsKnown())
 	assert.Empty(t, current.Standing().ViolationIDs())
@@ -182,7 +182,7 @@ func TestApplyVerdictPassRecordsAnEvaluatedEmptyListOfViolations(t *testing.T) {
 func TestApplyVerdictFailKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *testing.T) {
 	current := seeded(t, snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
 
-	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, nil, standing.Unmeasured()), time.Time{})
 
 	assert.Equal(t, []string{"v1"}, current.Standing().ViolationIDs())
 }
@@ -190,7 +190,7 @@ func TestApplyVerdictFailKeepsKnownViolationsWhenTheRunDidNotEvaluateThem(t *tes
 func TestApplyVerdictFailNeverMakesUnknownViolationsKnown(t *testing.T) {
 	current := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
 
-	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()), time.Time{})
 
 	assert.False(t, current.Standing().Violations().IsKnown())
 	assert.Empty(t, current.Standing().ViolationIDs())
@@ -199,7 +199,7 @@ func TestApplyVerdictFailNeverMakesUnknownViolationsKnown(t *testing.T) {
 func TestApplyVerdictPassMakesUnknownViolationsKnown(t *testing.T) {
 	current := seeded(t, snap([]string{"fp"}, nil, standing.Unmeasured()))
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"fp"}, []string{"v1"}, standing.Unmeasured()), time.Time{})
 
 	assert.True(t, current.Standing().Violations().IsKnown())
 	assert.Equal(t, []string{"v1"}, current.Standing().ViolationIDs())
@@ -208,7 +208,7 @@ func TestApplyVerdictPassMakesUnknownViolationsKnown(t *testing.T) {
 func TestApplyVerdictFailOnlyShrinksTheStanding(t *testing.T) {
 	current := seeded(t, snap([]string{"fp1", "fp2"}, []string{"v1", "v2"}, coverageOf(t, 70)))
 
-	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp2", "fp3"}, []string{"v3"}, coverageOf(t, 10)))
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"fp2", "fp3"}, []string{"v3"}, coverageOf(t, 10)), time.Time{})
 
 	assert.Equal(t, []string{"fp2"}, current.Standing().Fingerprints())
 	assert.Empty(t, current.Standing().ViolationIDs())
@@ -217,10 +217,10 @@ func TestApplyVerdictFailOnlyShrinksTheStanding(t *testing.T) {
 }
 
 func TestApplyVerdictDoesNotChangeTheVersion(t *testing.T) {
-	current, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "main"), snap([]string{"a"}, nil, standing.Unmeasured()), 4)
+	current, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "main"), snap([]string{"a"}, nil, standing.Unmeasured()), time.Time{}, 4)
 	require.NoError(t, err)
 
-	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"b"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"b"}, nil, standing.Unmeasured()), time.Time{})
 
 	assert.Equal(t, 4, current.Version())
 }
@@ -243,14 +243,13 @@ func TestAdoptKeepsTheOwnViolationsWhenThePublishedStandingListsNone(t *testing.
 	assert.Equal(t, []string{"local-v"}, current.Standing().ViolationIDs())
 }
 
-func TestAdoptKeepsTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
+func TestAdoptDoesNotKeepTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
 	current := seeded(t, snap([]string{"local"}, nil, coverageOf(t, 70)))
 
 	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
 
-	percent, measured := current.Standing().Coverage().Percent()
-	assert.True(t, measured)
-	assert.InDelta(t, 70, percent, 0.001)
+	_, measured := current.Standing().Coverage().Percent()
+	assert.False(t, measured)
 }
 
 func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {
@@ -266,7 +265,103 @@ func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) 
 	first := snap([]string{"fp1", "fp2"}, []string{"v1", "v2"}, coverageOf(t, 70))
 	current := seeded(t, first)
 
-	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{"fp2"}, []string{"v1"}, coverageOf(t, 10)))
+	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{"fp2"}, []string{"v1"}, coverageOf(t, 10)), time.Time{})
 
 	assert.Equal(t, first, current.Standing())
+}
+
+func TestApplyVerdictPassKeepsTheFindingsWhenTheRunSubmittedNoFindingEvidence(t *testing.T) {
+	current := seeded(t, snap([]string{"a", "b"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverageOf(t, 90)), time.Time{})
+
+	assert.Equal(t, []string{"a", "b"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictFailKeepsTheFindingsWhenTheRunSubmittedNoFindingEvidence(t *testing.T) {
+	current := seeded(t, snap([]string{"a", "b"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), standing.New(standing.UnknownFindings(), standing.UnknownViolations(), coverageOf(t, 90)), time.Time{})
+
+	assert.Equal(t, []string{"a", "b"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictPassRecordsAnObservedEmptyListOfFindings(t *testing.T) {
+	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), time.Time{})
+
+	assert.True(t, current.Standing().Findings().IsKnown())
+	assert.Empty(t, current.Standing().Fingerprints())
+}
+
+func TestAdoptKeepsTheOwnFindingsWhenThePublishedStandingHasNone(t *testing.T) {
+	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
+
+	current.Adopt(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+
+	assert.Equal(t, []string{"a"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictIgnoresARunThatStartedBeforeTheOneTheBaselineStandsFor(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt.Add(time.Hour))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt)
+
+	assert.Empty(t, current.Standing().Fingerprints())
+	assert.Equal(t, evaluatedAt.Add(time.Hour), current.StandsFor())
+}
+
+func TestApplyVerdictFailIgnoresARunThatStartedBeforeTheOneTheBaselineStandsFor(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"x", "y"}, nil, standing.Unmeasured()), evaluatedAt.Add(time.Hour))
+
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt)
+
+	assert.Equal(t, []string{"x", "y"}, current.Standing().Fingerprints())
+}
+
+func TestApplyVerdictAppliesARunThatStartedLater(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt)
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt.Add(time.Minute))
+
+	assert.Empty(t, current.Standing().Fingerprints())
+	assert.Equal(t, evaluatedAt.Add(time.Minute), current.StandsFor())
+}
+
+func TestApplyVerdictAppliesAnyRunToABaselineThatStandsForNoRun(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt)
+
+	assert.Empty(t, current.Standing().Fingerprints())
+	assert.Equal(t, evaluatedAt, current.StandsFor())
+}
+
+func TestApplyVerdictOfAnIncompleteAnalysisDoesNotMoveTheTimeTheBaselineStandsFor(t *testing.T) {
+	current := seeded(t, snap([]string{"x"}, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt)
+
+	current.ApplyVerdict(incompleteAnalysis(t), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt.Add(time.Hour))
+
+	assert.Equal(t, evaluatedAt, current.StandsFor())
+}
+
+func TestSeedFromRunStandsForThatRun(t *testing.T) {
+	got, err := baseline.SeedFromRun(testTenant, testProject, branchOf(t, "main"), snap([]string{"x"}, nil, standing.Unmeasured()), evaluatedAt.Add(time.Hour))
+	require.NoError(t, err)
+
+	got.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), evaluatedAt)
+
+	assert.Equal(t, []string{"x"}, got.Standing().Fingerprints())
+}
+
+func TestReconstituteRestoresTheTimeTheBaselineStandsFor(t *testing.T) {
+	got, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "main"), standing.Standing{}, evaluatedAt, 2)
+
+	require.NoError(t, err)
+	assert.Equal(t, evaluatedAt, got.StandsFor())
 }

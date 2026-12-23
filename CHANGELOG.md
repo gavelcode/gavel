@@ -17,6 +17,38 @@
   the `read` scope to the tokens that call `gavel trends`, the MCP tool
   `gavel_trends` or any other read of the API; a `403` names the scope.
 
+### CLI
+
+- **Fixed: `gavel lint --target-file` fails when no project analyses the file**
+  instead of exiting 0 with nothing analysed. Files of the root package are
+  matched by `//...`.
+- **Fixed: a clean project keeps a clean baseline in `.gavel/baseline/`.** An
+  empty `findings` or `architecture` file now means "none", and a run that
+  submitted no findings no longer empties the baseline or reports its
+  findings as fixed.
+- **Fixed: a project whose name is not its key** ("My Service") can be used
+  with a server: every call uses the key. `gavel trends --project` still takes
+  the key.
+- **Fixed: the findings and violations delta is the net change** of the run,
+  not the count of new ones.
+- **Fixed: a run that did not look at the whole project, or did not complete
+  its analysis, no longer reports findings as fixed.** `gavel lint
+  --target-file` and a run with a tool failure (code that does not build)
+  reported every finding they did not see as fixed, in `fixed_count`,
+  `findings_delta`, the server's `resolved_findings` and `min_resolved`.
+  Both now count 0 resolved; `min_resolved` is not evaluated over part of
+  the project, and a run whose analysis did not complete counts 0. A first
+  run no longer shows a `violations_delta` while `findings_delta` is 0.
+- **Fixed: `gavel_lint_file`, `gavel_findings` and `gavel_arch`** say first
+  that the analysis is incomplete, and why, instead of "No findings".
+- **Fixed: a run with a server no longer shows a coverage change against
+  `.gavel/baseline/`.** The coverage of the local files was kept when the
+  server's baseline had none; now the run compares only with the server.
+- **Fixed: a run sent to a server says why the server refused an evidence**
+  (its reason) instead of only the status code.
+- **Fixed: the pull request comment of `gavel` is updated, not duplicated,**
+  when the pull request has more than 30 comments.
+
 ### Server
 
 - **Fixed: `GET /me/tokens` answers pages.** It ignored `limit` and `cursor`
@@ -33,6 +65,17 @@
   whole error under the same reference; errors with a known kind answer
   `400`, `403`, `404` or `409` with their message, and a panic in a handler
   answers the same `500`. The web shows the reason of `4xx` answers.
+- **Fixed: a case file counts each finding once**, and `GET /findings` lists
+  the findings of the latest judged run of each project, not of every run.
+  It takes a `fingerprint` filter.
+- **Fixed: ingesting a findings evidence needs its list of findings** (an
+  empty list is valid); a `code_quality` evidence with only coverage is `400`.
+- **Fixed: reading the coverage of a file stays inside the tenant.**
+- **Fixed: a baseline no longer goes back in time**: a run that started before
+  the one the baseline stands for changes nothing. A run cannot start after
+  the moment the server opened its case file.
+- **Fixed: a gate rule is refused when its `min_resolved` or `min_delta` does
+  not fit the subject.**
 - **Changed: `GET /search` only looks inside the tenant of the caller.**
   Results come projects first (by name), then case files and
   findings (most recent first), until the limit is full.
@@ -66,6 +109,10 @@
   many are loaded and offer "Load more".
 - **Fixed: the comparison of two runs, the filters of a run and the verdict
   of a gavelspace look at everything, not at the first page.**
+- **Fixed: the conditions of a pull request show what the gate measured.**
+  Coverage with a minimum and a minimum change showed "88.0% >= 0.0%", and a
+  passing rule showed " >= ". Each condition now shows its own value, operator
+  and limit. A run judged before this change shows its text without numbers.
 
 ### CLI
 

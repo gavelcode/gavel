@@ -34,14 +34,18 @@ func baselineDir(workspace, projectName string) string {
 
 func readFiles(workspace, projectName string) (standing.Standing, bool) {
 	dir := baselineDir(workspace, projectName)
-	fingerprints := readLines(filepath.Join(dir, "findings"))
-	violations := readLines(filepath.Join(dir, "architecture"))
+	fingerprints, hasFindings := readLines(filepath.Join(dir, "findings"))
+	violationIDs, hasArchitecture := readLines(filepath.Join(dir, "architecture"))
 	percent, files, hasPercent := readCoverageJSON(filepath.Join(dir, "coverage.json"))
 	if !hasPercent {
 		percent, hasPercent = readCoverage(filepath.Join(dir, "coverage"))
 	}
-	if fingerprints == nil && violations == nil && !hasPercent {
+	if !hasFindings && !hasArchitecture && !hasPercent {
 		return standing.Standing{}, false
+	}
+	violations := standing.UnknownViolations()
+	if hasArchitecture {
+		violations = standing.KnownViolations(violationIDs)
 	}
 	coverage := standing.Unmeasured()
 	if hasPercent {
@@ -49,7 +53,11 @@ func readFiles(workspace, projectName string) (standing.Standing, bool) {
 			coverage = measured
 		}
 	}
-	return standing.New(fingerprints, standing.KnownViolations(violations), coverage), true
+	findings := standing.UnknownFindings()
+	if hasFindings {
+		findings = standing.KnownFindings(fingerprints)
+	}
+	return standing.New(findings, violations, coverage), true
 }
 
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {
@@ -57,10 +65,10 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}
-	if err := writeOrClearLines(filepath.Join(dir, "findings"), toWrite.Fingerprints()); err != nil {
+	if err := writeKnownLines(filepath.Join(dir, "findings"), toWrite.Fingerprints(), toWrite.Findings().IsKnown()); err != nil {
 		return fmt.Errorf("write findings: %w", err)
 	}
-	if err := writeOrClearLines(filepath.Join(dir, "architecture"), toWrite.ViolationIDs()); err != nil {
+	if err := writeKnownLines(filepath.Join(dir, "architecture"), toWrite.ViolationIDs(), toWrite.Violations().IsKnown()); err != nil {
 		return fmt.Errorf("write architecture: %w", err)
 	}
 	percent, measured := toWrite.Coverage().Percent()
@@ -73,9 +81,19 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	return nil
 }
 
-func writeOrClearLines(path string, values []string) error {
-	if len(values) == 0 {
+func writeKnownLines(path string, values []string, known bool) error {
+	if !known {
 		return removeIfExists(path)
+	}
+	return writeLines(path, values)
+}
+
+func writeLines(path string, values []string) error {
+	if len(values) == 0 {
+		if err := os.WriteFile(path, nil, filePermission); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
+		}
+		return nil
 	}
 	sorted := make([]string, len(values))
 	copy(sorted, values)
@@ -159,14 +177,14 @@ func readCoverage(path string) (float64, bool) {
 	return value, true
 }
 
-func readLines(path string) []string {
+func readLines(path string) ([]string, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	content := strings.TrimSpace(string(data))
 	if content == "" {
-		return nil
+		return nil, true
 	}
-	return strings.Split(content, "\n")
+	return strings.Split(content, "\n"), true
 }

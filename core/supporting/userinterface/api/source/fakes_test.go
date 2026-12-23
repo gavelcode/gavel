@@ -3,11 +3,11 @@ package source_test
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
 )
 
 type fakeBlobs struct {
@@ -59,11 +59,13 @@ func (n *notFoundBlobs) Save(_ context.Context, _, _, _ string, _ []byte, _ stri
 }
 
 type fakeCoverageFetcher struct {
-	result *evidencedto.FileCoverage
+	result *filecoverage.Coverage
 	err    error
+	tenant string
 }
 
-func (f *fakeCoverageFetcher) Fetch(_ context.Context, _, _ string) (*evidencedto.FileCoverage, error) {
+func (f *fakeCoverageFetcher) Fetch(_ context.Context, tenantID, _, _ string) (*filecoverage.Coverage, error) {
+	f.tenant = tenantID
 	return f.result, f.err
 }
 

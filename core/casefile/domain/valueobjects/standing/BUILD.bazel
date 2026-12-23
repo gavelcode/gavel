@@ -22,6 +22,7 @@ go_library(
         "coverage.go",
         "errors.go",
         "file_coverage.go",
+        "findings.go",
         "standing.go",
         "violations.go",
     ],

@@ -99,6 +99,16 @@ func TestExecute_CreatesTheProjectWithItsDefaultBranchWhenTheServerDoesNotKnowIt
 	assert.Equal(t, []string{"find", "create", "open", "finalize"}, setup.server.calls)
 }
 
+func TestExecute_CreatesTheProjectWithTheKeyAndTheNameItWasGiven(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.found = false
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithProjectName("Back End")))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backend|Back End||"}, setup.server.created)
+}
+
 func TestExecute_AsksTheServerToCreateTheProjectWithoutAPatternWhenNoneIsGiven(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.found = false

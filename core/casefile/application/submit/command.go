@@ -19,6 +19,7 @@ type Command struct {
 	quick            bool
 	absolute         bool
 	noBaselineUpdate bool
+	partOfTheProject bool
 	reported         finalize.Reported
 	startedAt        time.Time
 }
@@ -66,6 +67,13 @@ func (c Command) FileCoverage() []evidencedto.FileCoverage { return c.fileCovera
 func (c Command) Quick() bool                              { return c.quick }
 func (c Command) Absolute() bool                           { return c.absolute }
 func (c Command) NoBaselineUpdate() bool                   { return c.noBaselineUpdate }
+
+func (c Command) PartOfTheProject() bool { return c.partOfTheProject }
+
+func (c Command) OverPartOfTheProject() Command {
+	c.partOfTheProject = true
+	return c
+}
 
 func (c Command) WithoutBaselineUpdate(skip bool) Command {
 	c.noBaselineUpdate = skip

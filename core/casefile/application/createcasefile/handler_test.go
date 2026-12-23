@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -44,7 +45,7 @@ func TestExecutePersistsEmptyCaseFile(t *testing.T) {
 	require.NotEqual(t, uuid.Nil, id)
 }
 
-func TestExecuteFreshEvaluationOption(t *testing.T) {
+func TestExecuteAbsoluteOption(t *testing.T) {
 	caseFiles, policies := setup(t)
 	handler := createcasefile.NewHandler(caseFiles, policies)
 
@@ -54,12 +55,34 @@ func TestExecuteFreshEvaluationOption(t *testing.T) {
 		"abc123",
 		"main",
 		testTime,
-		createcasefile.WithFreshEvaluation(),
+		createcasefile.WithAbsolute(),
 	)
 	require.NoError(t, err)
 
-	_, err = handler.Execute(context.Background(), cmd)
+	result, err := handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
+
+	id, err := casefilevo.ParseCaseFileID(result.CaseFileID)
+	require.NoError(t, err)
+	stored, err := caseFiles.FindByID(context.Background(), testTenantExternal, id)
+	require.NoError(t, err)
+	assert.True(t, stored.IsAbsolute())
+}
+
+func TestExecuteIsNotAbsoluteByDefault(t *testing.T) {
+	caseFiles, policies := setup(t)
+	handler := createcasefile.NewHandler(caseFiles, policies)
+	cmd, err := createcasefile.NewCommand(testTenantExternal.String(), seededProjectID(t, policies).String(), "abc123", "main", testTime)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	id, err := casefilevo.ParseCaseFileID(result.CaseFileID)
+	require.NoError(t, err)
+	stored, err := caseFiles.FindByID(context.Background(), testTenantExternal, id)
+	require.NoError(t, err)
+	assert.False(t, stored.IsAbsolute())
 }
 
 func TestExecuteProjectNotFound(t *testing.T) {

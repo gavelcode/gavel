@@ -13,7 +13,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	coverageevidence "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
@@ -87,7 +92,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 		verdict.NewRuling(evidence.SubtypeCoverage, true, "85.3% coverage (min 80.0%)"),
 	}, startedAt)
 	require.NoError(t, err)
-	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), reconstituted))
@@ -226,4 +231,116 @@ func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsEmpty(t *testin
 		assert.Zero(t, result.Total, name)
 		assert.Empty(t, result.Items, name)
 	}
+}
+
+func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha string, gate qualitygate.Gate, circumstance circumstances.Circumstances, evidences ...evidence.Evidence) {
+	t.Helper()
+	commit, err := casefilevo.NewCommitSHA(sha)
+	require.NoError(t, err)
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, project.ID(), commit, branch, epoch, epoch)
+	require.NoError(t, err)
+	for _, collected := range evidences {
+		require.NoError(t, caseFile.AddEvidence(collected, epoch))
+	}
+	_, err = caseFile.Judge(gate, circumstance, epoch)
+	require.NoError(t, err)
+	require.NoError(t, casefilepostgres.NewRepository(world.db).Save(context.Background(), caseFile))
+}
+
+func coverageGate(t *testing.T, min float64, options ...qualitygate.RuleOption) qualitygate.Gate {
+	t.Helper()
+	strategy, err := qualitygate.NewMinPercentage(min)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCoverage, strategy, options...)
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	return gate
+}
+
+func coverageEvidence(t *testing.T, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverageevidence.NewContent(100, covered, nil)
+	require.NoError(t, err)
+	collected, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, epoch)
+	require.NoError(t, err)
+	return collected
+}
+
+func standingWithCoverage(t *testing.T, percent float64) circumstances.Circumstances {
+	t.Helper()
+	measured, err := standing.NewCoverage(percent, nil)
+	require.NoError(t, err)
+	return circumstances.New().ComparedWith(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), measured))
+}
+
+func TestACoverageRuleThatFailsByItsMinimumShowsEachNumberOfTheRealRuling(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	world.judgedWith(t, project, "sha-1", coverageGate(t, 90, qualitygate.WithMinDelta(0)), standingWithCoverage(t, 89), coverageEvidence(t, 88))
+
+	conditions := world.detail(t, pleading).GateResult.Conditions
+
+	assert.Equal(t, []pleadingget.GateCondition{
+		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", Passed: false},
+		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", Passed: false},
+		{Label: "Tool execution", Passed: true},
+	}, conditions)
+}
+
+func TestACoverageRuleThatPassesByItsDeltaShowsItsNumbersToo(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	world.judgedWith(t, project, "sha-1", coverageGate(t, 80, qualitygate.WithMinDelta(0)), standingWithCoverage(t, 84), coverageEvidence(t, 85))
+
+	detail := world.detail(t, pleading)
+
+	assert.True(t, detail.GateResult.Passed)
+	assert.Equal(t, []pleadingget.GateCondition{
+		{Label: "Coverage", Operator: ">=", Value: "85.0%", Threshold: "80.0%", Passed: true},
+		{Label: "Coverage change", Operator: ">=", Value: "1.0%", Threshold: "0.0%", Passed: true},
+		{Label: "Tool execution", Passed: true},
+	}, detail.GateResult.Conditions)
+}
+
+func TestAPassingCodeQualityRuleShowsWhatWasCounted(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
+	require.NoError(t, err)
+	clean, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "linter", content, epoch)
+	require.NoError(t, err)
+	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
+	require.NoError(t, err)
+	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
+	require.NoError(t, err)
+	world.judgedWith(t, project, "sha-1", gate, circumstances.New(), clean)
+
+	detail := world.detail(t, pleading)
+
+	assert.True(t, detail.GateResult.Passed)
+	assert.Equal(t, []pleadingget.GateCondition{
+		{Label: "Code quality findings", Operator: "<=", Value: "0", Threshold: "0", Passed: true},
+		{Label: "Tool execution", Passed: true},
+	}, detail.GateResult.Conditions)
+}
+
+func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	world.judgedWith(t, project, "sha-1", coverageGate(t, 80), circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests))
+
+	detail := world.detail(t, pleading)
+
+	assert.False(t, detail.GateResult.Passed)
+	assert.Equal(t, []pleadingget.GateCondition{
+		{Label: "Coverage", Value: "coverage was not measured: no tests found", Passed: false},
+		{Label: "Tool execution", Passed: true},
+	}, detail.GateResult.Conditions)
 }

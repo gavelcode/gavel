@@ -55,11 +55,16 @@ func formatArchOutput(output []byte) (string, error) {
 		totalViolations += proj.ViolationsCount
 	}
 
+	notice := incompleteAnalysisNotice(judgeToolFailures(resp))
 	if totalViolations == 0 {
+		if notice != "" {
+			return notice + "No architecture violation was reported by the part of the analysis that ran.\n", nil
+		}
 		return "No architecture violations found.", nil
 	}
 
 	var builder strings.Builder
+	builder.WriteString(notice)
 	for _, proj := range resp.Projects {
 		if proj.ViolationsCount == 0 {
 			continue

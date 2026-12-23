@@ -24,20 +24,26 @@ import (
 )
 
 type CaseFile struct {
-	id                casefilevo.CaseFileID
-	tenantID          tenant.TenantID
-	projectID         projectvo.ProjectID
-	commitSHA         casefilevo.CommitSHA
-	branch            casefilevo.Branch
-	startedAt         time.Time
-	evidences         []evidence.Evidence
-	verdict           *verdict.Result
-	isFreshEvaluation bool
-	version           int
-	events            []event.DomainEvent
+	id        casefilevo.CaseFileID
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
+	commitSHA casefilevo.CommitSHA
+	branch    casefilevo.Branch
+	startedAt time.Time
+	evidences []evidence.Evidence
+	verdict   *verdict.Result
+	absolute  bool
+	version   int
+	events    []event.DomainEvent
 }
 
-func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time) (CaseFile, error) {
+type Option func(*CaseFile)
+
+func Absolute() Option {
+	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time, opts ...Option) (CaseFile, error) {
 	if tenantID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: tenantID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -50,8 +56,11 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	if createdAt.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: createdAt must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
+	if startedAt.After(createdAt) {
+		startedAt = createdAt
+	}
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
-	return CaseFile{
+	caseFile := CaseFile{
 		id:        caseFileID,
 		tenantID:  tenantID,
 		projectID: projectID,
@@ -59,10 +68,14 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 		branch:    branch,
 		startedAt: startedAt,
 		events:    []event.DomainEvent{NewCaseFileOpened(caseFileID, projectID, commitSHA, branch, createdAt)},
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&caseFile)
+	}
+	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, isFreshEvaluation bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -87,16 +100,16 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
 	}
 	return CaseFile{
-		id:                caseFileID,
-		tenantID:          tenantID,
-		projectID:         projectID,
-		commitSHA:         commitSHAVO,
-		branch:            branchVO,
-		startedAt:         startedAt,
-		evidences:         copyEvidences(evidences),
-		verdict:           verdict,
-		isFreshEvaluation: isFreshEvaluation,
-		version:           version,
+		id:        caseFileID,
+		tenantID:  tenantID,
+		projectID: projectID,
+		commitSHA: commitSHAVO,
+		branch:    branchVO,
+		startedAt: startedAt,
+		evidences: copyEvidences(evidences),
+		verdict:   verdict,
+		absolute:  absolute,
+		version:   version,
 	}, nil
 }
 
@@ -160,20 +173,31 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 	return result, nil
 }
 
-func (cf *CaseFile) ComparedWith(reference standing.Standing) (comparison.Comparison, error) {
+func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
 	observed, err := cf.Observed()
 	if err != nil {
 		return comparison.Comparison{}, err
 	}
-	return comparison.Between(reference, observed, cf.findings()), nil
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
+	}
+	var doubts []comparison.Option
+	if circumstance.PartOfTheProject() {
+		doubts = append(doubts, comparison.OverPartOfTheProject())
+	}
+	if len(toolExecutionFailures(grouped)) > 0 {
+		doubts = append(doubts, comparison.OfAnIncompleteAnalysis())
+	}
+	return comparison.Between(reference, observed, cf.findings(), doubts...), nil
 }
 
 func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
 	reference, compared := circumstance.Standing()
-	if !compared || cf.isFreshEvaluation {
+	if !compared || cf.absolute {
 		return nil, nil
 	}
-	result, err := cf.ComparedWith(reference)
+	result, err := cf.ComparedWith(reference, circumstance)
 	if err != nil {
 		return nil, err
 	}
@@ -201,17 +225,38 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	return standing.New(fingerprintsOf(cf.findings()), violations, observed), nil
+	return standing.New(cf.observedFindings(), violations, observed), nil
 }
 
-func (cf *CaseFile) findings() []finding.Finding {
-	var all []finding.Finding
+func (cf *CaseFile) observedFindings() standing.Findings {
 	for _, held := range cf.evidences {
-		if content, ok := held.Content().(finding.Content); ok {
-			all = append(all, content.Findings()...)
+		if _, submitted := held.Content().(finding.Content); submitted {
+			return standing.KnownFindings(fingerprintsOf(cf.findings()))
 		}
 	}
-	return all
+	return standing.UnknownFindings()
+}
+
+func (cf *CaseFile) Findings() []finding.Finding { return cf.findings() }
+
+func (cf *CaseFile) findings() []finding.Finding {
+	var distinct []finding.Finding
+	seen := make(map[string]struct{})
+	for _, held := range cf.evidences {
+		content, ok := held.Content().(finding.Content)
+		if !ok {
+			continue
+		}
+		for _, found := range content.Findings() {
+			fingerprint := found.ID().Value()
+			if _, duplicate := seen[fingerprint]; duplicate {
+				continue
+			}
+			seen[fingerprint] = struct{}{}
+			distinct = append(distinct, found)
+		}
+	}
+	return distinct
 }
 
 func fingerprintsOf(findings []finding.Finding) []string {
@@ -273,15 +318,6 @@ func toolExecutionFailures(grouped map[evidence.Subtype]evidence.Content) []tool
 		return nil
 	}
 	return executions.Failures()
-}
-
-func (cf *CaseFile) Coverage() (coverage.Content, bool, error) {
-	grouped, err := cf.groupEvidenceBySubtype()
-	if err != nil {
-		return coverage.Content{}, false, fmt.Errorf("group evidence: %w", err)
-	}
-	merged, ok := grouped[evidence.SubtypeCoverage].(coverage.Content)
-	return merged, ok, nil
 }
 
 func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {
@@ -369,18 +405,20 @@ func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Su
 		}
 		absolutePassed := true
 		absoluteDetail := ""
+		var conditions []verdict.Condition
 		if hasEvidence {
 			outcome := rule.Strategy().Evaluate(content)
 			absolutePassed = outcome.Passed()
 			absoluteDetail = outcome.Detail()
+			conditions = outcome.Conditions()
 		}
 
-		comparedPassed, comparedDetail := evaluateComparison(rule, compared)
+		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
 
 		passed := absolutePassed && comparedPassed
 		detail := combineDetails(absoluteDetail, comparedDetail)
 
-		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail))
+		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail, append(conditions, comparedConditions...)...))
 	}
 
 	return rulings
@@ -396,29 +434,37 @@ func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evide
 	return "", false
 }
 
-func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string) {
+func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string, []verdict.Condition) {
 	if compared == nil {
-		return true, ""
+		return true, "", nil
 	}
 
-	if mr := rule.MinResolved(); mr != nil {
+	passed := true
+	detail := ""
+	var conditions []verdict.Condition
+
+	if minimum := rule.MinResolved(); minimum != nil && compared.JudgesResolution() {
 		resolved := compared.Resolved(rule.Subtype())
-		if resolved < *mr {
-			return false, fmt.Sprintf("resolved %d (min %d)", resolved, *mr)
+		condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
+		conditions = append(conditions, condition)
+		if !condition.Passed() {
+			passed = false
+			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *minimum)
 		}
 	}
 
 	if minDelta := rule.MinDelta(); minDelta != nil {
-		actual, measured := compared.CoverageChange()
-		if !measured {
-			return true, ""
-		}
-		if actual < *minDelta {
-			return false, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta)
+		if actual, measured := compared.CoverageChange(); measured {
+			condition := verdict.AtLeast("coverage change", actual, *minDelta, verdict.UnitPercent)
+			conditions = append(conditions, condition)
+			if !condition.Passed() {
+				passed = false
+				detail = combineDetails(detail, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta))
+			}
 		}
 	}
 
-	return true, ""
+	return passed, detail, conditions
 }
 
 func combineDetails(absolute, delta string) string {
@@ -452,12 +498,12 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
 	return subtypes
 }
 
-func (cf *CaseFile) ID() casefilevo.CaseFileID      { return cf.id }
-func (cf *CaseFile) TenantID() tenant.TenantID      { return cf.tenantID }
-func (cf *CaseFile) ProjectID() projectvo.ProjectID { return cf.projectID }
-func (cf *CaseFile) CommitSHA() string              { return cf.commitSHA.String() }
-func (cf *CaseFile) Branch() string                 { return cf.branch.String() }
-func (cf *CaseFile) StartedAt() time.Time           { return cf.startedAt }
+func (cf *CaseFile) ID() casefilevo.CaseFileID       { return cf.id }
+func (cf *CaseFile) TenantID() tenant.TenantID       { return cf.tenantID }
+func (cf *CaseFile) ProjectID() projectvo.ProjectID  { return cf.projectID }
+func (cf *CaseFile) CommitSHA() casefilevo.CommitSHA { return cf.commitSHA }
+func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
+func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 
 func (cf *CaseFile) Evidences() []evidence.Evidence {
 	return copyEvidences(cf.evidences)
@@ -472,11 +518,7 @@ func (cf *CaseFile) Verdict() (verdict.Result, bool) {
 
 func (cf *CaseFile) Version() int { return cf.version }
 
-func (cf *CaseFile) IsJudged() bool { return cf.verdict != nil }
-
-func (cf *CaseFile) IsFreshEvaluation() bool { return cf.isFreshEvaluation }
-
-func (cf *CaseFile) MarkFreshEvaluation() { cf.isFreshEvaluation = true }
+func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
 
 func (cf *CaseFile) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(cf.events))

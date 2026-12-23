@@ -15,3 +15,13 @@ export function timeAgo(dateStr: string): string {
   const years = Math.floor(months / 12);
   return `${years}y ago`;
 }
+
+export function conditionValue(condition: {
+  value: string;
+  operator: string;
+  threshold: string;
+}): string {
+  return [condition.value, condition.operator, condition.threshold]
+    .filter((part) => part !== "")
+    .join(" ");
+}

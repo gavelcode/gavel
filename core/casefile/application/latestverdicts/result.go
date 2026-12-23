@@ -5,10 +5,20 @@ type ProjectCommit struct {
 	CommitSHA string
 }
 
+type Condition struct {
+	Name     string
+	Operator string
+	Measured float64
+	Limit    float64
+	Unit     string
+	Passed   bool
+}
+
 type Ruling struct {
-	Subtype string
-	Passed  bool
-	Detail  string
+	Subtype    string
+	Passed     bool
+	Detail     string
+	Conditions []Condition
 }
 
 type Verdict struct {

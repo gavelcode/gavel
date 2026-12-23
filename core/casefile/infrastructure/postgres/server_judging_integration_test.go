@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
@@ -29,6 +30,7 @@ type serverJudging struct {
 	caseFiles *casefilepostgres.Repository
 	baselines *casefilepostgres.BaselineRepository
 	finalize  *finalize.Handler
+	recorder  *recordbaseline.Handler
 }
 
 func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) serverJudging {
@@ -47,8 +49,10 @@ func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) 
 	require.NoError(t, projects.Save(context.Background(), project))
 	caseFiles := casefilepostgres.NewRepository(testDB)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	handler := finalize.NewHandler(caseFiles, projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence()), baselines, caseFiles)
-	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler}
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence())
+	handler := finalize.NewHandler(caseFiles, policies, baselines, caseFiles)
+	recorder := recordbaseline.NewHandler(caseFiles, policies, baselines)
+	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler, recorder: recorder}
 }
 
 func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.Evidence) finalize.Result {
@@ -61,6 +65,10 @@ func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.
 	cmd, err := finalize.NewCommand(testTenantID.String(), caseFile.ID().String(), finalize.Reported{Tests: "passed"})
 	require.NoError(t, err)
 	result, err := s.finalize.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	recordCmd, err := recordbaseline.NewCommand(testTenantID.String(), caseFile.ID().String())
+	require.NoError(t, err)
+	_, err = s.recorder.Execute(context.Background(), recordCmd)
 	require.NoError(t, err)
 	return result
 }

@@ -14,15 +14,17 @@ import { Badge } from "@/shared/ui/badge";
 import { Severity } from "@/shared/ui/severity";
 import { Spinner } from "@/shared/ui/spinner";
 import { EmptyState } from "@/shared/ui/empty-state";
+import { LoadError } from "@/shared/ui/load-error";
 
 export function FindingDetailPage() {
   const { name, findingId } = useParams<{ name: string; findingId: string }>();
   const viewerRef = useRef<HTMLDivElement>(null);
 
   const findingsQuery = useQuery({
-    queryKey: ["gavelspace-findings", name],
-    queryFn: () => findingApi.listGlobalFindings({ gavelspace: name }),
-    enabled: !!name,
+    queryKey: ["gavelspace-finding", name, findingId],
+    queryFn: () =>
+      findingApi.listGlobalFindings({ gavelspace: name, fingerprint: findingId }),
+    enabled: !!name && !!findingId,
   });
 
   const finding = findingsQuery.data?.items.find(
@@ -76,6 +78,15 @@ export function FindingDetailPage() {
     return (
       <div className="p-6">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (findingsQuery.isError) {
+    return (
+      <div className="flex flex-col gap-4 p-6">
+        <BackLink name={name} />
+        <LoadError what="finding" onRetry={() => void findingsQuery.refetch()} />
       </div>
     );
   }

@@ -8,23 +8,19 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
+	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
 	"github.com/usegavel/gavel/core/supporting/application/projectids"
 )
 
 type Blobs interface {
 	Fetch(ctx context.Context, projectID, commitSHA, filePath string) ([]byte, string, error)
 	Save(ctx context.Context, projectID, commitSHA, filePath string, content []byte, contentType string) error
-}
-
-type FileCoverageFetcher interface {
-	Fetch(ctx context.Context, caseFileID, filePath string) (*evidencedto.FileCoverage, error)
 }
 
 type FindingsByFileFetcher interface {
@@ -34,7 +30,7 @@ type FindingsByFileFetcher interface {
 type Deps struct {
 	Blobs        Blobs
 	ProjectIDs   projectids.ProjectIDs
-	FileCoverage FileCoverageFetcher
+	FileCoverage filecoverage.Fetcher
 	Findings     FindingsByFileFetcher
 }
 
@@ -129,7 +125,7 @@ func (h *Handler) sourceWithContext(ctx context.Context, tenantID string, conten
 	}
 
 	if h.deps.FileCoverage != nil {
-		cov, err := h.deps.FileCoverage.Fetch(ctx, caseFileID, filePath)
+		cov, err := h.deps.FileCoverage.Fetch(ctx, tenantID, caseFileID, filePath)
 		if err != nil {
 			return nil, err
 		}

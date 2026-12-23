@@ -7,6 +7,7 @@ go_library(
         "architecture.go",
         "coverage.go",
         "findings.go",
+        "incomplete.go",
         "judge.go",
         "lint.go",
         "trends.go",

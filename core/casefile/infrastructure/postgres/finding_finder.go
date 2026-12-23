@@ -95,7 +95,7 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, fi
 }
 
 func latestRunsOf(tenantID tenant.TenantID, filters findinglist.Filters) (string, []any) {
-	conditions := []string{"c.tenant_id = ?"}
+	conditions := []string{"c.tenant_id = ?", "c.verdict_outcome IS NOT NULL", "c.verdict_outcome <> ''"}
 	args := []any{tenantID.UUID()}
 	if filters.ProjectID != "" {
 		conditions = append(conditions, "c.project_id = ?")

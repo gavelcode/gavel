@@ -20,6 +20,7 @@ func TestOfClassifiesDomainErrors(t *testing.T) {
 		{name: "notFoundSentinel", err: failure.New("not found", failure.NotFound), want: apperr.NotFound},
 		{name: "validationSentinel", err: failure.New("bad input", failure.Validation), want: apperr.Validation},
 		{name: "conflictSentinel", err: failure.New("conflict", failure.Conflict), want: apperr.Conflict},
+		{name: "forbiddenSentinel", err: failure.New("not allowed", failure.Forbidden), want: apperr.Forbidden},
 		{name: "wrappedNotFound", err: fmt.Errorf("wrap: %w", failure.New("inner", failure.NotFound)), want: apperr.NotFound},
 		{name: "plainError", err: errors.New("plain"), want: apperr.Internal},
 		{name: "nilError", err: nil, want: apperr.Internal},
@@ -37,4 +38,5 @@ func TestKindConstants(t *testing.T) {
 	assert.Equal(t, apperr.Kind(1), apperr.Validation)
 	assert.Equal(t, apperr.Kind(2), apperr.NotFound)
 	assert.Equal(t, apperr.Kind(3), apperr.Conflict)
+	assert.Equal(t, apperr.Kind(4), apperr.Forbidden)
 }

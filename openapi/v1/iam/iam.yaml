@@ -55,6 +55,7 @@ paths:
       description: |
         Verifies `current_password`, sets the new password, and revokes the
         current session — the client must log in again with the new password.
+        An API token needs the `admin` scope.
       operationId: changeMyPassword
       tags: [me]
       requestBody:
@@ -70,6 +71,8 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/BadRequest'
         "401":
           $ref: '../shared/common.yaml#/components/responses/CurrentPasswordIncorrect'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
 
   /me/tokens:
     get:
@@ -92,7 +95,9 @@ paths:
       summary: Create a new API token for the current user
       description: |
         The plaintext `token` is returned exactly once. Subsequent reads return
-        only the metadata (id, name, prefix, scopes, dates, status).
+        only the metadata (id, name, prefix, scopes, dates, status). An API
+        token needs the `admin` scope. Only administrators may create tokens
+        with the `admin` or `project_sync` scope.
       operationId: createMyToken
       tags: [tokens]
       requestBody:
@@ -113,7 +118,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Caller is not allowed to mint a token with the requested scopes.
+          description: Caller is not allowed to create tokens, or to mint one with the requested scopes.
           content:
             application/json:
               schema:
@@ -122,6 +127,7 @@ paths:
   /me/tokens/{id}:
     delete:
       summary: Revoke one of the current user's API tokens
+      description: An API token needs the `admin` scope.
       operationId: deleteMyToken
       tags: [tokens]
       parameters:
@@ -139,7 +145,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Token does not belong to the current user.
+          description: Token does not belong to the current user, or the caller lacks the `admin` scope.
           content:
             application/json:
               schema:

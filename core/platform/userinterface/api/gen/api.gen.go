@@ -3654,6 +3654,20 @@ func (response ChangeMyPassword401JSONResponse) VisitChangeMyPasswordResponse(w 
 	return err
 }
 
+type ChangeMyPassword403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ChangeMyPassword403JSONResponse) VisitChangeMyPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyTokensRequestObject struct {
 	Params ListMyTokensParams
 }

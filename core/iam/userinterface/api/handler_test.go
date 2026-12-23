@@ -39,6 +39,7 @@ func nowFunc() time.Time { return fixedNow }
 type testFixture struct {
 	handler  *iam.Handler
 	userID   string
+	viewerID string
 	tenantID string
 }
 
@@ -68,6 +69,12 @@ func newTestFixture(t *testing.T) testFixture {
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), testUser))
 
+	viewerEmail, err := uservo.NewEmail("reader@example.com")
+	require.NoError(t, err)
+	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, iamtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, hash, iamtest.PasswordChange(false), fixedNow)
+	require.NoError(t, err)
+	require.NoError(t, userRepo.Save(context.Background(), viewer))
+
 	handler := iam.New(iam.Deps{
 		Login:          login.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secretGen),
 		Logout:         logout.NewHandler(sessionRepo),
@@ -84,6 +91,7 @@ func newTestFixture(t *testing.T) testFixture {
 	return testFixture{
 		handler:  handler,
 		userID:   testUser.ID().String(),
+		viewerID: viewer.ID().String(),
 		tenantID: testTenant.ID().String(),
 	}
 }
@@ -241,7 +249,7 @@ func TestCreateMyToken_NilBodyReturns400(t *testing.T) {
 
 func TestCreateMyToken_AdminScopeByNonAdminReturns403(t *testing.T) {
 	fix := newTestFixture(t)
-	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "viewer")
+	ctx := withPrincipal(context.Background(), fix.viewerID, fix.tenantID, "viewer")
 
 	resp, err := fix.handler.CreateMyToken(ctx, gen.CreateMyTokenRequestObject{
 		Body: &gen.CreateTokenRequest{Name: "test", Scopes: []gen.CreateTokenRequestScopes{"admin"}},

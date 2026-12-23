@@ -37,6 +37,7 @@ go_test(
         "//core/iam/domain/valueobjects/user",
         "//core/iam/iamtest",
         "//core/iam/infrastructure/memory",
+        "//core/shared/application/apperr",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

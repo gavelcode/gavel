@@ -36,4 +36,8 @@ func NewScope(raw string) (Scope, error) {
 
 func (s Scope) String() string { return s.value }
 
+func (s Scope) RequiresAdmin() bool {
+	return s.Equal(ScopeAdmin) || s.Equal(ScopeProjectSync)
+}
+
 func (s Scope) Equal(other Scope) bool { return s.value == other.value }

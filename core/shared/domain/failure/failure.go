@@ -12,6 +12,8 @@ const (
 	NotFound
 
 	Conflict
+
+	Forbidden
 )
 
 type Message string

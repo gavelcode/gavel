@@ -65,6 +65,24 @@ func TestCreateMyToken_AdminScopeRequiresAdminRole(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, res.Code)
 }
 
+func TestCreateMyToken_ProjectSyncScopeRequiresAdminRole(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, viewerEmail, viewerPassword)
+
+	res := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{
+		"name":   "sync",
+		"scopes": []string{"ingest", "project_sync"},
+	}, cookie)
+	require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+
+	listed := fixture.do(t, http.MethodGet, "/me/tokens", nil, cookie)
+	var body struct {
+		Items []any `json:"items"`
+	}
+	mustDecode(t, listed.Body.Bytes(), &body)
+	require.Empty(t, body.Items)
+}
+
 func TestDeleteMyToken_Success(t *testing.T) {
 	fixture := newTestFixture(t)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)

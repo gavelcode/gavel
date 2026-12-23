@@ -1045,6 +1045,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["CurrentPasswordIncorrect"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listMyTokens: {

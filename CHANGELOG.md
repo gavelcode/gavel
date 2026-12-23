@@ -52,6 +52,16 @@
 
 ### API
 
+- **Fixed: API token scopes are enforced on administration routes.** A route
+  reserved to administrators needs the `admin` role and, for an API token, the
+  `admin` scope; `POST /me/tokens`, `DELETE /me/tokens/{id}` and
+  `POST /me/password` need a session or a token with the `admin` scope; only
+  administrators may create tokens with the `admin` or `project_sync` scope.
+  An API token files a pleading (`POST /projects/{key}/pleadings`) with the
+  `ingest` scope, so a CI job needs only `ingest` and `project_sync`; sessions
+  still need the administrator role. **Action
+  required:** administration scripts that use a token need one with the
+  `admin` scope; review existing tokens, which are not migrated.
 - **Fixed: the stored quality gate keeps `min_resolved` and `min_delta`.**
   `PUT /projects/{key}/quality-gate` accepted them and dropped them.
   **Action required:** send the gate again if it uses either.

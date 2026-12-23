@@ -150,7 +150,7 @@ func startRealServer(t *testing.T) *serverInstance {
 	return &serverInstance{URL: url, cmd: cmd, port: port}
 }
 
-func issueToken(t *testing.T, serverURL string) string {
+func adminSession(t *testing.T, serverURL string) *http.Cookie {
 	t.Helper()
 	client := &http.Client{Jar: nil}
 
@@ -164,23 +164,46 @@ func issueToken(t *testing.T, serverURL string) string {
 	require.NoError(t, err)
 	resp.Body.Close()
 
-	cookie = login(t, client, serverURL, adminEmail, newPassword)
+	return login(t, client, serverURL, adminEmail, newPassword)
+}
 
-	tokenReq, _ := http.NewRequest("POST", serverURL+"/api/v1/me/tokens",
-		bytes.NewBufferString(`{"name":"e2e","scopes":["ingest","project_sync"]}`))
-	tokenReq.Header.Set("Content-Type", "application/json")
-	tokenReq.AddCookie(cookie)
-	resp3, err := client.Do(tokenReq)
-	require.NoError(t, err)
-	defer resp3.Body.Close()
-	require.Equal(t, 201, resp3.StatusCode, "token creation should succeed")
+func createToken(t *testing.T, serverURL string, cookie *http.Cookie, scopes string) string {
+	t.Helper()
+	status, body := sendJSON(t, http.MethodPost, serverURL+"/api/v1/me/tokens",
+		fmt.Sprintf(`{"name":"e2e","scopes":%s}`, scopes), cookie, "")
+	require.Equal(t, 201, status, "token creation should succeed: %s", body)
 
 	var tokenResult struct {
 		Token string `json:"token"`
 	}
-	require.NoError(t, json.NewDecoder(resp3.Body).Decode(&tokenResult))
+	require.NoError(t, json.Unmarshal(body, &tokenResult))
 	require.NotEmpty(t, tokenResult.Token)
 	return tokenResult.Token
+}
+
+func issueToken(t *testing.T, serverURL string) string {
+	t.Helper()
+	return createToken(t, serverURL, adminSession(t, serverURL), `["ingest","project_sync"]`)
+}
+
+func sendJSON(t *testing.T, method, url, body string, cookie *http.Cookie, bearer string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, bytes.NewBufferString(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, err = buf.ReadFrom(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, buf.Bytes()
 }
 
 func login(t *testing.T, client *http.Client, serverURL, email, password string) *http.Cookie {
@@ -412,4 +435,39 @@ func TestServer_ArchitectureViolationsAreKnownToTheServerBaseline(t *testing.T) 
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&baseline))
 	assert.True(t, baseline.ArchitectureKnown, "the server baseline records the architecture violations")
 	assert.Len(t, baseline.ArchitectureIDs, first.NewViolations+first.ExistingViolations)
+}
+
+func TestServer_IngestTokenOwnedByAdminCannotAdminister(t *testing.T) {
+	srv := startRealServer(t)
+	api := srv.URL + "/api/v1"
+	cookie := adminSession(t, srv.URL)
+
+	status, body := sendJSON(t, http.MethodPost, api+"/projects", `{"key":"guarded","name":"Guarded"}`, cookie, "")
+	require.Equal(t, 201, status, string(body))
+	var project struct {
+		ProjectID string `json:"project_id"`
+	}
+	require.NoError(t, json.Unmarshal(body, &project))
+
+	gate := `{"rules":[]}`
+	user := `{"email":"intruder@example.com","display_name":"Intruder","password":"intruder-password-1!"}`
+	token := `{"name":"escalated","scopes":["admin"]}`
+
+	status, body = sendJSON(t, http.MethodPut, api+"/projects/guarded/quality-gate", gate, cookie, "")
+	require.Equal(t, 204, status, "the administrator session may replace the gate: %s", body)
+
+	ingestOnly := createToken(t, srv.URL, cookie, `["ingest"]`)
+
+	for name, request := range map[string]struct{ method, path, body string }{
+		"replace a quality gate": {http.MethodPut, "/projects/guarded/quality-gate", gate},
+		"create a user":          {http.MethodPost, "/admin/users", user},
+		"create a token":         {http.MethodPost, "/me/tokens", token},
+	} {
+		status, body := sendJSON(t, request.method, api+request.path, request.body, nil, ingestOnly)
+		assert.Equal(t, 403, status, "an ingest token must not %s: %s", name, body)
+	}
+
+	status, body = sendJSON(t, http.MethodPost, api+"/casefiles",
+		fmt.Sprintf(`{"project_id":"%s","commit_sha":"abc123","branch":"main"}`, project.ProjectID), nil, ingestOnly)
+	assert.Equal(t, 201, status, "an ingest token still opens a case file: %s", body)
 }

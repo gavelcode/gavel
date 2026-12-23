@@ -54,3 +54,21 @@ func TestScopesContain(t *testing.T) {
 	assert.False(t, apitoken.Scopes(scopes).Contains(apitoken.ScopeAdmin))
 	assert.False(t, apitoken.Scopes(nil).Contains(apitoken.ScopeRead))
 }
+
+func TestScopeRequiresAdmin(t *testing.T) {
+	tests := []struct {
+		scope apitoken.Scope
+		want  bool
+	}{
+		{scope: apitoken.ScopeIngest, want: false},
+		{scope: apitoken.ScopeRead, want: false},
+		{scope: apitoken.ScopeAdmin, want: true},
+		{scope: apitoken.ScopeProjectSync, want: true},
+	}
+
+	for _, tcase := range tests {
+		t.Run(tcase.scope.String(), func(t *testing.T) {
+			assert.Equal(t, tcase.want, tcase.scope.RequiresAdmin())
+		})
+	}
+}

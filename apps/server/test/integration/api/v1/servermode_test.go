@@ -249,7 +249,8 @@ func serverModeLogin(t *testing.T, testServer *httptest.Server) string {
 	}
 	require.NotNil(t, sessionCookie)
 
-	tokenReq, _ := http.NewRequest("POST", testServer.URL+"/api/v1/me/tokens", bytes.NewBufferString(`{"name":"ci","scopes":["ingest","project_sync"]}`))
+	tokenReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/me/tokens", bytes.NewBufferString(`{"name":"ci","scopes":["ingest","project_sync"]}`))
+	require.NoError(t, err)
 	tokenReq.Header.Set("Content-Type", "application/json")
 	tokenReq.AddCookie(sessionCookie)
 	tokenResp, err := testServer.Client().Do(tokenReq)

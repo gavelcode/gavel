@@ -22,9 +22,18 @@ go_library(
 
 go_test(
     name = "parsecoverage_test",
-    srcs = ["handler_internal_test.go"],
+    srcs = [
+        "fakes_test.go",
+        "handler_internal_test.go",
+        "handler_test.go",
+        "query_test.go",
+    ],
     embed = [":parsecoverage"],
     deps = [
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/project/domain/valueobjects/language",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

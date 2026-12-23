@@ -35,7 +35,6 @@ go_test(
     deps = [
         ":api",
         "//core/casefile/application/createcasefile",
-        "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/get",
         "//core/casefile/application/getbaseline",

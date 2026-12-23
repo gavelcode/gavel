@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -114,18 +113,6 @@ func testFindingView() findinglist.FindingView {
 		ProjectKey:    "core",
 		CaseFileID:    "22222222-2222-2222-2222-222222222222",
 	}
-}
-
-type fakeFileCoverageSaver struct {
-	savedCaseFileID string
-	savedEntries    []evidencedto.FileCoverage
-	err             error
-}
-
-func (f *fakeFileCoverageSaver) Save(_ context.Context, caseFileID string, entries []evidencedto.FileCoverage) error {
-	f.savedCaseFileID = caseFileID
-	f.savedEntries = entries
-	return f.err
 }
 
 type fakeBaselineFinder struct {

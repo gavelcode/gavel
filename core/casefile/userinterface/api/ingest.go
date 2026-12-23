@@ -97,12 +97,6 @@ func (h *Handler) IngestCaseFileEvidence(ctx context.Context, req gen.IngestCase
 		return nil, errors.New("ingestevidence returned no ids")
 	}
 
-	if h.deps.FileCoverage != nil && dto.Coverage != nil && len(dto.Coverage.ByFile) > 0 {
-		if err := h.deps.FileCoverage.Save(ctx, req.Id.String(), dto.Coverage.ByFile); err != nil {
-			return nil, fmt.Errorf("save file coverage: %w", err)
-		}
-	}
-
 	return gen.IngestCaseFileEvidence201JSONResponse{EvidenceId: httpx.ParseUUIDOrZero(res.EvidenceIDs[0])}, nil
 }
 

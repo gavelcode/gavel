@@ -22,7 +22,12 @@ go_library(
 
 go_test(
     name = "parsefindings_test",
-    srcs = ["handler_internal_test.go"],
+    srcs = [
+        "fakes_test.go",
+        "handler_internal_test.go",
+        "handler_test.go",
+        "query_test.go",
+    ],
     embed = [":parsefindings"],
     deps = [
         "//core/casefile/domain/valueobjects/evidence",

@@ -20,7 +20,13 @@ go_library(
 
 go_test(
     name = "measurenewcode_test",
-    srcs = ["handler_internal_test.go"],
+    srcs = [
+        "handler_internal_test.go",
+        "handler_test.go",
+    ],
     embed = [":measurenewcode"],
-    deps = ["@com_github_stretchr_testify//assert"],
+    deps = [
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
 )

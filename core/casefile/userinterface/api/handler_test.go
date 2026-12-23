@@ -767,49 +767,6 @@ func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
 	assert.Equal(t, httpx.ParseUUIDOrZero(clientID), jsonResp.EvidenceId)
 }
 
-func TestIngestCaseFileEvidence_FileCoverageSaverCalled(t *testing.T) {
-	cfRepo := memcf.NewCaseFileRepository()
-	projRepo := memproject.NewProjectRepository()
-
-	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
-	saver := &fakeFileCoverageSaver{}
-
-	handler := casefile.New(casefile.Deps{
-		CreateCaseFile: createH,
-		IngestEvidence: ingestH,
-		FileCoverage:   saver,
-		Now:            func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
-	})
-
-	p := seedProject(t, projRepo)
-	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	byFile := []gen.IngestFileCoverage{
-		{FilePath: "main.go", CoveredLines: []int32{1, 2}, UncoveredLines: []int32{3}},
-	}
-	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID),
-		Body: &gen.IngestEvidenceRequest{
-			Subtype:     gen.Coverage,
-			Source:      "lcov",
-			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			Coverage: &gen.IngestCoverage{
-				TotalLines:   100,
-				CoveredLines: 80,
-				ByFile:       &byFile,
-			},
-		},
-	})
-
-	require.NoError(t, err)
-	_, ok := resp.(gen.IngestCaseFileEvidence201JSONResponse)
-	require.True(t, ok, "expected 201 response, got %T", resp)
-	assert.Equal(t, cfID, saver.savedCaseFileID)
-	require.Len(t, saver.savedEntries, 1)
-	assert.Equal(t, "main.go", saver.savedEntries[0].FilePath)
-}
-
 func TestFinalizeCaseFile_CountersPopulated(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)

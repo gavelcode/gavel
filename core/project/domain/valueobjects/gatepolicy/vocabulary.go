@@ -19,6 +19,11 @@ const (
 	ThresholdMax        = "max"
 )
 
+const (
+	ConditionMinResolved = "min_resolved"
+	ConditionMinDelta    = "min_delta"
+)
+
 var subjects = []string{
 	"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca",
 	"license", "coverage", "new_code_coverage", "architecture", "tool_execution", "tests",
@@ -36,6 +41,11 @@ var strategySubjects = map[string]string{
 	StrategyForbiddenList:      "license",
 	StrategyMaxViolations:      "architecture",
 	StrategyMinNewCodeCoverage: "new_code_coverage",
+}
+
+var conditionSubjects = map[string][]string{
+	ConditionMinResolved: append(slices.Clone(findingSubjects), "architecture"),
+	ConditionMinDelta:    {"coverage"},
 }
 
 func compatible(subject, strategy string) bool {

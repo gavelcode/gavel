@@ -79,7 +79,7 @@ func rivalAdoptsGo(t *testing.T) func(int, aggregates.Project) aggregates.Projec
 	require.NoError(t, err)
 	return func(_ int, stored aggregates.Project) aggregates.Project {
 		rival := stored
-		rival.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+		projecttest.AdoptLanguages(t, &rival, []language.Language{golang}, time.Now().UTC())
 		rival.ClearEvents()
 		next, err := aggregates.ReconstituteProject(rival.ID(), rival.TenantID(), rival.Key(), rival.Name(), rival.DefaultBranch(), rival.Pattern(), rival.Languages(), rival.GatePolicy(), rival.Version()+1)
 		require.NoError(t, err)

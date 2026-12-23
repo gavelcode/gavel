@@ -659,6 +659,23 @@ func TestCreateProject_OmitsTheDefaultBranchWhenNoneIsGiven(t *testing.T) {
 	assert.NotContains(t, posted, "default_branch")
 }
 
+func TestCreateProject_OmitsTheTargetPatternWhenNoneIsGiven(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(req *http.Request, body map[string]any) (int, any) {
+		if req.Method == http.MethodPost {
+			posted = body
+			return http.StatusCreated, map[string]any{"project_id": "00000000-0000-0000-0000-000000000002"}
+		}
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000002", "main")
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).CreateProject(context.Background(), "p", "p", "", "")
+
+	require.NoError(t, err)
+	assert.NotContains(t, posted, "target_pattern")
+}
+
 func TestCreateProject_ServerError(t *testing.T) {
 	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
 		return http.StatusInternalServerError, map[string]any{"title": "internal"}

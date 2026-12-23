@@ -382,7 +382,7 @@ func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.Tena
 	id, ok := r.idsByKey[key]
 	r.mu.Unlock()
 	if !ok {
-		return projectagg.Project{}, fmt.Errorf("%w: %s", memproject.ErrProjectNotFound, key)
+		return projectagg.Project{}, fmt.Errorf("%w: %s", projectagg.ErrProjectNotFound, key)
 	}
 	found, err := r.FindByID(ctx, tenantID, id)
 	if err != nil {

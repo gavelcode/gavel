@@ -57,3 +57,12 @@ func TestTargetPatternEqual(t *testing.T) {
 	assert.False(t, first.Equal(other))
 	assert.True(t, valueobjects.TargetPattern{}.IsZero())
 }
+
+func TestWholeRepositoryIsAValidPatternOfTheWholeRepository(t *testing.T) {
+	whole := valueobjects.WholeRepository()
+
+	assert.Equal(t, "//...", whole.String())
+	parsed, err := valueobjects.NewTargetPattern(whole.String())
+	require.NoError(t, err)
+	assert.True(t, parsed.Equal(whole))
+}

@@ -31,6 +31,8 @@ func TestNewLanguageNormalizesToLowercase(t *testing.T) {
 		{name: "capitalized", input: "Java", expected: "java"},
 		{name: "uppercase", input: "GO", expected: "go"},
 		{name: "mixed case", input: "TypeScript", expected: "typescript"},
+		{name: "leading space", input: " go", expected: "go"},
+		{name: "surrounding whitespace", input: "\tGo \n", expected: "go"},
 	}
 
 	for _, tcase := range tests {

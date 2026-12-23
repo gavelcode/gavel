@@ -41,7 +41,49 @@ func TestProjectRepositoryFindByIDNotFound(t *testing.T) {
 	ctx := context.Background()
 	id := valueobjects.NewProjectID(uuid.New())
 	_, err := repo.FindByID(ctx, testTenantID, id)
-	assert.ErrorIs(t, err, memory.ErrProjectNotFound)
+	require.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestProjectRepositorySaveRefusesAnotherProjectOfTheTenantWithTheSameKey(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, first))
+	second, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."))
+	require.NoError(t, err)
+
+	err = repo.Save(ctx, second)
+
+	require.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	_, err = repo.FindByID(ctx, testTenantID, second.ID())
+	assert.ErrorIs(t, err, aggregates.ErrProjectNotFound)
+}
+
+func TestProjectRepositorySaveAllowsTheSameKeyInAnotherTenant(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
+	first, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "shared"), projecttest.Name(t, "One"), projecttest.TargetPattern(t, "//one/..."))
+	require.NoError(t, err)
+	second, err := aggregates.NewProject(otherTenant, projecttest.Key(t, "shared"), projecttest.Name(t, "Two"), projecttest.TargetPattern(t, "//two/..."))
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, first))
+	require.NoError(t, repo.Save(ctx, second))
+}
+
+func TestProjectRepositorySaveKeepsAProjectUpdatableUnderItsOwnKey(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project := newProject(t)
+	require.NoError(t, repo.Save(ctx, project))
+	stored, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+
+	require.NoError(t, repo.Save(ctx, stored))
 }
 
 func TestProjectRepositorySaveStoresANewProjectAtVersionOne(t *testing.T) {
@@ -55,7 +97,7 @@ func TestProjectRepositorySaveStoresANewProjectAtVersionOne(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 	assert.Equal(t, 1, found.Version())
-	assert.Equal(t, "//backend/...", found.TargetPattern())
+	assert.Equal(t, "//backend/...", found.Pattern().String())
 }
 
 func TestProjectRepositorySaveAdvancesTheVersionOfAChangedProject(t *testing.T) {
@@ -88,7 +130,7 @@ func TestProjectRepositorySaveRejectsTheSecondWriterOfAStaleCopy(t *testing.T) {
 
 	gate := mustGate(t)
 	gateEditor.EnforceGate(gate, time.Now().UTC())
-	languageEditor.AdoptLanguages([]language.Language{mustLanguage(t, "go")}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{mustLanguage(t, "go")}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	err = repo.Save(ctx, languageEditor)
@@ -126,7 +168,7 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 	repo := memory.NewProjectRepository()
 	ctx := context.Background()
 	project := newProject(t)
-	project.AdoptLanguages([]language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, time.Now().UTC())
 	gate := mustGate(t)
 	project.EnforceGate(gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -134,7 +176,7 @@ func TestProjectRepositoryKeepsEveryPartOfTheProjectAndNoPendingEvents(t *testin
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 
 	require.NoError(t, err)
-	assert.Equal(t, "//backend/...", found.TargetPattern())
+	assert.Equal(t, "//backend/...", found.Pattern().String())
 	assert.Equal(t, []language.Language{mustLanguage(t, "go"), mustLanguage(t, "java")}, found.Languages())
 	assert.True(t, gate.Equal(found.GatePolicy()))
 	assert.Empty(t, found.Events(), "a stored project carries no pending events")

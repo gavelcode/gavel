@@ -34,27 +34,33 @@ func TestNewRuleRejectsInvalidInput(t *testing.T) {
 }
 
 func TestNewRuleExposesConfiguration(t *testing.T) {
-	rule, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList,
-		gatepolicy.WithForbidden([]string{"GPL-3.0", "AGPL-3.0"}),
+	rule, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
 		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 90),
-		gatepolicy.WithMinResolved(2),
 		gatepolicy.WithMinDelta(-1.5),
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, "license", rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyForbiddenList, rule.Strategy())
-	assert.Equal(t, []string{"GPL-3.0", "AGPL-3.0"}, rule.Forbidden())
+	assert.Equal(t, "coverage", rule.Subtype())
+	assert.Equal(t, gatepolicy.StrategyMinPercentage, rule.Strategy())
 	value, ok := rule.Threshold(gatepolicy.ThresholdMin)
 	assert.True(t, ok)
 	assert.InDelta(t, 90, value, 0)
 	_, ok = rule.Threshold(gatepolicy.ThresholdMax)
 	assert.False(t, ok)
 	assert.Equal(t, map[string]float64{gatepolicy.ThresholdMin: 90}, rule.Thresholds())
-	require.NotNil(t, rule.MinResolved())
-	assert.Equal(t, 2, *rule.MinResolved())
 	require.NotNil(t, rule.MinDelta())
 	assert.InDelta(t, -1.5, *rule.MinDelta(), 0)
+	assert.Nil(t, rule.MinResolved())
+
+	licenses, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList,
+		gatepolicy.WithForbidden([]string{"GPL-3.0", "AGPL-3.0"}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GPL-3.0", "AGPL-3.0"}, licenses.Forbidden())
+
+	findings, err := gatepolicy.NewRule("sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(2))
+	require.NoError(t, err)
+	require.NotNil(t, findings.MinResolved())
+	assert.Equal(t, 2, *findings.MinResolved())
 }
 
 func TestRuleWithoutOptionsHasNoOptionalValues(t *testing.T) {
@@ -69,24 +75,24 @@ func TestRuleWithoutOptionsHasNoOptionalValues(t *testing.T) {
 
 func TestRuleAccessorsReturnCopies(t *testing.T) {
 	forbidden := []string{"GPL-3.0"}
-	rule, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList,
-		gatepolicy.WithForbidden(forbidden),
-		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 1),
-		gatepolicy.WithMinResolved(1),
-		gatepolicy.WithMinDelta(1),
-	)
+	licenses, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden(forbidden))
+	require.NoError(t, err)
+	coverage, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 1), gatepolicy.WithMinDelta(1))
+	require.NoError(t, err)
+	findings, err := gatepolicy.NewRule("sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(1))
 	require.NoError(t, err)
 
 	forbidden[0] = "changed"
-	rule.Forbidden()[0] = "changed"
-	rule.Thresholds()[gatepolicy.ThresholdMin] = 99
-	*rule.MinResolved() = 99
-	*rule.MinDelta() = 99
+	licenses.Forbidden()[0] = "changed"
+	coverage.Thresholds()[gatepolicy.ThresholdMin] = 99
+	*coverage.MinDelta() = 99
+	*findings.MinResolved() = 99
 
-	assert.Equal(t, []string{"GPL-3.0"}, rule.Forbidden())
-	assert.Equal(t, map[string]float64{gatepolicy.ThresholdMin: 1}, rule.Thresholds())
-	assert.Equal(t, 1, *rule.MinResolved())
-	assert.InDelta(t, 1, *rule.MinDelta(), 0)
+	assert.Equal(t, []string{"GPL-3.0"}, licenses.Forbidden())
+	assert.Equal(t, map[string]float64{gatepolicy.ThresholdMin: 1}, coverage.Thresholds())
+	assert.InDelta(t, 1, *coverage.MinDelta(), 0)
+	assert.Equal(t, 1, *findings.MinResolved())
 }
 
 func TestRuleEqual(t *testing.T) {
@@ -96,35 +102,56 @@ func TestRuleEqual(t *testing.T) {
 		require.NoError(t, err)
 		return rule
 	}
-	base := build(t, "sast", gatepolicy.StrategyZeroTolerance,
-		gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))
+	coverage := func(t *testing.T, min float64, delta float64) gatepolicy.Rule {
+		return build(t, "coverage", gatepolicy.StrategyMinPercentage,
+			gatepolicy.WithThreshold(gatepolicy.ThresholdMin, min), gatepolicy.WithMinDelta(delta))
+	}
+	licenses := func(t *testing.T, values ...string) gatepolicy.Rule {
+		return build(t, "license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden(values))
+	}
+	findings := func(t *testing.T, subtype string, resolved int) gatepolicy.Rule {
+		return build(t, subtype, gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinResolved(resolved))
+	}
 
 	tests := []struct {
 		name     string
-		other    gatepolicy.Rule
+		left     gatepolicy.Rule
+		right    gatepolicy.Rule
 		expected bool
 	}{
-		{name: "identical", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2)), expected: true},
-		{name: "forbidden in other order", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"B", "A"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2)), expected: true},
-		{name: "different subtype", other: build(t, "secrets", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different strategy", other: build(t, "sast", gatepolicy.StrategyCountBySeverity,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different forbidden", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "C"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "different threshold", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithThreshold("min", 1),
-			gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(2))},
-		{name: "missing min resolved", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinDelta(2))},
-		{name: "different min delta", other: build(t, "sast", gatepolicy.StrategyZeroTolerance,
-			gatepolicy.WithForbidden([]string{"A", "B"}), gatepolicy.WithMinResolved(1), gatepolicy.WithMinDelta(3))},
+		{name: "identical", left: coverage(t, 80, 2), right: coverage(t, 80, 2), expected: true},
+		{name: "forbidden in other order", left: licenses(t, "A", "B"), right: licenses(t, "B", "A"), expected: true},
+		{name: "different subtype", left: findings(t, "sast", 1), right: findings(t, "secrets", 1)},
+		{name: "different strategy", left: build(t, "sast", gatepolicy.StrategyZeroTolerance),
+			right: build(t, "sast", gatepolicy.StrategyCountBySeverity)},
+		{name: "different forbidden", left: licenses(t, "A", "B"), right: licenses(t, "A", "C")},
+		{name: "different threshold", left: coverage(t, 80, 2), right: coverage(t, 81, 2)},
+		{name: "missing min resolved", left: findings(t, "sast", 1), right: build(t, "sast", gatepolicy.StrategyZeroTolerance)},
+		{name: "different min resolved", left: findings(t, "sast", 1), right: findings(t, "sast", 2)},
+		{name: "different min delta", left: coverage(t, 80, 2), right: coverage(t, 80, 3)},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			assert.Equal(t, tcase.expected, base.Equal(tcase.other))
+			assert.Equal(t, tcase.expected, tcase.left.Equal(tcase.right))
 		})
 	}
+}
+
+func TestWithForbiddenTrimsDropsBlanksAndRepeatsKeepingTheOrder(t *testing.T) {
+	rule, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList,
+		gatepolicy.WithForbidden([]string{" GPL-3.0 ", "", "AGPL-3.0", "GPL-3.0", "  "}))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GPL-3.0", "AGPL-3.0"}, rule.Forbidden())
+}
+
+func TestRuleEqualDetectsARepeatedForbiddenValueAsAChange(t *testing.T) {
+	build := func(values ...string) gatepolicy.Rule {
+		rule, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden(values))
+		require.NoError(t, err)
+		return rule
+	}
+
+	assert.False(t, build("GPL", "AGPL").Equal(build("GPL", "GPL")))
+	assert.True(t, build("GPL", "AGPL").Equal(build("AGPL", "GPL")))
 }

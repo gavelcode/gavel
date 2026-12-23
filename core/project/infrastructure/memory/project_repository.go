@@ -9,12 +9,9 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ repositories.ProjectRepository = (*ProjectRepository)(nil)
-
-var ErrProjectNotFound = failure.New("project not found", failure.NotFound)
 
 type ProjectRepository struct {
 	mu       sync.RWMutex
@@ -36,6 +33,11 @@ func (r *ProjectRepository) Save(_ context.Context, project aggregates.Project) 
 	if scoped == nil {
 		scoped = make(map[string]aggregates.Project)
 		r.byTenant[tenantKey] = scoped
+	}
+	for id, other := range scoped {
+		if id != project.ID().String() && other.Key() == project.Key() {
+			return fmt.Errorf("%w: %s", aggregates.ErrDuplicateProjectKey, project.Key())
+		}
 	}
 	current, exists := scoped[project.ID().String()]
 	if project.Version() == 0 && exists {
@@ -64,5 +66,5 @@ func (r *ProjectRepository) FindByID(_ context.Context, tenantID tenant.TenantID
 			return p, nil
 		}
 	}
-	return aggregates.Project{}, fmt.Errorf("%w: %s", ErrProjectNotFound, projectID)
+	return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID)
 }

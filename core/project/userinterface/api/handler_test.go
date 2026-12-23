@@ -404,7 +404,7 @@ func TestCreateProject_WithoutTargetPatternCoversTheWholeRepository(t *testing.T
 	created, ok := resp.(gen.CreateProject201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
 	stored := storedProject(t, repo, created.ProjectId.String())
-	assert.Equal(t, "//...", stored.TargetPattern())
+	assert.Equal(t, "//...", stored.Pattern().String())
 }
 
 func TestCreateProject_ExplicitEmptyTargetPatternIsRejected(t *testing.T) {

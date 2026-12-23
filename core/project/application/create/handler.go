@@ -36,9 +36,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("new project: %w", err)
 	}
-	targetPattern, err := valueobjects.NewTargetPattern(cmd.TargetPattern())
-	if err != nil {
-		return Result{}, fmt.Errorf("new project: %w", err)
+	targetPattern := valueobjects.WholeRepository()
+	if requested := cmd.TargetPattern(); requested != "" {
+		targetPattern, err = valueobjects.NewTargetPattern(requested)
+		if err != nil {
+			return Result{}, fmt.Errorf("new project: %w", err)
+		}
 	}
 
 	var opts []aggregates.Option

@@ -13,10 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
-
-var errProjectNotFound = failure.New("project not found", failure.NotFound)
 
 type Repository struct {
 	db *database.DB
@@ -57,13 +54,13 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 			VALUES (?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (id) DO NOTHING
 		`, project.ID().UUID(), project.Key(), project.Name(),
-			project.TargetPattern(), project.DefaultBranch(), project.TenantID().UUID())
+			project.Pattern().String(), project.DefaultBranch(), project.TenantID().UUID())
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE projects
 			SET name = ?, target_pattern = ?, default_branch = ?, updated_at = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, project.Name(), project.TargetPattern(), project.DefaultBranch(), database.Now(),
+		`, project.Name(), project.Pattern().String(), project.DefaultBranch(), database.Now(),
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {
@@ -132,7 +129,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return aggregates.Project{}, fmt.Errorf("%w: %s", errProjectNotFound, projectID.String())
+			return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID.String())
 		}
 		return aggregates.Project{}, fmt.Errorf("query project: %w", err)
 	}

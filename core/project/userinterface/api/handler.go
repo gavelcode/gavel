@@ -32,8 +32,6 @@ type Handler struct {
 	deps Deps
 }
 
-const wholeRepositoryPattern = "//..."
-
 func New(deps Deps) *Handler {
 	return &Handler{deps: deps}
 }
@@ -70,15 +68,14 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	if req.Body == nil {
 		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
-	target := wholeRepositoryPattern
-	if req.Body.TargetPattern != nil {
-		target = *req.Body.TargetPattern
-	}
 	var createOpts []projectcreate.Option
+	if req.Body.TargetPattern != nil {
+		createOpts = append(createOpts, projectcreate.WithTargetPattern(*req.Body.TargetPattern))
+	}
 	if req.Body.DefaultBranch != nil {
 		createOpts = append(createOpts, projectcreate.WithDefaultBranch(*req.Body.DefaultBranch))
 	}
-	cmd, err := projectcreate.NewCommand(principal.TenantID, req.Body.Key, req.Body.Name, target, createOpts...)
+	cmd, err := projectcreate.NewCommand(principal.TenantID, req.Body.Key, req.Body.Name, createOpts...)
 	if err != nil {
 		return gen.CreateProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}

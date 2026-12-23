@@ -64,7 +64,7 @@ func insertGavelspaceWithProjects(t *testing.T, testDB *database.DB, name string
 	require.NoError(t, err)
 	now := time.Now().UTC()
 	for _, project := range projects {
-		ref, err := gavelspacevo.NewProjectRef(project.ID(), projecttest.TargetPattern(t, project.TargetPattern()))
+		ref, err := gavelspacevo.NewProjectRef(project.ID(), project.Pattern())
 		require.NoError(t, err)
 		require.NoError(t, gavelspace.AddProject(ref, now))
 	}
@@ -118,7 +118,7 @@ func TestRepoSaveAndFindByName(t *testing.T) {
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "my-monorepo"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gavelspacevo.NewProjectRef(project.ID(), projecttest.TargetPattern(t, project.TargetPattern()))
+	ref, err := gavelspacevo.NewProjectRef(project.ID(), project.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 
@@ -143,12 +143,12 @@ func TestRepoSaveUpdatesExistingGavelspace(t *testing.T) {
 	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "evolving"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	ref, err := gavelspacevo.NewProjectRef(projectAlpha.ID(), projecttest.TargetPattern(t, projectAlpha.TargetPattern()))
+	ref, err := gavelspacevo.NewProjectRef(projectAlpha.ID(), projectAlpha.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
-	ref2, err := gavelspacevo.NewProjectRef(projectBeta.ID(), projecttest.TargetPattern(t, projectBeta.TargetPattern()))
+	ref2, err := gavelspacevo.NewProjectRef(projectBeta.ID(), projectBeta.Pattern())
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref2, now))
 	require.NoError(t, repo.Save(ctx, gavelspace))

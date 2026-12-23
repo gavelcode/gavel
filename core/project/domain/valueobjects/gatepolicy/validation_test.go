@@ -68,6 +68,30 @@ func TestNewRuleValidatesConfiguration(t *testing.T) {
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 101)}},
 		{name: "new code coverage ok", subtype: "new_code_coverage", strategy: gatepolicy.StrategyMinNewCodeCoverage,
 			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 80)}, valid: true},
+		{name: "min resolved on finding subject", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithMinResolved(5)}, valid: true},
+		{name: "min resolved on architecture", subtype: "architecture", strategy: gatepolicy.StrategyMaxViolations,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMax, 3), gatepolicy.WithMinResolved(1)}, valid: true},
+		{name: "min resolved on coverage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinResolved(5)}},
+		{name: "min resolved on license", subtype: "license", strategy: gatepolicy.StrategyForbiddenList,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithForbidden([]string{"GPL-3.0"}), gatepolicy.WithMinResolved(5)}},
+		{name: "min resolved on new code coverage", subtype: "new_code_coverage", strategy: gatepolicy.StrategyMinNewCodeCoverage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinResolved(5)}},
+		{name: "min delta on coverage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinDelta(-1.5)}, valid: true},
+		{name: "min delta on code quality", subtype: "code_quality", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithMinDelta(0)}},
+		{name: "min delta on new code coverage", subtype: "new_code_coverage", strategy: gatepolicy.StrategyMinNewCodeCoverage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinDelta(0)}},
+		{name: "min delta nan", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinDelta(math.NaN())}},
+		{name: "min delta positive infinity", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinDelta(math.Inf(1))}},
+		{name: "min delta negative infinity", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinDelta(math.Inf(-1))}},
+		{name: "forbidden list of blanks", subtype: "license", strategy: gatepolicy.StrategyForbiddenList,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithForbidden([]string{" ", ""})}},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -110,4 +134,19 @@ func TestEverySubjectAndStrategyCombinationHasAnAcceptanceAnswer(t *testing.T) {
 	}
 
 	assert.Equal(t, 7*2+1+1+1+1, accepted)
+}
+
+func TestNewRuleNamesTheConditionAndTheSubjectItRefuses(t *testing.T) {
+	_, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		threshold(gatepolicy.ThresholdMin, 50), gatepolicy.WithMinResolved(5))
+
+	require.ErrorIs(t, err, gatepolicy.ErrInvalidRule)
+	assert.Contains(t, err.Error(), "min_resolved")
+	assert.Contains(t, err.Error(), "coverage")
+
+	_, err = gatepolicy.NewRule("sast", gatepolicy.StrategyZeroTolerance, gatepolicy.WithMinDelta(0))
+
+	require.ErrorIs(t, err, gatepolicy.ErrInvalidRule)
+	assert.Contains(t, err.Error(), "min_delta")
+	assert.Contains(t, err.Error(), "sast")
 }

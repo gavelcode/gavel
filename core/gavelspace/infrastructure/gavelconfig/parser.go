@@ -149,7 +149,9 @@ func buildProject(dto projectDTO, defaultBranch *projectvo.Branch, now time.Time
 		return projectagg.Project{}, analysisplan.Plan{}, err
 	}
 	if len(languages) > 0 {
-		project.AdoptLanguages(languages, now)
+		if _, err := project.AdoptLanguages(languages, now); err != nil {
+			return projectagg.Project{}, analysisplan.Plan{}, fmt.Errorf("tooling: %w", err)
+		}
 	}
 
 	policy, err := buildGatePolicy(dto.Gate)

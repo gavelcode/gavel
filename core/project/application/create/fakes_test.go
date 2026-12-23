@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -51,4 +53,15 @@ func (r *fakeProjectRepo) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.store)
+}
+
+func (r *fakeProjectRepo) only(t *testing.T) aggregates.Project {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	require.Len(t, r.store, 1)
+	for _, project := range r.store {
+		return project
+	}
+	return aggregates.Project{}
 }

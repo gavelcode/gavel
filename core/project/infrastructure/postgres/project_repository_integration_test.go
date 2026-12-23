@@ -33,7 +33,7 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	assert.Equal(t, project.ID(), found.ID())
 	assert.Equal(t, "backend", found.Key())
 	assert.Equal(t, "Backend Service", found.Name())
-	assert.Equal(t, "//backend/...", found.TargetPattern())
+	assert.Equal(t, "//backend/...", found.Pattern().String())
 	assert.Equal(t, "main", found.DefaultBranch())
 }
 
@@ -58,7 +58,7 @@ func TestCoreProjectRepoSaveWithLanguages(t *testing.T) {
 	require.NoError(t, err)
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, project))
 
@@ -124,7 +124,7 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	require.NoError(t, err)
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 	gate := zeroToleranceCodeQualityPolicy(t)
 	project.EnforceGate(gate, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
@@ -136,7 +136,7 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	assert.True(t, testTenantID.Equal(found.TenantID()))
 	assert.Equal(t, "whole", found.Key())
 	assert.Equal(t, "Whole", found.Name())
-	assert.Equal(t, "//whole/...", found.TargetPattern())
+	assert.Equal(t, "//whole/...", found.Pattern().String())
 	assert.Equal(t, "trunk", found.DefaultBranch())
 	assert.ElementsMatch(t, project.Languages(), found.Languages())
 	assert.True(t, gate.Equal(found.GatePolicy()))
@@ -316,7 +316,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCorruptedLanguage(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "bad-lang"), projecttest.Name(t, "Bad Lang"), projecttest.TargetPattern(t, "//bad/..."))
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	_, err = testDB.ExecContext(ctx,
@@ -339,7 +339,7 @@ func TestCoreProjectRepoFindReturnsErrorOnCancelledContextForLanguages(t *testin
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ctx-lang"), projecttest.Name(t, "Ctx Lang"), projecttest.TargetPattern(t, "//ctx/..."))
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	cancelledCtx, cancel := context.WithCancel(context.Background())
@@ -361,7 +361,7 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-replace"), projecttest.Name(t, "Lang Replace"), projecttest.TargetPattern(t, "//lang/..."))
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java, golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java, golang}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -375,7 +375,7 @@ func TestCoreProjectRepoLanguageReplacement(t *testing.T) {
 	rust, err := language.NewLanguage("rust")
 	require.NoError(t, err)
 
-	found.AdoptLanguages([]language.Language{python, typescript, rust}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &found, []language.Language{python, typescript, rust}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, found))
 
 	reloaded, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -403,12 +403,12 @@ func TestCoreProjectRepoLanguageClearedOnUpdate(t *testing.T) {
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-clear"), projecttest.Name(t, "Lang Clear"), projecttest.TargetPattern(t, "//lang/..."))
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, project))
 
 	cleared, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	cleared.AdoptLanguages(nil, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &cleared, nil, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, cleared))
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
@@ -463,7 +463,7 @@ func TestCoreProjectRepoSaveReturnsErrorOnLanguageInsertFailure(t *testing.T) {
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "lang-fail"), projecttest.Name(t, "Lang Fail"), projecttest.TargetPattern(t, "//lang/..."))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	project.AdoptLanguages([]language.Language{lang}, now)
+	projecttest.AdoptLanguages(t, &project, []language.Language{lang}, now)
 
 	_, err = testDB.ExecContext(ctx,
 		"ALTER TABLE project_languages ADD COLUMN extra TEXT NOT NULL")
@@ -605,7 +605,7 @@ func TestCoreProjectRepoConcurrentChangesAreNotLost(t *testing.T) {
 	gateEditor.EnforceGate(zeroToleranceCodeQualityPolicy(t), time.Now().UTC())
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	languageEditor.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{golang}, time.Now().UTC())
 
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	err = repo.Save(ctx, languageEditor)
@@ -635,12 +635,12 @@ func TestCoreProjectRepoRetryAfterConflictKeepsBothChanges(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, gateEditor))
 	golang, err := language.NewLanguage("go")
 	require.NoError(t, err)
-	languageEditor.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &languageEditor, []language.Language{golang}, time.Now().UTC())
 	require.ErrorIs(t, repo.Save(ctx, languageEditor), aggregates.ErrConcurrentUpdate)
 
 	reloaded, err := repo.FindByID(ctx, testTenantID, created.ID())
 	require.NoError(t, err)
-	reloaded.AdoptLanguages([]language.Language{golang}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &reloaded, []language.Language{golang}, time.Now().UTC())
 	require.NoError(t, repo.Save(ctx, reloaded))
 
 	found, err := repo.FindByID(ctx, testTenantID, created.ID())

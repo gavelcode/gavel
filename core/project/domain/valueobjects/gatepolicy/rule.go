@@ -33,7 +33,7 @@ func WithThreshold(name string, value float64) RuleOption {
 
 func WithForbidden(values []string) RuleOption {
 	return func(rule *Rule) error {
-		rule.forbidden = slices.Clone(values)
+		rule.forbidden = cleanForbidden(values)
 		return nil
 	}
 }
@@ -113,6 +113,17 @@ func (rule Rule) Equal(other Rule) bool {
 		sameMembers(rule.forbidden, other.forbidden) &&
 		ptrEqual(rule.minResolved, other.minResolved) &&
 		ptrEqual(rule.minDelta, other.minDelta)
+}
+
+func cleanForbidden(values []string) []string {
+	cleaned := make([]string, 0, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed != "" && !slices.Contains(cleaned, trimmed) {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	return cleaned
 }
 
 func sameMembers(left, right []string) bool {

@@ -133,7 +133,7 @@ func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID te
 		Key:              project.Key(),
 		Name:             project.Name(),
 		DefaultBranch:    project.DefaultBranch(),
-		TargetPattern:    project.TargetPattern(),
+		TargetPattern:    project.Pattern().String(),
 		QualityGateRules: rules,
 		CreatedAt:        testNow,
 	}, nil

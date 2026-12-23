@@ -157,7 +157,7 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 
 	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "qg-key"), projecttest.Name(t, "QG Key Project"), projecttest.TargetPattern(t, "//qg/..."))
 	require.NoError(t, err)
-	project.AdoptLanguages([]language.Language{java}, time.Now().UTC())
+	projecttest.AdoptLanguages(t, &project, []language.Language{java}, time.Now().UTC())
 	project.EnforceGate(qualityGate, time.Now().UTC())
 	require.NoError(t, projRepo.Save(ctx, project))
 

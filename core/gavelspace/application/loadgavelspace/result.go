@@ -117,7 +117,7 @@ func projectView(project projectagg.Project, declared workspace.Workspace, bazel
 	return ProjectView{
 		ID:              project.ID().String(),
 		Name:            project.Name(),
-		TargetPattern:   project.TargetPattern(),
+		TargetPattern:   project.Pattern().String(),
 		ExcludePatterns: excludes,
 		DefaultBranch:   project.DefaultBranch(),
 		Languages:       langs,

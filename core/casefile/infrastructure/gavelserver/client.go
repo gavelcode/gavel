@@ -53,9 +53,11 @@ func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserv
 
 func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, defaultBranch string) (sendtoserver.ProjectInfo, error) {
 	body := gavelapi.CreateProjectJSONRequestBody{
-		Key:           key,
-		Name:          name,
-		TargetPattern: &targetPattern,
+		Key:  key,
+		Name: name,
+	}
+	if targetPattern != "" {
+		body.TargetPattern = &targetPattern
 	}
 	if defaultBranch != "" {
 		body.DefaultBranch = &defaultBranch

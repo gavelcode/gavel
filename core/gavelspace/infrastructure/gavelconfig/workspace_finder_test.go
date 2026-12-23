@@ -28,7 +28,7 @@ projects:
 	assert.Equal(t, "test-mono", declaration.Gavelspace.ID().String())
 	require.Len(t, declaration.Projects, 1)
 	assert.Equal(t, "api", declaration.Projects[0].Name())
-	assert.Equal(t, "//api/...", declaration.Projects[0].TargetPattern())
+	assert.Equal(t, "//api/...", declaration.Projects[0].Pattern().String())
 	_, planned := declaration.Workspace.PlanOf(declaration.Projects[0].ID())
 	assert.True(t, planned)
 }

@@ -117,14 +117,17 @@ func ReconstituteProject(
 	}, nil
 }
 
-func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) bool {
+func (p *Project) AdoptLanguages(languages []language.Language, occurredAt time.Time) (bool, error) {
+	if slices.ContainsFunc(languages, language.Language.IsZero) {
+		return false, fmt.Errorf("%w: a language must not be empty", valueobjects.ErrInvalidProject)
+	}
 	adopted := distinctLanguages(languages)
 	if sameLanguages(p.languages, adopted) {
-		return false
+		return false, nil
 	}
 	p.languages = adopted
 	p.events = append(p.events, NewLanguagesUpdated(p.id, occurredAt))
-	return true
+	return true, nil
 }
 
 func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bool {
@@ -137,6 +140,9 @@ func (p *Project) EnforceGate(policy gatepolicy.Policy, occurredAt time.Time) bo
 }
 
 func (p *Project) AdoptInitialGate(policy gatepolicy.Policy, occurredAt time.Time) error {
+	if len(policy.Rules()) == 0 {
+		return fmt.Errorf("%w: an initial gate needs at least one rule", valueobjects.ErrInvalidProject)
+	}
 	if len(p.gatePolicy.Rules()) > 0 {
 		return ErrGateAlreadySet
 	}
@@ -163,8 +169,6 @@ func (p Project) Languages() []language.Language {
 }
 
 func (p Project) Pattern() valueobjects.TargetPattern { return p.targetPattern }
-
-func (p Project) TargetPattern() string { return p.targetPattern.String() }
 
 func (p Project) Version() int { return p.version }
 

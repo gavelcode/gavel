@@ -67,7 +67,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func seedCaseFile(t *testing.T, caseFiles *casefilememory.CaseFileRepository, projects *projectmemory.ProjectRepository) string {
 	t.Helper()
-	project, err := aggregates.NewProject(testTenantExternal, projecttest.Key(t, "p"), projecttest.Name(t, "P"), projecttest.TargetPattern(t, "//..."))
+	project, err := aggregates.NewProject(testTenantExternal, projecttest.Key(t, "p-"+uuid.NewString()), projecttest.Name(t, "P"), projecttest.TargetPattern(t, "//..."))
 	require.NoError(t, err)
 	project.ClearEvents()
 	require.NoError(t, projects.Save(context.Background(), project))

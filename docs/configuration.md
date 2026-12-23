@@ -223,7 +223,19 @@ requires a minimum number of violations to be resolved per run.
 
 **`license`** — fails when a dependency carries a license listed in
 `forbidden`. It is evaluated against license evidence submitted to the server
-API; `gavel judge` itself does not collect license evidence.
+API; `gavel judge` itself does not collect license evidence. On a server, a
+project with a `license` rule and no license evidence fails with
+`no license evidence was submitted`; a local run does not.
+
+### Server and quality gate
+
+With `server.url` (or `--server`, `GAVEL_SERVER_URL`) the run is judged by the
+quality gate stored on the server, not by the rules in this file, and the
+command fails if the server cannot answer. The first run against a server
+without a gate for the project sets it from `gavel.yaml`, whatever the branch,
+and from then on only an administrator changes it. The CLI prints a line when
+it does, and also creates the project (with this file's `default_branch`) if the
+server has none. `gavel judge` without a server uses only the rules in this file.
 
 ### Supported languages and tools
 

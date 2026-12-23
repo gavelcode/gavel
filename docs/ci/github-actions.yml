@@ -37,7 +37,6 @@ jobs:
           gavel judge \
             --server="${GAVEL_SERVER_URL}" \
             --token="${GAVEL_TOKEN}" \
-            --require-submit \
             --commit="${GITHUB_SHA}" \
             --branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
 

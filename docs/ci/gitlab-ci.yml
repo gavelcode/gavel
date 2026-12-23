@@ -17,7 +17,6 @@ gavel:
       gavel judge \
         --server="${GAVEL_SERVER_URL}" \
         --token="${GAVEL_TOKEN}" \
-        --require-submit \
         --commit="${CI_COMMIT_SHA}" \
         --branch="${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-${CI_COMMIT_BRANCH}}"
   rules:

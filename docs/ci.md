@@ -54,8 +54,10 @@ developers run `gavel judge` locally before pushing.
 
 ### Server baseline (centralized)
 
-Use `--server` and `--token` to fetch the baseline from a Gavel server
-and submit results back. The server maintains the baseline centrally.
+Use `--server` and `--token` to delegate the judgement to a Gavel server: the
+CLI analyses, the server judges with the gate and the baseline it stores, and
+the command ends with the server's verdict. The command fails when the server
+cannot judge the run; `--require-submit` is accepted but changes nothing.
 
 ```yaml
 - name: Run Gavel
@@ -66,7 +68,8 @@ and submit results back. The server maintains the baseline centrally.
 ```
 
 This is the recommended approach for teams and CI, as the baseline is
-always up to date regardless of local developer runs.
+always up to date regardless of local developer runs. Use a token of a
+non-administrator user with the `ingest` and `project_sync` scopes.
 
 ## PR gating
 

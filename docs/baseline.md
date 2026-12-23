@@ -101,10 +101,14 @@ The first run after reset creates a new baseline with the current state.
 
 ## Baseline with server mode
 
-When using `--server URL`, the CLI fetches the baseline from the server
-before analysis and submits results back afterward. The server maintains
-a centralized baseline that persists across CI runs without requiring
-git commits of the baseline files.
+With `--server URL` the server judges the run, against its own baseline and
+its own quality gate. The CLI sends what it collected; the baseline of the
+server's default branch is the reference for every branch, including
+`min_resolved` and `min_delta`, and only a passing run on that branch updates
+it. A run that could not analyse everything (a `tool_execution` failure) fails
+and leaves it alone. `--absolute` judges everything and updates nothing.
 
-Local baseline files (`.gavel/baseline/`) are still used as a fallback
-when the server is unreachable.
+A run with a server does not write `.gavel/baseline/`, and the server being
+unreachable fails the command instead of falling back to the local baseline.
+`--no-baseline-update` and `--target-file` runs are judged locally and sent
+nothing.

@@ -78,6 +78,9 @@ func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 		if errors.As(err, &urlErr) {
 			return fmt.Errorf("could not reach Gavel server at %s (is it running?): %w", opts.ServerURL, err)
 		}
+		if errors.Is(err, listserverruns.ErrForbidden) {
+			return fmt.Errorf("the token needs the read scope to fetch trends: create a token with the read scope (an administrator token also reads) and set it in GAVEL_TOKEN: %w", err)
+		}
 		return fmt.Errorf("fetch trends: %w", err)
 	}
 

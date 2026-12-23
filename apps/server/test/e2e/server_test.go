@@ -188,6 +188,11 @@ func issueToken(t *testing.T, serverURL string) string {
 	return createToken(t, serverURL, adminSession(t, serverURL), `["ingest","project_sync"]`)
 }
 
+func issueReadToken(t *testing.T, serverURL string) string {
+	t.Helper()
+	return createToken(t, serverURL, adminSession(t, serverURL), `["read"]`)
+}
+
 func sendJSON(t *testing.T, method, url, body string, cookie *http.Cookie, bearer string) (int, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(method, url, bytes.NewBufferString(body))
@@ -373,9 +378,23 @@ func TestServer_TrendsRequiresProject(t *testing.T) {
 	assert.Contains(t, stderr+stdout, "project")
 }
 
-func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
+func TestServer_TrendsNeedsTheReadScope(t *testing.T) {
 	srv := startRealServer(t)
 	token := issueToken(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	_, stderr, exitCode := runGavel(t, workspace,
+		"trends", "--project=nonexistent",
+		"--server="+srv.URL, "--token="+token)
+
+	assert.NotEqual(t, 0, exitCode)
+	assert.Contains(t, stderr, "read scope")
+}
+
+func TestServer_TrendsFailsForUnknownProject(t *testing.T) {
+	srv := startRealServer(t)
+	token := issueReadToken(t, srv.URL)
 
 	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
 

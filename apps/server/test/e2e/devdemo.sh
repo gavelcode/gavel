@@ -229,7 +229,7 @@ ok "Project api-gateway created"
 TOKEN_RESPONSE=$(curl -sf -X POST "http://localhost:$SERVER_PORT/api/v1/me/tokens" \
     -H "Content-Type: application/json" \
     -b "$COOKIE_JAR" \
-    -d '{"name":"devdemo","scopes":["ingest"]}')
+    -d '{"name":"devdemo","scopes":["ingest","read"]}')
 TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.token')
 [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ] || fail "Failed to create API token"
 ok "API token: ${TOKEN:0:20}..."

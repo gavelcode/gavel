@@ -88,32 +88,6 @@ func FilterNewViolations(evidence *Evidence, newIDs map[string]bool) *Evidence {
 	return &result
 }
 
-func ReplaceArchEvidence(evidences []Evidence, archEvidence *Evidence) []Evidence {
-	if archEvidence == nil {
-		var result []Evidence
-		for _, ev := range evidences {
-			if ev.Subtype != "architecture" {
-				result = append(result, ev)
-			}
-		}
-		return result
-	}
-	result := make([]Evidence, 0, len(evidences))
-	replaced := false
-	for _, ev := range evidences {
-		if ev.Subtype == "architecture" {
-			result = append(result, *archEvidence)
-			replaced = true
-		} else {
-			result = append(result, ev)
-		}
-	}
-	if !replaced {
-		result = append(result, *archEvidence)
-	}
-	return result
-}
-
 func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content, error) {
 	switch subtype {
 	case evidence.SubtypeCoverage:

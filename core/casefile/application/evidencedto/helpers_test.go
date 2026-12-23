@@ -167,50 +167,6 @@ func TestFilterNewViolations_NoArchitecture(t *testing.T) {
 	assert.Equal(t, ev, got)
 }
 
-func TestReplaceArchEvidence_Replaces(t *testing.T) {
-	evidences := []evidencedto.Evidence{
-		{Subtype: "code_quality"},
-		{Subtype: "architecture", Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{{Rule: "old"}}}},
-	}
-	newArch := &evidencedto.Evidence{
-		Subtype:      "architecture",
-		Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{{Rule: "new"}}},
-	}
-
-	got := evidencedto.ReplaceArchEvidence(evidences, newArch)
-
-	require.Len(t, got, 2)
-	assert.Equal(t, "code_quality", got[0].Subtype)
-	assert.Equal(t, "new", got[1].Architecture.Violations[0].Rule)
-}
-
-func TestReplaceArchEvidence_RemovesWhenNil(t *testing.T) {
-	evidences := []evidencedto.Evidence{
-		{Subtype: "code_quality"},
-		{Subtype: "architecture"},
-	}
-
-	got := evidencedto.ReplaceArchEvidence(evidences, nil)
-
-	require.Len(t, got, 1)
-	assert.Equal(t, "code_quality", got[0].Subtype)
-}
-
-func TestReplaceArchEvidence_AppendsWhenNotPresent(t *testing.T) {
-	evidences := []evidencedto.Evidence{
-		{Subtype: "code_quality"},
-	}
-	newArch := &evidencedto.Evidence{
-		Subtype:      "architecture",
-		Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{{Rule: "new"}}},
-	}
-
-	got := evidencedto.ReplaceArchEvidence(evidences, newArch)
-
-	require.Len(t, got, 2)
-	assert.Equal(t, "architecture", got[1].Subtype)
-}
-
 func TestViolationID(t *testing.T) {
 	violation := evidencedto.Violation{Rule: "layer", SourcePkg: "api", TargetPkg: "domain"}
 

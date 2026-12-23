@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -26,7 +27,11 @@ import (
 
 var ErrVerdictFail = errors.New("one or more projects failed the quality gate")
 
-var errProjectOutOfScope = errors.New("project outside target-file scope")
+var (
+	errProjectOutOfScope    = errors.New("project outside target-file scope")
+	errTargetFileExcluded   = errors.New("target file excluded by project")
+	errTargetFileNotCovered = errors.New("no project covers the target file")
+)
 
 type RunOptions struct {
 	Options
@@ -271,6 +276,7 @@ func executeProjects(
 ) ([]pipeline.Result, error) {
 	interactive := !opts.JSONOutput && ui.IsTerminal(writer)
 	results := make([]pipeline.Result, 0, len(projects))
+	var excludedBy []string
 	for i, project := range projects {
 		if !opts.JSONOutput {
 			if _, err := fmt.Fprintf(writer, "\n  %s %s (%d/%d)\n", ui.GoldBar.Render("▸"), project.Name, i+1, len(projects)); err != nil {
@@ -282,9 +288,19 @@ func executeProjects(
 			if errors.Is(err, errProjectOutOfScope) {
 				continue
 			}
+			if errors.Is(err, errTargetFileExcluded) {
+				excludedBy = append(excludedBy, project.Name)
+				continue
+			}
 			return nil, fmt.Errorf("project %s: %w", project.Name, err)
 		}
 		results = append(results, projResult)
+	}
+	if opts.TargetFile != "" && deps.targetResolver != nil && len(results) == 0 {
+		if len(excludedBy) > 0 {
+			return nil, fmt.Errorf("%w: %s is excluded by project %s", errTargetFileExcluded, opts.TargetFile, strings.Join(excludedBy, ", "))
+		}
+		return nil, fmt.Errorf("%w: %s", errTargetFileNotCovered, opts.TargetFile)
 	}
 	return results, nil
 }
@@ -452,6 +468,9 @@ func runProject(
 		scoped := scopeTargetsToPattern([]string{ownerTarget}, project.TargetPattern, project.ExcludePatterns)
 		if len(scoped) == 0 {
 			deps.log.Debug("target-file outside project scope, skipping", "file", opts.TargetFile, "target", ownerTarget, "project", project.Name)
+			if matchesPattern(ownerTarget, project.TargetPattern) {
+				return pipeline.Result{}, errTargetFileExcluded
+			}
 			return pipeline.Result{}, errProjectOutOfScope
 		}
 		cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))

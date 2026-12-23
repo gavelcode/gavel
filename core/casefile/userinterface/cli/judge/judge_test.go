@@ -595,6 +595,61 @@ func TestRun_TargetFileSkipsNonOwningProject(t *testing.T) {
 	assert.Equal(t, "core", projects[0].(map[string]any)["name"])
 }
 
+func newTargetFileRun(t *testing.T, ownerTarget string, finder fakeFinder, args ...string) (*bytes.Buffer, error) {
+	t.Helper()
+	dependencies := newRunDeps(t, finder)
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: ownerTarget}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+
+	cmd := newQuickCommand(dependencies)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(args)
+	return &buf, cmd.Execute()
+}
+
+func TestRun_TargetFileInTheRootPackageOfTheProjectIsAnalysed(t *testing.T) {
+	web := newProject(t, "web", "//apps/web/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{web}}
+
+	buf, err := newTargetFileRun(t, "//apps/web:web", finder, "--target-file=apps/web/main.ts", "--json")
+
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Len(t, got["projects"].([]any), 1)
+}
+
+func TestRun_TargetFileNoProjectCoversIsAnError(t *testing.T) {
+	core := newProject(t, "core", "//core/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{core}}
+
+	_, err := newTargetFileRun(t, "//docs:site", finder, "--target-file=docs/site.md", "--json")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no project covers")
+	assert.Contains(t, err.Error(), "docs/site.md")
+}
+
+func TestRun_TargetFileExcludedByTheProjectIsAnError(t *testing.T) {
+	core := newProject(t, "core", "//core/...")
+	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
+	require.NoError(t, err)
+	scope, err := analysisplan.NewScope(core.Pattern(), []projectvo.TargetPattern{exclude})
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
+	require.NoError(t, err)
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{core}, plans: map[projectvo.ProjectID]analysisplan.Plan{core.ID(): plan}}
+
+	_, runErr := newTargetFileRun(t, "//core/gen:api", finder, "--target-file=core/gen/api.go", "--json")
+
+	require.Error(t, runErr)
+	assert.Contains(t, runErr.Error(), "excluded")
+}
+
 func newProjectWithGate(t *testing.T, key, pattern string) projectagg.Project {
 	t.Helper()
 	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,

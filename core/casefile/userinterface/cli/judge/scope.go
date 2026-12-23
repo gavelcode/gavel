@@ -3,40 +3,37 @@ package judge
 import "strings"
 
 func scopeTargetsToPattern(targets []string, pattern string, excludes []string) []string {
-	if !strings.HasSuffix(pattern, "...") {
-		var exact []string
-		for _, t := range targets {
-			if t == pattern && !isExcluded(t, excludes) {
-				exact = append(exact, t)
-			}
-		}
-		return exact
-	}
-
-	prefix := strings.TrimSuffix(pattern, "...")
 	var scoped []string
 	for _, t := range targets {
-		if strings.HasPrefix(t, prefix) && !isExcluded(t, excludes) {
+		if matchesPattern(t, pattern) && !isExcluded(t, excludes) {
 			scoped = append(scoped, t)
 		}
 	}
 	return scoped
 }
 
-func isExcluded(target string, excludes []string) bool {
-	pkg := target
+func packageOf(target string) string {
 	if i := strings.LastIndex(target, ":"); i >= 0 {
-		pkg = target[:i]
+		return target[:i]
 	}
+	return target
+}
+
+func withinPackages(pkg, pattern string) bool {
+	base := strings.TrimSuffix(strings.TrimSuffix(pattern, "..."), "/")
+	return pkg == base || strings.HasPrefix(pkg, base+"/")
+}
+
+func matchesPattern(target, pattern string) bool {
+	if !strings.HasSuffix(pattern, "...") {
+		return target == pattern
+	}
+	return withinPackages(packageOf(target), pattern)
+}
+
+func isExcluded(target string, excludes []string) bool {
 	for _, exclude := range excludes {
-		if !strings.HasSuffix(exclude, "...") {
-			if target == exclude {
-				return true
-			}
-			continue
-		}
-		base := strings.TrimSuffix(strings.TrimSuffix(exclude, "..."), "/")
-		if pkg == base || strings.HasPrefix(pkg, base+"/") {
+		if matchesPattern(target, exclude) {
 			return true
 		}
 	}

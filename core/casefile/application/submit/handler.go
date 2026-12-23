@@ -76,7 +76,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("ingest evidence: %w", err)
 	}
 
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported())
+	var finalized []finalize.Option
+	if cmd.PartOfTheProject() {
+		finalized = append(finalized, finalize.OverPartOfTheProject())
+	}
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalized...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}

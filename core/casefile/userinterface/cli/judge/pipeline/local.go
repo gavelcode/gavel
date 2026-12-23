@@ -32,6 +32,9 @@ func RunLocal(
 		return Result{}, err
 	}
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
+	if opts.PartOfTheProject {
+		cmd = cmd.OverPartOfTheProject()
+	}
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {
 		return Result{}, err

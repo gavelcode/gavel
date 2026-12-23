@@ -1471,7 +1471,7 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
 	reference := standing.New(standing.KnownFindings([]string{"fp-kept", "fp-gone"}), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
-	compared, err := caseF.ComparedWith(reference)
+	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 
 	require.NoError(t, err)
 	assert.Len(t, compared.Findings().NewFindings(), 1)
@@ -1489,7 +1489,7 @@ func TestCaseFileComparedWithEvidenceWithoutArchitectureOrCoverageComparesNeithe
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil), testTime))
 	reference := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
-	compared, err := caseF.ComparedWith(reference)
+	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 
 	require.NoError(t, err)
 	_, evaluated := compared.Violations()
@@ -1607,7 +1607,7 @@ func TestCaseFileCountsAFindingReportedTwiceOnceWhenComparing(t *testing.T) {
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{twice}), testTime))
 
-	compared, err := caseF.ComparedWith(standing.Standing{})
+	compared, err := caseF.ComparedWith(standing.Standing{}, comparedWith(standing.Standing{}))
 
 	require.NoError(t, err)
 	assert.Len(t, compared.Findings().NewFindings(), 1)

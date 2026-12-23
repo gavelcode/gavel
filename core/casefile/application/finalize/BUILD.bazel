@@ -41,6 +41,7 @@ go_test(
         "fakes_test.go",
         "handler_test.go",
         "judging_test.go",
+        "resolution_test.go",
         "server_judging_test.go",
     ],
     deps = [
@@ -53,6 +54,7 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence/architecture",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/iam/domain/valueobjects/tenant",

@@ -13,22 +13,46 @@ type Comparison struct {
 	findings     tracking.Result
 	fingerprints tracking.IdentifierResult
 	violations   tracking.IdentifierResult
+	partial      bool
+	doubted      bool
 }
 
-func Between(reference, current standing.Standing, findings []finding.Finding) Comparison {
+type Option func(*Comparison)
+
+func OverPartOfTheProject() Option {
+	return func(comparison *Comparison) {
+		comparison.partial = true
+		comparison.doubted = true
+	}
+}
+
+func OfAnIncompleteAnalysis() Option {
+	return func(comparison *Comparison) { comparison.doubted = true }
+}
+
+func Between(reference, current standing.Standing, findings []finding.Finding, doubts ...Option) Comparison {
 	var classified tracking.Result
 	var fingerprints tracking.IdentifierResult
 	if current.Findings().IsKnown() {
 		classified = tracking.ClassifyFindings(findings, validFingerprints(reference.Fingerprints()))
 		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), reference.Fingerprints())
 	}
-	return Comparison{
+	compared := Comparison{
 		reference:    reference,
 		current:      current,
 		findings:     classified,
 		fingerprints: fingerprints,
 		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), reference.Violations().IDs()),
 	}
+	for _, doubt := range doubts {
+		doubt(&compared)
+	}
+	if compared.doubted {
+		compared.findings = compared.findings.WithoutResolved()
+		compared.fingerprints = compared.fingerprints.WithoutResolved()
+		compared.violations = compared.violations.WithoutResolved()
+	}
+	return compared
 }
 
 func validFingerprints(values []string) []finding.FingerprintID {
@@ -44,6 +68,12 @@ func validFingerprints(values []string) []finding.FingerprintID {
 }
 
 func (comparison Comparison) HasPrevious() bool { return !comparison.reference.IsEmpty() }
+
+func (comparison Comparison) HasPreviousViolations() bool {
+	return comparison.reference.Violations().IsKnown()
+}
+
+func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }
 
 func (comparison Comparison) Findings() tracking.Result { return comparison.findings }
 

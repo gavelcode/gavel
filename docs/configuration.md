@@ -220,7 +220,9 @@ Use `--absolute` to evaluate against all findings regardless of baseline
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified, defaults to zero tolerance (no new findings
 allowed). Optional `min_resolved` requires a minimum number of findings
-to be resolved per run.
+to be resolved per run. Only a run that looked at the whole project and
+completed its analysis counts resolved findings: a run with a tool failure
+counts 0, and `gavel lint --target-file` does not evaluate `min_resolved`.
 
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present. Optional `min_delta` requires coverage

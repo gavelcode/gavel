@@ -558,3 +558,44 @@ func TestMapSubmitResult_ViolationsDeltaIsZeroWithoutAnArchitectureBaseline(t *t
 
 	assert.Zero(t, got.Delta.ViolationsDelta)
 }
+
+func TestRunLocal_ARunOverPartOfTheProjectFixesNothingWhateverTheBaselineHad(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
+	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
+
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{NoBaselineUpdate: true, PartOfTheProject: true},
+	)
+
+	require.NoError(t, err)
+	assert.True(t, result.Delta.HasPrevious)
+	assert.Zero(t, result.Delta.FixedCount)
+	assert.Zero(t, result.Delta.NewCount)
+	assert.Zero(t, result.Delta.FindingsDelta)
+	assert.Equal(t, 1, result.Delta.ExistingCount)
+}
+
+func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1", "fp-2", "fp-3"}, nil))
+	collected := collectevidence.Result{FindingsCount: 1, Evidences: []evidencedto.Evidence{findingsEvidence("fp-1")}}
+
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collected, localTenantID, project.ID().String(), "backend", "abc123", "main",
+		time.Now(), Options{NoBaselineUpdate: true},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Delta.FixedCount)
+	assert.Equal(t, -2, result.Delta.FindingsDelta)
+}

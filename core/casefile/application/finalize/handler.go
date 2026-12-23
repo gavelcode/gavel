@@ -97,7 +97,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return Result{}, err
 		}
 		circumstance = circumstance.ComparedWith(reference)
-		measuredAgainst, err := run.caseFile.ComparedWith(reference)
+		measuredAgainst, err := run.caseFile.ComparedWith(reference, circumstance)
 		if err != nil {
 			return Result{}, fmt.Errorf("compare with the baseline: %w", err)
 		}

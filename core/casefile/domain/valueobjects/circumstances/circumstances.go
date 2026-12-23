@@ -11,6 +11,7 @@ type Circumstances struct {
 	tests       casefilevo.TestResult
 	coverageGap casefilevo.CoverageGapReason
 	newCodeGap  casefilevo.CoverageGapReason
+	partial     bool
 }
 
 func New() Circumstances { return Circumstances{} }
@@ -35,6 +36,13 @@ func (circumstances Circumstances) WithoutNewCodeCoverage(reason casefilevo.Cove
 	circumstances.newCodeGap = reason
 	return circumstances
 }
+
+func (circumstances Circumstances) OverPartOfTheProject() Circumstances {
+	circumstances.partial = true
+	return circumstances
+}
+
+func (circumstances Circumstances) PartOfTheProject() bool { return circumstances.partial }
 
 func (circumstances Circumstances) Standing() (standing.Standing, bool) {
 	return circumstances.reference, circumstances.compared

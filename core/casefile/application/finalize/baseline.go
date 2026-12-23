@@ -48,7 +48,7 @@ func deltaOf(compared comparison.Comparison, reference standing.Standing) Delta 
 		delta.FixedViolationsCount = violations.ResolvedCount()
 		delta.ExistingViolationsCount = violations.ExistingCount()
 		delta.NewViolationIDs = violations.NewIdentifiers()
-		delta.HasArchPrevious = delta.NewViolationsCount > 0 || delta.FixedViolationsCount > 0 || delta.ExistingViolationsCount > 0
+		delta.HasArchPrevious = compared.HasPreviousViolations()
 	}
 	return delta
 }

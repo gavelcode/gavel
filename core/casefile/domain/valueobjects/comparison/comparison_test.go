@@ -156,3 +156,69 @@ func TestAnObservedEmptyListOfFindingsResolvesEverythingTheReferenceKnew(t *test
 	assert.Equal(t, 2, compared.Fingerprints().ResolvedCount())
 	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeCodeQuality))
 }
+
+func referenceWithGoneFindingAndViolation() standing.Standing {
+	return standingOf([]string{"kept", "gone"}, standing.KnownViolations([]string{"old-violation"}), standing.Unmeasured())
+}
+
+func currentWithAddedFindingAndNoViolation() standing.Standing {
+	return standingOf([]string{"kept", "added"}, standing.KnownViolations(nil), standing.Unmeasured())
+}
+
+func TestBetweenOverPartOfTheProjectCountsNothingResolved(t *testing.T) {
+	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OverPartOfTheProject())
+
+	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
+	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
+	violations, evaluated := compared.Violations()
+	assert.True(t, evaluated)
+	assert.Zero(t, violations.ResolvedCount())
+	assert.False(t, compared.JudgesResolution())
+}
+
+func TestBetweenOfAnIncompleteAnalysisCountsNothingResolvedButStillJudgesIt(t *testing.T) {
+	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OfAnIncompleteAnalysis())
+
+	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
+	assert.True(t, compared.JudgesResolution())
+}
+
+func TestBetweenWithoutAReasonToDoubtCountsEverythingResolved(t *testing.T) {
+	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings)
+
+	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeArchitecture))
+	assert.True(t, compared.JudgesResolution())
+}
+
+func TestBetweenKeepsWhatIsNewWhateverTheReasonToDoubt(t *testing.T) {
+	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OverPartOfTheProject(), comparison.OfAnIncompleteAnalysis())
+
+	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Len(t, compared.Findings().ExistingFindings(), 1)
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
+	assert.Equal(t, 1, compared.Fingerprints().ExistingCount())
+}
+
+func TestHasPreviousViolationsIsTrueOnlyWhenTheReferenceKnewThem(t *testing.T) {
+	current := currentWithAddedFindingAndNoViolation()
+
+	known := comparison.Between(referenceWithGoneFindingAndViolation(), current, nil)
+	unknown := comparison.Between(standingOf([]string{"kept"}, standing.UnknownViolations(), standing.Unmeasured()), current, nil)
+	empty := comparison.Between(standing.Standing{}, current, nil)
+
+	assert.True(t, known.HasPreviousViolations())
+	assert.False(t, unknown.HasPreviousViolations())
+	assert.False(t, empty.HasPreviousViolations())
+}

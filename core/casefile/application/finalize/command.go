@@ -20,7 +20,13 @@ type Command struct {
 	circumstance circumstances.Circumstances
 }
 
-func NewCommand(tenantID, caseFileID string, reported Reported) (Command, error) {
+type Option func(*Command)
+
+func OverPartOfTheProject() Option {
+	return func(c *Command) { c.circumstance = c.circumstance.OverPartOfTheProject() }
+}
+
+func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
@@ -32,6 +38,9 @@ func NewCommand(tenantID, caseFileID string, reported Reported) (Command, error)
 		return Command{}, err
 	}
 	cmd := Command{tenantID: tenantID, caseFileID: caseFileID, circumstance: circumstance}
+	for _, opt := range opts {
+		opt(&cmd)
+	}
 	return cmd, nil
 }
 

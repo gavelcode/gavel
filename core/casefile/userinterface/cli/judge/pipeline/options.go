@@ -7,6 +7,7 @@ type Options struct {
 	Quick            bool
 	Absolute         bool
 	NoBaselineUpdate bool
+	PartOfTheProject bool
 	PRNumber         int
 	PRTitle          string
 	PRAuthor         string

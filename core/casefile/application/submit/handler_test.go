@@ -55,6 +55,28 @@ func TestExecuteReturnsVerdictAndDelta(t *testing.T) {
 	assert.Equal(t, 1, result.Delta.ExistingCount)
 }
 
+func TestExecuteOverPartOfTheProjectFixesNothingAndLeavesTheBaselineAlone(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	casefiletest.SeedBaseline(t, baselines, testTenant, project.ID(), "main", casefiletest.Standing([]string{"fp-existing", "fp-resolved"}, nil))
+	seedProject(t, projRepo, project)
+	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
+		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
+		false,
+	).WithoutBaselineUpdate(true).OverPartOfTheProject()
+
+	result, err := newSubmitHandler(cfRepo, projRepo, baselines).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Delta.NewCount)
+	assert.Zero(t, result.Delta.FixedCount)
+	assert.Zero(t, result.Counters.ResolvedCount)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Equal(t, []string{"fp-existing", "fp-resolved"}, stored.Standing().Fingerprints())
+}
+
 func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()

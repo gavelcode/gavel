@@ -519,6 +519,7 @@ func runProject(
 		Quick:            opts.Quick,
 		Absolute:         opts.Absolute,
 		NoBaselineUpdate: opts.NoBaselineUpdate || scopedRun,
+		PartOfTheProject: scopedRun,
 		PRNumber:         opts.PRNumber,
 		PRTitle:          opts.PRTitle,
 		PRAuthor:         opts.PRAuthor,

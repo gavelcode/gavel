@@ -31,6 +31,14 @@
   the key.
 - **Fixed: the findings and violations delta is the net change** of the run,
   not the count of new ones.
+- **Fixed: a run that did not look at the whole project, or did not complete
+  its analysis, no longer reports findings as fixed.** `gavel lint
+  --target-file` and a run with a tool failure (code that does not build)
+  reported every finding they did not see as fixed, in `fixed_count`,
+  `findings_delta`, the server's `resolved_findings` and `min_resolved`.
+  Both now count 0 resolved; `min_resolved` is not evaluated over part of
+  the project, and a run whose analysis did not complete counts 0. A first
+  run no longer shows a `violations_delta` while `findings_delta` is 0.
 - **Fixed: `gavel_lint_file`, `gavel_findings` and `gavel_arch`** say first
   that the analysis is incomplete, and why, instead of "No findings".
 - **Fixed: a run with a server no longer shows a coverage change against

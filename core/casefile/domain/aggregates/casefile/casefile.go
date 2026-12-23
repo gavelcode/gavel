@@ -173,12 +173,23 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 	return result, nil
 }
 
-func (cf *CaseFile) ComparedWith(reference standing.Standing) (comparison.Comparison, error) {
+func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
 	observed, err := cf.Observed()
 	if err != nil {
 		return comparison.Comparison{}, err
 	}
-	return comparison.Between(reference, observed, cf.findings()), nil
+	grouped, err := cf.groupEvidenceBySubtype()
+	if err != nil {
+		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
+	}
+	var doubts []comparison.Option
+	if circumstance.PartOfTheProject() {
+		doubts = append(doubts, comparison.OverPartOfTheProject())
+	}
+	if len(toolExecutionFailures(grouped)) > 0 {
+		doubts = append(doubts, comparison.OfAnIncompleteAnalysis())
+	}
+	return comparison.Between(reference, observed, cf.findings(), doubts...), nil
 }
 
 func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
@@ -186,7 +197,7 @@ func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*co
 	if !compared || cf.absolute {
 		return nil, nil
 	}
-	result, err := cf.ComparedWith(reference)
+	result, err := cf.ComparedWith(reference, circumstance)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +443,7 @@ func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) 
 	detail := ""
 	var conditions []verdict.Condition
 
-	if minimum := rule.MinResolved(); minimum != nil {
+	if minimum := rule.MinResolved(); minimum != nil && compared.JudgesResolution() {
 		resolved := compared.Resolved(rule.Subtype())
 		condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
 		conditions = append(conditions, condition)

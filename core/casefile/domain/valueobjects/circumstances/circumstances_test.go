@@ -101,3 +101,22 @@ func TestEveryMethodKeepsWhatTheOthersSet(t *testing.T) {
 	assert.True(t, hasNewCodeGap)
 	assert.Equal(t, casefilevo.CoverageNewCodeUndetermined, newCode)
 }
+
+func TestAWholeProjectRunIsTheDefault(t *testing.T) {
+	assert.False(t, circumstances.New().PartOfTheProject())
+}
+
+func TestOverPartOfTheProjectSaysSoAndLeavesTheOriginalAlone(t *testing.T) {
+	original := circumstances.New()
+
+	partial := original.OverPartOfTheProject()
+
+	assert.True(t, partial.PartOfTheProject())
+	assert.False(t, original.PartOfTheProject())
+}
+
+func TestComparedWithKeepsThatTheRunWasOverPartOfTheProject(t *testing.T) {
+	partial := circumstances.New().OverPartOfTheProject().ComparedWith(standing.Standing{})
+
+	assert.True(t, partial.PartOfTheProject())
+}

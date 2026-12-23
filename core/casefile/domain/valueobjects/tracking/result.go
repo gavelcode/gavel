@@ -28,6 +28,11 @@ func (tr Result) ResolvedCount() int {
 	return tr.resolvedCount
 }
 
+func (tr Result) WithoutResolved() Result {
+	tr.resolvedCount = 0
+	return tr
+}
+
 func ClassifyFindings(current []finding.Finding, previousFingerprints []finding.FingerprintID) Result {
 	previousSet := buildFingerprintSet(previousFingerprints)
 	matchedPrevious := make(map[string]bool, len(previousFingerprints))

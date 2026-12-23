@@ -45,13 +45,14 @@ func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ [
 }
 
 type fakeArchCollector struct {
-	evidence *evidencedto.Evidence
-	docs     [][]byte
-	err      error
+	evidence     *evidencedto.Evidence
+	docs         [][]byte
+	buildWarning string
+	err          error
 }
 
-func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (*evidencedto.Evidence, [][]byte, error) {
-	return f.evidence, f.docs, f.err
+func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
+	return f.evidence, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning}, f.err
 }
 
 type fakeChangedLinesSource struct {
@@ -827,4 +828,46 @@ func TestExecute_QuickRunDoesNotLookForChangedLines(t *testing.T) {
 	require.NoError(t, err)
 	_, unmeasured := result.UnmeasuredNewCode()
 	assert.False(t, unmeasured)
+}
+
+const failedBuildReason = "some targets failed to build, so they were not analyzed"
+
+func executeCatalogRun(t *testing.T, findings *fakeFindingsCollector, arch *fakeArchCollector) collectevidence.Result {
+	t.Helper()
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true, false, nil)
+	require.NoError(t, err)
+	result, err := newHandler(findings, &fakeCoverageCollector{}, arch).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecute_AFailedBuildOfTheFindingsRunIsAHardToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{buildWarning: "bazel build had failures"}, &fakeArchCollector{})
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	assert.Equal(t, []evidencedto.ToolFailure{{Tool: "bazel", Reason: failedBuildReason, Degraded: false, Provenance: "catalog"}}, failures)
+	assert.Equal(t, "bazel build had failures", result.BuildWarning)
+}
+
+func TestExecute_AFailedBuildOfTheArchitectureRunIsAHardToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{}, &fakeArchCollector{buildWarning: "bazel build had failures"})
+
+	failures := evidencedto.ExtractToolFailures(result.Evidences)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "bazel", failures[0].Tool)
+	assert.Equal(t, failedBuildReason, failures[0].Reason)
+	assert.False(t, failures[0].Degraded)
+	assert.Equal(t, "bazel build had failures", result.BuildWarning)
+}
+
+func TestExecute_ABuildFailureReportedByBothRunsIsRecordedOnce(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{buildWarning: "failed"}, &fakeArchCollector{buildWarning: "failed"})
+
+	assert.Len(t, evidencedto.ExtractToolFailures(result.Evidences), 1)
+}
+
+func TestExecute_ACleanBuildRecordsNoToolFailure(t *testing.T) {
+	result := executeCatalogRun(t, &fakeFindingsCollector{}, &fakeArchCollector{})
+
+	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
 }

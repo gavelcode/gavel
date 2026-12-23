@@ -141,6 +141,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
+	if buildWarning == "" {
+		buildWarning = architecture.buildWarning
+	}
+	if buildWarning != "" {
+		evidences = append(evidences, failedBuildEvidence())
+	}
+
 	coverageByFile, err := h.coverageByFile(rawLCOV)
 	if err != nil {
 		return Result{}, err
@@ -287,32 +294,47 @@ func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, er
 	return evidencedto.FileCoverageFromPerLine(perLine), nil
 }
 
+func failedBuildEvidence() evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     evidence.SubtypeToolExecution.String(),
+		Source:      "bazel",
+		CollectedAt: time.Now(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
+			Tool:       "bazel",
+			Reason:     "some targets failed to build, so they were not analyzed",
+			Provenance: evidence.ProvenanceCatalog.String(),
+		}}},
+	}
+}
+
 type architectureOutcome struct {
-	newOnly  *evidencedto.Evidence
-	full     *evidencedto.Evidence
-	newCount int
-	ids      []string
-	delta    classifyarch.Result
+	buildWarning string
+	newOnly      *evidencedto.Evidence
+	full         *evidencedto.Evidence
+	newCount     int
+	ids          []string
+	delta        classifyarch.Result
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
 	if h.architecture == nil {
 		return architectureOutcome{}, nil
 	}
-	archEv, _, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
+	archEv, run, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 	if err != nil {
 		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
 	if archEv == nil {
-		return architectureOutcome{}, nil
+		return architectureOutcome{buildWarning: run.BuildWarning}, nil
 	}
 
 	violations := evidencedto.ExtractViolations(archEv)
 	outcome := architectureOutcome{
-		newOnly:  archEv,
-		full:     archEv,
-		newCount: len(violations),
-		ids:      evidencedto.ExtractArchIDs(violations),
+		buildWarning: run.BuildWarning,
+		newOnly:      archEv,
+		full:         archEv,
+		newCount:     len(violations),
+		ids:          evidencedto.ExtractArchIDs(violations),
 	}
 
 	if !cmd.Absolute() {

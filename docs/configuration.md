@@ -208,6 +208,13 @@ coverage — tests failed, no tests were found, or no coverage data was produced
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
 since the merge base with the project's default branch. The `min` field is
 required when this rule is present. A change with no coverable lines passes.
+When the default branch cannot be found (`origin/<branch>` is tried when there
+is no local one) the changed lines are unknown and the rule fails with
+`coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).
+
+A run where some targets failed to build fails the verdict (`tool_execution`
+ruling, `bazel: some targets failed to build, so they were not analyzed`) and
+leaves the baseline unchanged, also for `gavel lint`.
 
 **`architecture_violations`** — maximum allowed new architecture rule
 violations. The `max` field is required when this rule is present.

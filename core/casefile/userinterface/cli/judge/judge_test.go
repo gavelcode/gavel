@@ -912,7 +912,9 @@ func TestRun_BuildWarning(t *testing.T) {
 
 	err := cmd.Execute()
 
-	require.NoError(t, err)
+	require.Error(t, err)
+	assert.Contains(t, buf.String(), "bazel build had failures")
+	assert.Contains(t, buf.String(), "some targets failed to build, so they were not analyzed")
 }
 
 func TestRun_ServerURLFromConfig(t *testing.T) {

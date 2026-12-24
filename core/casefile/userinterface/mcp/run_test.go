@@ -238,7 +238,7 @@ func TestFormatTrendsOutput_WithMultipleEntries(t *testing.T) {
 		{"commit_sha":"cccdddd1234567","branch":"main","coverage_percent":%f,"total_findings":5,"new_findings":2,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-14T08:00:00Z"}
 	]`, cov1, cov2)
 
-	result, err := formatTrendsOutput([]byte(data), "core")
+	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "Trends — core")
@@ -394,7 +394,7 @@ func TestRunArch_CLIError(t *testing.T) {
 func TestFormatTrendsOutput_NoCoverage(t *testing.T) {
 	data := `[{"commit_sha":"abc","branch":"main","total_findings":0,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-15T10:00:00Z"}]`
 
-	result, err := formatTrendsOutput([]byte(data), "core")
+	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
 
 	require.NoError(t, err)
 	assert.NotContains(t, result, "Coverage:")

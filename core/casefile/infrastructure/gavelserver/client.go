@@ -269,6 +269,9 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	if err != nil {
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}
+	if resp.StatusCode() == http.StatusNotFound {
+		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
+	}
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
 	}
@@ -392,15 +395,15 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 
 const maxRunsPerRequest = 200
 
-func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]listserverruns.RunView, error) {
+func (c *Client) ListRuns(ctx context.Context, projectKey, branch string, limit int) ([]listserverruns.RunView, error) {
 	if limit <= 0 {
-		runs, _, err := c.listRunsPage(ctx, projectKey, limit, nil)
+		runs, _, err := c.listRunsPage(ctx, projectKey, branch, limit, nil)
 		return runs, err
 	}
 	runs := make([]listserverruns.RunView, 0, min(limit, maxRunsPerRequest))
 	var cursor *string
 	for len(runs) < limit {
-		page, next, err := c.listRunsPage(ctx, projectKey, min(limit-len(runs), maxRunsPerRequest), cursor)
+		page, next, err := c.listRunsPage(ctx, projectKey, branch, min(limit-len(runs), maxRunsPerRequest), cursor)
 		if err != nil {
 			return nil, err
 		}
@@ -416,9 +419,26 @@ func (c *Client) ListRuns(ctx context.Context, projectKey string, limit int) ([]
 	return runs, nil
 }
 
-func (c *Client) listRunsPage(ctx context.Context, projectKey string, limit int, cursor *string) ([]listserverruns.RunView, *string, error) {
+func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, error) {
+	resp, err := c.api.GetProjectWithResponse(ctx, gavelapi.ProjectKey(projectKey))
+	if err != nil {
+		return "", fmt.Errorf("get project %s: %w", projectKey, err)
+	}
+	if resp.StatusCode() == http.StatusForbidden {
+		return "", fmt.Errorf("get project %s: status 403%s: %w", projectKey, problemText(resp.Body), listserverruns.ErrForbidden)
+	}
+	if resp.JSON200 == nil {
+		return "", fmt.Errorf("get project %s: status %d", projectKey, resp.StatusCode())
+	}
+	return resp.JSON200.DefaultBranch, nil
+}
+
+func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, limit int, cursor *string) ([]listserverruns.RunView, *string, error) {
 	lim := gavelapi.Limit(limit)
 	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim, Cursor: cursor}
+	if branch != "" {
+		params.Branch = &branch
+	}
 	resp, err := c.api.ListProjectCaseFilesWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list project casefiles: %w", err)

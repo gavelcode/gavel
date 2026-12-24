@@ -1,5 +1,7 @@
 package listserverruns
 
 type Result struct {
-	Runs []RunView
+	Branch      string
+	AllBranches bool
+	Runs        []RunView
 }

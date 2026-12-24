@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -44,9 +45,13 @@ func NewCommand(connect RunsConnector) *cobra.Command {
 		Long: `Fetch historical analysis data from the Gavel server and display
 coverage, findings, and verdict trends over recent runs.
 
+Shows the default branch of the project on the server unless --branch or
+--all-branches says otherwise.
+
 Requires GAVEL_SERVER_URL and GAVEL_TOKEN to be configured.`,
 		Example: `  gavel trends --project=core
-  gavel trends --project=core --limit=20 --branch=main`,
+  gavel trends --project=core --limit=20 --branch=release
+  gavel trends --project=core --all-branches`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return run(cmd, opts, connect)
 		},
@@ -59,6 +64,9 @@ func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 	if opts.Project == "" {
 		return fmt.Errorf("--project is required")
 	}
+	if opts.Branch != "" && opts.AllBranches {
+		return fmt.Errorf("--branch and --all-branches cannot be used together")
+	}
 	if opts.ServerURL == "" {
 		return fmt.Errorf("trends require a Gavel server; set GAVEL_SERVER_URL or use --server")
 	}
@@ -67,7 +75,14 @@ func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 	if err != nil {
 		return err
 	}
-	query, err := listserverruns.NewQuery(opts.Project, opts.Limit)
+	var queryOpts []listserverruns.QueryOption
+	if opts.Branch != "" {
+		queryOpts = append(queryOpts, listserverruns.WithBranch(opts.Branch))
+	}
+	if opts.AllBranches {
+		queryOpts = append(queryOpts, listserverruns.WithAllBranches())
+	}
+	query, err := listserverruns.NewQuery(opts.Project, opts.Limit, queryOpts...)
 	if err != nil {
 		return err
 	}
@@ -85,15 +100,12 @@ func run(cmd *cobra.Command, opts Options, connect RunsConnector) error {
 	}
 
 	entries := entriesOf(result.Runs)
-	if opts.Branch != "" {
-		entries = filterByBranch(entries, opts.Branch)
-	}
 
 	writer := cmd.OutOrStdout()
 	if opts.JSONOutput {
 		return writeJSON(writer, entries)
 	}
-	return writeTable(writer, entries, opts.Project, opts.Branch)
+	return writeTable(writer, entries, opts.Project, result)
 }
 
 func entriesOf(runs []listserverruns.RunView) []entry {
@@ -104,51 +116,45 @@ func entriesOf(runs []listserverruns.RunView) []entry {
 	return entries
 }
 
-func filterByBranch(entries []entry, branch string) []entry {
-	var filtered []entry
-	for _, entry := range entries {
-		if entry.Branch == branch {
-			filtered = append(filtered, entry)
-		}
-	}
-	return filtered
-}
-
 func writeJSON(writer io.Writer, entries []entry) error {
 	enc := json.NewEncoder(writer)
 	enc.SetIndent("", "  ")
 	return enc.Encode(entries)
 }
 
-func writeTable(writer io.Writer, entries []entry, project, branch string) error {
+func scopeOf(result listserverruns.Result) string {
+	if result.AllBranches {
+		return "all branches"
+	}
+	return "branch: " + result.Branch
+}
+
+func writeTable(writer io.Writer, entries []entry, project string, result listserverruns.Result) error {
+	scope := scopeOf(result)
 	if len(entries) == 0 {
-		if _, err := fmt.Fprintf(writer, "No analysis history found for project %s.", project); err != nil {
+		if _, err := fmt.Fprintf(writer, "No analysis history found for project %s (%s).", project, scope); err != nil {
 			return err
 		}
-		if branch != "" {
-			if _, err := fmt.Fprintf(writer, " (branch: %s)", branch); err != nil {
-				return err
-			}
+		hint := " Run `gavel judge --server` to start collecting data."
+		if !result.AllBranches {
+			hint = " Use --all-branches to see the runs of other branches, or run `gavel judge --server` on this one."
 		}
-		if _, err := fmt.Fprintln(writer, " Run `gavel judge --server` to start collecting data."); err != nil {
+		if _, err := fmt.Fprintln(writer, hint); err != nil {
 			return err
 		}
 		return nil
 	}
 
-	header := fmt.Sprintf("# Trends — %s (last %d runs", project, len(entries))
-	if branch != "" {
-		header += fmt.Sprintf(", branch: %s", branch)
-	}
-	header += ")\n\n"
+	header := fmt.Sprintf("# Trends — %s (last %d runs, %s)\n\n", project, len(entries), scope)
 	if _, err := fmt.Fprint(writer, header); err != nil {
 		return err
 	}
 
-	if _, err := fmt.Fprintln(writer, "Commit   | Coverage | Findings | New | Fixed | Verdict | When"); err != nil {
+	columns := newColumns(entries, result.AllBranches)
+	if _, err := fmt.Fprintln(writer, columns.header()); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(writer, "---------|----------|----------|-----|-------|---------|-----"); err != nil {
+	if _, err := fmt.Fprintln(writer, columns.separator()); err != nil {
 		return err
 	}
 	for _, entry := range entries {
@@ -160,9 +166,7 @@ func writeTable(writer io.Writer, entries []entry, project, branch string) error
 		if len(sha) > shortSHALength {
 			sha = sha[:shortSHALength]
 		}
-		if _, err := fmt.Fprintf(writer, "%-8s | %8s | %8d | %3d | %5d | %-7s | %s\n",
-			sha, cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings,
-			entry.VerdictOutcome, timeAgo(entry.CreatedAt)); err != nil {
+		if _, err := fmt.Fprintln(writer, columns.row(sha, entry, cov)); err != nil {
 			return err
 		}
 	}
@@ -171,6 +175,42 @@ func writeTable(writer io.Writer, entries []entry, project, branch string) error
 		return err
 	}
 	return writeSummary(writer, entries)
+}
+
+type columns struct {
+	branchWidth int
+	withBranch  bool
+}
+
+func newColumns(entries []entry, withBranch bool) columns {
+	width := len("Branch")
+	for _, entry := range entries {
+		width = max(width, len(entry.Branch))
+	}
+	return columns{branchWidth: width, withBranch: withBranch}
+}
+
+func (c columns) header() string {
+	if c.withBranch {
+		return fmt.Sprintf("Commit   | %-*s | Coverage | Findings | New | Fixed | Verdict | When", c.branchWidth, "Branch")
+	}
+	return "Commit   | Coverage | Findings | New | Fixed | Verdict | When"
+}
+
+func (c columns) separator() string {
+	if c.withBranch {
+		return "---------|-" + strings.Repeat("-", c.branchWidth) + "-|----------|----------|-----|-------|---------|-----"
+	}
+	return "---------|----------|----------|-----|-------|---------|-----"
+}
+
+func (c columns) row(sha string, entry entry, cov string) string {
+	rest := fmt.Sprintf("%8s | %8d | %3d | %5d | %-7s | %s",
+		cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings, entry.VerdictOutcome, timeAgo(entry.CreatedAt))
+	if c.withBranch {
+		return fmt.Sprintf("%-8s | %-*s | %s", sha, c.branchWidth, entry.Branch, rest)
+	}
+	return fmt.Sprintf("%-8s | %s", sha, rest)
 }
 
 func writeSummary(writer io.Writer, entries []entry) error {

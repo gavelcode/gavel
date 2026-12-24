@@ -190,7 +190,39 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
-	assert.Error(t, err)
+	require.ErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+}
+
+func TestFetchBaseline_AnythingElseIsNotAMissingBaseline(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(status)
+			}))
+			defer testSrv.Close()
+			apiClient, err := gavelserver.New(testSrv.URL, "tok")
+			require.NoError(t, err)
+
+			_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+			assert.Contains(t, err.Error(), fmt.Sprintf("status %d", status))
+		})
+	}
+}
+
+func TestFetchBaseline_UnreachableServerIsNotAMissingBaseline(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	url := testSrv.URL
+	testSrv.Close()
+	apiClient, err := gavelserver.New(url, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
 }
 
 func TestFilePleading_Posts(t *testing.T) {
@@ -455,7 +487,7 @@ func TestListRuns_ReturnsHistory(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	entries, err := apiClient.ListRuns(context.Background(), "core", 10)
+	entries, err := apiClient.ListRuns(context.Background(), "core", "", 10)
 
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
@@ -485,7 +517,7 @@ func TestListRuns_EmptyList(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	entries, err := apiClient.ListRuns(context.Background(), "core", 10)
+	entries, err := apiClient.ListRuns(context.Background(), "core", "", 10)
 
 	require.NoError(t, err)
 	assert.Empty(t, entries)
@@ -501,7 +533,7 @@ func TestListRuns_NotFound(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "nonexistent", 10)
+	_, err = apiClient.ListRuns(context.Background(), "nonexistent", "", 10)
 
 	assert.Error(t, err)
 }
@@ -515,7 +547,7 @@ func TestListRuns_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "test-token")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 10)
 
 	require.ErrorIs(t, err, listserverruns.ErrForbidden)
 	assert.Contains(t, err.Error(), "missing scope: read")
@@ -532,10 +564,81 @@ func TestListRuns_SendsTheLimit(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "core", 5)
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 5)
 
 	require.NoError(t, err)
 	assert.Equal(t, "5", gotLimit)
+}
+
+func TestListRuns_AsksOnlyForTheBranchItWasGiven(t *testing.T) {
+	var query url.Values
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": nil}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", "release/1.0", 5)
+
+	require.NoError(t, err)
+	assert.Equal(t, "release/1.0", query.Get("branch"))
+}
+
+func TestListRuns_AsksForEveryBranchWhenNoneIsGiven(t *testing.T) {
+	var query url.Values
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": nil}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 5)
+
+	require.NoError(t, err)
+	assert.False(t, query.Has("branch"))
+}
+
+func TestDefaultBranch_IsTheOneTheServerHasForTheProject(t *testing.T) {
+	srv := jsonServer(t, func(req *http.Request, _ map[string]any) (int, any) {
+		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)
+		return http.StatusOK, projectPayload("00000000-0000-0000-0000-000000000001", "master")
+	})
+	defer srv.Close()
+
+	branch, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+	require.NoError(t, err)
+	assert.Equal(t, "master", branch)
+}
+
+func TestDefaultBranch_AForbiddenAnswerIsTheForbiddenFailure(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusForbidden, map[string]any{"title": "no"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+	require.ErrorIs(t, err, listserverruns.ErrForbidden)
+}
+
+func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusNotFound, map[string]any{"title": "not found"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing")
+	assert.Contains(t, err.Error(), "404")
 }
 
 func TestListRuns_ServerError(t *testing.T) {
@@ -546,7 +649,7 @@ func TestListRuns_ServerError(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 10)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list project casefiles: status 500")
@@ -559,7 +662,7 @@ func TestListRuns_AnUnreachableServerKeepsTheURLError(t *testing.T) {
 	apiClient, err := gavelserver.New(address, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "core", 10)
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 10)
 
 	var urlErr *url.Error
 	require.ErrorAs(t, err, &urlErr)
@@ -1135,7 +1238,7 @@ func TestListRuns_FollowsTheCursorUntilItHasAsManyRunsAsAsked(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 450)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 450)
 
 	require.NoError(t, err)
 	require.Len(t, runs, 450)
@@ -1157,7 +1260,7 @@ func TestListRuns_AskingForAFullPageIsOneRequest(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 200)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 200)
 
 	require.NoError(t, err)
 	assert.Len(t, runs, 200)
@@ -1171,7 +1274,7 @@ func TestListRuns_StopsWhenTheServerHasNoMoreRuns(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 500)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 500)
 
 	require.NoError(t, err)
 	assert.Len(t, runs, 230)
@@ -1196,7 +1299,7 @@ func TestListRuns_StopsWhenTheServerRepeatsACursor(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 1000)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 1000)
 
 	require.NoError(t, err)
 	assert.Len(t, runs, 2)
@@ -1214,7 +1317,7 @@ func TestListRuns_StopsWhenAnEmptyPageComesWithACursor(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 1000)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 1000)
 
 	require.NoError(t, err)
 	assert.Empty(t, runs)
@@ -1233,7 +1336,7 @@ func TestListRuns_ReturnsNoMoreThanAskedWhenTheServerAnswersMore(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	runs, err := apiClient.ListRuns(context.Background(), "core", 5)
+	runs, err := apiClient.ListRuns(context.Background(), "core", "", 5)
 
 	require.NoError(t, err)
 	assert.Len(t, runs, 5)
@@ -1255,7 +1358,7 @@ func TestListRuns_AFailureOnALaterPageIsReported(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.ListRuns(context.Background(), "core", 450)
+	_, err = apiClient.ListRuns(context.Background(), "core", "", 450)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "status 500")

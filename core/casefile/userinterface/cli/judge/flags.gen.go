@@ -13,7 +13,6 @@ type Options struct {
 	Branch string
 	CommitSHA string
 	Config string
-	Gavelspace string
 	JSONOutput bool
 	NoBaselineUpdate bool
 	OutputLCOV string
@@ -21,6 +20,7 @@ type Options struct {
 	PRAuthor string
 	PRBranch string
 	PRNumber int
+	PRTarget string
 	PRTitle string
 	Project string
 	RequireSubmit bool
@@ -35,14 +35,14 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch name. Auto-detected from git if not provided.")
 	cmd.Flags().StringVar(&opts.CommitSHA, "commit", "", "Commit SHA. Auto-detected from git if not provided.")
 	cmd.Flags().StringVar(&opts.Config, "config", "", "Path to gavel.yaml. Resolution order: flag value, .gavel/gavel.yaml, gavel.yaml, then defaults to .gavel/gavel.yaml.")
-	cmd.Flags().StringVar(&opts.Gavelspace, "gavelspace", "", "Associate analysis with a gavelspace (multi-repo group).")
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")
 	cmd.Flags().BoolVar(&opts.NoBaselineUpdate, "no-baseline-update", false, "Evaluate the delta but do not persist any baseline changes. The run is judged locally and is not sent to the server. Used by read-only tooling; the normal gate still updates the baseline.")
 	cmd.Flags().StringVar(&opts.OutputLCOV, "output-lcov", "", "Write the merged LCOV coverage report to the specified file path.")
 	cmd.Flags().StringVar(&opts.OutputSARIF, "output-sarif", "", "Write merged SARIF 2.1.0 report to the specified file path.")
 	cmd.Flags().StringVar(&opts.PRAuthor, "pr-author", "", "Pull request author.")
-	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch.")
+	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch. Defaults to the branch of the run.")
 	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number. Creates or updates PR record on server.")
+	cmd.Flags().StringVar(&opts.PRTarget, "pr-target", "", "Branch the pull request merges into. Defaults to the default branch of the project.")
 	cmd.Flags().StringVar(&opts.PRTitle, "pr-title", "", "Pull request title.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config.")
 	cmd.Flags().BoolVar(&opts.RequireSubmit, "require-submit", false, "Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.")

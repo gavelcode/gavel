@@ -3,23 +3,64 @@ package listserverruns
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 )
 
 type Handler struct {
 	finder Finder
+	keys   ProjectKeys
+	log    *slog.Logger
 }
 
-func NewHandler(finder Finder) *Handler {
+type HandlerOption func(*Handler)
+
+func WithLogger(log *slog.Logger) HandlerOption {
+	return func(h *Handler) { h.log = log }
+}
+
+func NewHandler(finder Finder, keys ProjectKeys, opts ...HandlerOption) *Handler {
 	if finder == nil {
 		panic("listserverruns: finder must not be nil")
 	}
-	return &Handler{finder: finder}
+	if keys == nil {
+		panic("listserverruns: project keys must not be nil")
+	}
+	handler := &Handler{finder: finder, keys: keys, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, opt := range opts {
+		opt(handler)
+	}
+	return handler
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	runs, err := h.finder.ListRuns(ctx, query.Project(), query.Limit())
+	project := h.keyOf(ctx, query.Project())
+	branch := query.Branch()
+	if branch == "" && !query.AllBranches() {
+		defaultBranch, err := h.finder.DefaultBranch(ctx, project)
+		if err != nil {
+			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, err)
+		}
+		if defaultBranch == "" {
+			return Result{}, fmt.Errorf("the server has no default branch for project %s: ask for a branch with --branch or for every branch with --all-branches", project)
+		}
+		branch = defaultBranch
+	}
+	runs, err := h.finder.ListRuns(ctx, project, branch, query.Limit())
 	if err != nil {
 		return Result{}, fmt.Errorf("list runs: %w", err)
 	}
-	return Result{Runs: runs}, nil
+	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs}, nil
+}
+
+func (h *Handler) keyOf(ctx context.Context, project string) string {
+	key, found, err := h.keys.KeyOf(ctx, project)
+	if err != nil {
+		h.log.DebugContext(ctx, "gavel.yaml not read, the project is taken as the key", "project", project, "error", err)
+		return project
+	}
+	if !found {
+		return project
+	}
+	return key
 }

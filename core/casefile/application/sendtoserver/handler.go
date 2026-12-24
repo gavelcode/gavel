@@ -59,7 +59,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	h.uploadSources(ctx, cmd)
-	result := h.filePleading(ctx, cmd)
+	result := h.filePleading(ctx, cmd, project)
 	result.Judgement = judgement
 	result.GateAdopted = adopted
 	if wanted := cmd.DefaultBranch(); wanted != "" && project.DefaultBranch != wanted {
@@ -145,7 +145,7 @@ func (h *Handler) uploadSources(ctx context.Context, cmd Command) {
 	}
 }
 
-func (h *Handler) filePleading(ctx context.Context, cmd Command) Result {
+func (h *Handler) filePleading(ctx context.Context, cmd Command, project ProjectInfo) Result {
 	pleading, ok := cmd.Pleading()
 	if !ok {
 		return Result{}
@@ -156,8 +156,18 @@ func (h *Handler) filePleading(ctx context.Context, cmd Command) Result {
 		Title:        pleading.Title,
 		Petitioner:   pleading.Petitioner,
 		SourceBranch: pleading.SourceBranch,
-		TargetBranch: cmd.Branch(),
+		TargetBranch: targetBranchOf(pleading, cmd, project),
 		CommitSHA:    cmd.CommitSHA(),
 	})
 	return Result{PleadingFailure: err}
+}
+
+func targetBranchOf(pleading Pleading, cmd Command, project ProjectInfo) string {
+	if pleading.TargetBranch != "" {
+		return pleading.TargetBranch
+	}
+	if cmd.DefaultBranch() != "" {
+		return cmd.DefaultBranch()
+	}
+	return project.DefaultBranch
 }

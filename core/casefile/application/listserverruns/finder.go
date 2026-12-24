@@ -17,5 +17,10 @@ type RunView struct {
 }
 
 type Finder interface {
-	ListRuns(ctx context.Context, project string, limit int) ([]RunView, error)
+	ListRuns(ctx context.Context, project, branch string, limit int) ([]RunView, error)
+	DefaultBranch(ctx context.Context, project string) (string, error)
+}
+
+type ProjectKeys interface {
+	KeyOf(ctx context.Context, name string) (key string, found bool, err error)
 }

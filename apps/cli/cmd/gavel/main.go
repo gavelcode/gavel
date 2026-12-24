@@ -62,12 +62,14 @@ func connectServer(serverURL, token string) (judge.RemoteServer, error) {
 	return client, nil
 }
 
-func connectRuns(serverURL, token string) (*listserverruns.Handler, error) {
-	client, err := gavelserver.New(serverURL, token)
-	if err != nil {
-		return nil, fmt.Errorf("connect to Gavel server: %w", err)
+func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serverURL, token string) (*listserverruns.Handler, error) {
+	return func(serverURL, token string) (*listserverruns.Handler, error) {
+		client, err := gavelserver.New(serverURL, token)
+		if err != nil {
+			return nil, fmt.Errorf("connect to Gavel server: %w", err)
+		}
+		return listserverruns.NewHandler(client, keys, listserverruns.WithLogger(logger)), nil
 	}
-	return listserverruns.NewHandler(client), nil
 }
 
 func main() {
@@ -159,7 +161,7 @@ func main() {
 		WatchTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		SourceReader:        sourcefiles.NewReader(),
-		RunsConnector:       connectRuns,
+		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
 		ChecksPublisher:     github.NewChecksPublisher,
 	}
 

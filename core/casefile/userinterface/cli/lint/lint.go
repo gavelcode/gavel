@@ -48,7 +48,6 @@ func toRunOptions(opts Options) judge.RunOptions {
 			Branch:           opts.Branch,
 			CommitSHA:        opts.CommitSHA,
 			Config:           opts.Config,
-			Gavelspace:       opts.Gavelspace,
 			JSONOutput:       opts.JSONOutput,
 			NoBaselineUpdate: opts.NoBaselineUpdate,
 			OutputSARIF:      opts.OutputSARIF,

@@ -75,9 +75,6 @@ x-analysis-flags: &analysis_flags
     type: string
     field: OutputSARIF
     description: Write merged SARIF 2.1.0 report to the specified file path.
-  gavelspace:
-    type: string
-    description: Associate analysis with a gavelspace (multi-repo group).
 
 commands:
   judge:
@@ -128,7 +125,10 @@ commands:
         description: Pull request author.
       pr-branch:
         type: string
-        description: Pull request source branch.
+        description: Pull request source branch. Defaults to the branch of the run.
+      pr-target:
+        type: string
+        description: Branch the pull request merges into. Defaults to the default branch of the project.
 
     constraints:
       - type: implies
@@ -139,7 +139,7 @@ commands:
         requires: [server, token]
       - type: group
         name: pr-metadata
-        flags: [pr-title, pr-author, pr-branch]
+        flags: [pr-title, pr-author, pr-branch, pr-target]
         description: PR metadata flags; only meaningful when pr-number is set.
 
     exit_codes: &judge_exit_codes
@@ -546,20 +546,27 @@ commands:
     examples:
       - command: gavel trends --project=core
         description: Show last 10 analysis runs for the core project
-      - command: gavel trends --project=core --limit=20 --branch=main
-        description: Show last 20 runs filtered to main branch
+      - command: gavel trends --project=core --limit=20 --branch=release
+        description: Show last 20 runs of the release branch
+      - command: gavel trends --project=core --all-branches
+        description: Show last 10 runs of every branch
 
     flags:
       project:
         type: string
-        description: Project name (required).
+        description: Project name as gavel.yaml declares it, or its key (required).
       limit:
         type: int
         default: 10
         description: Number of recent analysis runs to show. Defaults to 10.
       branch:
         type: string
-        description: Filter trends to a specific branch.
+        description: Branch to show. Defaults to the default branch of the project on the server.
+      all-branches:
+        type: bool
+        field: AllBranches
+        default: false
+        description: Show the runs of every branch. Not together with --branch.
       json:
         type: bool
         field: JSONOutput

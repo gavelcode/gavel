@@ -90,6 +90,7 @@ Pass PR metadata to associate the analysis with a pull request:
 gavel judge --json \
   --pr-number $PR_NUMBER \
   --pr-branch $BRANCH \
+  --pr-target $TARGET_BRANCH \
   --pr-author $AUTHOR \
   --pr-title "$TITLE"
 ```

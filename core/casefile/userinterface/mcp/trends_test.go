@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,7 @@ func TestFormatTrendsOutput_WithData(t *testing.T) {
 		{"commit_sha":"ghi9012","branch":"main","coverage_percent":92.1,"total_findings":45,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-12T10:00:00Z"}
 	]`
 
-	result, err := formatTrendsOutput([]byte(input), "core")
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "core")
@@ -26,7 +27,7 @@ func TestFormatTrendsOutput_WithData(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_EmptyData(t *testing.T) {
-	result, err := formatTrendsOutput([]byte("[]"), "core")
+	result, err := formatTrendsOutput([]byte("[]"), "core", trendScope{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "No analysis history")
@@ -39,7 +40,7 @@ func TestFormatTrendsOutput_ComputesCoverageTrend(t *testing.T) {
 		{"commit_sha":"b","branch":"main","coverage_percent":90.0,"total_findings":15,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-13T10:00:00Z"}
 	]`
 
-	result, err := formatTrendsOutput([]byte(input), "core")
+	result, err := formatTrendsOutput([]byte(input), "core", trendScope{})
 
 	require.NoError(t, err)
 	assert.Contains(t, result, "+5.0%")
@@ -47,7 +48,83 @@ func TestFormatTrendsOutput_ComputesCoverageTrend(t *testing.T) {
 }
 
 func TestFormatTrendsOutput_InvalidJSON(t *testing.T) {
-	_, err := formatTrendsOutput([]byte("not json"), "core")
+	_, err := formatTrendsOutput([]byte("not json"), "core", trendScope{})
 
 	assert.Error(t, err)
+}
+
+const twoBranchRuns = `[
+	{"commit_sha":"aaa1111","branch":"main","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"},
+	{"commit_sha":"bbb2222","branch":"feature/long-branch-name","total_findings":2,"new_findings":1,"resolved_findings":0,"verdict_outcome":"fail","created_at":"2026-06-13T10:00:00Z"}
+]`
+
+func TestFormatTrendsOutput_NamesTheBranchItWasAskedFor(t *testing.T) {
+	result, err := formatTrendsOutput([]byte(twoBranchRuns), "core", trendScope{Branch: "release"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Trends — core (last 2 runs, branch: release)")
+	assert.NotContains(t, result, "Branch ")
+}
+
+func TestFormatTrendsOutput_NamesTheBranchOfTheRunsWhenNoneWasAsked(t *testing.T) {
+	data := `[{"commit_sha":"a","branch":"trunk","total_findings":1,"new_findings":0,"resolved_findings":0,"verdict_outcome":"pass","created_at":"2026-06-14T10:00:00Z"}]`
+
+	result, err := formatTrendsOutput([]byte(data), "core", trendScope{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Trends — core (last 1 runs, branch: trunk)")
+}
+
+func TestFormatTrendsOutput_AllBranchesHasABranchColumn(t *testing.T) {
+	result, err := formatTrendsOutput([]byte(twoBranchRuns), "core", trendScope{AllBranches: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Trends — core (last 2 runs, all branches)")
+	assert.Contains(t, result, "Commit   | Branch")
+	assert.Contains(t, result, "feature/long-branch-name")
+}
+
+func TestFormatTrendsOutput_EmptyHistoryNamesTheBranch(t *testing.T) {
+	onBranch, err := formatTrendsOutput([]byte("[]"), "core", trendScope{Branch: "release"})
+	require.NoError(t, err)
+	onAll, err := formatTrendsOutput([]byte("[]"), "core", trendScope{AllBranches: true})
+	require.NoError(t, err)
+	onDefault, err := formatTrendsOutput([]byte("[]"), "core", trendScope{})
+	require.NoError(t, err)
+
+	assert.Contains(t, onBranch, "(branch: release)")
+	assert.Contains(t, onAll, "(all branches)")
+	assert.Contains(t, onDefault, "(branch: the default branch)")
+}
+
+func TestFormatTrendsOutput_EmptyHistoryOfABranchPointsToAllBranches(t *testing.T) {
+	result, err := formatTrendsOutput([]byte("[]"), "core", trendScope{Branch: "release"})
+	require.NoError(t, err)
+	all, err := formatTrendsOutput([]byte("[]"), "core", trendScope{AllBranches: true})
+	require.NoError(t, err)
+
+	assert.Contains(t, result, "Use all_branches to see the runs of other branches, or run `gavel judge --server` on this one.")
+	assert.NotContains(t, all, "all_branches")
+	assert.Contains(t, all, "Run `gavel judge --server` to start collecting data.")
+}
+
+func TestRunTrends_AsksForEveryBranchWhenToldTo(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, twoBranchRuns)
+
+	result, err := runTrends(context.Background(), cli, TrendsInput{Project: "core", AllBranches: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, args(), "--all-branches")
+	assert.NotContains(t, args(), "--branch")
+	assert.Contains(t, result, "all branches")
+}
+
+func TestRunTrends_WithoutBranchChoiceAsksForNeitherFlag(t *testing.T) {
+	cli, args := fakeCLICapturingArgs(t, `[]`)
+
+	_, err := runTrends(context.Background(), cli, TrendsInput{Project: "core"})
+
+	require.NoError(t, err)
+	assert.NotContains(t, args(), "--branch")
+	assert.NotContains(t, args(), "--all-branches")
 }

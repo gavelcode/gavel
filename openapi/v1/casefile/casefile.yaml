@@ -6,8 +6,17 @@ paths:
       - $ref: '../shared/common.yaml#/components/parameters/Cursor'
     get:
       summary: List casefiles for a project
+      description: |
+        `branch` keeps only the case files of that branch; without it, or
+        blank, every branch is listed.
       operationId: listProjectCaseFiles
       tags: [casefiles]
+      parameters:
+        - name: branch
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: Casefiles, sorted by `started_at` desc.

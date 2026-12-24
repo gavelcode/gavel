@@ -141,7 +141,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	defer cancel()
 	writer := cmd.OutOrStdout()
 
-	workspace, view, err := setupWorkspace(ctx, writer, &opts.Options, deps)
+	workspace, view, err := setupWorkspace(ctx, writer, opts.Options, deps)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,10 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	if !opts.Absolute {
-		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil))
+		blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL)
+		if err != nil {
+			return err
+		}
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {
 				return err
@@ -235,7 +238,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	return nil
 }
 
-func setupWorkspace(ctx context.Context, writer io.Writer, opts *Options, deps deps) (string, declaredworkspace.Workspace, error) {
+func setupWorkspace(ctx context.Context, writer io.Writer, opts Options, deps deps) (string, declaredworkspace.Workspace, error) {
 	workspace, err := deps.resolveWorkspace()
 	if err != nil {
 		return "", declaredworkspace.Workspace{}, err
@@ -252,9 +255,6 @@ func setupWorkspace(ctx context.Context, writer io.Writer, opts *Options, deps d
 	view, err := deps.registrar.Register(ctx, configPath, workspace, opts.Project)
 	if err != nil {
 		return "", declaredworkspace.Workspace{}, fmt.Errorf("load config: %w", err)
-	}
-	if opts.Gavelspace == "" && view.Gavelspace != "" {
-		opts.Gavelspace = view.Gavelspace
 	}
 
 	deps.log.Debug("loaded projects", "count", len(view.Projects))
@@ -535,7 +535,7 @@ func runProject(
 		PRTitle:          opts.PRTitle,
 		PRAuthor:         opts.PRAuthor,
 		PRBranch:         opts.PRBranch,
-		Gavelspace:       opts.Gavelspace,
+		PRTarget:         opts.PRTarget,
 		TargetPattern:    project.TargetPattern,
 		Workspace:        workspace,
 		ServerURL:        opts.ServerURL,

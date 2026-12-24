@@ -85,7 +85,7 @@ func TestNewCommand_ForwardsTheSharedFlags(t *testing.T) {
 		"--config=cfg.yaml", "--commit=abc", "--branch=feat", "--json", "--timeout=5m",
 		"--project=core", "--summary", "--absolute", "--no-baseline-update",
 		"--server=https://gavel.example.com", "--token=secret",
-		"--output-sarif=out.sarif", "--gavelspace=space",
+		"--output-sarif=out.sarif",
 	))
 
 	require.Len(t, runner.calls, 1)
@@ -102,7 +102,12 @@ func TestNewCommand_ForwardsTheSharedFlags(t *testing.T) {
 	assert.Equal(t, "https://gavel.example.com", got.ServerURL)
 	assert.Equal(t, "secret", got.ServerToken)
 	assert.Equal(t, "out.sarif", got.OutputSARIF)
-	assert.Equal(t, "space", got.Gavelspace)
+}
+
+func TestNewCommand_HasNoGavelspaceFlag(t *testing.T) {
+	cmd := lint.NewCommand(&recordingRunner{})
+
+	assert.Nil(t, cmd.Flags().Lookup("gavelspace"))
 }
 
 func TestNewCommand_HasNoQuickFlag(t *testing.T) {

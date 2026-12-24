@@ -87,6 +87,11 @@
 - **Fixed: a pull request filed by `gavel judge` merges into the default
   branch, not into its own branch.** New `--pr-target` names another one;
   an empty `--pr-branch` is the branch of the run.
+- **Fixed: `gavel lint`, `--target-file` and `--no-baseline-update` with a
+  server compare only against the server's baseline.** They fell back to
+  `.gavel/baseline/`. A server without baseline for the project means no
+  baseline; a server that cannot be read fails the command. A `404` is no
+  longer logged as a warning.
 
 ### Server
 

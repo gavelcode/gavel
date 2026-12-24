@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -16,9 +17,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-const localTenantID = "11111111-1111-1111-1111-111111111111"
+const (
+	localTenantID = "11111111-1111-1111-1111-111111111111"
+	coreProjectID = "33333333-3333-3333-3333-333333333333"
+)
 
 var errHelper = errors.New("helper error")
 
@@ -211,7 +217,8 @@ func helperDeps() deps {
 func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 	dependencies := helperDeps()
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, nil, false)
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, nil, false, "")
+	require.NoError(t, err)
 
 	assert.Empty(t, result.Baselines)
 }
@@ -222,7 +229,8 @@ func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	require.NoError(t, err)
 
 	require.Len(t, result.Baselines, 1)
 	assert.Equal(t, "core", result.Baselines[0].ProjectName)
@@ -247,7 +255,8 @@ func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "my-service", Name: "My Service", DefaultBranch: "main"},
 	}
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{"my-service@main"}, server.fetched)
 	require.Len(t, result.Baselines, 1)
@@ -262,7 +271,8 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
-	result := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false)
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
+	require.NoError(t, err)
 
 	require.Len(t, result.Baselines, 1)
 	assert.Equal(t, []string{"core@main"}, server.fetched)
@@ -282,4 +292,75 @@ func TestBridgeSpecsMapsProjectBridgesToCollectSpecs(t *testing.T) {
 	assert.Equal(t, "//t:s.bzl%s", specs[0].Aspect)
 	assert.Equal(t, ".shellcheck.sarif", specs[0].SARIFSuffix)
 	assert.Equal(t, []string{"--f"}, specs[0].BuildFlags)
+}
+
+type scriptedServer struct {
+	sendtoserver.Server
+	remote *preparebaseline.RemoteBaseline
+	err    error
+}
+
+func (s *scriptedServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+	return s.remote, s.err
+}
+
+func seededLocalBaseline(t *testing.T) deps {
+	t.Helper()
+	dependencies := helperDeps()
+	tenantID, err := tenant.ParseTenantID(localTenantID)
+	require.NoError(t, err)
+	projectID, err := projectvo.ParseProjectID(coreProjectID)
+	require.NoError(t, err)
+	casefiletest.SeedBaseline(t, dependencies.baselines, tenantID, projectID, "main", casefiletest.Standing([]string{"fp-local"}, nil))
+	return dependencies
+}
+
+func coreProjects() []declaredworkspace.Project {
+	return []declaredworkspace.Project{{ID: coreProjectID, Key: "core", Name: "core", DefaultBranch: "main"}}
+}
+
+func TestPrepareBaselines_ALocalRunWithAServerNeverComparesAgainstTheLocalBaselineWhenTheServerHasNone(t *testing.T) {
+	dependencies := seededLocalBaseline(t)
+	dependencies.server = &scriptedServer{err: fmt.Errorf("status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)}
+
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "https://gavel.example.com")
+
+	require.NoError(t, err)
+	require.Len(t, result.Baselines, 1)
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.Empty(t, result.Baselines[0].Source)
+}
+
+func TestPrepareBaselines_ALocalRunWithAServerFailsNamingServerAndProjectWhenTheBaselineCannotBeRead(t *testing.T) {
+	dependencies := seededLocalBaseline(t)
+	cause := errors.New("status 503")
+	dependencies.server = &scriptedServer{err: cause}
+
+	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "https://gavel.example.com")
+
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "https://gavel.example.com")
+	assert.Contains(t, err.Error(), "core")
+	assert.Contains(t, err.Error(), ".gavel/baseline")
+	assert.Contains(t, err.Error(), "GAVEL_SERVER_URL")
+}
+
+func TestPrepareBaselines_ARunJudgedByTheServerOnlyWarnsWhenTheBaselineCannotBeRead(t *testing.T) {
+	dependencies := seededLocalBaseline(t)
+	dependencies.server = &scriptedServer{err: errors.New("status 503")}
+
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), true, "https://gavel.example.com")
+
+	require.NoError(t, err)
+	assert.False(t, result.Baselines[0].HasPrevious)
+}
+
+func TestPrepareBaselines_WithoutAServerTheLocalBaselineStillCounts(t *testing.T) {
+	dependencies := seededLocalBaseline(t)
+
+	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "")
+
+	require.NoError(t, err)
+	assert.True(t, result.Baselines[0].HasPrevious)
+	assert.Equal(t, "local", result.Baselines[0].Source)
 }

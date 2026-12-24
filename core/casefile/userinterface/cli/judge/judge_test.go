@@ -1733,6 +1733,7 @@ type judgingServer struct {
 	judgement sendtoserver.Judgement
 	hasGate   bool
 	failAt    error
+	baseline  error
 	adopted   []sendtoserver.Gate
 	opened    []string
 	asked     []string
@@ -1766,6 +1767,9 @@ func (s *judgingServer) UploadSource(context.Context, string, string, []sendtose
 }
 
 func (s *judgingServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+	if s.baseline != nil {
+		return nil, s.baseline
+	}
 	return &preparebaseline.RemoteBaseline{}, nil
 }
 
@@ -1980,7 +1984,7 @@ func TestRun_ADelegatedRunNeverComparesAgainstTheLocalBaseline(t *testing.T) {
 	assert.NotContains(t, out.String(), "baseline (local)")
 }
 
-func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigured(t *testing.T) {
+func TestRun_ALocalRunNeverComparesAgainstTheLocalBaselineWhenAServerIsConfigured(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 	proj := newProject(t, "core", "//core/...")
 	seed := func(dependencies *deps) {
@@ -1991,7 +1995,31 @@ func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigur
 	_, err := runDelegatedSeeded(t, server, proj, seed, &out, &out, "--no-baseline-update")
 
 	require.NoError(t, err)
-	assert.Contains(t, out.String(), "baseline (local)")
+	assert.Contains(t, out.String(), "no previous baseline")
+	assert.NotContains(t, out.String(), "baseline (local)")
+}
+
+func TestRun_ALocalRunFailsWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) {
+	server := &judgingServer{hasGate: true, baseline: errors.New("fetch baseline: status 503")}
+	proj := newProject(t, "core", "//core/...")
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, nil, &out, &out, "--no-baseline-update")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "http://gavel.example.com")
+	assert.Contains(t, err.Error(), "core")
+	assert.Contains(t, err.Error(), ".gavel/baseline")
+}
+
+func TestRun_ARunJudgedByTheServerGoesOnWhenItsBaselineCannotBeRead(t *testing.T) {
+	server := &judgingServer{hasGate: true, baseline: errors.New("fetch baseline: status 503"), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProject(t, "core", "//core/...")
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, nil, &out, &out)
+
+	require.NoError(t, err)
 }
 
 type capturingCoverage struct {

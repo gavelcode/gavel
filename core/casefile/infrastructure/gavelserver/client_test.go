@@ -190,7 +190,39 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
-	assert.Error(t, err)
+	require.ErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+}
+
+func TestFetchBaseline_AnythingElseIsNotAMissingBaseline(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(status)
+			}))
+			defer testSrv.Close()
+			apiClient, err := gavelserver.New(testSrv.URL, "tok")
+			require.NoError(t, err)
+
+			_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+
+			require.Error(t, err)
+			require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
+			assert.Contains(t, err.Error(), fmt.Sprintf("status %d", status))
+		})
+	}
+}
+
+func TestFetchBaseline_UnreachableServerIsNotAMissingBaseline(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	url := testSrv.URL
+	testSrv.Close()
+	apiClient, err := gavelserver.New(url, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
 }
 
 func TestFilePleading_Posts(t *testing.T) {

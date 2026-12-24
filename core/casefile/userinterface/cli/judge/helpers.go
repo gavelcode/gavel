@@ -80,7 +80,7 @@ func resolveConfigPath(explicit, workspace string) string {
 	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }
 
-func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []declaredworkspace.Project, delegated bool) preparebaseline.Result {
+func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []declaredworkspace.Project, delegated bool, serverURL string) (preparebaseline.Result, error) {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
 	for _, p := range projects {
 		inputs = append(inputs, preparebaseline.ProjectInput{ID: p.ID, Key: p.Key, Name: p.Name, DefaultBranch: p.DefaultBranch})
@@ -88,25 +88,28 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 	cmd, err := preparebaseline.NewCommand(tenantID, inputs)
 	if err != nil {
 		deps.log.WarnContext(ctx, "baseline preparation refused", "error", err)
-		return preparebaseline.Result{}
+		return preparebaseline.Result{}, nil
 	}
 
 	var opts []preparebaseline.HandlerOption
 	opts = append(opts, preparebaseline.WithBaselineLogger(deps.log))
 	if deps.server != nil {
-		opts = append(opts, preparebaseline.WithFetcher(deps.server))
-		if delegated {
-			opts = append(opts, preparebaseline.WithOnlyTheServerBaseline())
+		opts = append(opts, preparebaseline.WithFetcher(deps.server), preparebaseline.WithOnlyTheServerBaseline())
+		if !delegated {
+			opts = append(opts, preparebaseline.WithFailWhenTheServerBaselineIsUnreadable())
 		}
 	}
 
 	handler := preparebaseline.NewHandler(deps.baselines, opts...)
 	result, err := handler.Execute(ctx, cmd)
+	if err != nil && deps.server != nil && !delegated {
+		return preparebaseline.Result{}, fmt.Errorf("the baseline on the server %s could not be read: %w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", serverURL, err)
+	}
 	if err != nil {
 		deps.log.Warn("baseline preparation failed", "error", err)
-		return preparebaseline.Result{}
+		return preparebaseline.Result{}, nil
 	}
-	return result
+	return result, nil
 }
 
 func printBaselineStatus(writer io.Writer, result preparebaseline.Result) error {

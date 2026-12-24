@@ -269,6 +269,9 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	if err != nil {
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}
+	if resp.StatusCode() == http.StatusNotFound {
+		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
+	}
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
 	}

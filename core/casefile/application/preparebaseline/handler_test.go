@@ -1,8 +1,10 @@
 package preparebaseline_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -451,4 +453,73 @@ func TestNewCommandRejectsAProjectWithoutKey(t *testing.T) {
 	_, err := preparebaseline.NewCommand(testTenant.String(), []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: " ", Name: "core", DefaultBranch: "main"}})
 
 	require.ErrorIs(t, err, preparebaseline.ErrInvalidCommand)
+}
+
+func debugLogger(logs *bytes.Buffer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+}
+
+func TestExecuteSaysAtDebugLevelThatTheServerHasNoBaseline(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	logs := &bytes.Buffer{}
+	fetcher := &fakeFetcher{}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithBaselineLogger(debugLogger(logs)))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.NotContains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "level=DEBUG")
+}
+
+func TestExecuteSaysAtDebugLevelThatTheServerBaselineHasNoPreviousRun(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	logs := &bytes.Buffer{}
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"core|main": {HasPrevious: false}}}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithBaselineLogger(debugLogger(logs)))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.NotContains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "level=DEBUG")
+}
+
+func TestExecuteWarnsAndGoesOnWhenTheServerBaselineCannotBeRead(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	logs := &bytes.Buffer{}
+	fetcher := &fakeFetcher{failures: map[string]error{"core|main": errors.New("status 503")}}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithBaselineLogger(debugLogger(logs)))
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.Contains(t, logs.String(), "level=WARN msg=\"server baseline unavailable\"")
+}
+
+func TestExecuteFailsNamingTheProjectWhenTheServerBaselineCannotBeReadAndTheRunNeedsIt(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, nil))
+	cause := errors.New("status 503")
+	fetcher := &fakeFetcher{failures: map[string]error{"core|main": cause}}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithFailWhenTheServerBaselineIsUnreadable())
+
+	_, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "core")
+}
+
+func TestExecuteDoesNotFailWhenTheServerHasNoBaselineAndTheRunNeedsIt(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithFailWhenTheServerBaselineIsUnreadable())
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.False(t, result.Baselines[0].HasPrevious)
 }

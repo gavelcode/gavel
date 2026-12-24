@@ -171,7 +171,10 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	if !opts.Absolute {
-		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil))
+		blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL)
+		if err != nil {
+			return err
+		}
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {
 				return err

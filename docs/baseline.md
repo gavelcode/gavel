@@ -128,4 +128,6 @@ A run with a server does not write `.gavel/baseline/`, never compares against
 it, and the server being unreachable fails the command instead of falling back
 to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
-nothing.
+nothing; with a server configured they compare against the server's baseline
+too, and a server that has none (no project, no run) means no baseline, as the
+first run on the server. Any other failure to read it fails the command.

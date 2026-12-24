@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -32,7 +33,7 @@ func insertProjectNamed(t *testing.T, testDB *dbpkg.DB, owner tenant.TenantID, k
 	return project
 }
 
-func severityEvidence(t *testing.T, severities ...finding.Severity) evidence.Evidence {
+func severityEvidence(t *testing.T, severities ...finding.Severity) casefileagg.Evidence {
 	t.Helper()
 	findings := make([]finding.Finding, 0, len(severities))
 	for index, severity := range severities {
@@ -44,7 +45,7 @@ func severityEvidence(t *testing.T, severities ...finding.Severity) evidence.Evi
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(t, err)
-	collected, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, time.Now().UTC())
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return collected
 }

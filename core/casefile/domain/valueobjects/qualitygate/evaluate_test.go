@@ -2,7 +2,6 @@ package qualitygate_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,26 +33,25 @@ func ruleOf(t *testing.T, subtype evidence.Subtype, strategy qualitygate.Strateg
 	return rule
 }
 
-func dossierOf(t *testing.T, evidences ...evidence.Evidence) dossier.Dossier {
+func dossierOf(t *testing.T, held ...evidence.Content) dossier.Dossier {
 	t.Helper()
-	made, err := dossier.Of(evidences)
+	made, err := dossier.Of(held)
 	require.NoError(t, err)
 	return made
 }
 
-func evidenceOf(t *testing.T, subtype evidence.Subtype, content evidence.Content) evidence.Evidence {
+func evidenceOf(t *testing.T, subtype evidence.Subtype, content evidence.Content) evidence.Content {
 	t.Helper()
-	made, err := evidence.NewEvidence(subtype, "tool", content, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	return made
+	require.Equal(t, subtype, content.Subtype())
+	return content
 }
 
-func codeQualityEvidence(t *testing.T, count int) evidence.Evidence {
+func codeQualityEvidence(t *testing.T, count int) evidence.Content {
 	t.Helper()
 	return evidenceOf(t, evidence.SubtypeCodeQuality, buildFindingsContent(t, buildFindings(t, count, finding.SeverityWarning)))
 }
 
-func coverageOf(t *testing.T, total, covered int) evidence.Evidence {
+func coverageOf(t *testing.T, total, covered int) evidence.Content {
 	t.Helper()
 	content, err := coverage.NewContent(total, covered, nil)
 	require.NoError(t, err)

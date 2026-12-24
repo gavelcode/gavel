@@ -6,6 +6,7 @@ go_library(
         "baseline_contract.go",
         "case_file_contract.go",
         "casefiletest.go",
+        "source.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/casefiletest",
     visibility = ["//visibility:public"],

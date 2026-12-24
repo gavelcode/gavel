@@ -10,6 +10,7 @@ go_test(
         ":search",
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",

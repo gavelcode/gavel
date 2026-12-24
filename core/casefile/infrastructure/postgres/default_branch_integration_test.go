@@ -10,8 +10,8 @@ import (
 
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -27,7 +27,7 @@ import (
 
 var branchEpoch = time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
 
-func saveRunOn(t *testing.T, database *dbpkg.DB, owner projectvo.ProjectID, branch, commit string, startedAt time.Time, judged bool, evidences ...evidence.Evidence) {
+func saveRunOn(t *testing.T, database *dbpkg.DB, owner projectvo.ProjectID, branch, commit string, startedAt time.Time, judged bool, evidences ...casefileagg.Evidence) {
 	t.Helper()
 	caseFile := newCaseFileAt(t, owner, commit, branch, startedAt)
 	for _, ev := range evidences {

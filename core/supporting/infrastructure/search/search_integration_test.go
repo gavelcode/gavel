@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -64,7 +65,7 @@ func seedCaseFile(t *testing.T, connection *database.DB, owner tenantvo.TenantID
 		require.NoError(t, err)
 		content, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{found})
 		require.NoError(t, err)
-		collected, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, now)
+		collected, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, now)
 		require.NoError(t, err)
 		require.NoError(t, caseFile.AddEvidence(collected, now))
 	}

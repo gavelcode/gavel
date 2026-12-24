@@ -7,7 +7,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 )
+
+func toDTO(t *testing.T, held casefileagg.Evidence) evidencedto.Evidence {
+	t.Helper()
+	made, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	require.NoError(t, err)
+	made.ID = held.ID().String()
+	return made
+}
 
 func TestExtractFindings(t *testing.T) {
 	evidences := []evidencedto.Evidence{

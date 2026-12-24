@@ -67,7 +67,7 @@ func RunWithFindings(tb testing.TB, subject CaseFileSubject, projectID projectvo
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(tb, err)
-	submitted, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "tool", content, Epoch)
+	submitted, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, Source(tb, "tool"), content, Epoch)
 	require.NoError(tb, err)
 	require.NoError(tb, stored.AddEvidence(submitted, Epoch))
 	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))

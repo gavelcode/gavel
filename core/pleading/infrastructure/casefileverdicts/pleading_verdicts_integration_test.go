@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
@@ -246,7 +247,7 @@ func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsEmpty(t *testin
 	}
 }
 
-func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha string, gate qualitygate.Gate, circumstance circumstances.Circumstances, evidences ...evidence.Evidence) {
+func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha string, gate qualitygate.Gate, circumstance circumstances.Circumstances, evidences ...casefileagg.Evidence) {
 	t.Helper()
 	commit, err := casefilevo.NewCommitSHA(sha)
 	require.NoError(t, err)
@@ -273,11 +274,11 @@ func coverageGate(t *testing.T, min float64, options ...qualitygate.RuleOption) 
 	return gate
 }
 
-func coverageEvidence(t *testing.T, covered int) evidence.Evidence {
+func coverageEvidence(t *testing.T, covered int) casefileagg.Evidence {
 	t.Helper()
 	content, err := coverageevidence.NewContent(100, covered, nil)
 	require.NoError(t, err)
-	collected, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, epoch)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "test"), content, epoch)
 	require.NoError(t, err)
 	return collected
 }
@@ -326,7 +327,7 @@ func TestAPassingCodeQualityRuleShowsWhatWasCounted(t *testing.T) {
 	pleading := world.pleading(t, project, 1, "sha-1")
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
 	require.NoError(t, err)
-	clean, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "linter", content, epoch)
+	clean, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "linter"), content, epoch)
 	require.NoError(t, err)
 	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
 	require.NoError(t, err)

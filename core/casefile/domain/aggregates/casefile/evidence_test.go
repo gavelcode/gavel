@@ -1,4 +1,4 @@
-package evidence_test
+package casefile_test
 
 import (
 	"testing"
@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -29,6 +31,13 @@ func validCoverageContent(t *testing.T) coverage.Content {
 	content, err := coverage.NewContent(100, 80, nil)
 	require.NoError(t, err)
 	return content
+}
+
+func evidenceSource(t *testing.T, name string) evidence.Source {
+	t.Helper()
+	source, err := evidence.NewSource(name)
+	require.NoError(t, err)
+	return source
 }
 
 func TestNewEvidence(t *testing.T) {
@@ -59,22 +68,6 @@ func TestNewEvidence(t *testing.T) {
 			collectedAt: now,
 		},
 		{
-			name:        "shouldRejectEmptySource",
-			subtype:     evidence.SubtypeCodeQuality,
-			source:      "",
-			content:     findingsContent,
-			collectedAt: now,
-			wantErr:     true,
-		},
-		{
-			name:        "shouldRejectBlankSource",
-			subtype:     evidence.SubtypeCodeQuality,
-			source:      "   ",
-			content:     findingsContent,
-			collectedAt: now,
-			wantErr:     true,
-		},
-		{
 			name:        "shouldRejectNilContent",
 			subtype:     evidence.SubtypeCodeQuality,
 			source:      "pmd",
@@ -102,7 +95,7 @@ func TestNewEvidence(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			evid, err := evidence.NewEvidence(tcase.subtype, tcase.source, tcase.content, tcase.collectedAt)
+			evid, err := casefileagg.NewEvidence(tcase.subtype, evidenceSource(t, tcase.source), tcase.content, tcase.collectedAt)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -124,9 +117,9 @@ func TestNewEvidenceGeneratesUniqueIDs(t *testing.T) {
 	now := time.Now()
 	content := validFindingsContent(t)
 
-	ev1, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, now)
+	ev1, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, now)
 	require.NoError(t, err)
-	ev2, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, now)
+	ev2, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, now)
 	require.NoError(t, err)
 
 	assert.False(t, ev1.ID().Equal(ev2.ID()))
@@ -137,9 +130,9 @@ func TestReconstituteEvidence(t *testing.T) {
 	findingsContent := validFindingsContent(t)
 
 	t.Run("shouldPreserveProvidedID", func(t *testing.T) {
-		existingID := evidence.NewEvidenceID(uuid.New())
+		existingID := casefileagg.NewEvidenceID(uuid.New())
 
-		evid, err := evidence.ReconstituteEvidence(existingID, evidence.SubtypeCodeQuality, "pmd", findingsContent, now)
+		evid, err := casefileagg.ReconstituteEvidence(existingID, evidence.SubtypeCodeQuality, evidenceSource(t, "pmd"), findingsContent, now)
 
 		require.NoError(t, err)
 		assert.True(t, existingID.Equal(evid.ID()))
@@ -152,9 +145,9 @@ func TestReconstituteEvidence(t *testing.T) {
 	})
 
 	t.Run("shouldValidateSameInvariantsAsNew", func(t *testing.T) {
-		existingID := evidence.NewEvidenceID(uuid.New())
+		existingID := casefileagg.NewEvidenceID(uuid.New())
 
-		_, err := evidence.ReconstituteEvidence(existingID, evidence.SubtypeCodeQuality, "", findingsContent, now)
+		_, err := casefileagg.ReconstituteEvidence(existingID, evidence.SubtypeCodeQuality, evidenceSource(t, "pmd"), findingsContent, time.Time{})
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, evidence.ErrInvalidEvidence)

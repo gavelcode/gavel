@@ -11,7 +11,6 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
@@ -50,7 +49,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	tenantID := cmd.TenantID()
 	caseFileID := cmd.CaseFileID()
 
-	collected := make([]evidence.Evidence, 0, len(cmd.Evidences()))
+	collected := make([]casefileagg.Evidence, 0, len(cmd.Evidences()))
 	ids := make([]string, 0, len(cmd.Evidences()))
 	for index, e := range cmd.Evidences() {
 		converted, err := evidencedto.EvidenceToDomain(e)
@@ -102,7 +101,7 @@ func pauseBeforeRetry(ctx context.Context) error {
 	}
 }
 
-func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []evidence.Evidence) ([]event.Event, error) {
+func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) ([]event.Event, error) {
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
 		return nil, fmt.Errorf("load case file: %w", err)

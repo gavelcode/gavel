@@ -3,9 +3,6 @@ package postgres_test
 import (
 	"context"
 	"fmt"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -14,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -22,6 +21,7 @@ import (
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -32,6 +32,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -91,7 +92,7 @@ func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, project
 	require.NoError(t, err)
 	fc, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{findingObj})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", fc, startedAt)
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), fc, startedAt)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(ev, startedAt))
 

@@ -28,7 +28,7 @@ type CaseFile struct {
 	commitSHA casefilevo.CommitSHA
 	branch    casefilevo.Branch
 	startedAt time.Time
-	evidences []evidence.Evidence
+	evidences []Evidence
 	verdict   *verdict.Result
 	changes   *changes.Changes
 	absolute  bool
@@ -74,7 +74,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -132,7 +132,7 @@ func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Br
 	return nil
 }
 
-func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time) error {
+func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 	if cf.verdict != nil {
 		return fmt.Errorf("%w: cannot add evidence after judgment", ErrAlreadyJudged)
 	}
@@ -151,7 +151,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -187,7 +187,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -222,7 +222,7 @@ func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstanc
 }
 
 func (cf *CaseFile) Observed() (standing.Standing, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -234,7 +234,7 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 }
 
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -266,7 +266,15 @@ func (cf *CaseFile) CommitSHA() casefilevo.CommitSHA { return cf.commitSHA }
 func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 
-func (cf *CaseFile) Evidences() []evidence.Evidence {
+func (cf *CaseFile) contents() []evidence.Content {
+	held := make([]evidence.Content, 0, len(cf.evidences))
+	for _, each := range cf.evidences {
+		held = append(held, each.Content())
+	}
+	return held
+}
+
+func (cf *CaseFile) Evidences() []Evidence {
 	return copyEvidences(cf.evidences)
 }
 
@@ -306,11 +314,11 @@ func copyChanges(found *changes.Changes) *changes.Changes {
 	return &copied
 }
 
-func copyEvidences(evidences []evidence.Evidence) []evidence.Evidence {
+func copyEvidences(evidences []Evidence) []Evidence {
 	if evidences == nil {
 		return nil
 	}
-	copied := make([]evidence.Evidence, len(evidences))
+	copied := make([]Evidence, len(evidences))
 	copy(copied, evidences)
 	return copied
 }

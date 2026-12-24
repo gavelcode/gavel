@@ -50,7 +50,7 @@ func runWithToolFailure(t *testing.T, partial, failedTool, degraded bool, minRes
 	caseF := mustCaseFileWithFindings(t, proj.ID(), "main", nil)
 	emptyFindings, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
 	require.NoError(t, err)
-	emptyEvidence, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", emptyFindings, time.Now().UTC())
+	emptyEvidence, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), emptyFindings, time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(emptyEvidence, time.Now().UTC()))
 	addArchitecture(t, &caseF)
@@ -62,7 +62,7 @@ func runWithToolFailure(t *testing.T, partial, failedTool, degraded bool, minRes
 		require.NoError(t, err)
 		content, err := toolexecution.NewContent([]toolexecution.Failure{failure})
 		require.NoError(t, err)
-		ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "golangci-lint", content, time.Now().UTC())
+		ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "golangci-lint"), content, time.Now().UTC())
 		require.NoError(t, err)
 		require.NoError(t, caseF.AddEvidence(ev, time.Now().UTC()))
 	}
@@ -157,7 +157,7 @@ func TestExecuteHasNoPreviousViolationsWithoutABaselineThatKnewThem(t *testing.T
 			caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
 			content, err := architecture.NewContent([]architecture.Violation{newViolation})
 			require.NoError(t, err)
-			archEvidence, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, time.Now().UTC())
+			archEvidence, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, time.Now().UTC())
 			require.NoError(t, err)
 			require.NoError(t, caseF.AddEvidence(archEvidence, time.Now().UTC()))
 

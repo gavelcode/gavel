@@ -221,7 +221,7 @@ func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.Te
 	return nil
 }
 
-func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, statuses findingStatuses, evidenceItem evidence.Evidence) error {
+func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, statuses findingStatuses, evidenceItem casefileagg.Evidence) error {
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO evidences (id, casefile_id, subtype, source, collected_at)
 		VALUES (?, ?, ?, ?, ?)
@@ -502,7 +502,7 @@ func (r reading) loadChanges(ctx context.Context, caseFileID uuid.UUID, newCount
 	return found, nil
 }
 
-func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evidence.Evidence, error) {
+func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]casefileagg.Evidence, error) {
 	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
@@ -529,7 +529,7 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evi
 		return nil, err
 	}
 
-	var evidences []evidence.Evidence
+	var evidences []casefileagg.Evidence
 	for _, s := range scanned {
 		ev, err := r.reconstituteEvidence(ctx, s.id, s.subtype, s.source, s.collectedAt)
 		if err != nil {
@@ -542,8 +542,8 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evi
 	return evidences, nil
 }
 
-func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subtypeStr, source, collectedAtStr string) (*evidence.Evidence, error) {
-	evID := evidence.NewEvidenceID(idVal)
+func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subtypeStr, source, collectedAtStr string) (*casefileagg.Evidence, error) {
+	evID := casefileagg.NewEvidenceID(idVal)
 	subtype, err := evidence.NewSubtype(subtypeStr)
 	if err != nil {
 		return nil, err
@@ -561,9 +561,13 @@ func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subt
 		return nil, nil
 	}
 
-	ev, err := evidence.ReconstituteEvidence(evID, subtype, source, content, collectedAt)
+	named, err := evidence.NewSource(source)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("evidence %s source: %w", idVal, err)
+	}
+	ev, err := casefileagg.ReconstituteEvidence(evID, subtype, named, content, collectedAt)
+	if err != nil {
+		return nil, fmt.Errorf("reconstitute evidence %s: %w", idVal, err)
 	}
 	return &ev, nil
 }

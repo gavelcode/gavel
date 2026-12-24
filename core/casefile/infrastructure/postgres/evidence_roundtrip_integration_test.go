@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
@@ -15,7 +17,7 @@ import (
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 )
 
-func bridgeFindingsEvidence(t *testing.T) evidence.Evidence {
+func bridgeFindingsEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	fp, err := finding.NewFingerprintID("fp-bridge")
 	require.NoError(t, err)
@@ -27,12 +29,12 @@ func bridgeFindingsEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{bridged.WithProvenance(evidence.ProvenanceBridge), catalog})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "bridge", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "bridge"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func licenseEvidence(t *testing.T) evidence.Evidence {
+func licenseEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	first, err := license.NewDependency("github.com/stretchr/testify", "v1.9.0", "MIT")
 	require.NoError(t, err)
@@ -40,12 +42,12 @@ func licenseEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := license.NewContent([]license.Dependency{first, second})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeLicense, "go-licenses", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeLicense, casefiletest.Source(t, "go-licenses"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func degradedBridgeToolExecutionEvidence(t *testing.T) evidence.Evidence {
+func degradedBridgeToolExecutionEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	hard, err := toolexecution.NewFailure("pmd", "analyzer crashed")
 	require.NoError(t, err)
@@ -53,7 +55,7 @@ func degradedBridgeToolExecutionEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := toolexecution.NewContent([]toolexecution.Failure{hard, degraded.WithProvenance(evidence.ProvenanceBridge)})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "bazel", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "bazel"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -63,7 +65,7 @@ func TestCaseFileRepoRoundTripOfEveryEvidenceContentType(t *testing.T) {
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
-	saved := []evidence.Evidence{
+	saved := []casefileagg.Evidence{
 		bridgeFindingsEvidence(t),
 		newCoverageEvidence(t),
 		newNewCodeCoverageEvidence(t),
@@ -82,7 +84,7 @@ func TestCaseFileRepoRoundTripOfEveryEvidenceContentType(t *testing.T) {
 	require.NoError(t, err)
 	loaded := found.Evidences()
 	require.Len(t, loaded, len(saved))
-	bySubtype := make(map[evidence.Subtype]evidence.Evidence, len(loaded))
+	bySubtype := make(map[evidence.Subtype]casefileagg.Evidence, len(loaded))
 	for _, ev := range loaded {
 		bySubtype[ev.Subtype()] = ev
 	}
@@ -109,7 +111,7 @@ func TestCaseFileRepoSaveFailsOnAContentTypeItCannotStore(t *testing.T) {
 	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "unstorable", "main")
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "mystery", unstorableContent{}, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "mystery"), unstorableContent{}, time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 

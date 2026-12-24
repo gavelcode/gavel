@@ -337,6 +337,45 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
 
+  /findings/history:
+    get:
+      summary: Findings of a gavelspace at the end of each day
+      description: |
+        One item for each UTC day of the window, oldest first, today
+        included. The value of a day is the state at its end: for each project
+        of the gavelspace, `total_findings` of the last judged run on the
+        branch the project follows started before the end of that day, however
+        old that run is; a project without any adds nothing. A day without
+        runs keeps the value of the day before.
+      operationId: getFindingsHistory
+      tags: [findings]
+      parameters:
+        - name: gavelspace
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: days
+          in: query
+          required: false
+          description: Days in the window, from 1 to 90.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 7
+      responses:
+        "200":
+          description: Findings of the gavelspace day by day.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingsHistory'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+
 components:
   parameters:
     CaseFileID:
@@ -506,6 +545,25 @@ components:
         next_cursor:
           type: string
           nullable: true
+
+    FindingsHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingsDay'
+
+    FindingsDay:
+      type: object
+      required: [day, total_findings]
+      properties:
+        day:
+          type: string
+          format: date
+        total_findings:
+          type: integer
 
     Baseline:
       type: object

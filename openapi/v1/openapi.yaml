@@ -109,6 +109,9 @@ paths:
   /findings:
     $ref: 'casefile/casefile.yaml#/paths/~1findings'
 
+  /findings/history:
+    $ref: 'casefile/casefile.yaml#/paths/~1findings~1history'
+
   /search:
     $ref: 'supporting/search.yaml#/paths/~1search'
 
@@ -248,6 +251,10 @@ components:
       $ref: 'casefile/casefile.yaml#/components/schemas/Finding'
     FindingList:
       $ref: 'casefile/casefile.yaml#/components/schemas/FindingList'
+    FindingsHistory:
+      $ref: 'casefile/casefile.yaml#/components/schemas/FindingsHistory'
+    FindingsDay:
+      $ref: 'casefile/casefile.yaml#/components/schemas/FindingsDay'
     Baseline:
       $ref: 'casefile/casefile.yaml#/components/schemas/Baseline'
     FinalizeCaseFileRequest:

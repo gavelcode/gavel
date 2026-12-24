@@ -8,8 +8,11 @@ import (
 	"log/slog"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
@@ -26,6 +29,7 @@ type Deps struct {
 	ListCaseFiles    *casefilelist.Handler
 	GetCaseFile      *casefileget.Handler
 	ListFindings     *findinglist.Handler
+	FindingsHistory  *findingshistory.Handler
 	GetBaseline      *getbaseline.Handler
 	CreateCaseFile   *createcasefile.Handler
 	IngestEvidence   *ingestevidence.Handler
@@ -201,4 +205,31 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		ArchitectureKnown: &res.ArchKnown,
 		HasPrevious:       res.HasPrevious,
 	}, nil
+}
+
+func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHistoryRequestObject) (gen.GetFindingsHistoryResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.GetFindingsHistory401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	days := findingshistory.DefaultDays
+	if req.Params.Days != nil {
+		days = *req.Params.Days
+	}
+	query, err := findingshistory.NewQuery(principal.TenantID, req.Params.Gavelspace, days)
+	if errors.Is(err, findingshistory.ErrInvalidQuery) {
+		return gen.GetFindingsHistory400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("findings history query: %w", err)
+	}
+	res, err := h.deps.FindingsHistory.Execute(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("findings history of gavelspace %s: %w", req.Params.Gavelspace, err)
+	}
+	items := make([]gen.FindingsDay, 0, len(res.Items))
+	for _, day := range res.Items {
+		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings})
+	}
+	return gen.GetFindingsHistory200JSONResponse{Items: items}, nil
 }

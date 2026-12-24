@@ -90,3 +90,49 @@ func TestListFindings_FiltersBySeverity(t *testing.T) {
 	require.Len(t, body.Items, 1)
 	require.Equal(t, "error", body.Items[0].Severity)
 }
+
+func TestFindingsHistory_AnswersTheSevenDaysEndingTodayByDefault(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+
+	res := fixture.do(t, http.MethodGet, "/findings/history?gavelspace=core", nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Items []struct {
+			Day           string `json:"day"`
+			TotalFindings int    `json:"total_findings"`
+		} `json:"items"`
+	}
+	mustDecode(t, res.Body.Bytes(), &body)
+	require.Len(t, body.Items, 7)
+	require.Equal(t, testNow.UTC().Format(time.DateOnly), body.Items[6].Day)
+	require.Equal(t, testNow.UTC().AddDate(0, 0, -6).Format(time.DateOnly), body.Items[0].Day)
+}
+
+func TestFindingsHistory_RefusesAWindowOrAGavelspaceThatIsNotOne(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+
+	for _, target := range []string{
+		"/findings/history",
+		"/findings/history?gavelspace=",
+		"/findings/history?gavelspace=core&days=0",
+		"/findings/history?gavelspace=core&days=91",
+		"/findings/history?gavelspace=core&days=-2",
+		"/findings/history?gavelspace=core&days=week",
+	} {
+		res := fixture.do(t, http.MethodGet, target, nil, cookie)
+		require.Equal(t, http.StatusBadRequest, res.Code, "%s: %s", target, res.Body.String())
+	}
+}
+
+func TestFindingsHistory_AcceptsTheLimitsOfTheWindow(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+
+	for _, days := range []string{"1", "90"} {
+		res := fixture.do(t, http.MethodGet, "/findings/history?gavelspace=core&days="+days, nil, cookie)
+		require.Equal(t, http.StatusOK, res.Code, "days=%s: %s", days, res.Body.String())
+	}
+}

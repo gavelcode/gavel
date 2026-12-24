@@ -58,6 +58,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			reader.Get("/casefiles", wrap.ListCaseFiles)
 			reader.Get("/casefiles/{id}", wrap.GetCaseFile)
 			reader.Get("/findings", wrap.ListFindings)
+			reader.Get("/findings/history", wrap.GetFindingsHistory)
 			reader.Get("/search", wrap.Search)
 		})
 

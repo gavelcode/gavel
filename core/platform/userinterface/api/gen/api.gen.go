@@ -518,6 +518,15 @@ type FindingList struct {
 	NextCursor *string   `json:"next_cursor"`
 }
 
+type FindingsDay struct {
+	Day           openapi_types.Date `json:"day"`
+	TotalFindings int                `json:"total_findings"`
+}
+
+type FindingsHistory struct {
+	Items []FindingsDay `json:"items"`
+}
+
 type ForbiddenListStrategy struct {
 	Forbidden []string `json:"forbidden"`
 }
@@ -911,6 +920,12 @@ type ListFindingsParams struct {
 	Fingerprint *string             `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
+type GetFindingsHistoryParams struct {
+	Gavelspace string `form:"gavelspace" json:"gavelspace"`
+
+	Days *int `form:"days,omitempty" json:"days,omitempty"`
+}
+
 type ListGavelspacesParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1021,6 +1036,7 @@ type ServerInterface interface {
 	IngestCaseFileEvidence(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	FinalizeCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	ListFindings(w http.ResponseWriter, r *http.Request, params ListFindingsParams)
+	GetFindingsHistory(w http.ResponseWriter, r *http.Request, params GetFindingsHistoryParams)
 	ListGavelspaces(w http.ResponseWriter, r *http.Request, params ListGavelspacesParams)
 	CreateGavelspace(w http.ResponseWriter, r *http.Request)
 	GetGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName)
@@ -1080,6 +1096,10 @@ func (_ Unimplemented) FinalizeCaseFile(w http.ResponseWriter, r *http.Request, 
 }
 
 func (_ Unimplemented) ListFindings(w http.ResponseWriter, r *http.Request, params ListFindingsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func (_ Unimplemented) GetFindingsHistory(w http.ResponseWriter, r *http.Request, params GetFindingsHistoryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1582,6 +1602,54 @@ func (siw *ServerInterfaceWrapper) ListFindings(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListFindings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+func (siw *ServerInterfaceWrapper) GetFindingsHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	var params GetFindingsHistoryParams
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "gavelspace", r.URL.Query(), &params.Gavelspace, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "gavelspace"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gavelspace", Err: err})
+		}
+		return
+	}
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "days", r.URL.Query(), &params.Days, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "days"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "days", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFindingsHistory(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2831,6 +2899,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/findings", wrapper.ListFindings)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/findings/history", wrapper.GetFindingsHistory)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/gavelspaces", wrapper.ListGavelspaces)
 	})
 	r.Group(func(r chi.Router) {
@@ -3418,6 +3489,56 @@ func (response ListFindings400JSONResponse) VisitListFindingsResponse(w http.Res
 type ListFindings401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListFindings401JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingsHistoryRequestObject struct {
+	Params GetFindingsHistoryParams
+}
+
+type GetFindingsHistoryResponseObject interface {
+	VisitGetFindingsHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetFindingsHistory200JSONResponse FindingsHistory
+
+func (response GetFindingsHistory200JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingsHistory400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetFindingsHistory400JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingsHistory401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetFindingsHistory401JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -5213,6 +5334,7 @@ type StrictServerInterface interface {
 	IngestCaseFileEvidence(ctx context.Context, request IngestCaseFileEvidenceRequestObject) (IngestCaseFileEvidenceResponseObject, error)
 	FinalizeCaseFile(ctx context.Context, request FinalizeCaseFileRequestObject) (FinalizeCaseFileResponseObject, error)
 	ListFindings(ctx context.Context, request ListFindingsRequestObject) (ListFindingsResponseObject, error)
+	GetFindingsHistory(ctx context.Context, request GetFindingsHistoryRequestObject) (GetFindingsHistoryResponseObject, error)
 	ListGavelspaces(ctx context.Context, request ListGavelspacesRequestObject) (ListGavelspacesResponseObject, error)
 	CreateGavelspace(ctx context.Context, request CreateGavelspaceRequestObject) (CreateGavelspaceResponseObject, error)
 	GetGavelspace(ctx context.Context, request GetGavelspaceRequestObject) (GetGavelspaceResponseObject, error)
@@ -5468,6 +5590,31 @@ func (sh *strictHandler) ListFindings(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListFindingsResponseObject); ok {
 		if err := validResponse.VisitListFindingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+func (sh *strictHandler) GetFindingsHistory(w http.ResponseWriter, r *http.Request, params GetFindingsHistoryParams) {
+	var request GetFindingsHistoryRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFindingsHistory(ctx, request.(GetFindingsHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFindingsHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFindingsHistoryResponseObject); ok {
+		if err := validResponse.VisitGetFindingsHistoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

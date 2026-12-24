@@ -27,6 +27,7 @@ go_test(
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
+        "//core/casefile/application/findingshistory",
         "//core/casefile/application/get",
         "//core/casefile/application/getbaseline",
         "//core/casefile/application/ingestevidence",

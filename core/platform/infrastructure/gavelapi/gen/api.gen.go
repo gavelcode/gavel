@@ -518,6 +518,15 @@ type FindingList struct {
 	NextCursor *string   `json:"next_cursor"`
 }
 
+type FindingsDay struct {
+	Day           openapi_types.Date `json:"day"`
+	TotalFindings int                `json:"total_findings"`
+}
+
+type FindingsHistory struct {
+	Items []FindingsDay `json:"items"`
+}
+
 type ForbiddenListStrategy struct {
 	Forbidden []string `json:"forbidden"`
 }
@@ -911,6 +920,12 @@ type ListFindingsParams struct {
 	Fingerprint *string             `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
+type GetFindingsHistoryParams struct {
+	Gavelspace string `form:"gavelspace" json:"gavelspace"`
+
+	Days *int `form:"days,omitempty" json:"days,omitempty"`
+}
+
 type ListGavelspacesParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1083,6 +1098,8 @@ type ClientInterface interface {
 	FinalizeCaseFile(ctx context.Context, id CaseFileID, body FinalizeCaseFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ListFindings(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	GetFindingsHistory(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ListGavelspaces(ctx context.Context, params *ListGavelspacesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1293,6 +1310,18 @@ func (c *Client) FinalizeCaseFile(ctx context.Context, id CaseFileID, body Final
 
 func (c *Client) ListFindings(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListFindingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetFindingsHistory(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFindingsHistoryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2262,6 +2291,62 @@ func NewListFindingsRequest(server string, params *ListFindingsParams) (*http.Re
 		if params.Fingerprint != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "fingerprint", *params.Fingerprint, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+func NewGetFindingsHistoryRequest(server string, params *GetFindingsHistoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/findings/history")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "gavelspace", params.Gavelspace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3787,6 +3872,8 @@ type ClientWithResponsesInterface interface {
 
 	ListFindingsWithResponse(ctx context.Context, params *ListFindingsParams, reqEditors ...RequestEditorFn) (*ListFindingsResponse, error)
 
+	GetFindingsHistoryWithResponse(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*GetFindingsHistoryResponse, error)
+
 	ListGavelspacesWithResponse(ctx context.Context, params *ListGavelspacesParams, reqEditors ...RequestEditorFn) (*ListGavelspacesResponse, error)
 
 	CreateGavelspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGavelspaceResponse, error)
@@ -4081,6 +4168,35 @@ func (r ListFindingsResponse) StatusCode() int {
 }
 
 func (r ListFindingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFindingsHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *FindingsHistory
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+}
+
+func (r GetFindingsHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r GetFindingsHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r GetFindingsHistoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5056,6 +5172,14 @@ func (c *ClientWithResponses) ListFindingsWithResponse(ctx context.Context, para
 	return ParseListFindingsResponse(rsp)
 }
 
+func (c *ClientWithResponses) GetFindingsHistoryWithResponse(ctx context.Context, params *GetFindingsHistoryParams, reqEditors ...RequestEditorFn) (*GetFindingsHistoryResponse, error) {
+	rsp, err := c.GetFindingsHistory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFindingsHistoryResponse(rsp)
+}
+
 func (c *ClientWithResponses) ListGavelspacesWithResponse(ctx context.Context, params *ListGavelspacesParams, reqEditors ...RequestEditorFn) (*ListGavelspacesResponse, error) {
 	rsp, err := c.ListGavelspaces(ctx, params, reqEditors...)
 	if err != nil {
@@ -5719,6 +5843,45 @@ func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest FindingList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+func ParseGetFindingsHistoryResponse(rsp *http.Response) (*GetFindingsHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFindingsHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FindingsHistory
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

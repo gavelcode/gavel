@@ -16,6 +16,7 @@ import (
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
@@ -167,6 +168,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{})
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
+	findHistoryH := findingshistory.NewHandler(noFindingsHistory{}, oneGavelspaceProject{}, everyProjectOnMain{}, clock)
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
@@ -194,6 +196,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListCaseFiles:    cfListH,
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
+			FindingsHistory:  findHistoryH,
 			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,

@@ -304,6 +304,11 @@
 - **Fixed: the gate result of a pleading is the one of its own project.**
   When several projects of a monorepo were analysed on the same commit, a
   pleading showed the verdict and conditions of whichever was analysed last.
+- **New: `GET /findings/history?gavelspace=<name>&days=<n>`** answers the
+  findings of a gavelspace at the end of each UTC day, oldest first, today
+  included (`days` from 1 to 90, 7 by default; `400` outside). A day counts
+  the last judged run of each project on the branch it follows, however old.
+  Same `read` scope as `GET /findings`.
 
 ### MCP
 

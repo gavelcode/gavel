@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -497,4 +498,20 @@ type casefileSummaries struct{ store *casefileStore }
 
 func (summaries casefileSummaries) List(_ context.Context, _ tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	return summaries.store.listSummaries(filters, limit, offset)
+}
+
+type noFindingsHistory struct{}
+
+func (noFindingsHistory) TotalsByDay(_ context.Context, _ tenant.TenantID, _ []findinglist.ProjectBranch, days []time.Time) ([]findingshistory.Day, error) {
+	items := make([]findingshistory.Day, 0, len(days))
+	for _, day := range days {
+		items = append(items, findingshistory.Day{Date: day})
+	}
+	return items, nil
+}
+
+type oneGavelspaceProject struct{}
+
+func (oneGavelspaceProject) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]projectvo.ProjectID, error) {
+	return []projectvo.ProjectID{projectvo.NewProjectID(uuid.New())}, nil
 }

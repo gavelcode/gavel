@@ -2,6 +2,7 @@ package collectevidence
 
 import (
 	"context"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
@@ -27,6 +28,19 @@ const (
 	TestsFailed     TestOutcome = "failed"
 	TestsIncomplete TestOutcome = "incomplete"
 )
+
+func (o TestOutcome) Worst(other TestOutcome) TestOutcome {
+	if other.severity() > o.severity() {
+		return other
+	}
+	return o
+}
+
+var testOutcomesBestFirst = []TestOutcome{TestsNotRun, TestsPassed, TestsIncomplete, TestsFailed}
+
+func (o TestOutcome) severity() int {
+	return slices.Index(testOutcomesBestFirst, o)
+}
 
 type CoverageResult struct {
 	Data    []byte

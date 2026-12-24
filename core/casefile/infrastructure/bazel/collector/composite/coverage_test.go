@@ -178,3 +178,87 @@ func TestCompositeHandsTheOptionsToThePrimaryCollector(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, options, primary.options)
 }
+
+func TestCompositeTakesTheWorstTestOutcomeAndTheWarningWhenVitestFailsWithCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsPassed}
+	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n"), tests: collectevidence.TestsFailed, warning: collectevidence.CoverageWarningTestsFailed}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.Data)
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, res.Warning)
+}
+
+func TestCompositeReportsAVitestFailureThatLeftNoCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsPassed}
+	fallback := &fakeCoverageCollector{tests: collectevidence.TestsFailed, warning: collectevidence.CoverageWarningTestsFailed}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Nil(t, res.Data)
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, res.Warning)
+}
+
+func TestCompositeReportsAnIncompleteVitestRun(t *testing.T) {
+	primary := &fakeCoverageCollector{}
+	fallback := &fakeCoverageCollector{tests: collectevidence.TestsIncomplete, warning: collectevidence.CoverageWarningPartial}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.TestsIncomplete, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningPartial, res.Warning)
+}
+
+func TestCompositeKeepsThePrimaryWarningWhenVitestFailsWithoutCoverage(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsIncomplete, warning: collectevidence.CoverageWarningPartial}
+	fallback := &fakeCoverageCollector{tests: collectevidence.TestsFailed, warning: collectevidence.CoverageWarningTestsFailed}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningPartial, res.Warning)
+}
+
+func TestCompositeKeepsThePrimaryOutcomeWhenTheProjectDoesNotUseVitest(t *testing.T) {
+	primary := &fakeCoverageCollector{tests: collectevidence.TestsPassed, warning: collectevidence.CoverageWarningNone}
+	fallback := &fakeCoverageCollector{}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.TestsPassed, res.Tests)
+}
+
+func TestCompositeLetsVitestPassedAnUnrunBazel(t *testing.T) {
+	primary := &fakeCoverageCollector{}
+	fallback := &fakeCoverageCollector{data: []byte("SF:a.ts\nDA:1,1\nend_of_record\n"), tests: collectevidence.TestsPassed}
+
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, collectevidence.TestsPassed, res.Tests)
+}
+
+func TestCompositeStopsWhenTheContextIsCancelledDuringVitest(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	primary := &fakeCoverageCollector{}
+	fallback := &cancellingCollector{cancel: cancel}
+
+	_, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(ctx, "/ws", []string{"//app/..."}, []string{"typescript"}, nil, collectevidence.CoverageOptions{})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+type cancellingCollector struct{ cancel context.CancelFunc }
+
+func (c *cancellingCollector) CollectCoverage(ctx context.Context, _ string, _ []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+	c.cancel()
+	return collectevidence.CoverageResult{}, fmt.Errorf("run vitest: %w", ctx.Err())
+}

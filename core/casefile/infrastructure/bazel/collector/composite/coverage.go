@@ -32,11 +32,27 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 	}
 
 	fallback, fallbackErr := c.fallback.CollectCoverage(ctx, workspace, targets, languages, bazelConfigs, options)
-	if fallbackErr == nil && fallback.Data != nil {
-		fallback.Tests = primary.Tests
+	if fallbackErr != nil {
+		if ctx.Err() != nil {
+			return collectevidence.CoverageResult{}, fmt.Errorf("fallback coverage: %w", fallbackErr)
+		}
+		return primary, nil
+	}
+
+	tests := primary.Tests.Worst(fallback.Tests)
+	if fallback.Data != nil {
+		fallback.Tests = tests
 		return fallback, nil
 	}
+	primary.Tests = tests
+	if primary.Warning == collectevidence.CoverageWarningNone && degrades(fallback.Tests) {
+		primary.Warning = fallback.Warning
+	}
 	return primary, nil
+}
+
+func degrades(outcome collectevidence.TestOutcome) bool {
+	return outcome == collectevidence.TestsFailed || outcome == collectevidence.TestsIncomplete
 }
 
 func hasUsefulCoverage(data []byte) bool {

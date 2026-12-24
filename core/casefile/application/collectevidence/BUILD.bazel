@@ -32,6 +32,7 @@ go_test(
         "executions_internal_test.go",
         "handler_test.go",
         "result_test.go",
+        "test_outcome_test.go",
     ],
     embed = [":collectevidence"],
     deps = [

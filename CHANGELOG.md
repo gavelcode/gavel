@@ -36,6 +36,11 @@
 
 ### CLI
 
+- **Fixed: failing vitest tests no longer pass the `tests` check.** For a
+  TypeScript project with no Bazel coverage, Gavel runs `npx vitest`. A
+  failed test, a crash or a missing `npx` now fails `tests`, and the last
+  lines of what vitest wrote are logged. Before, the check passed. vitest is
+  run only for a project that declares it.
 - **Fixed: `gavel lint --target-file` fails when no project analyses the file**
   instead of exiting 0 with nothing analysed. Files of the root package are
   matched by `//...`.

@@ -73,9 +73,10 @@ per-project percentages — except TypeScript, which prefers vitest's own covera
 and falls back to Bazel's.
 
 > [!NOTE]
-> The vitest path runs `npx vitest`, so wherever `gavel judge` runs, CI included,
-> it needs Node on `PATH` and the project's dev dependencies installed. Without
-> them TypeScript coverage silently falls to 0%.
+> The vitest path runs `npx vitest` for a project that declares `vitest`, so
+> wherever `gavel judge` runs, CI included, it needs Node on `PATH` and the
+> project's dev dependencies installed. Without them `tests` fails as incomplete
+> and `coverage` as not measured.
 
 ## Language notes
 

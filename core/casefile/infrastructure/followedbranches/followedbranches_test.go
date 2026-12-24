@@ -61,6 +61,18 @@ func TestFollowedBranchesOfLeavesOutAProjectWhoseBranchIsBlank(t *testing.T) {
 	assert.True(t, kept.Equal(followed[0].ProjectID))
 }
 
+func TestFollowedBranchesOfLeavesOutAProjectWhoseBranchIsRefused(t *testing.T) {
+	kept, refused := valueobjects.NewProjectID(uuid.New()), valueobjects.NewProjectID(uuid.New())
+	finder := &fakeFinder{followed: []getfollowedbranches.Followed{{ProjectID: refused, Branch: "main\nevil"}, {ProjectID: kept, Branch: "main"}}}
+	resolver := followedbranches.New(getfollowedbranches.NewHandler(finder))
+
+	followed, err := resolver.FollowedBranchesOf(context.Background(), testTenant, nil)
+
+	require.NoError(t, err)
+	require.Len(t, followed, 1)
+	assert.True(t, kept.Equal(followed[0].ProjectID))
+}
+
 func TestFollowedBranchesOfReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
 	resolver := followedbranches.New(getfollowedbranches.NewHandler(&fakeFinder{err: boom}))

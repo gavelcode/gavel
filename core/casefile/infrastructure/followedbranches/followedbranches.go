@@ -3,7 +3,6 @@ package followedbranches
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -40,12 +39,9 @@ func (r *Resolver) FollowedBranchesOf(ctx context.Context, tenantID tenant.Tenan
 	}
 	translated := make([]listfindings.ProjectBranch, 0, len(result.Followed))
 	for _, pair := range result.Followed {
-		if strings.TrimSpace(pair.Branch) == "" {
-			continue
-		}
 		branch, err := casefilevo.NewBranch(pair.Branch)
 		if err != nil {
-			return nil, fmt.Errorf("branch followed by project %s: %w", pair.ProjectID, err)
+			continue
 		}
 		translated = append(translated, listfindings.ProjectBranch{ProjectID: pair.ProjectID, Branch: branch})
 	}

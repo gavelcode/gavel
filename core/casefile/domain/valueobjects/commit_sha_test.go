@@ -19,6 +19,17 @@ func TestNewCommitSHA(t *testing.T) {
 		{name: "free form value accepted", input: "HEAD"},
 		{name: "empty rejected", input: "", wantErr: true},
 		{name: "whitespace rejected", input: "   ", wantErr: true},
+		{name: "HEAD accepted", input: "HEAD"},
+		{name: "merge ref accepted", input: "123/merge"},
+		{name: "accents accepted", input: "ramaañá/café"},
+		{name: "inner space accepted", input: "my branch"},
+		{name: "line break rejected", input: "main\nevil", wantErr: true},
+		{name: "carriage return rejected", input: "main\r", wantErr: true},
+		{name: "tab rejected", input: "ma\tin", wantErr: true},
+		{name: "escape rejected", input: "main\x1b[31m", wantErr: true},
+		{name: "nul rejected", input: "main\x00", wantErr: true},
+		{name: "delete rejected", input: "main\x7f", wantErr: true},
+		{name: "bidirectional mark rejected", input: "main\u202e", wantErr: true},
 	}
 
 	for _, tcase := range tests {

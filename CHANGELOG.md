@@ -106,6 +106,9 @@
 
 ### Server
 
+- **Fixed: the branch and the commit of a run are plain text.** A branch or
+  a commit with a line break, a tab or another control character is refused
+  with `400`; spaces, accents and slashes stay valid.
 - **Fixed: a second run of a commit no longer hides the first, and the
   counters are the ones of the verdict.** Opening a run deleted the earlier
   run of the same commit, so two jobs at once (or a retry) could leave the

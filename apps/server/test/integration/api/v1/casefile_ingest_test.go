@@ -96,6 +96,22 @@ func TestCreateCaseFile_MissingBody(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, res.Code)
 }
 
+func TestCreateCaseFile_ABranchOrCommitWithControlCharactersIsRefused(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+
+	for name, body := range map[string]map[string]any{
+		"branch":     {"project_id": project.ID().String(), "commit_sha": "abc123", "branch": "main\nevil"},
+		"commit_sha": {"project_id": project.ID().String(), "commit_sha": "abc\n123", "branch": "main"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := fixture.do(t, http.MethodPost, "/casefiles", body, cookie)
+			require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+		})
+	}
+}
+
 func TestIngestCaseFileEvidence_Success(t *testing.T) {
 	fixture := newTestFixture(t)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)

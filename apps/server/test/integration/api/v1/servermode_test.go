@@ -203,7 +203,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfListH := casefilelist.NewHandler(cfFinder, noGavelspaceProjects{})
 	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)
@@ -220,7 +220,6 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

@@ -10,4 +10,7 @@ type Result struct {
 	Counters   Counters
 	Delta      Delta
 	Events     []event.Event
+
+	BaselineCreated bool
+	BaselineFailure error
 }

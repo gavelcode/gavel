@@ -2,10 +2,12 @@ package finalize
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
@@ -22,6 +24,7 @@ type Handler struct {
 	caseFiles casefilerepo.CaseFileRepository
 	policies  services.JudgingPolicies
 	baselines casefilerepo.BaselineRepository
+	recorder  *recordbaseline.Handler
 	log       *slog.Logger
 }
 
@@ -35,6 +38,7 @@ func NewHandler(
 	caseFiles casefilerepo.CaseFileRepository,
 	policies services.JudgingPolicies,
 	baselines casefilerepo.BaselineRepository,
+	recorder *recordbaseline.Handler,
 	opts ...HandlerOption,
 ) *Handler {
 	if caseFiles == nil {
@@ -46,10 +50,14 @@ func NewHandler(
 	if baselines == nil {
 		panic("finalize: baselines repository must not be nil")
 	}
+	if recorder == nil {
+		panic("finalize: baseline recorder must not be nil")
+	}
 	handler := &Handler{
 		caseFiles: caseFiles,
 		policies:  policies,
 		baselines: baselines,
+		recorder:  recorder,
 		log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	for _, opt := range opts {
@@ -76,6 +84,22 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	var result Result
+	if stored, judged := run.caseFile.Verdict(); judged {
+		result, err = h.answerAgain(ctx, run, stored)
+	} else {
+		result, err = h.judge(ctx, run, cmd)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	if cmd.recordsBaseline() {
+		result = h.recordBaseline(ctx, cmd, result)
+	}
+	return result, nil
+}
+
+func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
@@ -111,6 +135,47 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Delta:      delta,
 		Events:     decided.events,
 	}, nil
+}
+
+func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result) (Result, error) {
+	observed, err := run.caseFile.Observed()
+	if err != nil {
+		return Result{}, fmt.Errorf("observe case file: %w", err)
+	}
+	h.replaceEarlierRuns(ctx, run.caseFile)
+
+	percent, _ := observed.Coverage().Percent()
+	found, compared := run.caseFile.Changes()
+	return Result{
+		CaseFileID: run.caseFile.ID().String(),
+		Verdict:    toVerdictView(stored),
+		Counters:   buildCounters(percent, len(observed.Fingerprints()), found, compared),
+		Delta:      deltaFromChanges(found, compared),
+	}, nil
+}
+
+func (h *Handler) replaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) {
+	if err := h.caseFiles.ReplaceEarlierRuns(ctx, judged); err != nil {
+		h.log.WarnContext(ctx, "earlier runs of the commit were not replaced", "caseFileID", judged.ID().String(), "error", err)
+	}
+}
+
+func (h *Handler) recordBaseline(ctx context.Context, cmd Command, result Result) Result {
+	recordCmd, err := recordbaseline.NewCommand(cmd.TenantID().String(), result.CaseFileID, cmd.baselineOptions()...)
+	if err == nil {
+		var recorded recordbaseline.Result
+		recorded, err = h.recorder.Execute(ctx, recordCmd)
+		result.BaselineCreated = recorded.BaselineCreated
+	}
+	switch {
+	case err == nil:
+	case errors.Is(err, casefileagg.ErrCaseFileNotFound):
+		h.log.InfoContext(ctx, "case file replaced by a later run before its baseline was recorded; that run records it", "caseFileID", result.CaseFileID)
+	default:
+		result.BaselineFailure = fmt.Errorf("record the baseline of case file %s: %w", result.CaseFileID, err)
+		h.log.WarnContext(ctx, "baseline not recorded", "caseFileID", result.CaseFileID, "error", err)
+	}
+	return result
 }
 
 func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {

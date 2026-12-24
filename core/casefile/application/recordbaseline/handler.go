@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
+	"time"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -16,7 +18,10 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
-const maxAttempts = 3
+const (
+	maxAttempts   = 20
+	maxRetryPause = 50 * time.Millisecond
+)
 
 type Handler struct {
 	caseFiles repositories.CaseFileRepository
@@ -80,6 +85,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		recording, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), judged, current, reference)
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
+			if err := pauseBeforeRetry(ctx); err != nil {
+				return Result{}, err
+			}
 			continue
 		}
 		if err != nil {
@@ -113,4 +121,16 @@ func (h *Handler) currentStanding(ctx context.Context, observed standing.Standin
 		return observed.WithCoverage(standing.Unmeasured())
 	}
 	return observed.WithCoverage(coverage)
+}
+
+func pauseBeforeRetry(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("wait to record the baseline again: %w", err)
+	}
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("wait to record the baseline again: %w", ctx.Err())
+	case <-time.After(rand.N(maxRetryPause)):
+		return nil
+	}
 }

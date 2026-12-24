@@ -1,6 +1,7 @@
 package recordbaseline_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -250,17 +251,45 @@ func TestExecuteRetriesWhenTheBaselineChangedConcurrently(t *testing.T) {
 	assert.Equal(t, 3, world.baselines.SaveAttempts["main"])
 }
 
-func TestExecuteGivesUpAfterThreeConcurrentChanges(t *testing.T) {
+func TestExecuteGivesUpWhenTheBaselineNeverStopsChanging(t *testing.T) {
 	world := newWorld()
 	world.seed(t, "main", measuring("fp-old"))
-	world.baselines.ConflictsOn["main"] = 3
+	world.baselines.ConflictsOn["main"] = 100
 	id := world.judged(t, run{findings: []string{"fp-new"}})
 
 	_, err := world.record(t, id)
 
 	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
 	assert.Equal(t, []string{"fp-old"}, world.stored(t, "main").Fingerprints())
-	assert.Equal(t, 3, world.baselines.SaveAttempts["main"])
+	assert.Equal(t, 20, world.baselines.SaveAttempts["main"])
+}
+
+func TestExecuteWaitsForManyRunsThatFinishAtOnce(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	world.baselines.ConflictsOn["main"] = 12
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-new"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteStopsWaitingWhenTheContextEnds(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	world.baselines.ConflictsOn["main"] = 100
+	id := world.judged(t, run{findings: []string{"fp-new"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cmd, err := recordbaseline.NewCommand(testTenant.String(), id)
+	require.NoError(t, err)
+
+	_, err = world.handler.Execute(ctx, cmd)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, world.baselines.SaveAttempts["main"])
 }
 
 func TestExecuteReturnsAFailureToLoadTheBaselineOfTheBranch(t *testing.T) {

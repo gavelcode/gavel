@@ -198,9 +198,15 @@ paths:
         could not be measured. Any rule of the gate fails when no
         evidence of its subject was submitted.
 
-        A case file is judged once; finalizing it again returns 409. A body
-        without a valid `tests` value comes from a CLI that predates
-        server-side judging and is rejected with 400.
+        The case file is judged once and the baseline moves with the
+        verdict. Finalizing it again is safe: it does not judge again, it
+        answers the verdict and counters already stored, and it finishes
+        what a failed attempt left undone (replacing the earlier runs of the
+        commit, recording the baseline). When the baseline cannot be
+        recorded the answer is 500 and the verdict stays stored, so the
+        request can be sent again. A body without a valid `tests` value
+        comes from a CLI that predates server-side judging and is rejected
+        with 400.
 
         Not available to the `viewer` role, with a session or with a token it owns.
       operationId: finalizeCaseFile
@@ -227,7 +233,7 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: Case file is already judged or was changed by another request.
+          description: Case file was changed by another request while it was being judged.
           content:
             application/json:
               schema:

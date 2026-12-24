@@ -47,12 +47,12 @@ func newFileFixture(t *testing.T) fileFixture {
 
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
 	return fileFixture{
 		deps: pipeline.Deps{
 			Log:    slog.Default(),
-			Submit: submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
+			Submit: submit.NewHandler(createCF, ingestEv, finalizeH),
 		},
 		baselines: baselines,
 		projRepo:  projRepo,

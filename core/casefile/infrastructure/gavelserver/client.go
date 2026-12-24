@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
@@ -14,12 +15,24 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
+const (
+	finalizeRetries      = 2
+	defaultFinalizePause = 500 * time.Millisecond
+)
+
 type Client struct {
-	api   *gavelapi.ClientWithResponses
-	token string
+	api           *gavelapi.ClientWithResponses
+	token         string
+	finalizePause time.Duration
 }
 
-func New(baseURL, token string) (*Client, error) {
+type Option func(*Client)
+
+func WithFinalizePause(pause time.Duration) Option {
+	return func(c *Client) { c.finalizePause = pause }
+}
+
+func New(baseURL, token string, opts ...Option) (*Client, error) {
 	serverURL := strings.TrimRight(baseURL, "/") + "/api/v1"
 	api, err := gavelapi.NewClientWithResponses(serverURL, gavelapi.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 		if token != "" {
@@ -30,7 +43,11 @@ func New(baseURL, token string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create api client: %w", err)
 	}
-	return &Client{api: api, token: token}, nil
+	client := &Client{api: api, token: token, finalizePause: defaultFinalizePause}
+	for _, opt := range opts {
+		opt(client)
+	}
+	return client, nil
 }
 
 func (c *Client) FindProject(ctx context.Context, projectKey string) (sendtoserver.ProjectInfo, error) {
@@ -196,14 +213,30 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 		newCodeGap := true
 		body.NewCodeGap = &newCodeGap
 	}
-	resp, err := c.api.FinalizeCaseFileWithResponse(ctx, parsedID, body)
-	if err != nil {
-		return sendtoserver.Judgement{}, fmt.Errorf("request: %w", err)
+	var failure error
+	for attempt := 0; attempt <= finalizeRetries; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return sendtoserver.Judgement{}, fmt.Errorf("wait to finalize again: %w", ctx.Err())
+			case <-time.After(c.finalizePause):
+			}
+		}
+		resp, err := c.api.FinalizeCaseFileWithResponse(ctx, parsedID, body)
+		if err != nil {
+			failure = fmt.Errorf("request: %w", err)
+			continue
+		}
+		if resp.JSON200 != nil {
+			return judgementOf(*resp.JSON200), nil
+		}
+		failure = fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+		crossed := attempt > 0 && resp.StatusCode() == http.StatusConflict
+		if resp.StatusCode() < http.StatusInternalServerError && !crossed {
+			return sendtoserver.Judgement{}, failure
+		}
 	}
-	if resp.JSON200 == nil {
-		return sendtoserver.Judgement{}, fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
-	}
-	return judgementOf(*resp.JSON200), nil
+	return sendtoserver.Judgement{}, failure
 }
 
 func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {

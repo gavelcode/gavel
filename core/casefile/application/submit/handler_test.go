@@ -255,26 +255,26 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
 	assert.Panics(t, func() {
-		submit.NewHandler(nil, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+		submit.NewHandler(nil, ingestH, finalizeH)
 	})
 	assert.Panics(t, func() {
-		submit.NewHandler(createH, nil, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+		submit.NewHandler(createH, nil, finalizeH)
 	})
 	assert.Panics(t, func() {
-		submit.NewHandler(createH, ingestH, nil, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+		submit.NewHandler(createH, ingestH, nil)
 	})
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
-	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 
 func seedProject(t *testing.T, repo *projectmemory.ProjectRepository, project aggregates.Project) {

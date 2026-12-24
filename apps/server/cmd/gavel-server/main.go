@@ -331,8 +331,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
 	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.WithFileCoverage(fileCoverageStore))
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, finalize.WithLogger(logger))
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))
 	createProjectH := projectcreate.NewHandler(coreProjectRepo)
 	updateQGH := updatequalitygate.NewHandler(coreProjectRepo)
 	adoptGateH := adoptinitialgate.NewHandler(coreProjectRepo)
@@ -373,7 +373,6 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,
-			RecordBaseline:   recordBaselineH,
 			Logger:           logger,
 			ProjectIDs:       casefileprojectids.New(projectIDH),
 			Now:              time.Now,

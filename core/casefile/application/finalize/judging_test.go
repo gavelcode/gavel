@@ -14,8 +14,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -131,20 +129,6 @@ func TestExecuteSavesTheCaseFileOnceAfterJudging(t *testing.T) {
 	assert.Equal(t, 1, cfRepo.saveCalls-before)
 }
 
-func TestExecuteRefusesToJudgeACaseFileTwice(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	project := gatedProject(t, env)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
-	require.NoError(t, err)
-
-	_, err = executeOn(t, cfRepo, env, caseF.ID().String())
-
-	require.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
-}
-
 func TestExecutePropagatesAFailureToSaveTheJudgedCaseFile(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
@@ -210,8 +194,7 @@ func TestExecuteAnswersTheVerdictAndSaysWhenTheEarlierRunsCannotBeReplaced(t *te
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	cfRepo.replaceErr = errors.New("deadlock")
 	var logged bytes.Buffer
-	handler := finalize.NewHandler(cfRepo, projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects)), env.baselines,
-		finalize.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	handler := newHandler(cfRepo, env, finalize.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 

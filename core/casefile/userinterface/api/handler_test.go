@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -328,13 +330,12 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	baselines := memcf.NewBaselineRepository()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createH,
 		IngestEvidence:   ingestH,
 		FinalizeCaseFile: finalizeH,
-		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 	return handler, cfRepo, projRepo
@@ -659,28 +660,48 @@ func TestFinalizeCaseFile_CaseFileNotFoundReturns404(t *testing.T) {
 	assert.True(t, ok, "expected 404 response, got %T", resp)
 }
 
-func TestFinalizeCaseFile_AlreadyJudgedReturns409(t *testing.T) {
+func TestFinalizeCaseFile_FinalizingAgainAnswersTheSameVerdict(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
-
-	body := &gen.FinalizeCaseFileRequest{
-		Tests: gen.Passed,
+	request := gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
 	}
 
-	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID), Body: body,
-	})
+	first, err := handler.FinalizeCaseFile(authContext(), request)
 	require.NoError(t, err)
-	_, found := resp.(gen.FinalizeCaseFile200JSONResponse)
-	require.True(t, found, "first finalize should succeed, got %T", resp)
+	again, err := handler.FinalizeCaseFile(authContext(), request)
+	require.NoError(t, err)
 
-	resp, err = handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
-		Id: httpx.ParseUUIDOrZero(cfID), Body: body,
+	firstOK, ok := first.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "first finalize should succeed, got %T", first)
+	againOK, ok := again.(gen.FinalizeCaseFile200JSONResponse)
+	require.True(t, ok, "finalizing again should answer 200, got %T", again)
+	assert.Equal(t, firstOK.Verdict, againOK.Verdict)
+	assert.Equal(t, firstOK.Counters, againOK.Counters)
+}
+
+func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	baselines := &failingBaselines{BaselineRepository: memcf.NewBaselineRepository()}
+	policies := judgingPolicies(projRepo)
+	handler := casefile.New(casefile.Deps{
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
+		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
-	require.NoError(t, err)
-	_, found = resp.(gen.FinalizeCaseFile409JSONResponse)
-	assert.True(t, found, "expected 409 response for already judged, got %T", resp)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	baselines.failing = true
+
+	_, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "record the baseline")
 }
 
 func TestMapFinalizeError_NotFound(t *testing.T) {
@@ -970,8 +991,7 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	return casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
-		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
-		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
 }
@@ -1178,10 +1198,17 @@ func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
 	assert.Equal(t, "fp-wanted", finder.filters.Fingerprint)
 }
 
-func TestNewPanicsWhenFinalizeComesWithoutTheBaselineRecorder(t *testing.T) {
-	cfRepo := memcf.NewCaseFileRepository()
-	projRepo := memproject.NewProjectRepository()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.NewBaselineRepository())
+type failingBaselines struct {
+	*memcf.BaselineRepository
+	failing bool
+}
 
-	assert.Panics(t, func() { casefile.New(casefile.Deps{FinalizeCaseFile: finalizeH}) })
+func (f *failingBaselines) Save(ctx context.Context, toSave baseline.Baseline) error {
+	if f.failing {
+		return errors.New("database is down")
+	}
+	if err := f.BaselineRepository.Save(ctx, toSave); err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -35,7 +36,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
 	project := seedProject(t, ctx, projectRepo, "dogfood")
 
@@ -71,7 +72,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
 	project := seedProject(t, ctx, projectRepo, "fresh-dogfood")
 
@@ -99,7 +100,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	assert.Equal(t, "pass", finalizeRes.Verdict.Outcome)
 }
 
-func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
+func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	ctx := context.Background()
 	testDB := testkit.TestDB(t)
 	seedLocalTenant(t, ctx, testDB)
@@ -108,7 +109,7 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
 	project := seedProject(t, ctx, projectRepo, "double-finalize")
 	createCmd, _ := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
@@ -121,11 +122,16 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 
 	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), createRes.CaseFileID, finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
-	_, err = finalizeH.Execute(ctx, finalizeCmd)
+	first, err := finalizeH.Execute(ctx, finalizeCmd)
 	require.NoError(t, err)
 
-	_, err = finalizeH.Execute(ctx, finalizeCmd)
-	require.Error(t, err, "the aggregate must refuse a second judge call")
+	again, err := finalizeH.Execute(ctx, finalizeCmd)
+	require.NoError(t, err)
+	require.NoError(t, again.BaselineFailure)
+	assert.Equal(t, first.Verdict.Outcome, again.Verdict.Outcome)
+	assert.Equal(t, first.Verdict.Rulings, again.Verdict.Rulings)
+	assert.WithinDuration(t, first.Verdict.EvaluatedAt, again.Verdict.EvaluatedAt, time.Second)
+	assert.Equal(t, first.Counters, again.Counters)
 }
 
 func seedLocalTenant(t *testing.T, ctx context.Context, db *database.DB) {

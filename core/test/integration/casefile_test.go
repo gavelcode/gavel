@@ -188,7 +188,7 @@ func TestCaseFileSubmitChainAbsoluteSkipsDelta(t *testing.T) {
 	assert.Equal(t, []string{"fp-existing"}, casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main").Standing().Fingerprints(), "absolute mode must not update the baseline")
 }
 
-func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
+func TestCaseFileSubmitChainFinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
@@ -213,20 +213,21 @@ func TestCaseFileSubmitChainDoubleFinalizeRejected(t *testing.T) {
 	finalizeCmd, err := finalize.NewCommand(tenant.LocalTenantID.String(), result.CaseFileID, finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 
-	_, err = finalizeH.Execute(context.Background(), finalizeCmd)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, casefileagg.ErrAlreadyJudged), "double finalize must fail with ErrAlreadyJudged")
+	again, err := finalizeH.Execute(context.Background(), finalizeCmd)
+	require.NoError(t, err)
+	assert.Equal(t, result.Verdict, again.Verdict)
+	assert.Equal(t, result.Counters, again.Counters)
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
-	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
+	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 
 func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
+	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 }
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {

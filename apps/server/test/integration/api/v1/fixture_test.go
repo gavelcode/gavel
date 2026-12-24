@@ -170,7 +170,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo)
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
@@ -198,7 +198,6 @@ func newTestFixture(t *testing.T) *testFixture {
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

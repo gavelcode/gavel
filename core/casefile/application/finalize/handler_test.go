@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -34,9 +35,10 @@ import (
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 
-func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
+func newHandler(cfRepo *fakeCaseFileRepo, env *environment, opts ...finalize.HandlerOption) *finalize.Handler {
 	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects))
-	return finalize.NewHandler(cfRepo, policies, env.baselines)
+	recorder := recordbaseline.NewHandler(cfRepo, policies, env.baselines)
+	return finalize.NewHandler(cfRepo, policies, env.baselines, recorder, opts...)
 }
 
 func TestExecuteDeltaComputedAgainstBaseline(t *testing.T) {
@@ -587,15 +589,17 @@ func TestNewHandlerPanicsOnNilDeps(t *testing.T) {
 	env := newEnvironment()
 	policies := judgingPolicies(env.projects)
 
-	assert.Panics(t, func() { finalize.NewHandler(nil, policies, env.baselines) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, env.baselines) })
-	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, nil) })
+	recorder := recordbaseline.NewHandler(cfRepo, policies, env.baselines)
+
+	assert.Panics(t, func() { finalize.NewHandler(nil, policies, env.baselines, recorder) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, nil, env.baselines, recorder) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, nil, recorder) })
+	assert.Panics(t, func() { finalize.NewHandler(cfRepo, policies, env.baselines, nil) })
 }
 
 func TestNewHandlerWithLoggerOption(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
-	policies := judgingPolicies(env.projects)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	project := mustProject(t, "test", "test", "//test/...")
@@ -603,7 +607,7 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	handler := finalize.NewHandler(cfRepo, policies, env.baselines, finalize.WithLogger(logger))
+	handler := newHandler(cfRepo, env, finalize.WithLogger(logger))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)
 

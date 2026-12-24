@@ -12,4 +12,5 @@ type Result struct {
 	Delta           finalize.Delta
 	Events          []event.Event
 	BaselineCreated bool
+	BaselineFailure error
 }

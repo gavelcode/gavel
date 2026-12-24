@@ -17,6 +17,7 @@ go_library(
         "//core/casefile/application/measurenewcode",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
+        "//core/casefile/application/targetscope",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/shared/domain/failure",
     ],

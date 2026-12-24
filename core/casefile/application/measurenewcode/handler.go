@@ -11,14 +11,18 @@ import (
 
 type Handler struct {
 	parser PerLineParser
+	code   SourceCode
 	now    func() time.Time
 }
 
-func NewHandler(parser PerLineParser) *Handler {
+func NewHandler(parser PerLineParser, code SourceCode) *Handler {
 	if parser == nil {
 		panic("measurenewcode: parser must not be nil")
 	}
-	return &Handler{parser: parser, now: func() time.Time { return time.Now().UTC() }}
+	if code == nil {
+		panic("measurenewcode: source code must not be nil")
+	}
+	return &Handler{parser: parser, code: code, now: func() time.Time { return time.Now().UTC() }}
 }
 
 func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
@@ -27,7 +31,7 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("%w: %w", ErrParseFailed, err)
 	}
 
-	patch, err := coverage.NewPatchContentFromChanges(query.ChangedLines(), perLine)
+	patch, err := coverage.NewPatchContentFromChanges(h.executableChanges(query, perLine), perLine)
 	if err != nil {
 		return Result{}, fmt.Errorf("compute patch coverage: %w", err)
 	}
@@ -37,9 +41,32 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 		Source:      "gavel",
 		CollectedAt: h.now(),
 		NewCodeCoverage: &evidencedto.NewCodeCoverage{
-			CoveredLines:   patch.CoveredLines(),
-			CoverableLines: patch.CoverableLines(),
+			CoveredLines:    patch.CoveredLines(),
+			CoverableLines:  patch.CoverableLines(),
+			UnmeasuredFiles: patch.UnmeasuredFiles(),
 		},
 	}
 	return Result{Evidence: evidence, Percent: patch.Percent()}, nil
+}
+
+func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) map[string][]int {
+	measured := make(map[string]bool)
+	for file := range perLine {
+		if language := h.code.LanguageOf(file); language != "" {
+			measured[language] = true
+		}
+	}
+	executable := make(map[string][]int)
+	for file, lines := range query.ChangedLines() {
+		if !query.Scope().HasFile(file) {
+			continue
+		}
+		if language := h.code.LanguageOf(file); language == "" || !measured[language] {
+			continue
+		}
+		if kept := h.code.ExecutableLines(query.Workspace(), file, lines); len(kept) > 0 {
+			executable[file] = kept
+		}
+	}
+	return executable
 }

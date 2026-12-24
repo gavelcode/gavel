@@ -81,3 +81,44 @@ func TestMinNewCodeCoverageShouldRejectMinAboveHundred(t *testing.T) {
 	_, err := qualitygate.NewMinNewCodeCoverage(101)
 	assert.Error(t, err)
 }
+
+func TestMinNewCodeCoverageNamesTheFilesThatWereNotMeasured(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(0, 202, coverage.NotMeasured("internal/domain/refund/refund.go"))
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.False(t, outcome.Passed())
+	assert.Equal(t, "0.0% new code coverage (min 80.0%); not measured: internal/domain/refund/refund.go", outcome.Detail())
+}
+
+func TestMinNewCodeCoverageNamesAtMostThreeFilesAndCountsTheRest(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(0, 9, coverage.NotMeasured("e.go", "d.go", "c.go", "b.go", "a.go"))
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.Equal(t, "0.0% new code coverage (min 80.0%); not measured: a.go, b.go, c.go and 2 more", outcome.Detail())
+}
+
+func TestMinNewCodeCoverageFailsWhenOnlyUnmeasuredLinesChanged(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(0, 5, coverage.NotMeasured("a.go"))
+	require.NoError(t, err)
+
+	assert.False(t, strategy.Evaluate(content).Passed())
+}
+
+func TestMinNewCodeCoveragePassesWithNothingCoverableAndNothingUnmeasured(t *testing.T) {
+	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
+	require.NoError(t, err)
+	content, err := coverage.NewPatchContent(0, 0)
+	require.NoError(t, err)
+
+	assert.True(t, strategy.Evaluate(content).Passed())
+}

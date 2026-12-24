@@ -23,9 +23,13 @@ var extensionToLanguage = map[string]string{
 	".swift": "swift",
 }
 
+func LanguageOf(path string) (string, bool) {
+	lang, ok := extensionToLanguage[filepath.Ext(path)]
+	return lang, ok
+}
+
 func languageFromPath(path string) string {
-	ext := filepath.Ext(path)
-	if lang, ok := extensionToLanguage[ext]; ok {
+	if lang, ok := LanguageOf(path); ok {
 		return lang
 	}
 	return fallbackLanguage

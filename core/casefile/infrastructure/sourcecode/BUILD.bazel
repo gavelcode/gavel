@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sourcecode",
+    srcs = [
+        "approximate.go",
+        "golang.go",
+        "reader.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode",
+    visibility = ["//visibility:public"],
+    deps = ["//core/casefile/infrastructure/lcov"],
+)
+
+go_test(
+    name = "sourcecode_test",
+    srcs = ["reader_test.go"],
+    deps = [
+        ":sourcecode",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

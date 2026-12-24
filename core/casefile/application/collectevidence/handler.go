@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
+	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
@@ -196,7 +197,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 		})
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed)
+	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, newCodeScope(cmd), cmd.Workspace())
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
@@ -206,6 +207,14 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	}
 	*evidences = append(*evidences, nccRes.Evidence)
 	return newCodeOutcome{percent: nccRes.Percent}, nil
+}
+
+func newCodeScope(cmd Command) targetscope.Scope {
+	opts := []targetscope.Option{targetscope.WithInstrumentationFilter(cmd.CoverageOptions().InstrumentationFilter)}
+	if scoped := cmd.ScopedTargets(); len(scoped) > 0 {
+		return targetscope.Of(scoped, cmd.ExcludePatterns(), opts...)
+	}
+	return targetscope.New(cmd.TargetPattern(), cmd.ExcludePatterns(), opts...)
 }
 
 func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {

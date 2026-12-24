@@ -9,7 +9,6 @@ go_library(
         "flags.gen.go",
         "helpers.go",
         "judge.go",
-        "scope.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
@@ -17,6 +16,7 @@ go_library(
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/application/submit",
+        "//core/casefile/application/targetscope",
         "//core/casefile/userinterface/cli/judge/output/json",
         "//core/casefile/userinterface/cli/judge/output/render",
         "//core/casefile/userinterface/cli/judge/output/sarif",
@@ -33,7 +33,6 @@ go_test(
         "coverage_options_internal_test.go",
         "helpers_test.go",
         "judge_test.go",
-        "scope_test.go",
         "stale_coverage_internal_test.go",
     ],
     embed = [":judge"],

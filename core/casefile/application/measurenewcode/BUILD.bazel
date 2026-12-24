@@ -13,6 +13,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/targetscope",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/shared/domain/failure",
     ],
@@ -26,6 +27,7 @@ go_test(
     ],
     embed = [":measurenewcode"],
     deps = [
+        "//core/casefile/application/targetscope",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

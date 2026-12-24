@@ -234,7 +234,22 @@ coverage — tests failed, no tests were found, or no coverage data was produced
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
 since the merge base with the project's default branch. The `min` field is
-required when this rule is present. A change with no coverable lines passes.
+required when this rule is present. A change with no executable lines passes.
+A changed executable line that the coverage report does not know — a new
+package with no test, for instance — counts as not covered, and the ruling
+names the files: `0.0% new code coverage (min 80.0%); not measured:
+internal/domain/refund/refund.go` (three names at most, then `and N more`).
+Only files of the project (its target pattern, minus its excludes, and
+`coverage_options.instrumentation_filter` when set) written in a language the
+report measures count; tests, generated files and lines without code (types,
+interfaces, constants, comments, imports) do not. Bazel matches the filter
+against target labels, which cannot be derived from a file path, so Gavel
+tries the labels `//dir`, `//dir:<dir name>` and `//dir:<file name>` and drops
+the file when none matches. Executable lines are exact for Go; for Java,
+Python, TypeScript/JavaScript and Rust they are an approximation (lines that
+are not blank, comments, imports, closing braces or type declarations, in a
+file that defines a function). Other languages have no approximation: their
+unmeasured files do not count.
 When the default branch cannot be found (`origin/<branch>` is tried when there
 is no local one) the changed lines are unknown and the rule fails with
 `coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).

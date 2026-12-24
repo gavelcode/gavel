@@ -28,6 +28,7 @@ go_library(
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/sarif",
+        "//core/casefile/infrastructure/sourcecode",
         "//core/casefile/infrastructure/sourcefiles",
         "//core/casefile/infrastructure/targetanalyzer",
         "//core/casefile/userinterface/cli/judge",

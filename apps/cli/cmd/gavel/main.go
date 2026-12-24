@@ -31,6 +31,7 @@ import (
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
@@ -96,7 +97,7 @@ func main() {
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
-	nccHandler := measurenewcode.NewHandler(lcovParser)
+	nccHandler := measurenewcode.NewHandler(lcovParser, sourcecode.NewReader())
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)

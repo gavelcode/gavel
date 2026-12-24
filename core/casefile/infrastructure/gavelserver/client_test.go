@@ -364,8 +364,9 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 		Source:      "go-test",
 		CollectedAt: time.Now().UTC(),
 		NewCodeCoverage: &evidencedto.NewCodeCoverage{
-			CoveredLines:   15,
-			CoverableLines: 20,
+			CoveredLines:    15,
+			CoverableLines:  20,
+			UnmeasuredFiles: []string{"core/a.go", "core/b.go"},
 		},
 	}
 
@@ -374,6 +375,22 @@ func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	require.NotNil(t, wire.NewCodeCoverage)
 	assert.Equal(t, int32(15), wire.NewCodeCoverage.CoveredLines)
 	assert.Equal(t, int32(20), wire.NewCodeCoverage.CoverableLines)
+	require.NotNil(t, wire.NewCodeCoverage.UnmeasuredFiles)
+	assert.Equal(t, []string{"core/a.go", "core/b.go"}, *wire.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestEvidenceToWire_NewCodeCoverageWithEverythingMeasuredOmitsTheFileList(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:         "new_code_coverage",
+		Source:          "gavel",
+		CollectedAt:     time.Now().UTC(),
+		NewCodeCoverage: &evidencedto.NewCodeCoverage{CoveredLines: 1, CoverableLines: 1},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.NewCodeCoverage)
+	assert.Nil(t, wire.NewCodeCoverage.UnmeasuredFiles)
 }
 
 func TestEvidenceToWire_MinimalEvidence(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -463,10 +464,11 @@ func runProject(
 		if ownerErr != nil {
 			return pipeline.Result{}, fmt.Errorf("find owner target: %w", ownerErr)
 		}
-		scoped := scopeTargetsToPattern([]string{ownerTarget}, project.TargetPattern, project.ExcludePatterns)
+		projectScope := targetscope.New(project.TargetPattern, project.ExcludePatterns)
+		scoped := projectScope.Narrow([]string{ownerTarget})
 		if len(scoped) == 0 {
 			deps.log.Debug("target-file outside project scope, skipping", "file", opts.TargetFile, "target", ownerTarget, "project", project.Name)
-			if matchesPattern(ownerTarget, project.TargetPattern) {
+			if projectScope.ContainsTarget(ownerTarget) {
 				return pipeline.Result{}, errTargetFileExcluded
 			}
 			return pipeline.Result{}, errProjectOutOfScope

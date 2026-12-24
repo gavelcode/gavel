@@ -684,6 +684,10 @@ components:
         coverable_lines:
           type: integer
           format: int32
+        unmeasured_files:
+          type: array
+          items:
+            type: string
 
     IngestLicense:
       type: object

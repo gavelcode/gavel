@@ -3,12 +3,14 @@ package measurenewcode_test
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 )
 
 type fakePerLineParser struct {
@@ -20,71 +22,120 @@ func (f fakePerLineParser) ParsePerLine(_ []byte) (map[string]map[int]int, error
 	return f.result, f.err
 }
 
+type fakeSourceCode struct {
+	executable map[string][]int
+}
+
+func (f fakeSourceCode) LanguageOf(file string) string {
+	switch filepath.Ext(file) {
+	case ".go":
+		return "go"
+	case ".sh":
+		return ""
+	case ".py":
+		return "python"
+	}
+	return ""
+}
+
+func (f fakeSourceCode) ExecutableLines(_, file string, lines []int) []int {
+	if f.executable == nil {
+		return lines
+	}
+	return f.executable[file]
+}
+
+var projectScope = targetscope.New("//core/...", []string{"//core/gen/..."})
+
+func execute(t *testing.T, parser fakePerLineParser, code fakeSourceCode, changed map[string][]int) measurenewcode.Result {
+	t.Helper()
+	handler := measurenewcode.NewHandler(parser, code)
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, projectScope, "/work")
+	require.NoError(t, err)
+	result, err := handler.Execute(context.Background(), query)
+	require.NoError(t, err)
+	return result
+}
+
 func TestExecute_ComputesPatchCoverage(t *testing.T) {
-	parser := fakePerLineParser{
-		result: map[string]map[int]int{
-			"main.go": {1: 1, 2: 1, 3: 0, 4: 1},
-		},
-	}
-	changedLines := map[string][]int{
-		"main.go": {1, 2, 3, 4},
-	}
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1, 2: 1, 3: 0, 4: 1}}}
 
-	h := measurenewcode.NewHandler(parser)
-	query, err := measurenewcode.NewQuery([]byte("SF:main.go\n"), changedLines)
-	require.NoError(t, err)
+	result := execute(t, parser, fakeSourceCode{}, map[string][]int{"core/a/main.go": {1, 2, 3, 4}})
 
-	result, err := h.Execute(context.Background(), query)
-
-	require.NoError(t, err)
 	assert.Equal(t, "new_code_coverage", result.Evidence.Subtype)
 	assert.Equal(t, "gavel", result.Evidence.Source)
-	assert.NotNil(t, result.Evidence.NewCodeCoverage)
+	require.NotNil(t, result.Evidence.NewCodeCoverage)
 	assert.Equal(t, 3, result.Evidence.NewCodeCoverage.CoveredLines)
 	assert.Equal(t, 4, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
 	assert.InDelta(t, 75.0, result.Percent, 0.1)
 }
 
-func TestExecute_ParserError(t *testing.T) {
-	parser := fakePerLineParser{err: fmt.Errorf("bad lcov")}
+func TestExecute_ANewFileTheReportDoesNotKnowCountsAsNotCovered(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+	changed := map[string][]int{"core/b/refund.go": {1, 2, 3, 4}}
 
-	h := measurenewcode.NewHandler(parser)
-	query, err := measurenewcode.NewQuery([]byte("data"), map[string][]int{"main.go": {1}})
+	result := execute(t, parser, fakeSourceCode{}, changed)
+
+	assert.Equal(t, 0, result.Evidence.NewCodeCoverage.CoveredLines)
+	assert.Equal(t, 4, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Equal(t, []string{"core/b/refund.go"}, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+	assert.Equal(t, 0.0, result.Percent)
+}
+
+func TestExecute_FilesOfOtherProjectsDoNotCount(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+
+	result := execute(t, parser, fakeSourceCode{}, map[string][]int{"apps/cli/main.go": {1, 2}, "core/gen/api.go": {1}})
+
+	assert.Zero(t, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_LanguagesTheReportDoesNotMeasureDoNotCount(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+
+	result := execute(t, parser, fakeSourceCode{}, map[string][]int{"core/a/tool.py": {1, 2}, "core/a/run.sh": {1}})
+
+	assert.Zero(t, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_OnlyTheExecutableLinesOfAnUnmeasuredFileCount(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+	code := fakeSourceCode{executable: map[string][]int{"core/b/refund.go": {10, 12}, "core/b/errors.go": nil}}
+
+	result := execute(t, parser, code, map[string][]int{"core/b/refund.go": {9, 10, 11, 12}, "core/b/errors.go": {1, 2, 3}})
+
+	assert.Equal(t, 2, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Equal(t, []string{"core/b/refund.go"}, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_AChangeThatTouchesNoExecutableCodePasses(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+
+	result := execute(t, parser, fakeSourceCode{executable: map[string][]int{}}, map[string][]int{"core/b/types.go": {1, 2, 3}})
+
+	assert.Zero(t, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Zero(t, result.Percent)
+}
+
+func TestExecute_ParserError(t *testing.T) {
+	handler := measurenewcode.NewHandler(fakePerLineParser{err: fmt.Errorf("bad lcov")}, fakeSourceCode{})
+	query, err := measurenewcode.NewQuery([]byte("data"), map[string][]int{"core/a/main.go": {1}}, projectScope, "/work")
 	require.NoError(t, err)
 
-	_, err = h.Execute(context.Background(), query)
+	_, err = handler.Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, measurenewcode.ErrParseFailed)
 }
 
 func TestNewQuery_EmptyLCOV(t *testing.T) {
-	_, err := measurenewcode.NewQuery(nil, map[string][]int{"f": {1}})
+	_, err := measurenewcode.NewQuery(nil, map[string][]int{"f": {1}}, projectScope, "/work")
 	assert.ErrorIs(t, err, measurenewcode.ErrInvalidQuery)
 }
 
 func TestNewQuery_EmptyChangedLines(t *testing.T) {
-	_, err := measurenewcode.NewQuery([]byte("data"), nil)
+	_, err := measurenewcode.NewQuery([]byte("data"), nil, projectScope, "/work")
 	assert.ErrorIs(t, err, measurenewcode.ErrInvalidQuery)
-}
-
-func TestExecute_NoOverlap_ReturnsZeroCoverage(t *testing.T) {
-	parser := fakePerLineParser{
-		result: map[string]map[int]int{
-			"other.go": {1: 1, 2: 1, 3: 0},
-		},
-	}
-	changedLines := map[string][]int{
-		"main.go": {1, 2},
-	}
-
-	h := measurenewcode.NewHandler(parser)
-	query, err := measurenewcode.NewQuery([]byte("data"), changedLines)
-	require.NoError(t, err)
-
-	result, err := h.Execute(context.Background(), query)
-
-	require.NoError(t, err)
-	assert.NotNil(t, result.Evidence.NewCodeCoverage)
-	assert.Equal(t, 0, result.Evidence.NewCodeCoverage.CoverableLines)
-	assert.Equal(t, 0.0, result.Percent)
 }

@@ -16,6 +16,13 @@
   `GET /me` still answers any valid token and sessions are unchanged. Add
   the `read` scope to the tokens that call `gavel trends`, the MCP tool
   `gavel_trends` or any other read of the API; a `403` names the scope.
+- **New code that no test measured counts as not covered.** An executable
+  line of a project file that the coverage report does not know (a new
+  package without tests) is a changed line that is not covered, so
+  `new_code_coverage` can fail where it passed with `0 of 0 lines`. The
+  ruling names the files. The ingest evidence accepts the optional
+  `unmeasured_files`; update the CLI and the server together to get the same
+  verdict from both.
 
 ### CLI
 

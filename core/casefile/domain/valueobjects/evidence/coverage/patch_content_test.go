@@ -39,11 +39,11 @@ func TestNewPatchContentFromChanges(t *testing.T) {
 			wantCoverable: 3,
 		},
 		{
-			name:          "file not input coverage data",
+			name:          "file not in coverage data counts as not covered",
 			changedLines:  map[string][]int{"unknown.go": {1, 2, 3}},
 			perLine:       map[string]map[int]int{"other.go": {1: 1}},
 			wantCovered:   0,
-			wantCoverable: 0,
+			wantCoverable: 3,
 		},
 		{
 			name:          "changed line not coverable",
@@ -83,4 +83,61 @@ func TestNewPatchContentFromChanges(t *testing.T) {
 			assert.Equal(t, tcase.wantCoverable, pc.CoverableLines())
 		})
 	}
+}
+
+func TestNewPatchContentFromChangesNamesTheFilesTheReportDoesNotKnow(t *testing.T) {
+	changed := map[string][]int{
+		"b/new.go":    {1, 2},
+		"a/new.go":    {5},
+		"known/ok.go": {1},
+	}
+	perLine := map[string]map[int]int{"known/ok.go": {1: 1}}
+
+	content, err := coverage.NewPatchContentFromChanges(changed, perLine)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a/new.go", "b/new.go"}, content.UnmeasuredFiles())
+	assert.Equal(t, 4, content.CoverableLines())
+	assert.Equal(t, 1, content.CoveredLines())
+}
+
+func TestNewPatchContentFromChangesSkipsAFileWithNoLines(t *testing.T) {
+	content, err := coverage.NewPatchContentFromChanges(map[string][]int{"empty.go": {}}, map[string]map[int]int{})
+
+	require.NoError(t, err)
+	assert.Empty(t, content.UnmeasuredFiles())
+	assert.Zero(t, content.CoverableLines())
+}
+
+func TestPatchContentUnmeasuredFilesAreSortedDistinctAndImmutable(t *testing.T) {
+	content, err := coverage.NewPatchContent(0, 3, coverage.NotMeasured("b.go", "a.go", "b.go"))
+	require.NoError(t, err)
+
+	files := content.UnmeasuredFiles()
+	files[0] = "changed"
+
+	assert.Equal(t, []string{"a.go", "b.go"}, content.UnmeasuredFiles())
+}
+
+func TestPatchContentWithoutUnmeasuredFilesReportsNone(t *testing.T) {
+	content, err := coverage.NewPatchContent(1, 2)
+	require.NoError(t, err)
+
+	assert.Empty(t, content.UnmeasuredFiles())
+}
+
+func TestPatchContentMergeJoinsTheUnmeasuredFiles(t *testing.T) {
+	first, err := coverage.NewPatchContent(1, 2, coverage.NotMeasured("b.go", "c.go"))
+	require.NoError(t, err)
+	second, err := coverage.NewPatchContent(0, 4, coverage.NotMeasured("a.go", "b.go"))
+	require.NoError(t, err)
+
+	merged, err := first.Merge(second)
+
+	require.NoError(t, err)
+	patch, ok := merged.(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, []string{"a.go", "b.go", "c.go"}, patch.UnmeasuredFiles())
+	assert.Equal(t, 6, patch.CoverableLines())
+	assert.Equal(t, 1, patch.CoveredLines())
 }

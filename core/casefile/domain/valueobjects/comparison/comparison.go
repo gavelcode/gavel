@@ -31,6 +31,7 @@ func OfAnIncompleteAnalysis() Option {
 }
 
 func Between(reference, current standing.Standing, findings []finding.Finding, doubts ...Option) Comparison {
+	reference = reference.RenamedAfter(current)
 	var classified tracking.Result
 	var fingerprints tracking.IdentifierResult
 	if current.Findings().IsKnown() {

@@ -185,3 +185,18 @@ func TestOnlyWhatIsNewKeepsTheNewFindingsAndTheNewViolations(t *testing.T) {
 	original, _ := made.Content(evidence.SubtypeCodeQuality)
 	assert.Len(t, original.(finding.Content).Findings(), 2, "the dossier it came from is not changed")
 }
+
+func TestStandingRemembersTheFormerNameOfTheViolationsBetweenLayers(t *testing.T) {
+	between, err := architecture.NewViolation("r", "ui/a", "infra/x", "m", architecture.BetweenLayers("ui", "infra"))
+	require.NoError(t, err)
+	plain, err := architecture.NewViolation("r", "db/a", "infra/x", "m")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{between, plain})
+	require.NoError(t, err)
+
+	current, err := ofEvidences(t, content).Standing()
+	require.NoError(t, err)
+	renamed := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"r:ui:infra", "r:db:infra"}), standing.Unmeasured()).RenamedAfter(current)
+
+	assert.Equal(t, []string{"r:db:infra", "r:ui/a->infra/x"}, renamed.ViolationIDs())
+}

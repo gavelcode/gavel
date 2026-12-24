@@ -890,6 +890,8 @@ export interface components {
             rule: string;
             source_pkg: string;
             target_pkg: string;
+            source_layer?: string;
+            target_layer?: string;
             message: string;
         };
         FinalizedCaseFile: {

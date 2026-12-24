@@ -21,8 +21,10 @@ type archResult struct {
 }
 
 type archProperties struct {
-	SourcePkg string `json:"sourcePkg"`
-	TargetPkg string `json:"targetPkg"`
+	SourcePkg   string `json:"sourcePkg"`
+	TargetPkg   string `json:"targetPkg"`
+	SourceLayer string `json:"sourceLayer"`
+	TargetLayer string `json:"targetLayer"`
 }
 
 func ParseArchitectureViolations(data []byte) ([]evidencedto.Violation, error) {
@@ -32,12 +34,14 @@ func ParseArchitectureViolations(data []byte) ([]evidencedto.Violation, error) {
 	}
 	var violations []evidencedto.Violation
 	for _, run := range doc.Runs {
-		for _, r := range run.Results {
+		for _, result := range run.Results {
 			violations = append(violations, evidencedto.Violation{
-				Rule:      r.RuleID,
-				SourcePkg: r.Properties.SourcePkg,
-				TargetPkg: r.Properties.TargetPkg,
-				Message:   r.Message.Text,
+				Rule:        result.RuleID,
+				SourcePkg:   result.Properties.SourcePkg,
+				TargetPkg:   result.Properties.TargetPkg,
+				SourceLayer: result.Properties.SourceLayer,
+				TargetLayer: result.Properties.TargetLayer,
+				Message:     result.Message.Text,
 			})
 		}
 	}

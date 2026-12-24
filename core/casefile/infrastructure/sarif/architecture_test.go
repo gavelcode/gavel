@@ -66,3 +66,31 @@ func TestParseArchitectureViolations_MultipleRuns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, violations, 2)
 }
+
+func TestParseArchitectureViolations_ReadsTheLayersOfThePackages(t *testing.T) {
+	data := []byte(`{
+		"runs": [{
+			"results": [
+				{
+					"ruleId": "layer_violation",
+					"message": {"text": "forbidden dependency"},
+					"properties": {"sourcePkg": "core/domain/order", "targetPkg": "core/infra/db", "sourceLayer": "domain", "targetLayer": "infrastructure"}
+				},
+				{
+					"ruleId": "layer_violation",
+					"message": {"text": "from an older tool"},
+					"properties": {"sourcePkg": "domain", "targetPkg": "infrastructure"}
+				}
+			]
+		}]
+	}`)
+
+	violations, err := sarif.ParseArchitectureViolations(data)
+
+	require.NoError(t, err)
+	require.Len(t, violations, 2)
+	assert.Equal(t, "domain", violations[0].SourceLayer)
+	assert.Equal(t, "infrastructure", violations[0].TargetLayer)
+	assert.Empty(t, violations[1].SourceLayer)
+	assert.Empty(t, violations[1].TargetLayer)
+}

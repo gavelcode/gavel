@@ -656,10 +656,14 @@ type IngestToolFailure struct {
 type IngestToolFailureProvenance string
 
 type IngestViolation struct {
-	Message   string `json:"message"`
-	Rule      string `json:"rule"`
-	SourcePkg string `json:"source_pkg"`
-	TargetPkg string `json:"target_pkg"`
+	Message string `json:"message"`
+	Rule    string `json:"rule"`
+
+	SourceLayer *string `json:"source_layer,omitempty"`
+	SourcePkg   string  `json:"source_pkg"`
+
+	TargetLayer *string `json:"target_layer,omitempty"`
+	TargetPkg   string  `json:"target_pkg"`
 }
 
 type IngestedEvidence struct {

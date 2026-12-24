@@ -455,8 +455,10 @@ forbidden layers. The analysis is static — it checks import declarations,
 not runtime behavior.
 
 When a package in `domain` imports a package in `infrastructure`, Gavel
-reports a violation identified as `rule:sourcePkg:targetPkg` (e.g.,
-`domain-imports-nothing:domain/order:infrastructure/persistence`). These
+reports a violation identified as `rule:sourcePkg->targetPkg` (e.g.,
+`domain-imports-nothing:domain/order->infrastructure/persistence`): two
+violations between the same layers are different violations when their
+packages differ. These
 violations are evaluated by the quality gate as delta — only **new**
 violations compared to the baseline affect the verdict.
 

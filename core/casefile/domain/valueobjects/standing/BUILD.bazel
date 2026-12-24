@@ -5,6 +5,7 @@ go_test(
     srcs = [
         "coverage_test.go",
         "file_coverage_test.go",
+        "renaming_test.go",
         "standing_test.go",
         "violations_test.go",
     ],

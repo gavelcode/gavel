@@ -31,6 +31,7 @@ go_test(
         "fixtures_test.go",
         "handler_test.go",
         "ids_test.go",
+        "violation_identity_test.go",
     ],
     deps = [
         ":recordbaseline",

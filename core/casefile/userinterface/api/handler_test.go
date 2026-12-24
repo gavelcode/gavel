@@ -23,6 +23,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -1357,4 +1358,62 @@ func (f *failingBaselines) Save(ctx context.Context, toSave baseline.Baseline) e
 		return fmt.Errorf("save: %w", err)
 	}
 	return nil
+}
+
+func TestIngestCaseFileEvidence_ArchitectureViolationsKeepTheirLayers(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	domain, infrastructure := "domain", "infrastructure"
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.Architecture,
+			Source:      "archtest",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Architecture: &gen.IngestArchitecture{
+				Violations: []gen.IngestViolation{
+					{Rule: "r", SourcePkg: "domain/order", TargetPkg: "infrastructure/db", SourceLayer: &domain, TargetLayer: &infrastructure, Message: "m"},
+					{Rule: "r", SourcePkg: "domain", TargetPkg: "infrastructure", Message: "from an older client"},
+				},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	content, ok := stored.Evidences()[0].Content().(architecture.Content)
+	require.True(t, ok)
+	assert.Equal(t, "r:domain/order->infrastructure/db", content.Violations()[0].ID())
+	assert.Equal(t, "r:domain:infrastructure", content.Violations()[1].ID())
+}
+
+func TestIngestCaseFileEvidence_AViolationWithOnlyOneLayerIsRefused(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	domain := "domain"
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.Architecture,
+			Source:      "archtest",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Architecture: &gen.IngestArchitecture{
+				Violations: []gen.IngestViolation{{Rule: "r", SourcePkg: "a", TargetPkg: "b", SourceLayer: &domain, Message: "m"}},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	assert.NotEqual(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	assert.IsType(t, gen.IngestCaseFileEvidence400JSONResponse{}, resp)
 }

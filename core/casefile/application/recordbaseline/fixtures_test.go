@@ -113,6 +113,7 @@ type run struct {
 	seenAt     time.Time
 	findings   []string
 	violations []string
+	between    []architecture.Violation
 	coverage   *float64
 	outcome    string
 	fresh      bool
@@ -144,6 +145,7 @@ func (world *world) judged(t *testing.T, spec run) string {
 	require.NoError(t, err)
 	addFindings(t, &caseFile, spec.findings)
 	addViolations(t, &caseFile, spec.violations)
+	addViolationValues(t, &caseFile, spec.between)
 	addCoverage(t, &caseFile, spec.coverage)
 	circumstance := circumstances.New()
 	switch spec.outcome {
@@ -206,6 +208,25 @@ func addViolations(t *testing.T, caseFile *casefileagg.CaseFile, ids []string) {
 	collected, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, epoch)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(collected, epoch))
+}
+
+func addViolationValues(t *testing.T, caseFile *casefileagg.CaseFile, violations []architecture.Violation) {
+	t.Helper()
+	if violations == nil {
+		return
+	}
+	content, err := architecture.NewContent(violations)
+	require.NoError(t, err)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, epoch)
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(collected, epoch))
+}
+
+func betweenLayers(t *testing.T, rule, sourcePkg, targetPkg, sourceLayer, targetLayer string) architecture.Violation {
+	t.Helper()
+	violation, err := architecture.NewViolation(rule, sourcePkg, targetPkg, "forbidden", architecture.BetweenLayers(sourceLayer, targetLayer))
+	require.NoError(t, err)
+	return violation
 }
 
 func addCoverage(t *testing.T, caseFile *casefileagg.CaseFile, covered *float64) {

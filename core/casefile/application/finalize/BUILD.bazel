@@ -47,6 +47,7 @@ go_test(
         "judging_test.go",
         "resolution_test.go",
         "server_judging_test.go",
+        "violation_identity_test.go",
     ],
     deps = [
         ":finalize",

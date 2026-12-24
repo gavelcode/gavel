@@ -85,14 +85,71 @@ func TestNewArchitectureViolation(t *testing.T) {
 	}
 }
 
-func TestViolationIDIsBuiltFromTheViolation(t *testing.T) {
+func TestViolationWithoutLayersHasTheIdentityOfTheOldTools(t *testing.T) {
 	violation, err := architecture.NewViolation("layer", "api", "domain", "bad import")
 	require.NoError(t, err)
 
 	assert.Equal(t, "layer:api:domain", violation.ID())
-	assert.Equal(t, violation.ID(), architecture.NewViolationID("layer", "api", "domain").String())
+	assert.Equal(t, violation.ID(), architecture.NewViolationID("layer", "api", "domain", architecture.Layers{}).String())
+	assert.False(t, violation.Layers().AreStated())
+}
+
+func TestViolationBetweenLayersIsKnownByItsPackages(t *testing.T) {
+	violation, err := architecture.NewViolation("layer", "internal/ui/a", "internal/infra/b", "bad import", architecture.BetweenLayers("ui", "infra"))
+	require.NoError(t, err)
+
+	assert.Equal(t, "layer:internal/ui/a->internal/infra/b", violation.ID())
+	assert.Equal(t, architecture.LayersBetween("ui", "infra"), violation.Layers())
+	assert.True(t, violation.Layers().AreStated())
+	assert.Equal(t, violation.ID(), architecture.NewViolationID("layer", "internal/ui/a", "internal/infra/b", architecture.LayersBetween("ui", "infra")).String())
+}
+
+func TestTheIdentityBetweenPackagesIsNotTheOneBetweenLayers(t *testing.T) {
+	stated, err := architecture.NewViolation("r", "domain", "infrastructure", "m", architecture.BetweenLayers("domain", "infrastructure"))
+	require.NoError(t, err)
+	former, err := architecture.NewViolation("r", "domain", "infrastructure", "m")
+	require.NoError(t, err)
+
+	assert.Equal(t, "r:domain->infrastructure", stated.ID())
+	assert.Equal(t, "r:domain:infrastructure", former.ID())
+	assert.NotEqual(t, stated.ID(), former.ID())
+}
+
+func TestViolationFormerIDIsTheNameOfTheLayers(t *testing.T) {
+	violation, err := architecture.NewViolation("r", "ui/a", "infra/b", "m", architecture.BetweenLayers("ui", "infra"))
+	require.NoError(t, err)
+
+	former, known := violation.FormerID()
+
+	assert.True(t, known)
+	assert.Equal(t, "r:ui:infra", former.String())
+}
+
+func TestViolationWithoutLayersHasNoFormerID(t *testing.T) {
+	violation, err := architecture.NewViolation("r", "ui/a", "infra/b", "m")
+	require.NoError(t, err)
+
+	_, known := violation.FormerID()
+
+	assert.False(t, known)
+}
+
+func TestViolationRefusesOnlyOneLayer(t *testing.T) {
+	for _, layers := range [][2]string{{"ui", ""}, {"", "infra"}, {"ui", "  "}, {" ", "infra"}} {
+		_, err := architecture.NewViolation("r", "a", "b", "m", architecture.BetweenLayers(layers[0], layers[1]))
+
+		assert.ErrorIs(t, err, architecture.ErrInvalidViolation, "%q", layers)
+	}
+}
+
+func TestViolationWithBothLayersBlankIsNotStated(t *testing.T) {
+	violation, err := architecture.NewViolation("r", "a", "b", "m", architecture.BetweenLayers("", " "))
+
+	require.NoError(t, err)
+	assert.False(t, violation.Layers().AreStated())
+	assert.Equal(t, "r:a:b", violation.ID())
 }
 
 func TestViolationIDKeepsAnEmptyTarget(t *testing.T) {
-	assert.Equal(t, "cycle:a:", architecture.NewViolationID("cycle", "a", "").String())
+	assert.Equal(t, "cycle:a:", architecture.NewViolationID("cycle", "a", "", architecture.Layers{}).String())
 }

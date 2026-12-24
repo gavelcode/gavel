@@ -1406,3 +1406,27 @@ func TestEvidenceToWire_AnEmptyListOfFindingsIsSentAsAnEmptyList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), `"findings":[]`)
 }
+
+func TestEvidenceToWire_ArchitectureCarriesTheLayersWhenStated(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "architecture",
+		Source:      "archtest",
+		CollectedAt: time.Now().UTC(),
+		Architecture: &evidencedto.Architecture{
+			Violations: []evidencedto.Violation{
+				{Rule: "layer-dep", SourcePkg: "domain/a", TargetPkg: "infra/b", SourceLayer: "domain", TargetLayer: "infra", Message: "bad import"},
+				{Rule: "layer-dep", SourcePkg: "domain/c", TargetPkg: "infra/d", Message: "bad import"},
+			},
+		},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	violations := wire.Architecture.Violations
+	require.NotNil(t, violations[0].SourceLayer)
+	require.NotNil(t, violations[0].TargetLayer)
+	assert.Equal(t, "domain", *violations[0].SourceLayer)
+	assert.Equal(t, "infra", *violations[0].TargetLayer)
+	assert.Nil(t, violations[1].SourceLayer)
+	assert.Nil(t, violations[1].TargetLayer)
+}

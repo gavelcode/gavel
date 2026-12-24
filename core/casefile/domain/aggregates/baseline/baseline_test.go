@@ -405,3 +405,43 @@ func TestApplyVerdictAgainOfARunThatANewerRunSupersededChangesNothing(t *testing
 	assert.Equal(t, moved.Standing(), current.Standing())
 	assert.Equal(t, moved.StandsFor(), current.StandsFor())
 }
+
+func seenBetweenLayers(former map[string]string, ids ...string) standing.Standing {
+	return standing.New(standing.UnknownFindings(), standing.KnownViolations(ids).FormerlyKnownAs(former), standing.Unmeasured())
+}
+
+func TestApplyVerdictPassLeavesTheExactNamesInPlaceOfTheFormerOne(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+	run := seenBetweenLayers(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
+
+	current.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
+
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailLeavesTheExactNamesInPlaceOfTheFormerOne(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+	run := seenBetweenLayers(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
+
+	current.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
+
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailForgetsAFormerNameNoViolationAnswersTo(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra", "r:db:infra"}, standing.Unmeasured()))
+	run := seenBetweenLayers(map[string]string{"r:db/a->infra/x": "r:db:infra"}, "r:db/a->infra/x")
+
+	current.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
+
+	assert.Equal(t, []string{"r:db/a->infra/x"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictPassWithoutViolationsBetweenTheLayersForgetsTheFormerName(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), snap(nil, []string{}, standing.Unmeasured()), evaluatedAt)
+
+	assert.Empty(t, current.Standing().ViolationIDs())
+	assert.True(t, current.Standing().Violations().IsKnown())
+}

@@ -55,6 +55,13 @@
   [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 - **`--gavelspace` of `judge` and `lint` is removed.** It never had an effect;
   the name of the gavelspace comes from `gavel.yaml`.
+- **A violation is known by its packages, not by its layers.** A new violation
+  between two layers that already had one was reported as existing; now it is
+  new. It needs `gavel_tools` 0.8.0, which names the packages and the layers of
+  each violation. Update the CLI and the server together: the ingest evidence
+  accepts the optional `source_layer` and `target_layer`. A baseline written
+  before keeps working: its entry `rule:sourceLayer:targetLayer` stands until the
+  first complete run of the branch replaces it.
 
 ### CLI
 

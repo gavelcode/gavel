@@ -222,3 +222,53 @@ func TestHasPreviousViolationsIsTrueOnlyWhenTheReferenceKnewThem(t *testing.T) {
 	assert.False(t, unknown.HasPreviousViolations())
 	assert.False(t, empty.HasPreviousViolations())
 }
+
+func violationsSeen(former map[string]string, ids ...string) standing.Standing {
+	return standingOf(nil, standing.KnownViolations(ids).FormerlyKnownAs(former), standing.Unmeasured())
+}
+
+func TestBetweenTakesAViolationUnderItsFormerNameAsExisting(t *testing.T) {
+	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
+	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
+
+	compared := comparison.Between(reference, current, nil)
+
+	violations, evaluated := compared.Violations()
+	assert.True(t, evaluated)
+	assert.Zero(t, violations.NewCount())
+	assert.Equal(t, 2, violations.ExistingCount())
+	assert.Zero(t, violations.ResolvedCount())
+	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
+	assert.False(t, compared.ViolationIsNew("r:ui/b->infra/y"))
+}
+
+func TestBetweenTakesAFormerNameThatNoViolationAnswersToAsResolved(t *testing.T) {
+	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
+	current := violationsSeen(map[string]string{"r:db/a->infra/x": "r:db:infra"}, "r:db/a->infra/x")
+
+	compared := comparison.Between(reference, current, nil)
+
+	violations, _ := compared.Violations()
+	assert.Equal(t, 1, violations.ResolvedCount())
+	assert.Equal(t, 1, violations.NewCount())
+	assert.True(t, compared.ViolationIsNew("r:db/a->infra/x"))
+}
+
+func TestBetweenCountsAViolationAnotherPackageOfTheSameLayersAsNewOnceTheBaselineIsExact(t *testing.T) {
+	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui/a->infra/x"}), standing.Unmeasured())
+	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
+
+	compared := comparison.Between(reference, current, nil)
+
+	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
+	assert.True(t, compared.ViolationIsNew("r:ui/b->infra/y"))
+}
+
+func TestBetweenDoesNotReadAPackagePairNamedLikeLayersAsTheFormerName(t *testing.T) {
+	reference := standingOf(nil, standing.KnownViolations([]string{"r:domain->infrastructure"}), standing.Unmeasured())
+	current := violationsSeen(map[string]string{"r:domain/order->infrastructure/db": "r:domain:infrastructure"}, "r:domain/order->infrastructure/db")
+
+	compared := comparison.Between(reference, current, nil)
+
+	assert.True(t, compared.ViolationIsNew("r:domain/order->infrastructure/db"))
+}

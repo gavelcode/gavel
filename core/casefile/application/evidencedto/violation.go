@@ -3,10 +3,12 @@ package evidencedto
 import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 
 type Violation struct {
-	Rule      string
-	SourcePkg string
-	TargetPkg string
-	Message   string
+	Rule        string
+	SourcePkg   string
+	TargetPkg   string
+	SourceLayer string
+	TargetLayer string
+	Message     string
 }
 
 func ExtractViolations(ev *Evidence) []Violation {
@@ -27,5 +29,5 @@ func NewViolations(violations []Violation, newIDs map[string]bool) []Violation {
 }
 
 func (v Violation) ID() string {
-	return architecture.NewViolationID(v.Rule, v.SourcePkg, v.TargetPkg).String()
+	return architecture.NewViolationID(v.Rule, v.SourcePkg, v.TargetPkg, architecture.LayersBetween(v.SourceLayer, v.TargetLayer)).String()
 }

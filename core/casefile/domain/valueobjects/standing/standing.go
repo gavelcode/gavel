@@ -78,6 +78,14 @@ func (standing Standing) RetainingOnly(current Standing) Standing {
 	}
 }
 
+func (standing Standing) RenamedAfter(current Standing) Standing {
+	return Standing{
+		findings:   standing.findings,
+		violations: standing.violations.renamedAfter(current.violations),
+		coverage:   standing.coverage,
+	}
+}
+
 func intersection(own, other []string) []string {
 	otherSet := make(map[string]struct{}, len(other))
 	for _, identifier := range other {

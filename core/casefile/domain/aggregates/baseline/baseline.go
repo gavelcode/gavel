@@ -66,7 +66,7 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 		baseline.standing = current.KeepingUnknownOf(baseline.standing)
 		return
 	}
-	baseline.standing = baseline.standing.RetainingOnly(current)
+	baseline.standing = baseline.standing.RenamedAfter(current).RetainingOnly(current)
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {

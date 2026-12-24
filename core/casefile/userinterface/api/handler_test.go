@@ -1036,20 +1036,24 @@ func TestIngestCaseFileEvidence_IdOfAnotherCaseFileReturns409(t *testing.T) {
 	assert.Contains(t, conflict.Title, "belongs to another case file")
 }
 
-func TestCreateCaseFile_ConcurrentCreationReturns409(t *testing.T) {
-	cfRepo := &failingSaves{CaseFileRepository: memcf.NewCaseFileRepository(), failing: true}
+func TestCreateCaseFile_ASecondRunOfTheSameCommitIsOpenedAlongTheFirst(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
 	handler := newHandlerOver(cfRepo, projRepo)
 	p := seedProject(t, projRepo)
 
-	resp, err := handler.CreateCaseFile(authContext(), gen.CreateCaseFileRequestObject{
-		Body: &gen.CreateCaseFileRequest{ProjectId: httpx.ParseUUIDOrZero(p.ID().String()), CommitSha: "abc123", Branch: "main"},
-	})
+	first := createCaseFileViaHandler(t, handler, p.ID().String())
+	second := createCaseFileViaHandler(t, handler, p.ID().String())
 
+	assert.NotEqual(t, first, second)
+	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
-	conflict, ok := resp.(gen.CreateCaseFile409JSONResponse)
-	require.True(t, ok, "expected 409, got %T", resp)
-	assert.Contains(t, conflict.Title, "changed concurrently")
+	for _, opened := range []string{first, second} {
+		openedID, err := casefilevo.ParseCaseFileID(opened)
+		require.NoError(t, err)
+		_, err = cfRepo.FindByID(context.Background(), tenantID, openedID)
+		require.NoError(t, err)
+	}
 }
 
 func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T) {

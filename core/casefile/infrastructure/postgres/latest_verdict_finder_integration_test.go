@@ -55,7 +55,7 @@ func TestLatestVerdictFinderKeepsApartTheProjectsAnalysedOnTheSameCommit(t *test
 	assert.Equal(t, "fail", verdicts[commitOf(beta, "shared-sha")].Outcome)
 }
 
-func TestLatestVerdictFinderAnswersTheLatestCaseFileOfTheProjectOnTheCommit(t *testing.T) {
+func TestLatestVerdictFinderAnswersTheJudgedRunThatStartedLastOnTheCommit(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
@@ -65,25 +65,30 @@ func TestLatestVerdictFinderAnswersTheLatestCaseFileOfTheProjectOnTheCommit(t *t
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, "fail", verdicts[commitOf(project, "sha-1")].Outcome, "created_at decides, not started_at")
+	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome, "started_at decides, not the order of creation")
 }
 
-func TestLatestVerdictFinderBreaksATieOfCreationByStartAndThenById(t *testing.T) {
+func TestLatestVerdictFinderBreaksATieOfStartByCreationAndThenById(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
-	older := saveJudged(t, testDB, project, "sha-1", analysisEpoch, false)
-	newer := saveJudged(t, testDB, project, "sha-1", analysisEpoch.Add(time.Hour), true)
-	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id IN (?, ?)", analysisEpoch, older, newer)
+	first := saveJudged(t, testDB, project, "sha-1", analysisEpoch, false)
+	second := saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
+	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id IN (?, ?)", analysisEpoch, first, second)
 	require.NoError(t, err)
+	outcomes := map[string]string{first: "fail", second: "pass"}
+	lowest := first
+	if second < first {
+		lowest = second
+	}
 
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome)
+	assert.Equal(t, outcomes[lowest], verdicts[commitOf(project, "sha-1")].Outcome)
 }
 
-func TestLatestVerdictFinderAnswersAnUnjudgedLatestCaseFileWithoutOutcome(t *testing.T) {
+func TestLatestVerdictFinderDoesNotLetARunThatIsOnlyOpenHideTheJudgedOne(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
 	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
@@ -94,8 +99,20 @@ func TestLatestVerdictFinderAnswersAnUnjudgedLatestCaseFileWithoutOutcome(t *tes
 
 	require.NoError(t, err)
 	require.Contains(t, verdicts, commitOf(project, "sha-1"))
-	assert.Empty(t, verdicts[commitOf(project, "sha-1")].Outcome)
-	assert.Empty(t, verdicts[commitOf(project, "sha-1")].Rulings)
+	assert.Equal(t, "pass", verdicts[commitOf(project, "sha-1")].Outcome)
+	assert.NotEmpty(t, verdicts[commitOf(project, "sha-1")].Rulings)
+}
+
+func TestLatestVerdictFinderOmitsACommitWhoseRunsAreAllOpen(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestVerdictFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), newCaseFileAt(t, project.ID(), "sha-1", "main", analysisEpoch)))
+
+	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID, []latestverdicts.ProjectCommit{commitOf(project, "sha-1")}, true)
+
+	require.NoError(t, err)
+	assert.Empty(t, verdicts)
 }
 
 func TestLatestVerdictFinderOmitsACommitWithoutCaseFile(t *testing.T) {

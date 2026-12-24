@@ -27,7 +27,9 @@ type fakeCaseFileRepo struct {
 	findErr error
 	saveErr error
 
-	saveCalls int
+	replaceErr error
+	replaced   []string
+	saveCalls  int
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
@@ -45,6 +47,13 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 	}
 	r.store[caseFile.ID().String()] = caseFile
 	return nil
+}
+
+func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, judged casefileagg.CaseFile) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.replaced = append(r.replaced, judged.ID().String())
+	return r.replaceErr
 }
 
 func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {

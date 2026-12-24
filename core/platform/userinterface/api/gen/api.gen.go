@@ -3130,20 +3130,6 @@ func (response CreateCaseFile404JSONResponse) VisitCreateCaseFileResponse(w http
 	return err
 }
 
-type CreateCaseFile409JSONResponse Problem
-
-func (response CreateCaseFile409JSONResponse) VisitCreateCaseFileResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetCaseFileRequestObject struct {
 	Id CaseFileID `json:"id"`
 }

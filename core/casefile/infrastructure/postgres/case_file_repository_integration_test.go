@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -24,6 +25,7 @@ import (
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestCaseFileRepoSaveAndFindByID(t *testing.T) {
@@ -408,44 +410,39 @@ func TestCaseFileRepoSaveWithNewEvidencePreservesExistingFindings(t *testing.T) 
 	}
 }
 
-func TestCaseFileRepoSaveReplacesExistingForSameCommit(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	ctx := context.Background()
-
-	first := newTestCaseFile(t, project.ID(), "same-commit", "main")
-	require.NoError(t, repo.Save(ctx, first))
-
-	second := newTestCaseFile(t, project.ID(), "same-commit", "main")
-	require.NotEqual(t, first.ID(), second.ID(), "precondition: different UUIDs")
-	require.NoError(t, repo.Save(ctx, second), "saving a new casefile for the same project+commit must not fail")
-
-	_, err := repo.FindByID(ctx, testTenantID, first.ID())
-	assert.Error(t, err, "old casefile should no longer exist")
-
-	found, err := repo.FindByID(ctx, testTenantID, second.ID())
-	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA().String())
+func TestCaseFileRepoContract(t *testing.T) {
+	casefiletest.VerifyCaseFileRepositoryContract(t, func(t *testing.T) casefiletest.CaseFileSubject {
+		t.Helper()
+		db := setupDB(t)
+		keys := 0
+		return casefiletest.CaseFileSubject{
+			Repository: casefilepostgres.NewRepository(db),
+			TenantID:   testTenantID,
+			NewProjectID: func() projectvo.ProjectID {
+				keys++
+				return insertProjectKeyed(t, db, fmt.Sprintf("contract-%d", keys)).ID()
+			},
+		}
+	})
 }
 
-func TestCaseFileRepoSaveReplacesExistingWithFindings(t *testing.T) {
+func TestCaseFileRepoReplacingEarlierRunsRemovesTheirFindings(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)
 	repo := casefilepostgres.NewRepository(db)
 	ctx := context.Background()
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	earlier := newCaseFileAt(t, project.ID(), "same-commit", "main", casefiletest.Epoch)
+	require.NoError(t, earlier.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, earlier))
+	judgedEarlier := casefiletest.JudgeRun(t, subject, earlier)
+	later := casefiletest.JudgeRun(t, subject, casefiletest.OpenRun(t, subject, project.ID(), "same-commit", "main", casefiletest.Epoch.Add(time.Hour)))
 
-	first := newTestCaseFile(t, project.ID(), "same-commit", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, first.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, repo.Save(ctx, first))
+	require.NoError(t, repo.ReplaceEarlierRuns(ctx, later))
 
-	second := newTestCaseFile(t, project.ID(), "same-commit", "main")
-	require.NoError(t, repo.Save(ctx, second), "replacing a casefile that has findings must not fail")
-
-	found, err := repo.FindByID(ctx, testTenantID, second.ID())
-	require.NoError(t, err)
-	assert.Equal(t, "same-commit", found.CommitSHA().String())
+	var left int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", judgedEarlier.ID().UUID()).Scan(&left))
+	assert.Zero(t, left)
 }
 
 func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {
@@ -530,24 +527,6 @@ func TestCaseFileRepoSaveRejectsANewCaseFileThatAlreadyExists(t *testing.T) {
 	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 }
 
-func TestCaseFileRepoLateSaveDoesNotDeleteTheNewerCaseFileOfTheCommit(t *testing.T) {
-	conn := setupDB(t)
-	project := insertTestProject(t, conn)
-	repo := casefilepostgres.NewRepository(conn)
-	ctx := context.Background()
-	older := savedCaseFile(t, repo, project, "same-commit")
-	newer := newTestCaseFile(t, project.ID(), "same-commit", "main")
-	require.NoError(t, repo.Save(ctx, newer))
-
-	err := repo.Save(ctx, older)
-
-	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
-	_, err = repo.FindByID(ctx, testTenantID, newer.ID())
-	require.NoError(t, err, "the newer case file must survive")
-	_, err = repo.FindByID(ctx, testTenantID, older.ID())
-	assert.Error(t, err, "the replaced case file stays replaced")
-}
-
 func TestCaseFileRepoSavingAnExistingCaseFileKeepsTheOthersOfTheProject(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
@@ -562,7 +541,7 @@ func TestCaseFileRepoSavingAnExistingCaseFileKeepsTheOthersOfTheProject(t *testi
 	assert.NoError(t, err)
 }
 
-func TestCaseFileRepoSimultaneousCreationsForTheSameCommitConflict(t *testing.T) {
+func TestCaseFileRepoSimultaneousRunsOfTheSameCommitAreAllKept(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
@@ -584,18 +563,12 @@ func TestCaseFileRepoSimultaneousCreationsForTheSameCommitConflict(t *testing.T)
 	}
 	uploads.Wait()
 
-	succeeded := 0
 	for _, err := range errs {
-		if err == nil {
-			succeeded++
-			continue
-		}
-		require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
+		require.NoError(t, err)
 	}
-	assert.GreaterOrEqual(t, succeeded, 1)
 	var stored int
 	require.NoError(t, conn.QueryRowContext(ctx, "SELECT count(*) FROM casefiles WHERE project_id = ? AND commit_sha = 'race'", project.ID().UUID()).Scan(&stored))
-	assert.Equal(t, 1, stored)
+	assert.Equal(t, racers, stored)
 }
 
 func findingsDTO(prefix string, count int) evidencedto.Evidence {

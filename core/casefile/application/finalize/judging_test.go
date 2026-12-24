@@ -1,9 +1,11 @@
 package finalize_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
@@ -169,4 +173,52 @@ func TestExecuteReturnsTheCaseFileConflictWithoutRetrying(t *testing.T) {
 
 	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 	assert.Equal(t, 1, cfRepo.saveCalls-before)
+}
+
+func TestExecuteReplacesTheEarlierRunsOnceTheVerdictIsSaved(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{caseF.ID().String()}, cfRepo.replaced)
+}
+
+func TestExecuteReplacesNothingWhenTheVerdictWasNotSaved(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cfRepo.saveErr = errors.New("disk full")
+
+	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
+
+	require.Error(t, err)
+	assert.Empty(t, cfRepo.replaced)
+}
+
+func TestExecuteAnswersTheVerdictAndSaysWhenTheEarlierRunsCannotBeReplaced(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cfRepo.replaceErr = errors.New("deadlock")
+	var logged bytes.Buffer
+	handler := finalize.NewHandler(cfRepo, projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects)), env.baselines, nil,
+		finalize.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, result.Verdict.Outcome)
+	assert.Contains(t, logged.String(), "earlier runs of the commit were not replaced")
+	assert.Contains(t, logged.String(), "deadlock")
 }

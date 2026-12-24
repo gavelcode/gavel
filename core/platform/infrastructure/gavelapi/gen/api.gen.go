@@ -3928,7 +3928,6 @@ type CreateCaseFileResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *Problem
-	JSON409      *Problem
 }
 
 func (r CreateCaseFileResponse) Status() string {
@@ -5525,13 +5524,6 @@ func ParseCreateCaseFileResponse(rsp *http.Response) (*CreateCaseFileResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON409 = &dest
 
 	}
 

@@ -19,10 +19,10 @@ const (
 		    SELECT c.id, c.project_id, c.commit_sha, c.verdict_outcome,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha
-		               ORDER BY c.created_at DESC, c.started_at DESC, c.id
+		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND (%s)
+		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (%s)
 		)
 		`
 	verdictsOnly = `

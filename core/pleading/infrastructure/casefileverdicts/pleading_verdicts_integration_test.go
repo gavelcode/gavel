@@ -163,7 +163,7 @@ func TestTwoProjectsAnalysedOnTheSameCommitEachShowTheirOwnVerdict(t *testing.T)
 	assert.False(t, detailBeta.GateResult.Conditions[0].Passed)
 }
 
-func TestTheLatestCaseFileOfTheProjectOnTheCommitDecides(t *testing.T) {
+func TestTheJudgedRunThatStartedLastOnTheCommitDecides(t *testing.T) {
 	world := setup(t)
 	project := world.project(t, "alpha")
 	pleading := world.pleading(t, project, 1, "sha-1")
@@ -171,8 +171,21 @@ func TestTheLatestCaseFileOfTheProjectOnTheCommitDecides(t *testing.T) {
 	world.caseFile(t, project, "sha-1", epoch, true, false)
 
 	require.NotNil(t, world.detail(t, pleading).GateResult)
-	assert.False(t, world.detail(t, pleading).GateResult.Passed)
-	assert.False(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
+	assert.True(t, world.detail(t, pleading).GateResult.Passed)
+	assert.True(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
+}
+
+func TestASecondRunThatIsStillOpenDoesNotHideTheVerdictOfTheCommit(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	world.caseFile(t, project, "sha-1", epoch, true, true)
+	world.caseFile(t, project, "sha-1", epoch.Add(time.Hour), false, false)
+
+	require.NotNil(t, world.detail(t, pleading).GateResult)
+	assert.True(t, world.detail(t, pleading).GateResult.Passed)
+	require.NotNil(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()))
+	assert.True(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
 }
 
 func TestAPleadingWithoutCaseFileOrWithOneNotJudgedYetHasNoGateResult(t *testing.T) {

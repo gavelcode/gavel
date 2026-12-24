@@ -4,14 +4,18 @@ go_library(
     name = "casefiletest",
     srcs = [
         "baseline_contract.go",
+        "case_file_contract.go",
         "casefiletest.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/casefiletest",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/aggregates/baseline",
+        "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/circumstances",
+        "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/casefile/infrastructure/memory",

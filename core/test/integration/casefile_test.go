@@ -310,6 +310,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefileagg.CaseFile) erro
 	return nil
 }
 
+func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, _ casefileagg.CaseFile) error {
+	return nil
+}
+
 func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, id casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

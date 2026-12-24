@@ -24,6 +24,9 @@ type stubCaseFileRepo struct {
 }
 
 func (s *stubCaseFileRepo) Save(_ context.Context, _ casefileagg.CaseFile) error { return s.saveErr }
+func (s *stubCaseFileRepo) ReplaceEarlierRuns(_ context.Context, _ casefileagg.CaseFile) error {
+	return nil
+}
 func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	return casefileagg.CaseFile{}, nil
 }

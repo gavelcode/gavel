@@ -102,12 +102,6 @@ paths:
             application/json:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
-        "409":
-          description: Another case file for the same commit was opened at the same time; try again.
-          content:
-            application/json:
-              schema:
-                $ref: '../shared/common.yaml#/components/schemas/Problem'
     get:
       summary: List case files (filterable)
       description: |

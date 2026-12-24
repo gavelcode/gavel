@@ -25,6 +25,9 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 	if err := h.caseFiles.Save(ctx, *caseFile); err != nil {
 		return ruling{}, fmt.Errorf("judge: save case file: %w", err)
 	}
+	if err := h.caseFiles.ReplaceEarlierRuns(ctx, *caseFile); err != nil {
+		h.log.WarnContext(ctx, "earlier runs of the commit were not replaced", "caseFileID", caseFile.ID().String(), "error", err)
+	}
 	return ruling{verdict: judged, events: events}, nil
 }
 

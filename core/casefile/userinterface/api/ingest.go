@@ -54,8 +54,6 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 			return gen.CreateCaseFile404JSONResponse(httpx.NewProblem(http.StatusNotFound, "project not found")), nil
 		case apperr.Validation:
 			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		case apperr.Conflict:
-			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}

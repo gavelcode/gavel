@@ -117,12 +117,6 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 }
 
 func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any) (sql.Result, error) {
-	_, err := transaction.ExecContext(ctx, `
-		DELETE FROM casefiles WHERE project_id = ? AND commit_sha = ? AND id != ?
-	`, caseFile.ProjectID().UUID(), caseFile.CommitSHA(), caseFile.ID().UUID())
-	if err != nil {
-		return nil, fmt.Errorf("replace previous casefile: %w", err)
-	}
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at,
 		                       verdict_outcome, verdict_evaluated_at,
@@ -138,6 +132,37 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
 	return result, nil
+}
+
+func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) error {
+	if _, isJudged := judged.Verdict(); !isJudged {
+		return fmt.Errorf("%w: only a judged run replaces the earlier ones", casefileagg.ErrNotJudged)
+	}
+	return r.inTransaction(ctx, func(transaction *database.Tx) error {
+		var stored int
+		if err := transaction.QueryRowContext(ctx, `
+			SELECT count(*) FROM casefiles WHERE id = ? AND tenant_id = ? AND verdict_outcome IS NOT NULL
+		`, judged.ID().UUID(), judged.TenantID().UUID()).Scan(&stored); err != nil {
+			return fmt.Errorf("find the judged run: %w", err)
+		}
+		if stored == 0 {
+			return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
+		}
+		_, err := transaction.ExecContext(ctx, `
+			DELETE FROM casefiles c
+			USING casefiles kept
+			WHERE kept.id = ?
+			  AND c.tenant_id = kept.tenant_id AND c.project_id = kept.project_id
+			  AND c.commit_sha = kept.commit_sha AND c.branch = kept.branch
+			  AND c.id <> kept.id
+			  AND c.verdict_outcome IS NOT NULL
+			  AND (c.started_at, c.created_at, c.id) < (kept.started_at, kept.created_at, kept.id)
+		`, judged.ID().UUID())
+		if err != nil {
+			return fmt.Errorf("delete the earlier judged runs: %w", err)
+		}
+		return nil
+	})
 }
 
 func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, evidenceItem evidence.Evidence) error {

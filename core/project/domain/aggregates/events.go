@@ -68,4 +68,4 @@ func (e Registered) EventName() string                 { return EventNameRegiste
 func (e Registered) OccurredAt() time.Time             { return e.occurredAt }
 func (e Registered) ProjectID() valueobjects.ProjectID { return e.projectID }
 func (e Registered) TenantID() tenant.TenantID         { return e.tenantID }
-func (e Registered) Key() string                       { return e.key.String() }
+func (e Registered) Key() valueobjects.Key             { return e.key }

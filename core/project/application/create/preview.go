@@ -38,8 +38,8 @@ func Preview(cmd Command) (Draft, error) {
 		})
 	}
 	return Draft{
-		Key:           project.Key(),
-		DefaultBranch: project.DefaultBranch(),
+		Key:           project.Key().String(),
+		DefaultBranch: project.DefaultBranch().String(),
 		Languages:     languages,
 		GateRules:     gateRules,
 	}, nil

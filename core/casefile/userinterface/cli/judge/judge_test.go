@@ -306,7 +306,7 @@ func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error)
 				return loadgavelspace.Declaration{}, fmt.Errorf("fake plan: %w", err)
 			}
 		}
-		project, err := declaredproject.New(fixture.Name(), fixture.Pattern(), nil, nil, plan)
+		project, err := declaredproject.New(fixture.Name().String(), fixture.Pattern(), nil, nil, plan)
 		if err != nil {
 			return loadgavelspace.Declaration{}, fmt.Errorf("fake declared project: %w", err)
 		}
@@ -332,7 +332,7 @@ type fixtureProjects struct {
 func newFixtureProjects(repository *projectmemory.ProjectRepository, fixtures []projectagg.Project) fixtureProjects {
 	byName := make(map[string]projectagg.Project, len(fixtures))
 	for _, fixture := range fixtures {
-		byName[fixture.Name()] = fixture
+		byName[fixture.Name().String()] = fixture
 	}
 	return fixtureProjects{
 		repository: repository,
@@ -361,7 +361,7 @@ func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproj
 			Forbidden: rule.Forbidden(), MinResolved: rule.MinResolved(), MinDelta: rule.MinDelta(),
 		})
 	}
-	return loadgavelspace.ProjectDraft{Key: fixture.Key(), DefaultBranch: fixture.DefaultBranch(), Languages: languages, GateRules: rules}, nil
+	return loadgavelspace.ProjectDraft{Key: fixture.Key().String(), DefaultBranch: fixture.DefaultBranch().String(), Languages: languages, GateRules: rules}, nil
 }
 
 func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
@@ -378,7 +378,7 @@ func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID,
 			return registerdeclared.Registered{}, fmt.Errorf("save fixture project: %w", err)
 		}
 	}
-	return registerdeclared.Registered{ID: fixture.ID().String(), Key: fixture.Key()}, nil
+	return registerdeclared.Registered{ID: fixture.ID().String(), Key: fixture.Key().String()}, nil
 }
 
 type stubFindingsCollector struct{}

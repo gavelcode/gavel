@@ -39,7 +39,7 @@ func TestHandlerFollowsTheRequestedBranch(t *testing.T) {
 	require.NoError(t, err)
 	persisted, err := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "master", persisted.DefaultBranch())
+	assert.Equal(t, "master", persisted.DefaultBranch().String())
 	require.NotEmpty(t, result.Events)
 	assert.Equal(t, aggregates.EventNameDefaultBranchChanged, result.Events[len(result.Events)-1].Name)
 }
@@ -68,7 +68,7 @@ func TestHandlerRejectsAnInvalidBranch(t *testing.T) {
 	assert.Equal(t, failure.Validation, failure.Of(err))
 	persisted, findErr := projects.FindByID(context.Background(), testTenant, project.ID())
 	require.NoError(t, findErr)
-	assert.Equal(t, "main", persisted.DefaultBranch())
+	assert.Equal(t, "main", persisted.DefaultBranch().String())
 }
 
 func TestHandlerReportsAnUnknownProject(t *testing.T) {

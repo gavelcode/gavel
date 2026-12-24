@@ -569,7 +569,7 @@ func TestUpdateProjectDefaultBranch_Follows(t *testing.T) {
 	require.NoError(t, err)
 	stored, err := repo.FindByID(context.Background(), tid, proj.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "master", stored.DefaultBranch())
+	assert.Equal(t, "master", stored.DefaultBranch().String())
 }
 
 func TestUpdateProjectDefaultBranch_RejectsAnInvalidBranch(t *testing.T) {
@@ -611,7 +611,7 @@ func TestCreateProject_WithADefaultBranch(t *testing.T) {
 	created, ok := resp.(gen.CreateProject201JSONResponse)
 	require.True(t, ok, "expected 201 response, got %T", resp)
 	stored := storedProject(t, repo, created.ProjectId.String())
-	assert.Equal(t, "master", stored.DefaultBranch())
+	assert.Equal(t, "master", stored.DefaultBranch().String())
 }
 
 func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {

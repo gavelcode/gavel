@@ -140,9 +140,9 @@ func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID te
 	}
 	return &projectgetbykey.ProjectDetail{
 		ID:               project.ID().String(),
-		Key:              project.Key(),
-		Name:             project.Name(),
-		DefaultBranch:    project.DefaultBranch(),
+		Key:              project.Key().String(),
+		Name:             project.Name().String(),
+		DefaultBranch:    project.DefaultBranch().String(),
 		TargetPattern:    project.Pattern().String(),
 		QualityGateRules: rules,
 		CreatedAt:        testNow,

@@ -33,7 +33,7 @@ func TestProjectRepositorySaveAndFindByID(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 	assert.Equal(t, project.ID(), found.ID())
-	assert.Equal(t, "backend", found.Name())
+	assert.Equal(t, "backend", found.Name().String())
 }
 
 func TestProjectRepositoryFindByIDNotFound(t *testing.T) {

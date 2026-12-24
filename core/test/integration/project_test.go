@@ -55,10 +55,10 @@ func TestProjectLifecycle_CreateAndRetrieve(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, result.ProjectID, found.ID().String())
-	assert.Equal(t, "mylib", found.Key())
-	assert.Equal(t, "My Library", found.Name())
+	assert.Equal(t, "mylib", found.Key().String())
+	assert.Equal(t, "My Library", found.Name().String())
 	assert.Equal(t, "//mylib/...", found.Pattern().String())
-	assert.Equal(t, "main", found.DefaultBranch())
+	assert.Equal(t, "main", found.DefaultBranch().String())
 }
 
 func TestProjectLifecycle_UpdateQualityGate(t *testing.T) {
@@ -155,7 +155,7 @@ func TestProjectLifecycle_FullConfiguration(t *testing.T) {
 	final, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 
-	assert.Equal(t, "full-proj", final.Key())
+	assert.Equal(t, "full-proj", final.Key().String())
 	assert.Equal(t, "//full-proj/...", final.Pattern().String())
 
 	languages := final.Languages()

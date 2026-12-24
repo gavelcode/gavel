@@ -388,7 +388,7 @@ func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Projec
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.idsByKey[project.Key()] = project.ID()
+	r.idsByKey[project.Key().String()] = project.ID()
 	return nil
 }
 

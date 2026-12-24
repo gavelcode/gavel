@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
@@ -11,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
@@ -20,12 +22,14 @@ type CaseFileRepository struct {
 	byID     map[string]casefileagg.CaseFile
 	arrival  map[string]int
 	arrivals int
+	opened   map[string]time.Time
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
 		byID:    make(map[string]casefileagg.CaseFile),
 		arrival: make(map[string]int),
+		opened:  make(map[string]time.Time),
 	}
 }
 
@@ -51,6 +55,7 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 	if toSave.Version() == 0 {
 		r.arrivals++
 		r.arrival[key] = r.arrivals
+		r.opened[key] = time.Now().UTC()
 	}
 	r.byID[key] = next
 	return nil
@@ -83,12 +88,31 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	if _, stored := r.byID[key]; !stored {
 		return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
 	}
-	for id, other := range r.byID {
-		if id == key || !r.isEarlierJudgedRunOf(other, judged) {
+	for storedID, other := range r.byID {
+		if storedID == key || !r.isEarlierJudgedRunOf(other, judged) {
 			continue
 		}
-		delete(r.byID, id)
-		delete(r.arrival, id)
+		delete(r.byID, storedID)
+		delete(r.arrival, storedID)
+		delete(r.opened, storedID)
+	}
+	return nil
+}
+
+func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for storedID, other := range r.byID {
+		if !other.TenantID().Equal(tenantID) || !other.ProjectID().Equal(projectID) {
+			continue
+		}
+		if _, judged := other.Verdict(); judged || r.opened[storedID].After(openedUntil) {
+			continue
+		}
+		delete(r.byID, storedID)
+		delete(r.arrival, storedID)
+		delete(r.opened, storedID)
 	}
 	return nil
 }

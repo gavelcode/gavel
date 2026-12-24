@@ -771,3 +771,50 @@ func TestCaseFileRepoRefusesToReadChangesThatDisagreeWithTheStoredFindings(t *te
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "changes")
 }
+
+func abandonedRunsSubject(t *testing.T) (casefiletest.CaseFileSubject, *dbpkg.DB, projectvo.ProjectID) {
+	t.Helper()
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	subject := casefiletest.CaseFileSubject{Repository: casefilepostgres.NewRepository(testDB), TenantID: testTenantID}
+	return subject, testDB, project.ID()
+}
+
+func setCreatedAt(t *testing.T, testDB *dbpkg.DB, run casefileagg.CaseFile, createdAt string) {
+	t.Helper()
+	_, err := testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = ? WHERE id = ?", createdAt, run.ID().UUID())
+	require.NoError(t, err)
+}
+
+func TestCaseFileRepoDeleteAbandonedRunsComparesTheStoredTime(t *testing.T) {
+	subject, testDB, project := abandonedRunsSubject(t)
+	older := casefiletest.OpenRun(t, subject, project, "older", "main", casefiletest.Epoch)
+	atCutoff := casefiletest.OpenRun(t, subject, project, "cutoff", "main", casefiletest.Epoch)
+	newer := casefiletest.OpenRun(t, subject, project, "newer", "main", casefiletest.Epoch)
+	setCreatedAt(t, testDB, older, "2026-03-01T23:59:59Z")
+	setCreatedAt(t, testDB, atCutoff, "2026-03-02T00:00:00Z")
+	setCreatedAt(t, testDB, newer, "2026-03-02T00:00:01Z")
+	cutoff := time.Date(2026, 3, 2, 1, 0, 0, 0, time.FixedZone("UTC+1", 3600))
+
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, cutoff))
+
+	assert.False(t, casefiletest.Stored(t, subject, older))
+	assert.False(t, casefiletest.Stored(t, subject, atCutoff))
+	assert.True(t, casefiletest.Stored(t, subject, newer))
+}
+
+func TestCaseFileRepoDeleteAbandonedRunsRemovesWhatHangsFromTheRun(t *testing.T) {
+	subject, testDB, project := abandonedRunsSubject(t)
+	abandoned := casefiletest.RunWithFindings(t, subject, project, "abc", "fp-1", "fp-2")
+	kept := casefiletest.RunWithFindings(t, subject, project, "def", "fp-3")
+	setCreatedAt(t, testDB, abandoned, "2026-03-01T00:00:00Z")
+
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)))
+
+	var evidences, findings int
+	require.NoError(t, testDB.QueryRowContext(context.Background(), "SELECT count(*) FROM evidences WHERE casefile_id = ?", abandoned.ID().UUID()).Scan(&evidences))
+	require.NoError(t, testDB.QueryRowContext(context.Background(), "SELECT count(*) FROM findings WHERE casefile_id = ?", abandoned.ID().UUID()).Scan(&findings))
+	assert.Zero(t, evidences)
+	assert.Zero(t, findings)
+	assert.True(t, casefiletest.Stored(t, subject, kept))
+}

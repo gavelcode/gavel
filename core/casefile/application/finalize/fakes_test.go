@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -44,6 +46,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 		return r.saveErr
 	}
 	r.store[caseFile.ID().String()] = caseFile
+	return nil
+}
+
+func (r *fakeCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ time.Time) error {
 	return nil
 }
 

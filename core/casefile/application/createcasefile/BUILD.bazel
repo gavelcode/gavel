@@ -26,6 +26,7 @@ go_library(
 go_test(
     name = "createcasefile_test",
     srcs = [
+        "abandoned_runs_test.go",
         "fakes_test.go",
         "handler_internal_test.go",
         "handler_test.go",

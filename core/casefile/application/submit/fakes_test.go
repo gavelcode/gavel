@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var errNotFound = errors.New("not found")
@@ -25,6 +27,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefileagg.CaseFile) erro
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[cf.ID().String()] = cf
+	return nil
+}
+
+func (r *fakeCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ time.Time) error {
 	return nil
 }
 

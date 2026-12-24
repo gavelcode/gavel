@@ -96,7 +96,9 @@
   records the baseline if that failed, so a client that lost the answer can
   repeat the request; a baseline that cannot be recorded answers `500`, and the
   CLI repeats the request up to twice. `GET /findings` answers `400` for a
-  `project_id` or `casefile_id` that is not an id.
+  `project_id` or `casefile_id` that is not an id. A run that has no verdict
+  24 hours after the server recorded it is deleted when its project opens
+  another run, so a cancelled job no longer stays pending in the lists.
 - **Fixed: the state of a project is the one of its default branch.** The
   verdict and the findings that `GET /projects`, `GET /projects/{key}` and the
   dashboard showed came from the last run of any branch, so a run of a pull

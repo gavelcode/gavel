@@ -7,6 +7,7 @@ import (
 
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
+	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -63,7 +64,7 @@ func (q *GavelspaceFinder) GetByName(ctx context.Context, tenantID tenant.Tenant
 		name, tenantID.UUID()).Scan(&record.Name, &createdAtStr)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("%w: %s", errGavelspaceNotFound, name)
+			return nil, fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, name)
 		}
 		return nil, fmt.Errorf("get gavelspace: %w", err)
 	}

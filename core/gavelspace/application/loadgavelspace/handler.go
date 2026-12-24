@@ -58,7 +58,7 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 		}
 	}
 
-	tenantID := declaration.Gavelspace.TenantID().String()
+	tenantID := declaration.TenantID
 	projects := declaration.Projects.List()
 	drafts := make([]ProjectDraft, 0, len(projects))
 	for index, project := range projects {
@@ -82,7 +82,7 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 	}
 
 	return Result{
-		View:     buildView(declaration.Gavelspace, declared, projects, drafts),
+		View:     buildView(declaration.TenantID, declaration.Name, declared, projects, drafts),
 		Declared: projects,
 	}, nil
 }

@@ -1,8 +1,6 @@
 package aggregates_test
 
 import (
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -12,8 +10,10 @@ import (
 
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var (
@@ -89,7 +89,7 @@ func TestGavelspaceAddProjectDuplicateTargetPattern(t *testing.T) {
 
 	err = gspace.AddProject(ref2, testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, gavelspaceagg.ErrDuplicateTargetPattern)
+	assert.ErrorIs(t, err, gavelspacevo.ErrDuplicateTargetPattern)
 }
 
 func TestGavelspaceAddProjectDifferentPatterns(t *testing.T) {
@@ -206,7 +206,7 @@ func TestReconstituteGavelspace(t *testing.T) {
 
 		_, err = gavelspaceagg.ReconstituteGavelspace(name, testTenant, []gavelspacevo.ProjectRef{ref1, ref2})
 		require.Error(t, err)
-		assert.ErrorIs(t, err, gavelspaceagg.ErrDuplicateTargetPattern)
+		assert.ErrorIs(t, err, gavelspacevo.ErrDuplicateTargetPattern)
 	})
 }
 

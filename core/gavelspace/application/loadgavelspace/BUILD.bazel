@@ -15,11 +15,12 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/gavelspace/domain/aggregates",
+        "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -29,7 +30,6 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":loadgavelspace",
-        "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/archpolicy",

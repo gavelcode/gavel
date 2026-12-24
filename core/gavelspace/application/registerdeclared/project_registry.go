@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Registered struct {
@@ -12,5 +13,5 @@ type Registered struct {
 }
 
 type ProjectRegistry interface {
-	Register(ctx context.Context, tenantID string, declared declaredproject.Project) (Registered, error)
+	Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (Registered, error)
 }

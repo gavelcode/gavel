@@ -13,6 +13,7 @@ go_library(
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/valueobjects/declaredproject",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/create",
         "//core/project/application/gateinput",
         "//core/shared/domain/failure",

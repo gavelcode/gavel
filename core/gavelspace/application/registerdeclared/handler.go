@@ -19,7 +19,7 @@ func NewHandler(registry ProjectRegistry) *Handler {
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	view := cmd.View()
 	for index, declared := range cmd.Declared() {
-		registered, err := h.registry.Register(ctx, view.TenantID, declared)
+		registered, err := h.registry.Register(ctx, cmd.TenantID(), declared)
 		if err != nil {
 			return Result{}, fmt.Errorf("register project %s: %w", declared.Name(), err)
 		}

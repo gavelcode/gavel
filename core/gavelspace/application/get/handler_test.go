@@ -9,9 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	"github.com/usegavel/gavel/core/gavelspace/application/get"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestNewQuery(t *testing.T) {
@@ -115,12 +114,10 @@ func TestNewQueryRejectsEmptyTenant(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestExecuteInvalidTenant(t *testing.T) {
-	h := get.NewHandler(&fakeGavelspaceGetter{}, &fakeProjectRefs{})
-	query, err := get.NewQuery("not-a-uuid", "my-monorepo")
-	require.NoError(t, err)
+func TestNewQueryNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := get.NewQuery("not-a-uuid", "my-monorepo")
 
-	_, err = h.Execute(context.Background(), query)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
+	require.ErrorIs(t, err, get.ErrInvalidQuery)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.ErrorContains(t, err, "tenant id")
 }

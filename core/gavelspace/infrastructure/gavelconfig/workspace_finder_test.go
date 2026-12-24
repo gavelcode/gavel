@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 func TestWorkspaceFinderLoadFromConfig(t *testing.T) {
@@ -25,7 +26,8 @@ projects:
 	declaration, err := finder.LoadFromConfig(configPath)
 
 	require.NoError(t, err)
-	assert.Equal(t, "test-mono", declaration.Gavelspace.ID().String())
+	assert.Equal(t, "test-mono", declaration.Name.String())
+	assert.Equal(t, tenant.LocalTenantID, declaration.TenantID)
 	projects := declaration.Projects.List()
 	require.Len(t, projects, 1)
 	assert.Equal(t, "api", projects[0].Name())

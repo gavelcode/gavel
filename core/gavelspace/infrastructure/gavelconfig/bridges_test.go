@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 )
 
@@ -90,7 +91,7 @@ func TestParseShouldRejectInvalidBridges(t *testing.T) {
 			_, err := gavelconfig.Parse(bridgesConfig(tcase.bridges))
 
 			require.Error(t, err)
-			assert.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), "bridges[")
 			assert.Contains(t, err.Error(), tcase.message)
 		})

@@ -1,10 +1,11 @@
 package loadgavelspace
 
 import (
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Result struct {
@@ -75,10 +76,10 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(gavelspace gavelspaceagg.Gavelspace, declared workspace.Workspace, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
+func buildView(tenantID tenant.TenantID, name valueobjects.GavelspaceID, declared workspace.Workspace, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
 	view := WorkspaceView{
-		TenantID:       gavelspace.TenantID().String(),
-		GavelspaceName: gavelspace.ID().String(),
+		TenantID:       tenantID.String(),
+		GavelspaceName: name.String(),
 		BazelConfigs:   declared.BazelConfigs(),
 		ArchPolicy:     archPolicyView(declared),
 	}

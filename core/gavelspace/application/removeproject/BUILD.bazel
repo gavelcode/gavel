@@ -25,11 +25,10 @@ go_test(
     srcs = [
         "command_test.go",
         "fakes_test.go",
-        "handler_internal_test.go",
         "handler_test.go",
     ],
-    embed = [":removeproject"],
     deps = [
+        ":removeproject",
         "//core/gavelspace/domain/aggregates",
         "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/gavelspacetest",

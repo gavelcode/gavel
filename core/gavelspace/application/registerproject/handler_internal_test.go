@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type stubRepo struct {
@@ -28,21 +29,6 @@ func (s *stubRepo) FindByName(_ context.Context, _ tenant.TenantID, _ valueobjec
 
 func (s *stubRepo) Save(_ context.Context, _ aggregates.Gavelspace) error { return nil }
 
-func TestExecuteInvalidGavelspaceNameFromDomain(t *testing.T) {
-	handler := &Handler{gavelspaces: &stubRepo{}}
-
-	cmd := Command{
-		tenantID:       testTenant,
-		gavelspaceName: "   ",
-		projectID:      uuid.NewString(),
-		targetPattern:  "//svc/...",
-	}
-
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "gavelspace name")
-}
-
 func TestExecuteInvalidTargetPatternFromDomain(t *testing.T) {
 	gs, err := aggregates.NewGavelspace(tenant.NewTenantID(uuid.MustParse(testTenant)), gavelspacetest.ID(t, "alpha"))
 	require.NoError(t, err)
@@ -50,9 +36,9 @@ func TestExecuteInvalidTargetPatternFromDomain(t *testing.T) {
 	handler := &Handler{gavelspaces: &stubRepo{gs: gs}}
 
 	cmd := Command{
-		tenantID:       testTenant,
-		gavelspaceName: "alpha",
-		projectID:      uuid.NewString(),
+		tenantID:       tenant.NewTenantID(uuid.MustParse(testTenant)),
+		gavelspaceName: gavelspacetest.ID(t, "alpha"),
+		projectID:      projectvo.NewProjectID(uuid.New()),
 		targetPattern:  "   ",
 	}
 

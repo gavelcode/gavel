@@ -13,9 +13,12 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
+
+const testTenant = "22222222-2222-2222-2222-222222222222"
 
 type registration struct {
 	tenantID string
@@ -28,11 +31,11 @@ type fakeRegistry struct {
 	err        error
 }
 
-func (f *fakeRegistry) Register(_ context.Context, tenantID string, declared declaredproject.Project) (registerdeclared.Registered, error) {
+func (f *fakeRegistry) Register(_ context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
 	if declared.Name() == f.failOn {
 		return registerdeclared.Registered{}, f.err
 	}
-	f.registered = append(f.registered, registration{tenantID: tenantID, name: declared.Name()})
+	f.registered = append(f.registered, registration{tenantID: tenantID.String(), name: declared.Name()})
 	return registerdeclared.Registered{ID: fmt.Sprintf("id-of-%s", declared.Name()), Key: "key-of-" + declared.Name()}, nil
 }
 
@@ -49,7 +52,7 @@ func declared(t *testing.T, name, pattern string) declaredproject.Project {
 
 func loaded(t *testing.T, names ...string) loadgavelspace.Result {
 	t.Helper()
-	result := loadgavelspace.Result{View: loadgavelspace.WorkspaceView{TenantID: "tenant-1", GavelspaceName: "repo"}}
+	result := loadgavelspace.Result{View: loadgavelspace.WorkspaceView{TenantID: testTenant, GavelspaceName: "repo"}}
 	for _, name := range names {
 		result.Declared = append(result.Declared, declared(t, name, "//"+name+"/..."))
 		result.View.Projects = append(result.View.Projects, loadgavelspace.ProjectView{Name: name, Key: name, TargetPattern: "//" + name + "/..."})
@@ -65,7 +68,7 @@ func TestExecuteRegistersEveryDeclaredProjectInOrder(t *testing.T) {
 	_, err = registerdeclared.NewHandler(registry).Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.Equal(t, []registration{{tenantID: "tenant-1", name: "core"}, {tenantID: "tenant-1", name: "web"}}, registry.registered)
+	assert.Equal(t, []registration{{tenantID: testTenant, name: "core"}, {tenantID: testTenant, name: "web"}}, registry.registered)
 }
 
 func TestExecuteGivesTheViewTheIdentityTheProjectsWereBornWith(t *testing.T) {
@@ -119,6 +122,11 @@ func TestNewCommandRefusesWhatDoesNotAddUp(t *testing.T) {
 			result.View.TenantID = " "
 			return result
 		}},
+		{name: "a tenant that is not an id", loaded: func() loadgavelspace.Result {
+			result := loaded(t, "core")
+			result.View.TenantID = "not-a-uuid"
+			return result
+		}},
 		{name: "fewer declared projects than in the view", loaded: func() loadgavelspace.Result {
 			result := loaded(t, "core", "web")
 			result.Declared = result.Declared[:1]
@@ -143,4 +151,14 @@ func TestNewCommandRefusesWhatDoesNotAddUp(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilRegistry(t *testing.T) {
 	assert.Panics(t, func() { registerdeclared.NewHandler(nil) })
+}
+
+func TestNewCommandNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	result := loaded(t, "core")
+	result.View.TenantID = "not-a-uuid"
+
+	_, err := registerdeclared.NewCommand(result)
+
+	require.ErrorIs(t, err, registerdeclared.ErrInvalidCommand)
+	assert.ErrorContains(t, err, "tenant id")
 }

@@ -37,7 +37,7 @@ func TestGavelspaceRepositoryFindByNameNotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.FindByName(ctx, testTenantID, name)
-	assert.ErrorIs(t, err, memory.ErrGavelspaceNotFound)
+	assert.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound)
 }
 
 func TestGavelspaceRepositorySaveOverwrites(t *testing.T) {
@@ -67,5 +67,5 @@ func TestGavelspaceRepositoryIsolatesByTenant(t *testing.T) {
 
 	otherTenant := tenant.NewTenantID(uuid.MustParse("33333333-3333-3333-3333-333333333333"))
 	_, err = repo.FindByName(ctx, otherTenant, gavelspace.ID())
-	assert.ErrorIs(t, err, memory.ErrGavelspaceNotFound, "a tenant must not read another tenant's gavelspace")
+	assert.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not read another tenant's gavelspace")
 }

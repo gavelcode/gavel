@@ -11,6 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
@@ -25,6 +26,7 @@ go_test(
     ],
     deps = [
         ":declaredproject",
+        "//core/gavelspace/domain/valueobjects",
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",

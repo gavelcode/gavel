@@ -9,12 +9,9 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ repositories.GavelspaceRepository = (*GavelspaceRepository)(nil)
-
-var ErrGavelspaceNotFound = failure.New("gavelspace not found", failure.NotFound)
 
 type GavelspaceRepository struct {
 	mu       sync.RWMutex
@@ -43,7 +40,7 @@ func (r *GavelspaceRepository) FindByName(_ context.Context, tenantID tenant.Ten
 	defer r.mu.RUnlock()
 	gspace, ok := r.byTenant[tenantID.String()][name.String()]
 	if !ok {
-		return aggregates.Gavelspace{}, fmt.Errorf("%w: %s", ErrGavelspaceNotFound, name.String())
+		return aggregates.Gavelspace{}, fmt.Errorf("%w: %s", aggregates.ErrGavelspaceNotFound, name.String())
 	}
 	return gspace, nil
 }

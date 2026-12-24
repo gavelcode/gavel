@@ -5,7 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/gavelspace/application/create"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestNewCommand(t *testing.T) {
@@ -29,7 +31,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.input, cmd.Name())
+			assert.Equal(t, testCase.input, cmd.Name().String())
 		})
 	}
 }
@@ -38,4 +40,12 @@ func TestNewCommandRejectsEmptyTenant(t *testing.T) {
 	_, err := create.NewCommand("", "monorepo")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, create.ErrInvalidCommand)
+}
+
+func TestNewCommandNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := create.NewCommand("not-a-uuid", "monorepo")
+
+	require.ErrorIs(t, err, create.ErrInvalidCommand)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.ErrorContains(t, err, "tenant id")
 }

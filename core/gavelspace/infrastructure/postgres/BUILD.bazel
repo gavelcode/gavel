@@ -17,7 +17,6 @@ go_library(
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/project/domain/valueobjects",
-        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
     ],
 )

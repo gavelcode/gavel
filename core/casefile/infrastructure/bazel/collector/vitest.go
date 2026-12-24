@@ -21,9 +21,9 @@ func (c *VitestCoverageCollector) CollectCoverage(ctx context.Context, workspace
 	if len(targets) == 0 {
 		return collectevidence.CoverageResult{}, nil
 	}
-	data, err := runner.RunJSCoverage(ctx, workspace, targets[0], c.log)
+	run, err := runner.RunJSCoverage(ctx, workspace, targets[0], c.log)
 	if err != nil {
-		return collectevidence.CoverageResult{Data: data}, fmt.Errorf("vitest coverage: %w", err)
+		return collectevidence.CoverageResult{}, fmt.Errorf("vitest coverage: %w", err)
 	}
-	return collectevidence.CoverageResult{Data: data}, nil
+	return collectevidence.CoverageResult{Data: run.Data, Warning: coverageWarningKind(run.Warning), Tests: testOutcomeOf(run.Tests)}, nil
 }

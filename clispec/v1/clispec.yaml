@@ -128,7 +128,10 @@ commands:
         description: Pull request author.
       pr-branch:
         type: string
-        description: Pull request source branch.
+        description: Pull request source branch. Defaults to the branch of the run.
+      pr-target:
+        type: string
+        description: Branch the pull request merges into. Defaults to the default branch of the project.
 
     constraints:
       - type: implies
@@ -139,7 +142,7 @@ commands:
         requires: [server, token]
       - type: group
         name: pr-metadata
-        flags: [pr-title, pr-author, pr-branch]
+        flags: [pr-title, pr-author, pr-branch, pr-target]
         description: PR metadata flags; only meaningful when pr-number is set.
 
     exit_codes: &judge_exit_codes

@@ -12,6 +12,7 @@ type Options struct {
 	PRTitle          string
 	PRAuthor         string
 	PRBranch         string
+	PRTarget         string
 	Gavelspace       string
 	TargetPattern    string
 	Workspace        string

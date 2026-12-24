@@ -291,13 +291,24 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	server := newRecordingServer()
 
 	_, _, err := runServer(t, server, withMinimalEvidence(),
-		Options{PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix"})
+		Options{PRNumber: 42, PRTitle: "fix", PRAuthor: "user", PRBranch: "feat/fix", PRTarget: "release"})
 
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
 		Project: "backend", Number: 42, Title: "fix", Petitioner: "user",
-		SourceBranch: "feat/fix", TargetBranch: "main", CommitSHA: "abc123",
+		SourceBranch: "feat/fix", TargetBranch: "release", CommitSHA: "abc123",
 	}}, server.filings)
+}
+
+func TestRunServer_FilesThePleadingFromTheBranchOfTheRunWhenNoneIsGiven(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42, DefaultBranch: "trunk"})
+
+	require.NoError(t, err)
+	require.Len(t, server.filings, 1)
+	assert.Equal(t, "main", server.filings[0].SourceBranch)
+	assert.Equal(t, "trunk", server.filings[0].TargetBranch)
 }
 
 func TestRunServer_DoesNotFileAPleadingWithoutAPullRequest(t *testing.T) {

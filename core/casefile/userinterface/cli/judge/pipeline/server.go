@@ -79,11 +79,16 @@ func sendCommand(
 		cmdOpts = append(cmdOpts, sendtoserver.WithAbsolute())
 	}
 	if opts.PRNumber > 0 {
+		sourceBranch := opts.PRBranch
+		if sourceBranch == "" {
+			sourceBranch = branch
+		}
 		cmdOpts = append(cmdOpts, sendtoserver.WithPleading(sendtoserver.Pleading{
 			Number:       opts.PRNumber,
 			Title:        opts.PRTitle,
 			Petitioner:   opts.PRAuthor,
-			SourceBranch: opts.PRBranch,
+			SourceBranch: sourceBranch,
+			TargetBranch: opts.PRTarget,
 		}))
 	}
 	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, collected.Reported(), cmdOpts...)

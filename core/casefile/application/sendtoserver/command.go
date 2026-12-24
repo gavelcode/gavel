@@ -55,6 +55,7 @@ type Pleading struct {
 	Title        string
 	Petitioner   string
 	SourceBranch string
+	TargetBranch string
 }
 
 type Command struct {

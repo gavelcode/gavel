@@ -82,6 +82,9 @@
   (its reason) instead of only the status code.
 - **Fixed: the pull request comment of `gavel` is updated, not duplicated,**
   when the pull request has more than 30 comments.
+- **Fixed: a pull request filed by `gavel judge` merges into the default
+  branch, not into its own branch.** New `--pr-target` names another one;
+  an empty `--pr-branch` is the branch of the run.
 
 ### Server
 

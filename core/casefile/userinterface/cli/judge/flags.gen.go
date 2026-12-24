@@ -21,6 +21,7 @@ type Options struct {
 	PRAuthor string
 	PRBranch string
 	PRNumber int
+	PRTarget string
 	PRTitle string
 	Project string
 	RequireSubmit bool
@@ -41,8 +42,9 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().StringVar(&opts.OutputLCOV, "output-lcov", "", "Write the merged LCOV coverage report to the specified file path.")
 	cmd.Flags().StringVar(&opts.OutputSARIF, "output-sarif", "", "Write merged SARIF 2.1.0 report to the specified file path.")
 	cmd.Flags().StringVar(&opts.PRAuthor, "pr-author", "", "Pull request author.")
-	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch.")
+	cmd.Flags().StringVar(&opts.PRBranch, "pr-branch", "", "Pull request source branch. Defaults to the branch of the run.")
 	cmd.Flags().IntVar(&opts.PRNumber, "pr-number", 0, "Pull request number. Creates or updates PR record on server.")
+	cmd.Flags().StringVar(&opts.PRTarget, "pr-target", "", "Branch the pull request merges into. Defaults to the default branch of the project.")
 	cmd.Flags().StringVar(&opts.PRTitle, "pr-title", "", "Pull request title.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Analyze only the named project. Error if not found in config.")
 	cmd.Flags().BoolVar(&opts.RequireSubmit, "require-submit", false, "Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.")

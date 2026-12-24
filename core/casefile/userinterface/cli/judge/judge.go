@@ -535,6 +535,7 @@ func runProject(
 		PRTitle:          opts.PRTitle,
 		PRAuthor:         opts.PRAuthor,
 		PRBranch:         opts.PRBranch,
+		PRTarget:         opts.PRTarget,
 		Gavelspace:       opts.Gavelspace,
 		TargetPattern:    project.TargetPattern,
 		Workspace:        workspace,

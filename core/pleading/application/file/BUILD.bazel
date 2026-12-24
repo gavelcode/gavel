@@ -27,6 +27,7 @@ go_test(
         "fakes_test.go",
         "handler_internal_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     embed = [":file"],
     deps = [
@@ -34,6 +35,7 @@ go_test(
         "//core/pleading/domain/aggregates",
         "//core/pleading/domain/valueobjects",
         "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

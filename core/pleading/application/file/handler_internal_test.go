@@ -24,7 +24,8 @@ func TestExecuteFilePleadingDomainValidationError(t *testing.T) {
 	handler := &Handler{pleadings: &stubRepo{}}
 
 	cmd := Command{
-		projectID:    projectvo.NewProjectID(uuid.New()).String(),
+		tenantID:     tenant.NewTenantID(uuid.New()),
+		projectID:    projectvo.NewProjectID(uuid.New()),
 		number:       -1,
 		title:        "title",
 		sourceBranch: "src",

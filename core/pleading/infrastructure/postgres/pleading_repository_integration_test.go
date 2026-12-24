@@ -53,7 +53,7 @@ func TestPleadingRepoFindByIDNotFound(t *testing.T) {
 	id := pleadingvo.NewPleadingID(uuid.New())
 
 	_, err := repo.FindByID(context.Background(), testTenantID, id)
-	require.Error(t, err)
+	require.ErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 

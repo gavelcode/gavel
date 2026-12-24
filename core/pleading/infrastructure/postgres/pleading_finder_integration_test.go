@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	pleadingpostgres "github.com/usegavel/gavel/core/pleading/infrastructure/postgres"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -47,7 +48,7 @@ func TestFinderListByProjectReturnsAll(t *testing.T) {
 	insertPleading(t, testDB, project.ID(), 1, "sha-1")
 	insertPleading(t, testDB, project.ID(), 2, "sha-2")
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID().String(), "", nil, 10, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID(), "", nil, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Len(t, items, 2)
@@ -68,7 +69,7 @@ func TestFinderListByProjectFiltersByStatus(t *testing.T) {
 	repo := pleadingpostgres.NewRepository(testDB)
 	require.NoError(t, repo.Save(ctx, merged))
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID().String(), "open", nil, 10, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID(), "open", nil, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	require.Len(t, items, 1)
@@ -88,13 +89,13 @@ func TestFinderListByProjectRestrictsToTheGivenProjects(t *testing.T) {
 	insertPleading(t, testDB, projectBeta.ID(), 1, "sha-b")
 	insertPleading(t, testDB, projectGamma.ID(), 1, "sha-c")
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, "", "", []string{projectAlpha.ID().String(), projectGamma.ID().String()}, 10, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, "", []projectvo.ProjectID{projectAlpha.ID(), projectGamma.ID()}, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	require.Len(t, items, 2)
 	assert.ElementsMatch(t, []string{projectAlpha.ID().String(), projectGamma.ID().String()}, []string{items[0].ProjectID, items[1].ProjectID})
 
-	items, total, err = finder.ListByProject(ctx, testTenantID, projectBeta.ID().String(), "", []string{projectAlpha.ID().String()}, 10, 0)
+	items, total, err = finder.ListByProject(ctx, testTenantID, projectBeta.ID(), "", []projectvo.ProjectID{projectAlpha.ID()}, 10, 0)
 	require.NoError(t, err)
 	assert.Zero(t, total, "the project filter and the restriction both apply")
 	assert.Empty(t, items)
@@ -112,7 +113,7 @@ func TestFinderListByProjectNeverShowsAnotherTenant(t *testing.T) {
 		otherTenant.UUID(), "other-tenant", "Other Tenant", "active", database.Now())
 	require.NoError(t, err)
 
-	items, total, err := finder.ListByProject(ctx, otherTenant, "", "", nil, 10, 0)
+	items, total, err := finder.ListByProject(ctx, otherTenant, projectvo.ProjectID{}, "", nil, 10, 0)
 
 	require.NoError(t, err)
 	assert.Zero(t, total)
@@ -127,7 +128,7 @@ func TestFinderListByProjectWithoutFilters(t *testing.T) {
 
 	insertPleading(t, testDB, project.ID(), 1, "sha-all")
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, "", "", nil, 10, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, "", nil, 10, 0)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, total, 1)
 	assert.GreaterOrEqual(t, len(items), 1)
@@ -143,12 +144,12 @@ func TestFinderListByProjectPagination(t *testing.T) {
 		insertPleading(t, testDB, project.ID(), i, fmt.Sprintf("sha-page-%d", i))
 	}
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID().String(), "", nil, 2, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, project.ID(), "", nil, 2, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total)
 	assert.Len(t, items, 2)
 
-	items2, total2, err := finder.ListByProject(ctx, testTenantID, project.ID().String(), "", nil, 2, 2)
+	items2, total2, err := finder.ListByProject(ctx, testTenantID, project.ID(), "", nil, 2, 2)
 	require.NoError(t, err)
 	assert.Equal(t, total, total2)
 	assert.Len(t, items2, 1)
@@ -161,7 +162,7 @@ func TestFinderListByProjectReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, err := finder.ListByProject(ctx, testTenantID, "", "", nil, 10, 0)
+	_, _, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, "", nil, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -173,7 +174,7 @@ func TestFinderGetByIDReturnsDetail(t *testing.T) {
 
 	pleading := insertPleading(t, testDB, project.ID(), 10, "sha-detail")
 
-	detail, err := finder.GetByID(ctx, testTenantID, pleading.ID().String())
+	detail, err := finder.GetByID(ctx, testTenantID, pleading.ID())
 	require.NoError(t, err)
 	assert.Equal(t, pleading.ID().String(), detail.ID)
 	assert.Equal(t, project.ID().String(), detail.ProjectID)
@@ -192,9 +193,9 @@ func TestFinderGetByIDNotFound(t *testing.T) {
 	testDB := setupDB(t)
 	finder := pleadingpostgres.NewPleadingFinder(testDB)
 
-	_, err := finder.GetByID(context.Background(), testTenantID, "00000000-0000-0000-0000-000000000000")
+	_, err := finder.GetByID(context.Background(), testTenantID, pleadingvo.NewPleadingID(uuid.New()))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "pleading not found")
+	assert.ErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
 }
 
 func TestFinderGetByIDReturnsErrorOnCancelledContext(t *testing.T) {
@@ -207,7 +208,7 @@ func TestFinderGetByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.GetByID(ctx, testTenantID, pleading.ID().String())
+	_, err := finder.GetByID(ctx, testTenantID, pleading.ID())
 	assert.Error(t, err)
 }
 
@@ -224,7 +225,7 @@ func TestFinderListByProjectReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 		pleading.ID().UUID())
 	require.NoError(t, err)
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID().String(), "", nil, 10, 0)
+	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), "", nil, 10, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
@@ -242,7 +243,7 @@ func TestFinderListByProjectReturnsErrorOnCorruptedUpdatedAt(t *testing.T) {
 		pleading.ID().UUID())
 	require.NoError(t, err)
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID().String(), "", nil, 10, 0)
+	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), "", nil, 10, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "updated_at")
 }
@@ -260,7 +261,7 @@ func TestFinderGetByIDReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 		pleading.ID().UUID())
 	require.NoError(t, err)
 
-	_, err = finder.GetByID(ctx, testTenantID, pleading.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, pleading.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "created_at")
 }
@@ -278,7 +279,7 @@ func TestFinderGetByIDReturnsErrorOnCorruptedUpdatedAt(t *testing.T) {
 		pleading.ID().UUID())
 	require.NoError(t, err)
 
-	_, err = finder.GetByID(ctx, testTenantID, pleading.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, pleading.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "updated_at")
 }

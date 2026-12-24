@@ -11,6 +11,9 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	prget "github.com/usegavel/gavel/core/pleading/application/get"
 	prlist "github.com/usegavel/gavel/core/pleading/application/list"
+	pleadingagg "github.com/usegavel/gavel/core/pleading/domain/aggregates"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -30,7 +33,7 @@ func NewPleadingFinder(db *database.DB) *PleadingFinder {
 	return &PleadingFinder{db: db}
 }
 
-func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID, status string, inProjects []string, limit, offset int) ([]prlist.PleadingSummary, int, error) {
+func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID, limit, offset int) ([]prlist.PleadingSummary, int, error) {
 	where, args := buildPleadingFilter(tenantID, projectID, status, inProjects)
 
 	var total int
@@ -57,10 +60,10 @@ func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, rows.Err()
 }
 
-func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, pleadingID string) (*prget.PleadingDetail, error) {
+func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, pleadingID pleadingvo.PleadingID) (*prget.PleadingDetail, error) {
 	row := q.db.QueryRowContext(ctx,
 		"SELECT "+pleadingColumns+" FROM pleadings pr WHERE pr.id = ? AND pr.tenant_id = ?",
-		pleadingID, tenantID.UUID())
+		pleadingID.String(), tenantID.UUID())
 
 	var detail prget.PleadingDetail
 	var createdAtStr, updatedAtStr string
@@ -69,7 +72,7 @@ func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		&createdAtStr, &updatedAtStr)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: %s", errPleadingNotFound, pleadingID)
+			return nil, fmt.Errorf("%w: %s", pleadingagg.ErrPleadingNotFound, pleadingID)
 		}
 		return nil, fmt.Errorf("get pleading: %w", err)
 	}
@@ -85,19 +88,19 @@ func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 	return &detail, nil
 }
 
-func buildPleadingFilter(tenantID tenant.TenantID, projectID, status string, inProjects []string) (where string, args []any) {
+func buildPleadingFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID) (where string, args []any) {
 	conditions := []string{"pr.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
 
 	if len(inProjects) > 0 {
 		conditions = append(conditions, "pr.project_id IN ("+placeholders(len(inProjects))+")")
 		for _, id := range inProjects {
-			args = append(args, id)
+			args = append(args, id.String())
 		}
 	}
-	if projectID != "" {
+	if !projectID.IsZero() {
 		conditions = append(conditions, "pr.project_id = ?")
-		args = append(args, projectID)
+		args = append(args, projectID.String())
 	}
 	if status != "" {
 		conditions = append(conditions, "pr.status = ?")

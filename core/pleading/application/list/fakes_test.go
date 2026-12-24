@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/list"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type fakePleadingLister struct {
@@ -14,10 +15,10 @@ type fakePleadingLister struct {
 	total      int
 	err        error
 	calls      int
-	inProjects []string
+	inProjects []projectvo.ProjectID
 }
 
-func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, _, _ string, inProjects []string, _, _ int) ([]list.PleadingSummary, int, error) {
+func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ string, inProjects []projectvo.ProjectID, _, _ int) ([]list.PleadingSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -29,12 +30,12 @@ func (f *fakePleadingLister) ListByProject(_ context.Context, _ tenant.TenantID,
 }
 
 type fakeGavelspaces struct {
-	ids   []string
+	ids   []projectvo.ProjectID
 	err   error
 	asked string
 }
 
-func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]string, error) {
+func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error) {
 	f.asked = gavelspace
 	return f.ids, f.err
 }

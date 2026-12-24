@@ -5,10 +5,14 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -24,12 +28,12 @@ type fakeListFinder struct {
 	gate  *pleadinglist.GateResult
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _, _ string, _ []string, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ string, _ []projectvo.ProjectID, _, _ int) ([]pleadinglist.PleadingSummary, int, error) {
 	return f.items, f.total, f.err
 }
 
-func (f *fakeListFinder) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]string, error) {
-	return []string{"11111111-1111-1111-1111-111111111111"}, nil
+func (f *fakeListFinder) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]projectvo.ProjectID, error) {
+	return []projectvo.ProjectID{projectvo.NewProjectID(uuid.MustParse("11111111-1111-1111-1111-111111111111"))}, nil
 }
 
 func (f *fakeListFinder) VerdictsOf(_ context.Context, _ tenant.TenantID, commits []pleadinglist.ProjectCommit) (map[pleadinglist.ProjectCommit]pleadinglist.GateResult, error) {
@@ -53,7 +57,7 @@ func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _ str
 	return f.gate, nil
 }
 
-func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ string) (*pleadingget.PleadingDetail, error) {
+func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ pleadingvo.PleadingID) (*pleadingget.PleadingDetail, error) {
 	return f.detail, f.err
 }
 

@@ -40,5 +40,5 @@ func TestPleadingRepository_FindByID_NotFound(t *testing.T) {
 	id := pleadingvo.NewPleadingID(uuid.New())
 	testTenant := tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	_, err := repo.FindByID(ctx, testTenant, id)
-	require.Error(t, err)
+	require.ErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
 }

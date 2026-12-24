@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -27,12 +27,10 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, verdicts Verdicts
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	var inProjects []string
+	tenantID := query.TenantID()
+	var inProjects []projectvo.ProjectID
 	if query.Gavelspace() != "" {
+		var err error
 		inProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, query.Gavelspace())
 		if err != nil {
 			return Result{}, fmt.Errorf("projects of gavelspace %s: %w", query.Gavelspace(), err)

@@ -174,7 +174,7 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
-	plListH := pleadinglist.NewHandler(plStore, noGavelspaceProjects{}, plStore)
+	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore)
 	plGetH := pleadingget.NewHandler(plStore, plStore)
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)

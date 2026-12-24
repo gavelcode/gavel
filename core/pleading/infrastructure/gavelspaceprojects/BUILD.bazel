@@ -9,6 +9,7 @@ go_library(
         "//core/gavelspace/application/getprojectids",
         "//core/iam/domain/valueobjects/tenant",
         "//core/pleading/application/list",
+        "//core/project/domain/valueobjects",
     ],
 )
 

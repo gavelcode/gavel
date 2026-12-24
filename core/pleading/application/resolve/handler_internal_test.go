@@ -36,7 +36,8 @@ func TestExecuteInvalidOutcomeStatus(t *testing.T) {
 	handler := &Handler{pleadings: &stubRepo{pleading: pleading}}
 
 	cmd := Command{
-		pleadingID: pleading.ID().String(),
+		tenantID:   pleading.TenantID(),
+		pleadingID: pleading.ID(),
 		outcome:    "bogus",
 	}
 

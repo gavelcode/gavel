@@ -3,11 +3,14 @@ package file
 import (
 	"fmt"
 	"strings"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Command struct {
-	tenantID     string
-	projectID    string
+	tenantID     tenant.TenantID
+	projectID    projectvo.ProjectID
 	number       int
 	title        string
 	petitioner   string
@@ -20,8 +23,16 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
+	parsedTenantID, err := tenant.ParseTenantID(tenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
+	}
 	if strings.TrimSpace(projectID) == "" {
 		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
+	}
+	parsedProjectID, err := projectvo.ParseProjectID(projectID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
 	if number <= 0 {
 		return Command{}, fmt.Errorf("%w: number must be positive", ErrInvalidCommand)
@@ -39,8 +50,8 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
 	}
 	return Command{
-		tenantID:     tenantID,
-		projectID:    projectID,
+		tenantID:     parsedTenantID,
+		projectID:    parsedProjectID,
 		number:       number,
 		title:        title,
 		petitioner:   petitioner,
@@ -50,11 +61,11 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	}, nil
 }
 
-func (c Command) TenantID() string     { return c.tenantID }
-func (c Command) ProjectID() string    { return c.projectID }
-func (c Command) Number() int          { return c.number }
-func (c Command) Title() string        { return c.title }
-func (c Command) Petitioner() string   { return c.petitioner }
-func (c Command) SourceBranch() string { return c.sourceBranch }
-func (c Command) TargetBranch() string { return c.targetBranch }
-func (c Command) CommitSHA() string    { return c.commitSHA }
+func (c Command) TenantID() tenant.TenantID      { return c.tenantID }
+func (c Command) ProjectID() projectvo.ProjectID { return c.projectID }
+func (c Command) Number() int                    { return c.number }
+func (c Command) Title() string                  { return c.title }
+func (c Command) Petitioner() string             { return c.petitioner }
+func (c Command) SourceBranch() string           { return c.sourceBranch }
+func (c Command) TargetBranch() string           { return c.targetBranch }
+func (c Command) CommitSHA() string              { return c.commitSHA }

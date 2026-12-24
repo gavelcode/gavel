@@ -28,18 +28,34 @@ func (f *fakeFinder) ProjectIDsOf(_ context.Context, tenantID tenant.TenantID, n
 	return f.ids, f.err
 }
 
+const (
+	firstProject  = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
+	secondProject = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2"
+)
+
+func TestProjectIDsOfRefusesAnIdThatIsNotAUUID(t *testing.T) {
+	resolver := gavelspaceprojects.New(getprojectids.NewHandler(&fakeFinder{ids: []string{"p-1"}}))
+
+	_, err := resolver.ProjectIDsOf(context.Background(), testTenant, "gavel")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `project id "p-1"`)
+}
+
 func TestNewPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { gavelspaceprojects.New(nil) })
 }
 
 func TestProjectIDsOfAsksTheGavelspaceContextForTheTenantAndName(t *testing.T) {
-	finder := &fakeFinder{ids: []string{"p-1", "p-2"}}
+	finder := &fakeFinder{ids: []string{firstProject, secondProject}}
 	resolver := gavelspaceprojects.New(getprojectids.NewHandler(finder))
 
 	ids, err := resolver.ProjectIDsOf(context.Background(), testTenant, "gavel")
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"p-1", "p-2"}, ids)
+	require.Len(t, ids, 2)
+	assert.Equal(t, firstProject, ids[0].String())
+	assert.Equal(t, secondProject, ids[1].String())
 	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, "gavel", finder.name)
 }

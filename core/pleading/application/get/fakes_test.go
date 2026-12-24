@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/get"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 )
 
 type fakePleadingGetter struct {
@@ -14,7 +15,7 @@ type fakePleadingGetter struct {
 	err    error
 }
 
-func (f *fakePleadingGetter) GetByID(_ context.Context, _ tenant.TenantID, _ string) (*get.PleadingDetail, error) {
+func (f *fakePleadingGetter) GetByID(_ context.Context, _ tenant.TenantID, _ pleadingvo.PleadingID) (*get.PleadingDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

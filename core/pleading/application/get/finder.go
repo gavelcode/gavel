@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 )
 
 type Finder interface {
-	GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (*PleadingDetail, error)
+	GetByID(ctx context.Context, tenantID tenant.TenantID, id valueobjects.PleadingID) (*PleadingDetail, error)
 }
 
 type Verdicts interface {

@@ -188,9 +188,9 @@ jobs:
           jq -e '.projects[] as $p
             | ($p.delta.new_violations_count == 1)
               and ([$p.violations[]? | select(.status == "new")
-                    | "\(.rule):\(.source_pkg):\(.target_pkg)"]
-                    == ["domain-imports-nothing:domain:infrastructure"])' result.json > /dev/null \
-            || fail "architecture delta not reproducible (expected 1 new domain->infrastructure violation)"
+                    | "\(.rule):\(.source_pkg)->\(.target_pkg)"]
+                    == ["domain-imports-nothing:internal/domain/payment->internal/infrastructure/persistence"])' result.json > /dev/null \
+            || fail "architecture delta not reproducible (expected 1 new violation, from domain/payment to infrastructure/persistence)"
           jq -e '[.projects[].coverage_by_file[]? | select(.file_path | test("baseline_probe.go"))] as $probe
             | ($probe | length == 1) and ($probe[0].is_new == true) and ($probe[0].covered_lines == 0)' result.json > /dev/null \
             || fail "coverage delta not reproducible (expected baseline_probe.go new and fully uncovered)"

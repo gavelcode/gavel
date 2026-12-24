@@ -11,6 +11,8 @@ import (
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -74,13 +76,21 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("save case file: %w", err)
 	}
 
-	if err := h.caseFiles.DeleteAbandonedRuns(ctx, tenantID, projectID, caseFile.AbandonmentCutoff(now)); err != nil {
-		h.log.WarnContext(ctx, "could not delete the abandoned runs of the project",
-			"project_id", projectID.String(), "error", err)
-	}
+	h.deleteAbandonedRuns(ctx, tenantID, projectID, now)
 
 	return Result{
 		CaseFileID: caseFile.ID().String(),
 		Events:     event.EventsFromDomain(events),
 	}, nil
+}
+
+func (h *Handler) deleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, now time.Time) {
+	deadline, err := casefilevo.NewAbandonmentDeadline(now)
+	if err == nil {
+		err = h.caseFiles.DeleteAbandonedRuns(ctx, tenantID, projectID, deadline)
+	}
+	if err != nil {
+		h.log.WarnContext(ctx, "could not delete the abandoned runs of the project",
+			"project_id", projectID.String(), "error", err)
+	}
 }

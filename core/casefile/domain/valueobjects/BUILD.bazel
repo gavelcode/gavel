@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "valueobjects",
     srcs = [
+        "abandonment_deadline.go",
         "branch.go",
         "casefile_id.go",
         "commit_sha.go",
@@ -21,6 +22,7 @@ go_library(
 go_test(
     name = "valueobjects_test",
     srcs = [
+        "abandonment_deadline_test.go",
         "branch_test.go",
         "casefile_id_test.go",
         "commit_sha_test.go",

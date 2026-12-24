@@ -99,7 +99,7 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	return nil
 }
 
-func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -107,7 +107,7 @@ func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID ten
 		if !other.TenantID().Equal(tenantID) || !other.ProjectID().Equal(projectID) {
 			continue
 		}
-		if _, judged := other.Verdict(); judged || r.opened[storedID].After(openedUntil) {
+		if _, judged := other.Verdict(); judged || !deadline.Passed(r.opened[storedID]) {
 			continue
 		}
 		delete(r.byID, storedID)

@@ -208,13 +208,13 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 
 const storedTimeLayout = "2006-01-02T15:04:05Z"
 
-func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	_, err := r.db.ExecContext(ctx, `
 		DELETE FROM casefiles
 		WHERE tenant_id = ? AND project_id = ?
 		  AND verdict_outcome IS NULL
 		  AND created_at <= ?
-	`, tenantID.UUID(), projectID.UUID(), openedUntil.UTC().Format(storedTimeLayout))
+	`, tenantID.UUID(), projectID.UUID(), deadline.OpenedUntil().UTC().Format(storedTimeLayout))
 	if err != nil {
 		return fmt.Errorf("delete the abandoned runs: %w", err)
 	}

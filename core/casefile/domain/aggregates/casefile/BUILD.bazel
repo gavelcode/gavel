@@ -3,7 +3,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "casefile",
     srcs = [
-        "abandonment.go",
         "casefile.go",
         "errors.go",
         "events.go",
@@ -34,7 +33,6 @@ go_library(
 go_test(
     name = "casefile_test",
     srcs = [
-        "abandonment_test.go",
         "casefile_test.go",
         "changes_test.go",
         "conditions_test.go",

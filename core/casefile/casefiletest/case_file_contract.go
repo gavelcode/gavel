@@ -271,7 +271,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		abandoned := RunWithFindings(t, subject, project, "abc", "fp-1")
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.False(t, Stored(t, subject, abandoned))
 	})
@@ -281,7 +281,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		recent := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(-time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(-time.Hour))))
 
 		assert.True(t, Stored(t, subject, recent))
 	})
@@ -291,7 +291,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		judged := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(casefileagg.AbandonedAfter)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(casefilevo.AbandonedAfter))))
 
 		assert.True(t, Stored(t, subject, judged))
 	})
@@ -302,7 +302,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		other := OpenRun(t, subject, subject.NewProjectID(), "abc", "main", Epoch)
 		abandoned := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.False(t, Stored(t, subject, abandoned))
 		assert.True(t, Stored(t, subject, other))
@@ -313,7 +313,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		run := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), tenant.NewTenantID(uuid.New()), project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), tenant.NewTenantID(uuid.New()), project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.True(t, Stored(t, subject, run))
 	})
@@ -321,7 +321,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("deleting the abandoned runs of a project without any is not an error", func(t *testing.T) {
 		subject := newSubject(t)
 
-		err := subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, subject.NewProjectID(), time.Now().Add(time.Hour))
+		err := subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, subject.NewProjectID(), AbandonedUntil(t, time.Now().Add(time.Hour)))
 
 		require.NoError(t, err)
 	})

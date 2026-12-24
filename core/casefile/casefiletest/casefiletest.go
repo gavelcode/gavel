@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -130,4 +131,11 @@ func (baselines *Baselines) FindByBranch(ctx context.Context, tenantID tenant.Te
 		return baseline.Baseline{}, fmt.Errorf("find baseline: %w", err)
 	}
 	return found, nil
+}
+
+func AbandonedUntil(tb testing.TB, moment time.Time) casefilevo.AbandonmentDeadline {
+	tb.Helper()
+	deadline, err := casefilevo.NewAbandonmentDeadline(moment.Add(casefilevo.AbandonedAfter))
+	require.NoError(tb, err)
+	return deadline
 }

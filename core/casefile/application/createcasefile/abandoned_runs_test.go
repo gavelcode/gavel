@@ -14,15 +14,16 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type deletion struct {
-	tenantID    tenant.TenantID
-	projectID   projectvo.ProjectID
-	openedUntil time.Time
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
+	deadline  casefilevo.AbandonmentDeadline
 }
 
 type recordingCaseFiles struct {
@@ -40,13 +41,13 @@ func (r *recordingCaseFiles) Save(ctx context.Context, caseFile casefileagg.Case
 	return nil
 }
 
-func (r *recordingCaseFiles) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+func (r *recordingCaseFiles) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	r.calls = append(r.calls, "delete")
-	r.deletions = append(r.deletions, deletion{tenantID: tenantID, projectID: projectID, openedUntil: openedUntil})
+	r.deletions = append(r.deletions, deletion{tenantID: tenantID, projectID: projectID, deadline: deadline})
 	if r.deleteErr != nil {
 		return r.deleteErr
 	}
-	if err := r.CaseFileRepository.DeleteAbandonedRuns(ctx, tenantID, projectID, openedUntil); err != nil {
+	if err := r.CaseFileRepository.DeleteAbandonedRuns(ctx, tenantID, projectID, deadline); err != nil {
 		return fmt.Errorf("delete abandoned runs: %w", err)
 	}
 	return nil
@@ -80,8 +81,8 @@ func TestExecuteDeletesTheAbandonedRunsAfterSavingTheNewOne(t *testing.T) {
 	deleted := caseFiles.deletions[0]
 	assert.True(t, deleted.tenantID.Equal(testTenantExternal))
 	assert.True(t, deleted.projectID.Equal(projectID))
-	assert.False(t, deleted.openedUntil.Before(casefileagg.CaseFile{}.AbandonmentCutoff(before)))
-	assert.False(t, deleted.openedUntil.After(casefileagg.CaseFile{}.AbandonmentCutoff(after)))
+	assert.False(t, deleted.deadline.OpenedUntil().Before(before.Add(-casefilevo.AbandonedAfter)))
+	assert.False(t, deleted.deadline.OpenedUntil().After(after.Add(-casefilevo.AbandonedAfter)))
 }
 
 func TestExecuteAnswersAsUsualWhenTheDeletionFails(t *testing.T) {

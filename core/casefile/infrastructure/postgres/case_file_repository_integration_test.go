@@ -835,7 +835,7 @@ func TestCaseFileRepoDeleteAbandonedRunsComparesTheStoredTime(t *testing.T) {
 	setCreatedAt(t, testDB, newer, "2026-03-02T00:00:01Z")
 	cutoff := time.Date(2026, 3, 2, 1, 0, 0, 0, time.FixedZone("UTC+1", 3600))
 
-	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, cutoff))
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, casefiletest.AbandonedUntil(t, cutoff)))
 
 	assert.False(t, casefiletest.Stored(t, subject, older))
 	assert.False(t, casefiletest.Stored(t, subject, atCutoff))
@@ -848,7 +848,7 @@ func TestCaseFileRepoDeleteAbandonedRunsRemovesWhatHangsFromTheRun(t *testing.T)
 	kept := casefiletest.RunWithFindings(t, subject, project, "def", "fp-3")
 	setCreatedAt(t, testDB, abandoned, "2026-03-01T00:00:00Z")
 
-	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)))
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, casefiletest.AbandonedUntil(t, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC))))
 
 	var evidences, findings int
 	require.NoError(t, testDB.QueryRowContext(context.Background(), "SELECT count(*) FROM evidences WHERE casefile_id = ?", abandoned.ID().UUID()).Scan(&evidences))

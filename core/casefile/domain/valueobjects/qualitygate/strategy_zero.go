@@ -22,7 +22,7 @@ func (z ZeroTolerance) Equal(other Strategy) bool {
 func (z ZeroTolerance) Evaluate(content evidence.Content) Outcome {
 	fc, ok := content.(finding.Content)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	count := len(fc.Findings())
 	condition := verdict.AtMost("findings", float64(count), 0, verdict.UnitCount)

@@ -66,9 +66,8 @@ func judgeLocally(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.
 	policies := judgingPolicies(projects)
 	submitter := submit.NewHandler(
 		createcasefile.NewHandler(cfRepo, policies),
-		ingestevidence.NewHandler(cfRepo),
-		finalize.NewHandler(cfRepo, policies, baselines, nil),
-		recordbaseline.NewHandler(cfRepo, policies, baselines),
+		ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
+		finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 	)
 	command, err := submit.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", evidences, reported, nil, false, true, time.Now().UTC())
 	require.NoError(t, err)

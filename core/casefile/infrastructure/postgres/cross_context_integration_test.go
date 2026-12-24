@@ -68,7 +68,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	assert.Zero(t, unknown.Total)
 	assert.Empty(t, unknown.Items)
 
-	findingsQuery, err := findinglist.NewQuery(tenantID, findinglist.Filters{Gavelspace: "mine"}, 10, 0)
+	findingsQuery, err := findinglist.NewQuery(tenantID, findinglist.Criteria{Gavelspace: "mine"}, 10, 0)
 	require.NoError(t, err)
 	findings, err := listFindings.Execute(ctx, findingsQuery)
 	require.NoError(t, err)

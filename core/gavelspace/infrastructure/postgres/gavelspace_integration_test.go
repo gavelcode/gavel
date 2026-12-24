@@ -102,7 +102,7 @@ func insertCaseFileWithPassingVerdict(t *testing.T, testDB *database.DB, project
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	caseFile, err = casefileagg.ReconstituteCaseFile(
 		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt(), caseFile.Evidences(), &verdictResult, false,
+		caseFile.StartedAt(), caseFile.Evidences(), &verdictResult, nil, false,
 		1,
 	)
 	require.NoError(t, err)

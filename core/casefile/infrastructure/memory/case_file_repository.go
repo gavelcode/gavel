@@ -8,6 +8,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
@@ -15,13 +16,16 @@ import (
 var _ casefilerepo.CaseFileRepository = (*CaseFileRepository)(nil)
 
 type CaseFileRepository struct {
-	mu   sync.RWMutex
-	byID map[string]casefileagg.CaseFile
+	mu       sync.RWMutex
+	byID     map[string]casefileagg.CaseFile
+	arrival  map[string]int
+	arrivals int
 }
 
 func NewCaseFileRepository() *CaseFileRepository {
 	return &CaseFileRepository{
-		byID: make(map[string]casefileagg.CaseFile),
+		byID:    make(map[string]casefileagg.CaseFile),
+		arrival: make(map[string]int),
 	}
 }
 
@@ -45,7 +49,8 @@ func (r *CaseFileRepository) Save(_ context.Context, toSave casefileagg.CaseFile
 		return fmt.Errorf("advance case file version: %w", err)
 	}
 	if toSave.Version() == 0 {
-		r.dropReplacedBy(toSave)
+		r.arrivals++
+		r.arrival[key] = r.arrivals
 	}
 	r.byID[key] = next
 	return nil
@@ -67,12 +72,40 @@ func (r *CaseFileRepository) rejectTakenEvidence(toSave casefileagg.CaseFile) er
 	return nil
 }
 
-func (r *CaseFileRepository) dropReplacedBy(toSave casefileagg.CaseFile) {
-	for id, stored := range r.byID {
-		if stored.ProjectID().Equal(toSave.ProjectID()) && stored.CommitSHA() == toSave.CommitSHA() {
-			delete(r.byID, id)
-		}
+func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefileagg.CaseFile) error {
+	if _, isJudged := judged.Verdict(); !isJudged {
+		return fmt.Errorf("%w: only a judged run replaces the earlier ones", casefileagg.ErrNotJudged)
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	key := judged.ID().String()
+	if _, stored := r.byID[key]; !stored {
+		return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, judged.ID())
+	}
+	for id, other := range r.byID {
+		if id == key || !r.isEarlierJudgedRunOf(other, judged) {
+			continue
+		}
+		delete(r.byID, id)
+		delete(r.arrival, id)
+	}
+	return nil
+}
+
+func (r *CaseFileRepository) isEarlierJudgedRunOf(other, judged casefileagg.CaseFile) bool {
+	if _, isJudged := other.Verdict(); !isJudged {
+		return false
+	}
+	sameRun := other.TenantID().Equal(judged.TenantID()) && other.ProjectID().Equal(judged.ProjectID()) &&
+		other.CommitSHA() == judged.CommitSHA() && other.Branch() == judged.Branch()
+	if !sameRun {
+		return false
+	}
+	if other.StartedAt().Equal(judged.StartedAt()) {
+		return r.arrival[other.ID().String()] < r.arrival[judged.ID().String()]
+	}
+	return other.StartedAt().Before(judged.StartedAt())
 }
 
 func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
@@ -80,8 +113,12 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if v, ok := toSave.Verdict(); ok {
 		judged = &v
 	}
+	var found *changes.Changes
+	if stored, compared := toSave.Changes(); compared {
+		found = &stored
+	}
 	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA().String(), toSave.Branch().String(),
-		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsAbsolute(), toSave.Version()+1)
+		toSave.StartedAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}

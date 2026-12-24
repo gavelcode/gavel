@@ -8,24 +8,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	list "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestNewQuery(t *testing.T) {
 	tests := []struct {
 		name    string
-		filters list.Filters
+		filters list.Criteria
 		limit   int
 		offset  int
 		wantErr bool
 	}{
-		{name: "validQuery", filters: list.Filters{ProjectID: "proj-1"}, limit: 10, offset: 0, wantErr: false},
-		{name: "emptyFilters", filters: list.Filters{}, limit: 10, offset: 0, wantErr: false},
-		{name: "zeroLimit", filters: list.Filters{}, limit: 0, offset: 0, wantErr: true},
-		{name: "negativeLimit", filters: list.Filters{}, limit: -1, offset: 0, wantErr: true},
-		{name: "negativeOffset", filters: list.Filters{}, limit: 10, offset: -1, wantErr: true},
+		{name: "validQuery", filters: list.Criteria{ProjectID: projectOne}, limit: 10, offset: 0, wantErr: false},
+		{name: "emptyFilters", filters: list.Criteria{}, limit: 10, offset: 0, wantErr: false},
+		{name: "zeroLimit", filters: list.Criteria{}, limit: 0, offset: 0, wantErr: true},
+		{name: "negativeLimit", filters: list.Criteria{}, limit: -1, offset: 0, wantErr: true},
+		{name: "negativeOffset", filters: list.Criteria{}, limit: 10, offset: -1, wantErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -36,11 +36,52 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.filters, query.Filters())
+			assert.Equal(t, testCase.filters.Tool, query.Filters().Tool)
 			assert.Equal(t, testCase.limit, query.Limit())
 			assert.Equal(t, testCase.offset, query.Offset())
 		})
 	}
+}
+
+const (
+	projectOne  = "33333333-3333-3333-3333-333333333331"
+	projectTwo  = "33333333-3333-3333-3333-333333333332"
+	projectGone = "33333333-3333-3333-3333-333333333339"
+)
+
+func projectIDOf(t *testing.T, raw string) projectvo.ProjectID {
+	t.Helper()
+	id, err := projectvo.ParseProjectID(raw)
+	require.NoError(t, err)
+	return id
+}
+
+func TestNewQueryParsesTheIdsOfTheFiltersAndSaysWhichIsWrong(t *testing.T) {
+	caseFile := "44444444-4444-4444-4444-444444444444"
+
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne, CaseFileID: caseFile}, 10, 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, projectOne, query.Filters().ProjectID.String())
+	assert.Equal(t, caseFile, query.Filters().CaseFileID.String())
+
+	_, err = list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: "proj-1"}, 10, 0)
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+	assert.Contains(t, err.Error(), "project id")
+
+	_, err = list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{CaseFileID: "nope"}, 10, 0)
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+	assert.Contains(t, err.Error(), "case file id")
+}
+
+func TestExecuteRefusesAFindingWhoseProjectIsNotAnId(t *testing.T) {
+	fake := &fakeFindingLister{total: 1, items: []list.FindingView{{FingerprintID: "a", ProjectID: "p-1"}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.Error(t, err)
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
@@ -77,7 +118,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	fake := &fakeFindingLister{items: expected, total: 25}
 	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
 
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{ProjectID: "proj-1"}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne}, 10, 0)
 	require.NoError(t, err)
 
 	result, err := h.Execute(context.Background(), query)
@@ -92,7 +133,7 @@ func TestExecutePropagatesError(t *testing.T) {
 	fake := &fakeFindingLister{err: queryErr}
 	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
 
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
 	_, err = h.Execute(context.Background(), query)
@@ -101,27 +142,27 @@ func TestExecutePropagatesError(t *testing.T) {
 }
 
 func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
-	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 0, 0)
+	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 0, 0)
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
 func TestExecuteNamesEveryFindingAfterItsProjectWithOneQueryForThePage(t *testing.T) {
 	fake := &fakeFindingLister{total: 3, items: []list.FindingView{
-		{FingerprintID: "a", ProjectID: "p-1"},
-		{FingerprintID: "b", ProjectID: "p-2"},
-		{FingerprintID: "c", ProjectID: "p-1"},
-		{FingerprintID: "d", ProjectID: "p-gone"},
+		{FingerprintID: "a", ProjectID: projectOne},
+		{FingerprintID: "b", ProjectID: projectTwo},
+		{FingerprintID: "c", ProjectID: projectOne},
+		{FingerprintID: "d", ProjectID: projectGone},
 	}}
-	keys := &fakeKeys{keys: map[string]string{"p-1": "core", "p-2": "web"}}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	keys := &fakeKeys{keys: map[string]string{projectOne: "core", projectTwo: "web"}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
 	result, err := list.NewHandler(fake, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	require.Len(t, keys.calls, 1)
-	assert.ElementsMatch(t, []string{"p-1", "p-2", "p-gone"}, keys.calls[0])
+	assert.ElementsMatch(t, []projectvo.ProjectID{projectIDOf(t, projectOne), projectIDOf(t, projectTwo), projectIDOf(t, projectGone)}, keys.calls[0])
 	names := make([]string, 0, len(result.Items))
 	for _, item := range result.Items {
 		names = append(names, item.ProjectKey)
@@ -131,20 +172,20 @@ func TestExecuteNamesEveryFindingAfterItsProjectWithOneQueryForThePage(t *testin
 
 func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
 	fake := &fakeFindingLister{}
-	gavelspaces := &fakeGavelspaces{ids: map[string][]string{"gavel": {"p-1", "p-2"}}}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "gavel", Tool: "pmd"}, 10, 0)
+	gavelspaces := &fakeGavelspaces{ids: map[string][]projectvo.ProjectID{"gavel": {projectIDOf(t, projectOne), projectIDOf(t, projectTwo)}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel", Tool: "pmd"}, 10, 0)
 	require.NoError(t, err)
 
 	_, err = list.NewHandler(fake, gavelspaces, &fakeKeys{}).Execute(context.Background(), query)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"p-1", "p-2"}, fake.filters.ProjectIDs)
+	assert.Equal(t, []projectvo.ProjectID{projectIDOf(t, projectOne), projectIDOf(t, projectTwo)}, fake.filters.ProjectIDs)
 	assert.Equal(t, "pmd", fake.filters.Tool)
 }
 
 func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(t *testing.T) {
 	fake := &fakeFindingLister{items: []list.FindingView{{FingerprintID: "a"}}, total: 1}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "unknown"}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "unknown"}, 10, 0)
 	require.NoError(t, err)
 
 	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}).Execute(context.Background(), query)
@@ -157,7 +198,7 @@ func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(
 
 func TestExecuteDoesNotAskForKeysWhenThePageIsEmpty(t *testing.T) {
 	keys := &fakeKeys{}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
 	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
@@ -168,14 +209,14 @@ func TestExecuteDoesNotAskForKeysWhenThePageIsEmpty(t *testing.T) {
 
 func TestExecutePropagatesGavelspaceAndKeyFailures(t *testing.T) {
 	boom := errors.New("down")
-	withGavelspace, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{Gavelspace: "gavel"}, 10, 0)
+	withGavelspace, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel"}, 10, 0)
 	require.NoError(t, err)
 	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{err: boom}, &fakeKeys{}).Execute(context.Background(), withGavelspace)
 	require.ErrorIs(t, err, boom)
 
-	plain, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Filters{}, 10, 0)
+	plain, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
-	paged := &fakeFindingLister{items: []list.FindingView{{ProjectID: "p-1"}}, total: 1}
+	paged := &fakeFindingLister{items: []list.FindingView{{ProjectID: projectOne}}, total: 1}
 	_, err = list.NewHandler(paged, &fakeGavelspaces{}, &fakeKeys{err: boom}).Execute(context.Background(), plain)
 	require.ErrorIs(t, err, boom)
 }

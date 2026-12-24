@@ -28,7 +28,7 @@ func NewCountBySeverity(maxError, maxWarning, maxNote int) (CountBySeverity, err
 func (c CountBySeverity) Evaluate(content evidence.Content) Outcome {
 	fc, ok := content.(finding.Content)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	counts := countBySeverity(fc.Findings())
 	return c.checkThresholds(counts)

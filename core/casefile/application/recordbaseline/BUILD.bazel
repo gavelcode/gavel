@@ -7,6 +7,7 @@ go_library(
         "errors.go",
         "handler.go",
         "record.go",
+        "recording.go",
         "result.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/recordbaseline",

@@ -93,7 +93,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 	}, startedAt)
 	require.NoError(t, err)
 	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1)
+		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), reconstituted))
 	return caseFile.ID().String()
@@ -163,7 +163,7 @@ func TestTwoProjectsAnalysedOnTheSameCommitEachShowTheirOwnVerdict(t *testing.T)
 	assert.False(t, detailBeta.GateResult.Conditions[0].Passed)
 }
 
-func TestTheLatestCaseFileOfTheProjectOnTheCommitDecides(t *testing.T) {
+func TestTheJudgedRunThatStartedLastOnTheCommitDecides(t *testing.T) {
 	world := setup(t)
 	project := world.project(t, "alpha")
 	pleading := world.pleading(t, project, 1, "sha-1")
@@ -171,8 +171,21 @@ func TestTheLatestCaseFileOfTheProjectOnTheCommitDecides(t *testing.T) {
 	world.caseFile(t, project, "sha-1", epoch, true, false)
 
 	require.NotNil(t, world.detail(t, pleading).GateResult)
-	assert.False(t, world.detail(t, pleading).GateResult.Passed)
-	assert.False(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
+	assert.True(t, world.detail(t, pleading).GateResult.Passed)
+	assert.True(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
+}
+
+func TestASecondRunThatIsStillOpenDoesNotHideTheVerdictOfTheCommit(t *testing.T) {
+	world := setup(t)
+	project := world.project(t, "alpha")
+	pleading := world.pleading(t, project, 1, "sha-1")
+	world.caseFile(t, project, "sha-1", epoch, true, true)
+	world.caseFile(t, project, "sha-1", epoch.Add(time.Hour), false, false)
+
+	require.NotNil(t, world.detail(t, pleading).GateResult)
+	assert.True(t, world.detail(t, pleading).GateResult.Passed)
+	require.NotNil(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()))
+	assert.True(t, gateOf(world.listAll(t, "", "").Items, pleading.ID().String()).Passed)
 }
 
 func TestAPleadingWithoutCaseFileOrWithOneNotJudgedYetHasNoGateResult(t *testing.T) {
@@ -244,7 +257,7 @@ func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha str
 	for _, collected := range evidences {
 		require.NoError(t, caseFile.AddEvidence(collected, epoch))
 	}
-	_, err = caseFile.Judge(gate, circumstance, epoch)
+	_, _, err = caseFile.Judge(gate, circumstance, epoch)
 	require.NoError(t, err)
 	require.NoError(t, casefilepostgres.NewRepository(world.db).Save(context.Background(), caseFile))
 }

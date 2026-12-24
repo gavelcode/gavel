@@ -7,6 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ listfindings.ProjectKeys = (*Resolver)(nil)
@@ -22,8 +23,12 @@ func New(keys *getkeys.Handler) *Resolver {
 	return &Resolver{keys: keys}
 }
 
-func (r *Resolver) KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]string, error) {
-	query, err := getkeys.NewQuery(tenantID.String(), projectIDs)
+func (r *Resolver) KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	raw := make([]string, 0, len(projectIDs))
+	for _, projectID := range projectIDs {
+		raw = append(raw, projectID.String())
+	}
+	query, err := getkeys.NewQuery(tenantID.String(), raw)
 	if err != nil {
 		return nil, fmt.Errorf("project keys query: %w", err)
 	}

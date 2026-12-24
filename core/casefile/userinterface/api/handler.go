@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,7 +16,6 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/projectids"
-	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -30,7 +30,6 @@ type Deps struct {
 	CreateCaseFile   *createcasefile.Handler
 	IngestEvidence   *ingestevidence.Handler
 	FinalizeCaseFile *finalize.Handler
-	RecordBaseline   *recordbaseline.Handler
 	Logger           *slog.Logger
 	ProjectIDs       projectids.ProjectIDs
 	Now              func() time.Time
@@ -43,9 +42,6 @@ type Handler struct {
 func New(deps Deps) *Handler {
 	if deps.Now == nil {
 		deps.Now = time.Now
-	}
-	if deps.FinalizeCaseFile != nil && deps.RecordBaseline == nil {
-		panic("casefile api: RecordBaseline must not be nil when FinalizeCaseFile is set")
 	}
 	if deps.Logger == nil {
 		deps.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -111,7 +107,7 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 
-	filters := findinglist.Filters{
+	criteria := findinglist.Criteria{
 		Tool:        httpx.Deref(req.Params.Tool),
 		Severity:    httpx.Deref(req.Params.Severity),
 		Status:      httpx.Deref(req.Params.Status),
@@ -120,17 +116,20 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 		Gavelspace:  httpx.Deref(req.Params.Gavelspace),
 	}
 	if req.Params.ProjectId != nil {
-		filters.ProjectID = req.Params.ProjectId.String()
+		criteria.ProjectID = req.Params.ProjectId.String()
 	}
 	if req.Params.CasefileId != nil {
-		filters.CaseFileID = req.Params.CasefileId.String()
+		criteria.CaseFileID = req.Params.CasefileId.String()
 	}
 
-	q, err := findinglist.NewQuery(principal.TenantID, filters, limit, offset)
+	query, err := findinglist.NewQuery(principal.TenantID, criteria, limit, offset)
+	if errors.Is(err, findinglist.ErrInvalidQuery) {
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.deps.ListFindings.Execute(ctx, q)
+	res, err := h.deps.ListFindings.Execute(ctx, query)
 	if err != nil {
 		return nil, err
 	}

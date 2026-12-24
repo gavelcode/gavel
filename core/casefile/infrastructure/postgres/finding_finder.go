@@ -98,14 +98,14 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID tenant.TenantID
 func latestRunsOf(tenantID tenant.TenantID, filters findinglist.Filters) (string, []any) {
 	conditions := []string{"c.tenant_id = ?", "c.verdict_outcome IS NOT NULL", "c.verdict_outcome <> ''"}
 	args := []any{tenantID.UUID()}
-	if filters.ProjectID != "" {
+	if !filters.ProjectID.IsZero() {
 		conditions = append(conditions, "c.project_id = ?")
-		args = append(args, filters.ProjectID)
+		args = append(args, filters.ProjectID.String())
 	}
 	if len(filters.ProjectIDs) > 0 {
 		conditions = append(conditions, "c.project_id IN ("+placeholders(len(filters.ProjectIDs))+")")
 		for _, id := range filters.ProjectIDs {
-			args = append(args, id)
+			args = append(args, id.String())
 		}
 	}
 	query := `SELECT latest.id FROM (
@@ -123,19 +123,19 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 	conditions := []string{"f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)", firstReportOfEachFingerprint}
 	args := []any{tenantID.UUID()}
 
-	if filters.ProjectID != "" {
+	if !filters.ProjectID.IsZero() {
 		conditions = append(conditions, "f.project_id = ?")
-		args = append(args, filters.ProjectID)
+		args = append(args, filters.ProjectID.String())
 	}
 	if len(filters.ProjectIDs) > 0 {
 		conditions = append(conditions, "f.project_id IN ("+placeholders(len(filters.ProjectIDs))+")")
 		for _, id := range filters.ProjectIDs {
-			args = append(args, id)
+			args = append(args, id.String())
 		}
 	}
-	if filters.CaseFileID != "" {
+	if !filters.CaseFileID.IsZero() {
 		conditions = append(conditions, "f.casefile_id = ?")
-		args = append(args, filters.CaseFileID)
+		args = append(args, filters.CaseFileID.String())
 	} else {
 		latestRuns, latestArgs := latestRunsOf(tenantID, filters)
 		conditions = append(conditions, "f.casefile_id IN ("+latestRuns+")")

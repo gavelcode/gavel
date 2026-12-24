@@ -10,5 +10,6 @@ import (
 
 type CaseFileRepository interface {
 	Save(ctx context.Context, caseFile casefileagg.CaseFile) error
+	ReplaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) error
 	FindByID(ctx context.Context, tenantID tenant.TenantID, id casefilevo.CaseFileID) (casefileagg.CaseFile, error)
 }

@@ -1,9 +1,11 @@
 package finalize_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -127,20 +129,6 @@ func TestExecuteSavesTheCaseFileOnceAfterJudging(t *testing.T) {
 	assert.Equal(t, 1, cfRepo.saveCalls-before)
 }
 
-func TestExecuteRefusesToJudgeACaseFileTwice(t *testing.T) {
-	cfRepo := newFakeCaseFileRepo()
-	env := newEnvironment()
-	project := gatedProject(t, env)
-	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
-	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
-	require.NoError(t, err)
-
-	_, err = executeOn(t, cfRepo, env, caseF.ID().String())
-
-	require.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
-}
-
 func TestExecutePropagatesAFailureToSaveTheJudgedCaseFile(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	env := newEnvironment()
@@ -169,4 +157,51 @@ func TestExecuteReturnsTheCaseFileConflictWithoutRetrying(t *testing.T) {
 
 	require.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 	assert.Equal(t, 1, cfRepo.saveCalls-before)
+}
+
+func TestExecuteReplacesTheEarlierRunsOnceTheVerdictIsSaved(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+
+	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{caseF.ID().String()}, cfRepo.replaced)
+}
+
+func TestExecuteReplacesNothingWhenTheVerdictWasNotSaved(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cfRepo.saveErr = errors.New("disk full")
+
+	_, err := executeOn(t, cfRepo, env, caseF.ID().String())
+
+	require.Error(t, err)
+	assert.Empty(t, cfRepo.replaced)
+}
+
+func TestExecuteAnswersTheVerdictAndSaysWhenTheEarlierRunsCannotBeReplaced(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	env := newEnvironment()
+	project := gatedProject(t, env)
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", []string{"fp-1"})
+	require.NoError(t, cfRepo.Save(context.Background(), caseF))
+	cfRepo.replaceErr = errors.New("deadlock")
+	var logged bytes.Buffer
+	handler := newHandler(cfRepo, env, finalize.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, result.Verdict.Outcome)
+	assert.Contains(t, logged.String(), "earlier runs of the commit were not replaced")
+	assert.Contains(t, logged.String(), "deadlock")
 }

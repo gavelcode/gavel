@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Query struct {
@@ -14,13 +16,17 @@ type Query struct {
 	offset   int
 }
 
-func NewQuery(rawTenantID string, filters Filters, limit, offset int) (Query, error) {
+func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
 	}
 	tenantID, err := tenant.ParseTenantID(rawTenantID)
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
+	}
+	filters, err := filtersOf(criteria)
+	if err != nil {
+		return Query{}, err
 	}
 	if limit <= 0 {
 		return Query{}, fmt.Errorf("%w: limit must be greater than zero", ErrInvalidQuery)
@@ -29,6 +35,32 @@ func NewQuery(rawTenantID string, filters Filters, limit, offset int) (Query, er
 		return Query{}, fmt.Errorf("%w: offset must not be negative", ErrInvalidQuery)
 	}
 	return Query{tenantID: tenantID, filters: filters, limit: limit, offset: offset}, nil
+}
+
+func filtersOf(criteria Criteria) (Filters, error) {
+	filters := Filters{
+		Tool:        criteria.Tool,
+		Severity:    criteria.Severity,
+		Status:      criteria.Status,
+		FilePath:    criteria.FilePath,
+		Fingerprint: criteria.Fingerprint,
+		Gavelspace:  criteria.Gavelspace,
+	}
+	if strings.TrimSpace(criteria.ProjectID) != "" {
+		projectID, err := projectvo.ParseProjectID(criteria.ProjectID)
+		if err != nil {
+			return Filters{}, fmt.Errorf("%w: project id: %w", ErrInvalidQuery, err)
+		}
+		filters.ProjectID = projectID
+	}
+	if strings.TrimSpace(criteria.CaseFileID) != "" {
+		caseFileID, err := casefilevo.ParseCaseFileID(criteria.CaseFileID)
+		if err != nil {
+			return Filters{}, fmt.Errorf("%w: case file id: %w", ErrInvalidQuery, err)
+		}
+		filters.CaseFileID = caseFileID
+	}
+	return filters, nil
 }
 
 func (q Query) TenantID() tenant.TenantID { return q.tenantID }

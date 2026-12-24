@@ -109,7 +109,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 
@@ -198,12 +198,12 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfRepo := memcasefile.NewCaseFileRepository()
 	cfFinder := &repoBackedCaseFileFinder{repo: cfRepo}
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	cfIngestH := ingestevidence.NewHandler(cfRepo)
+	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	cfGetH := casefileget.NewHandler(cfFinder)
 	cfListH := casefilelist.NewHandler(cfFinder, noGavelspaceProjects{})
 	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)
@@ -220,7 +220,6 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

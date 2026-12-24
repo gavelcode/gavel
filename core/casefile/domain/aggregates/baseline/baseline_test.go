@@ -365,3 +365,43 @@ func TestReconstituteRestoresTheTimeTheBaselineStandsFor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, evaluatedAt, got.StandsFor())
 }
+
+func TestApplyVerdictOfAPassingRunTwiceChangesNothing(t *testing.T) {
+	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.UnknownViolations(), standing.Unmeasured())
+	once := seeded(t, previous)
+	once.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
+	twice := once
+
+	twice.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
+
+	assert.Equal(t, once.Standing(), twice.Standing())
+	assert.Equal(t, once.StandsFor(), twice.StandsFor())
+}
+
+func TestApplyVerdictOfAFailingRunTwiceChangesNothing(t *testing.T) {
+	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.KnownViolations([]string{"v", "w"}), coverageOf(t, 70))
+	once := seeded(t, previous)
+	once.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
+	twice := once
+
+	twice.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
+
+	assert.Equal(t, once.Standing(), twice.Standing())
+	assert.Equal(t, once.StandsFor(), twice.StandsFor())
+}
+
+func TestApplyVerdictAgainOfARunThatANewerRunSupersededChangesNothing(t *testing.T) {
+	older := standing.New(standing.KnownFindings([]string{"old"}), standing.UnknownViolations(), standing.Unmeasured())
+	newer := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
+	current := seeded(t, snap(nil, nil, standing.Unmeasured()))
+	current.ApplyVerdict(outcome(t, "pass"), older, evaluatedAt)
+	current.ApplyVerdict(outcome(t, "pass"), newer, evaluatedAt.Add(time.Hour))
+	moved := current
+
+	current.ApplyVerdict(outcome(t, "pass"), older, evaluatedAt)
+
+	assert.Equal(t, moved.Standing(), current.Standing())
+	assert.Equal(t, moved.StandsFor(), current.StandsFor())
+}

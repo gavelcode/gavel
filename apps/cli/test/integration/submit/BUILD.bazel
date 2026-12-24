@@ -8,6 +8,7 @@ go_test(
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/infrastructure/postgres",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/iam/domain/valueobjects/tenant",

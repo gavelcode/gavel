@@ -157,7 +157,7 @@ func (world *world) judged(t *testing.T, spec run) string {
 	if !spec.unjudged {
 		gate, err := qualitygate.NewGate(nil)
 		require.NoError(t, err)
-		_, err = caseFile.Judge(gate, circumstance, spec.startedAt)
+		_, _, err = caseFile.Judge(gate, circumstance, spec.startedAt)
 		require.NoError(t, err)
 	}
 	require.NoError(t, world.cases.Save(context.Background(), caseFile))

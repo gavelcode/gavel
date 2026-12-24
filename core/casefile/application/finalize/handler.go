@@ -2,14 +2,17 @@ package finalize
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -17,16 +20,12 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
-type DeltaWriter interface {
-	WriteDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) error
-}
-
 type Handler struct {
-	caseFiles   casefilerepo.CaseFileRepository
-	policies    services.JudgingPolicies
-	baselines   casefilerepo.BaselineRepository
-	deltaWriter DeltaWriter
-	log         *slog.Logger
+	caseFiles casefilerepo.CaseFileRepository
+	policies  services.JudgingPolicies
+	baselines casefilerepo.BaselineRepository
+	recorder  *recordbaseline.Handler
+	log       *slog.Logger
 }
 
 type HandlerOption func(*Handler)
@@ -39,7 +38,7 @@ func NewHandler(
 	caseFiles casefilerepo.CaseFileRepository,
 	policies services.JudgingPolicies,
 	baselines casefilerepo.BaselineRepository,
-	deltaWriter DeltaWriter,
+	recorder *recordbaseline.Handler,
 	opts ...HandlerOption,
 ) *Handler {
 	if caseFiles == nil {
@@ -51,12 +50,15 @@ func NewHandler(
 	if baselines == nil {
 		panic("finalize: baselines repository must not be nil")
 	}
+	if recorder == nil {
+		panic("finalize: baseline recorder must not be nil")
+	}
 	handler := &Handler{
-		caseFiles:   caseFiles,
-		policies:    policies,
-		baselines:   baselines,
-		deltaWriter: deltaWriter,
-		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		caseFiles: caseFiles,
+		policies:  policies,
+		baselines: baselines,
+		recorder:  recorder,
+		log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	for _, opt := range opts {
 		opt(handler)
@@ -72,8 +74,9 @@ type finalization struct {
 }
 
 type ruling struct {
-	verdict verdict.Result
-	events  []event.Event
+	verdict  verdict.Result
+	compared *comparison.Comparison
+	events   []event.Event
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -81,26 +84,35 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	var result Result
+	if stored, judged := run.caseFile.Verdict(); judged {
+		result, err = h.answerAgain(ctx, run, stored)
+	} else {
+		result, err = h.judge(ctx, run, cmd)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	if cmd.recordsBaseline() {
+		result = h.recordBaseline(ctx, cmd, result)
+	}
+	return result, nil
+}
+
+func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Result, error) {
 	observed, err := run.caseFile.Observed()
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
 
-	absolute := run.caseFile.IsAbsolute()
 	circumstance := cmd.circumstances()
 	var reference standing.Standing
-	var compared *comparison.Comparison
-	if !absolute {
+	if !run.caseFile.IsAbsolute() {
 		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.defaultBranch)
 		if err != nil {
 			return Result{}, err
 		}
 		circumstance = circumstance.ComparedWith(reference)
-		measuredAgainst, err := run.caseFile.ComparedWith(reference, circumstance)
-		if err != nil {
-			return Result{}, fmt.Errorf("compare with the baseline: %w", err)
-		}
-		compared = &measuredAgainst
 	}
 
 	decided, err := h.decide(ctx, &run, circumstance)
@@ -109,12 +121,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	var delta Delta
-	if compared != nil {
-		delta = deltaOf(*compared, reference)
+	if decided.compared != nil {
+		delta = deltaOf(*decided.compared, reference)
 	}
 	percent, _ := observed.Coverage().Percent()
-	counters := buildCounters(percent, len(observed.Fingerprints()), compared)
-	h.writeDelta(ctx, run.caseFile.ID().String(), counters, newFingerprintsOf(compared))
+	found, compared := run.caseFile.Changes()
+	counters := buildCounters(percent, len(observed.Fingerprints()), found, compared)
 
 	return Result{
 		CaseFileID: run.caseFile.ID().String(),
@@ -123,6 +135,47 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Delta:      delta,
 		Events:     decided.events,
 	}, nil
+}
+
+func (h *Handler) answerAgain(ctx context.Context, run finalization, stored verdict.Result) (Result, error) {
+	observed, err := run.caseFile.Observed()
+	if err != nil {
+		return Result{}, fmt.Errorf("observe case file: %w", err)
+	}
+	h.replaceEarlierRuns(ctx, run.caseFile)
+
+	percent, _ := observed.Coverage().Percent()
+	found, compared := run.caseFile.Changes()
+	return Result{
+		CaseFileID: run.caseFile.ID().String(),
+		Verdict:    toVerdictView(stored),
+		Counters:   buildCounters(percent, len(observed.Fingerprints()), found, compared),
+		Delta:      deltaFromChanges(found, compared),
+	}, nil
+}
+
+func (h *Handler) replaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) {
+	if err := h.caseFiles.ReplaceEarlierRuns(ctx, judged); err != nil {
+		h.log.WarnContext(ctx, "earlier runs of the commit were not replaced", "caseFileID", judged.ID().String(), "error", err)
+	}
+}
+
+func (h *Handler) recordBaseline(ctx context.Context, cmd Command, result Result) Result {
+	recordCmd, err := recordbaseline.NewCommand(cmd.TenantID().String(), result.CaseFileID, cmd.baselineOptions()...)
+	if err == nil {
+		var recorded recordbaseline.Result
+		recorded, err = h.recorder.Execute(ctx, recordCmd)
+		result.BaselineCreated = recorded.BaselineCreated
+	}
+	switch {
+	case err == nil:
+	case errors.Is(err, casefileagg.ErrCaseFileNotFound):
+		h.log.InfoContext(ctx, "case file replaced by a later run before its baseline was recorded; that run records it", "caseFileID", result.CaseFileID)
+	default:
+		result.BaselineFailure = fmt.Errorf("record the baseline of case file %s: %w", result.CaseFileID, err)
+		h.log.WarnContext(ctx, "baseline not recorded", "caseFileID", result.CaseFileID, "error", err)
+	}
+	return result
 }
 
 func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
@@ -140,38 +193,16 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	return finalization{caseFile: caseFile, branch: branch, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
 }
 
-func (h *Handler) writeDelta(ctx context.Context, caseFileID string, counters Counters, newFingerprints map[string]bool) {
-	if h.deltaWriter == nil {
-		return
-	}
-	if err := h.deltaWriter.WriteDelta(ctx, caseFileID, counters, newFingerprints); err != nil {
-		h.log.WarnContext(ctx, "failed to write delta", "caseFileID", caseFileID, "error", err)
-	}
-}
-
-func newFingerprintsOf(compared *comparison.Comparison) map[string]bool {
-	if compared == nil {
-		return nil
-	}
-	newFindings := compared.Findings().NewFindings()
-	fingerprints := make(map[string]bool, len(newFindings))
-	for _, f := range newFindings {
-		fingerprints[f.ID().Value()] = true
-	}
-	return fingerprints
-}
-
-func buildCounters(coveragePercent float64, findingsCount int, compared *comparison.Comparison) Counters {
+func buildCounters(coveragePercent float64, findingsCount int, found changes.Changes, compared bool) Counters {
 	out := Counters{
 		FindingsCount:   findingsCount,
 		CoveragePercent: coveragePercent,
 	}
-	if compared != nil {
-		findings := compared.Findings()
+	if compared {
 		out.HasTracking = true
-		out.NewCount = len(findings.NewFindings())
-		out.ExistingCount = len(findings.ExistingFindings())
-		out.ResolvedCount = findings.ResolvedCount()
+		out.NewCount = found.NewCount()
+		out.ExistingCount = found.ExistingCount()
+		out.ResolvedCount = found.ResolvedCount()
 	}
 	return out
 }

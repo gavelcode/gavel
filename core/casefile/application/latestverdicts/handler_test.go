@@ -10,10 +10,22 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-const testTenant = "22222222-2222-2222-2222-222222222222"
+const (
+	testTenant = "22222222-2222-2222-2222-222222222222"
+	projectOne = "33333333-3333-3333-3333-333333333331"
+	projectTwo = "33333333-3333-3333-3333-333333333332"
+)
+
+func projectIDOf(t *testing.T, raw string) projectvo.ProjectID {
+	t.Helper()
+	id, err := projectvo.ParseProjectID(raw)
+	require.NoError(t, err)
+	return id
+}
 
 type fakeFinder struct {
 	verdicts    map[latestverdicts.ProjectCommit]latestverdicts.Verdict
@@ -31,15 +43,22 @@ func (f *fakeFinder) LatestVerdicts(_ context.Context, tenantID tenant.TenantID,
 }
 
 func TestNewQueryRejectsAnEmptyTenantAndIncompleteCommits(t *testing.T) {
-	_, err := latestverdicts.NewQuery("", []latestverdicts.ProjectCommit{{ProjectID: "p", CommitSHA: "c"}}, false)
+	_, err := latestverdicts.NewQuery("", []latestverdicts.AskedCommit{{ProjectID: projectOne, CommitSHA: "c"}}, false)
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
 
-	_, err = latestverdicts.NewQuery(testTenant, []latestverdicts.ProjectCommit{{ProjectID: " ", CommitSHA: "c"}}, false)
+	_, err = latestverdicts.NewQuery(testTenant, []latestverdicts.AskedCommit{{ProjectID: " ", CommitSHA: "c"}}, false)
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
 
-	_, err = latestverdicts.NewQuery(testTenant, []latestverdicts.ProjectCommit{{ProjectID: "p", CommitSHA: ""}}, false)
+	_, err = latestverdicts.NewQuery(testTenant, []latestverdicts.AskedCommit{{ProjectID: projectOne, CommitSHA: ""}}, false)
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+func TestNewQueryRefusesAProjectThatIsNotAnIdAndSaysWhich(t *testing.T) {
+	_, err := latestverdicts.NewQuery(testTenant, []latestverdicts.AskedCommit{{ProjectID: projectOne, CommitSHA: "c"}, {ProjectID: "p-1", CommitSHA: "c"}}, false)
+
+	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
+	assert.Contains(t, err.Error(), `"p-1"`)
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
@@ -47,12 +66,13 @@ func TestNewHandlerPanicsOnNil(t *testing.T) {
 }
 
 func TestExecuteAsksTheFinderOnceWithTheDistinctCommits(t *testing.T) {
-	commit := latestverdicts.ProjectCommit{ProjectID: "p-1", CommitSHA: "sha-1"}
+	commit := latestverdicts.ProjectCommit{ProjectID: projectIDOf(t, projectOne), CommitSHA: "sha-1"}
+	second := latestverdicts.ProjectCommit{ProjectID: projectIDOf(t, projectTwo), CommitSHA: "sha-1"}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {Outcome: "pass", Rulings: []latestverdicts.Ruling{{Subtype: "coverage", Passed: true, Detail: "85% coverage"}}},
 	}}
 	handler := latestverdicts.NewHandler(finder)
-	query, err := latestverdicts.NewQuery(testTenant, []latestverdicts.ProjectCommit{commit, commit, {ProjectID: "p-2", CommitSHA: "sha-1"}}, true)
+	query, err := latestverdicts.NewQuery(testTenant, []latestverdicts.AskedCommit{{ProjectID: projectOne, CommitSHA: "sha-1"}, {ProjectID: projectOne, CommitSHA: "sha-1"}, {ProjectID: projectTwo, CommitSHA: "sha-1"}}, true)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), query)
@@ -60,7 +80,7 @@ func TestExecuteAsksTheFinderOnceWithTheDistinctCommits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, finder.calls)
 	assert.Equal(t, testTenant, finder.tenantID.String())
-	assert.Equal(t, []latestverdicts.ProjectCommit{commit, {ProjectID: "p-2", CommitSHA: "sha-1"}}, finder.commits)
+	assert.Equal(t, []latestverdicts.ProjectCommit{commit, second}, finder.commits)
 	assert.True(t, finder.withRulings)
 	assert.Equal(t, "pass", result.Verdicts[commit].Outcome)
 	assert.Equal(t, "coverage", result.Verdicts[commit].Rulings[0].Subtype)
@@ -82,7 +102,7 @@ func TestExecuteWithoutCommitsDoesNotAskTheFinder(t *testing.T) {
 func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 	cause := errors.New("connection lost")
 	handler := latestverdicts.NewHandler(&fakeFinder{err: cause})
-	query, err := latestverdicts.NewQuery(testTenant, []latestverdicts.ProjectCommit{{ProjectID: "p", CommitSHA: "c"}}, false)
+	query, err := latestverdicts.NewQuery(testTenant, []latestverdicts.AskedCommit{{ProjectID: projectOne, CommitSHA: "c"}}, false)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), query)

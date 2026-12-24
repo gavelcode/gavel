@@ -87,7 +87,7 @@ func TestJudgeDoesNotEvaluateMinResolvedOverPartOfTheProject(t *testing.T) {
 	reference := referenceWithOldFindingsAndViolations()
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(2)))
 
-	verdictOf, err := caseF.Judge(gate, comparedWith(reference).OverPartOfTheProject(), testTime)
+	verdictOf, _, err := caseF.Judge(gate, comparedWith(reference).OverPartOfTheProject(), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(verdictOf, evidence.SubtypeCodeQuality)
@@ -103,7 +103,7 @@ func TestJudgeCountsNoResolvedWhenTheAnalysisDidNotComplete(t *testing.T) {
 	reference := referenceWithOldFindingsAndViolations()
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(2)))
 
-	verdictOf, err := caseF.Judge(gate, comparedWith(reference), testTime)
+	verdictOf, _, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(verdictOf, evidence.SubtypeCodeQuality)
@@ -116,7 +116,7 @@ func TestJudgeKeepsEvaluatingMinResolvedOnAWholeCompleteRun(t *testing.T) {
 	reference := referenceWithOldFindingsAndViolations()
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(2)))
 
-	verdictOf, err := caseF.Judge(gate, comparedWith(reference), testTime)
+	verdictOf, _, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(verdictOf, evidence.SubtypeCodeQuality).Passed())
@@ -141,7 +141,7 @@ func TestJudgeFailsMinResolvedWhenAToolOnlyAnalysedPartButKeepsTheToolRulingPass
 	reference := referenceWithOldFindingsAndViolations()
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(2)))
 
-	verdictOf, err := caseF.Judge(gate, comparedWith(reference), testTime)
+	verdictOf, _, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "resolved 0 (min 2)", rulingFor(verdictOf, evidence.SubtypeCodeQuality).Detail())

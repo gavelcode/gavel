@@ -35,7 +35,7 @@ func (m MinNewCodeCoverage) Equal(other Strategy) bool {
 func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	ncc, ok := content.(coverage.PatchContent)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	if ncc.CoverableLines() == 0 {
 		return NewOutcome(true, "")

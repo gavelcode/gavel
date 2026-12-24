@@ -1,6 +1,11 @@
 package qualitygate
 
-import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+import (
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+)
 
 type Outcome struct {
 	passed     bool
@@ -26,4 +31,11 @@ func (r Outcome) Conditions() []verdict.Condition {
 	copied := make([]verdict.Condition, len(r.conditions))
 	copy(copied, r.conditions)
 	return copied
+}
+
+func foreignEvidence(content evidence.Content) Outcome {
+	if content == nil {
+		return NewOutcome(false, "no evidence cannot be judged by this rule")
+	}
+	return NewOutcome(false, fmt.Sprintf("%s evidence cannot be judged by this rule", content.Subtype()))
 }

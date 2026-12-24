@@ -10,6 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -20,7 +21,14 @@ import (
 
 type resolutionRun struct {
 	result finalize.Result
-	deltas *fakeDeltaWriter
+	saved  casefileagg.CaseFile
+}
+
+func (run resolutionRun) resolvedInTheSavedCaseFile(t *testing.T) int {
+	t.Helper()
+	found, compared := run.saved.Changes()
+	require.True(t, compared)
+	return found.ResolvedCount()
 }
 
 func runWithEverythingOldGone(t *testing.T, partial, failedTool bool, minResolved int) resolutionRun {
@@ -65,12 +73,11 @@ func runWithToolFailure(t *testing.T, partial, failedTool, degraded bool, minRes
 	}
 	cfRepo := newFakeCaseFileRepo()
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
-	deltas := &fakeDeltaWriter{}
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, opts...)
 	require.NoError(t, err)
-	result, err := newHandlerWithDeltaWriter(cfRepo, env, deltas).Execute(context.Background(), cmd)
+	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	return resolutionRun{result: result, deltas: deltas}
+	return resolutionRun{result: result, saved: cfRepo.store[caseF.ID().String()]}
 }
 
 func TestExecuteCountsWhatAWholeCompleteRunResolved(t *testing.T) {
@@ -79,7 +86,7 @@ func TestExecuteCountsWhatAWholeCompleteRunResolved(t *testing.T) {
 	assert.Equal(t, 2, run.result.Delta.FixedCount)
 	assert.Equal(t, 1, run.result.Delta.FixedViolationsCount)
 	assert.Equal(t, 2, run.result.Counters.ResolvedCount)
-	assert.Equal(t, 2, run.deltas.lastWritten.ResolvedCount)
+	assert.Equal(t, 2, run.resolvedInTheSavedCaseFile(t))
 }
 
 func TestExecuteSaysNothingWasFixedByARunOverPartOfTheProject(t *testing.T) {
@@ -88,7 +95,7 @@ func TestExecuteSaysNothingWasFixedByARunOverPartOfTheProject(t *testing.T) {
 	assert.Zero(t, run.result.Delta.FixedCount)
 	assert.Zero(t, run.result.Delta.FixedViolationsCount)
 	assert.Zero(t, run.result.Counters.ResolvedCount)
-	assert.Zero(t, run.deltas.lastWritten.ResolvedCount)
+	assert.Zero(t, run.resolvedInTheSavedCaseFile(t))
 }
 
 func TestExecuteSaysNothingWasFixedByARunWhoseAnalysisDidNotComplete(t *testing.T) {
@@ -97,7 +104,7 @@ func TestExecuteSaysNothingWasFixedByARunWhoseAnalysisDidNotComplete(t *testing.
 	assert.Zero(t, run.result.Delta.FixedCount)
 	assert.Zero(t, run.result.Delta.FixedViolationsCount)
 	assert.Zero(t, run.result.Counters.ResolvedCount)
-	assert.Zero(t, run.deltas.lastWritten.ResolvedCount)
+	assert.Zero(t, run.resolvedInTheSavedCaseFile(t))
 }
 
 func TestExecuteDoesNotEvaluateMinResolvedOverPartOfTheProject(t *testing.T) {

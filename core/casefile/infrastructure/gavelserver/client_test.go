@@ -925,6 +925,127 @@ func TestFinalize_ServerError(t *testing.T) {
 	assert.Contains(t, err.Error(), "status 500")
 }
 
+func finalizedBody() map[string]any {
+	return map[string]any{
+		"case_file_id": "00000000-0000-0000-0000-000000000003",
+		"verdict":      map[string]any{"outcome": "pass", "evaluated_at": "2026-01-01T00:00:00Z"},
+		"counters":     map[string]any{},
+	}
+}
+
+func quickFinalizeClient(t *testing.T, srv *httptest.Server) *gavelserver.Client {
+	t.Helper()
+	apiClient, err := gavelserver.New(srv.URL, "tok", gavelserver.WithFinalizePause(time.Millisecond))
+	require.NoError(t, err)
+	return apiClient
+}
+
+func TestFinalize_AFailureOfTheServerIsTriedAgain(t *testing.T) {
+	var calls int
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		calls++
+		if calls == 1 {
+			return http.StatusInternalServerError, map[string]any{"title": "boom"}
+		}
+		return http.StatusOK, finalizedBody()
+	})
+	defer srv.Close()
+
+	judgement, err := quickFinalizeClient(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", judgement.Verdict.Outcome)
+	assert.Equal(t, 2, calls)
+}
+
+func TestFinalize_GivesUpAfterTwoMoreTries(t *testing.T) {
+	var calls int
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		calls++
+		return http.StatusBadGateway, map[string]any{"title": "bad gateway"}
+	})
+	defer srv.Close()
+
+	_, err := quickFinalizeClient(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 502")
+	assert.Equal(t, 3, calls)
+}
+
+func TestFinalize_ARefusalOfTheRequestIsNotTriedAgain(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict} {
+		var calls int
+		srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+			calls++
+			return status, map[string]any{"title": "no"}
+		})
+
+		_, err := quickFinalizeClient(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+		srv.Close()
+		require.Error(t, err)
+		assert.Equal(t, 1, calls, "status %d", status)
+	}
+}
+
+func TestFinalize_ALostConnectionIsTriedAgain(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			hijacked, _, err := writer.(http.Hijacker).Hijack()
+			require.NoError(t, err)
+			require.NoError(t, hijacked.Close())
+			return
+		}
+		writer.Header().Set("Content-Type", "application/json")
+		writeBody(t, writer, `{"case_file_id":"00000000-0000-0000-0000-000000000003","verdict":{"outcome":"pass","evaluated_at":"2026-01-01T00:00:00Z"},"counters":{}}`)
+	}))
+	defer srv.Close()
+
+	judgement, err := quickFinalizeClient(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", judgement.Verdict.Outcome)
+	assert.Equal(t, 2, calls)
+}
+
+func TestFinalize_AConflictWithItsOwnLostRequestIsTriedAgain(t *testing.T) {
+	answers := []int{http.StatusBadGateway, http.StatusConflict, http.StatusOK}
+	var calls int
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		status := answers[calls]
+		calls++
+		if status != http.StatusOK {
+			return status, map[string]any{"title": "not now", "status": status}
+		}
+		return status, finalizedBody()
+	})
+	defer srv.Close()
+
+	judgement, err := quickFinalizeClient(t, srv).Finalize(context.Background(), "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", judgement.Verdict.Outcome)
+	assert.Equal(t, 3, calls)
+}
+
+func TestFinalize_StopsWaitingWhenTheContextEnds(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"title": "boom"}
+	})
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	apiClient, err := gavelserver.New(srv.URL, "tok", gavelserver.WithFinalizePause(time.Hour))
+	require.NoError(t, err)
+	time.AfterFunc(50*time.Millisecond, cancel)
+
+	_, err = apiClient.Finalize(ctx, "00000000-0000-0000-0000-000000000003", sendtoserver.Report{Tests: "passed"})
+
+	require.ErrorIs(t, err, context.Canceled)
+}
+
 func TestFinalize_AnOutdatedServerSaysWhy(t *testing.T) {
 	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
 		return http.StatusBadRequest, map[string]any{"title": "this server judges the run itself: update the gavel CLI"}

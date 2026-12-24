@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -88,22 +89,15 @@ func TestCaseFileRepositorySaveRejectsAStaleCopy(t *testing.T) {
 	assert.ErrorIs(t, err, casefileagg.ErrConcurrentUpdate)
 }
 
-func TestCaseFileRepositoryReplacesTheCaseFileOfTheSameCommit(t *testing.T) {
-	repo := memory.NewCaseFileRepository()
-	ctx := context.Background()
-	projectID := mustGenerateProjectID(t)
-	older := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
-	require.NoError(t, repo.Save(ctx, older))
-	olderLoaded, err := repo.FindByID(ctx, testTenantID, older.ID())
-	require.NoError(t, err)
-	newer := newCaseFileWithProject(t, projectID, "abc123", "main", time.Now().UTC())
-	require.NoError(t, repo.Save(ctx, newer))
-
-	_, err = repo.FindByID(ctx, testTenantID, older.ID())
-	require.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
-	require.ErrorIs(t, repo.Save(ctx, olderLoaded), casefileagg.ErrConcurrentUpdate)
-	_, err = repo.FindByID(ctx, testTenantID, newer.ID())
-	assert.NoError(t, err)
+func TestCaseFileRepositoryContract(t *testing.T) {
+	casefiletest.VerifyCaseFileRepositoryContract(t, func(t *testing.T) casefiletest.CaseFileSubject {
+		t.Helper()
+		return casefiletest.CaseFileSubject{
+			Repository:   memory.NewCaseFileRepository(),
+			TenantID:     testTenantID,
+			NewProjectID: func() projectvo.ProjectID { return mustGenerateProjectID(t) },
+		}
+	})
 }
 
 func TestCaseFileRepositoryRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {

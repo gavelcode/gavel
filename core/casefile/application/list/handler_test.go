@@ -11,10 +11,24 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/list"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var projectID = uuid.NewString()
+
+const (
+	firstProject  = "33333333-3333-3333-3333-333333333331"
+	secondProject = "33333333-3333-3333-3333-333333333332"
+)
+
+func idsAsText(ids []projectvo.ProjectID) []string {
+	text := make([]string, 0, len(ids))
+	for _, id := range ids {
+		text = append(text, id.String())
+	}
+	return text
+}
 
 func TestNewQuery(t *testing.T) {
 	tests := []struct {
@@ -107,7 +121,7 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 
 func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
 	fake := &fakeCaseFileLister{total: 1}
-	gavelspaces := &fakeGavelspaces{ids: map[string][]string{"gavel": {"p-1", "p-2"}}}
+	gavelspaces := &fakeGavelspaces{ids: map[string][]projectvo.ProjectID{"gavel": {projectvo.NewProjectID(uuid.MustParse(firstProject)), projectvo.NewProjectID(uuid.MustParse(secondProject))}}}
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "gavel", 10, 0)
 	require.NoError(t, err)
 
@@ -115,7 +129,7 @@ func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gavel"}, gavelspaces.asked)
-	assert.Equal(t, []string{"p-1", "p-2"}, fake.inProjects)
+	assert.Equal(t, []string{firstProject, secondProject}, idsAsText(fake.inProjects))
 }
 
 func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(t *testing.T) {

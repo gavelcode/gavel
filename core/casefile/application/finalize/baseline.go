@@ -7,6 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -66,4 +67,20 @@ func toEvidenceFileCoverage(files []standing.FileCoverage) []evidencedto.FileCov
 		})
 	}
 	return out
+}
+
+func deltaFromChanges(found changes.Changes, compared bool) Delta {
+	if !compared {
+		return Delta{}
+	}
+	fingerprints := make(map[string]bool, found.NewCount())
+	for _, fingerprint := range found.NewFingerprints() {
+		fingerprints[fingerprint] = true
+	}
+	return Delta{
+		NewCount:        found.NewCount(),
+		FixedCount:      found.ResolvedCount(),
+		ExistingCount:   found.ExistingCount(),
+		NewFingerprints: fingerprints,
+	}
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func TestNewQueryRefusesATenantThatIsNotAUuid(t *testing.T) {
-	_, err := listfindings.NewQuery("not-a-uuid", listfindings.Filters{}, 10, 0)
+	_, err := listfindings.NewQuery("not-a-uuid", listfindings.Criteria{}, 10, 0)
 
 	require.ErrorIs(t, err, listfindings.ErrInvalidQuery)
 	assert.Contains(t, err.Error(), "tenant id")

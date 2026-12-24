@@ -1,0 +1,215 @@
+package qualitygate_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
+)
+
+func gateOf(t *testing.T, rules ...qualitygate.Rule) qualitygate.Gate {
+	t.Helper()
+	gate, err := qualitygate.NewGate(rules)
+	require.NoError(t, err)
+	return gate
+}
+
+func ruleOf(t *testing.T, subtype evidence.Subtype, strategy qualitygate.Strategy, opts ...qualitygate.RuleOption) qualitygate.Rule {
+	t.Helper()
+	rule, err := qualitygate.NewRule(subtype, strategy, opts...)
+	require.NoError(t, err)
+	return rule
+}
+
+func dossierOf(t *testing.T, evidences ...evidence.Evidence) dossier.Dossier {
+	t.Helper()
+	made, err := dossier.Of(evidences)
+	require.NoError(t, err)
+	return made
+}
+
+func evidenceOf(t *testing.T, subtype evidence.Subtype, content evidence.Content) evidence.Evidence {
+	t.Helper()
+	made, err := evidence.NewEvidence(subtype, "tool", content, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	return made
+}
+
+func codeQualityEvidence(t *testing.T, count int) evidence.Evidence {
+	t.Helper()
+	return evidenceOf(t, evidence.SubtypeCodeQuality, buildFindingsContent(t, buildFindings(t, count, finding.SeverityWarning)))
+}
+
+func coverageOf(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	return evidenceOf(t, evidence.SubtypeCoverage, content)
+}
+
+func rulingFor(t *testing.T, rulings []verdict.Ruling, subtype evidence.Subtype) verdict.Ruling {
+	t.Helper()
+	for _, ruling := range rulings {
+		if ruling.Subtype() == subtype {
+			return ruling
+		}
+	}
+	require.Failf(t, "no ruling", "no ruling for %s", subtype)
+	return verdict.Ruling{}
+}
+
+func TestEvaluateRulesEachRuleOverTheEvidenceOfItsSubtype(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	failing := gate.Evaluate(dossierOf(t, codeQualityEvidence(t, 2)), nil, circumstances.New())
+	passing := gate.Evaluate(dossierOf(t, codeQualityEvidence(t, 0)), nil, circumstances.New())
+
+	assert.False(t, rulingFor(t, failing, evidence.SubtypeCodeQuality).Passed())
+	assert.True(t, rulingFor(t, passing, evidence.SubtypeCodeQuality).Passed())
+}
+
+func TestEvaluateFailsARuleWhoseEvidenceWasNotSubmitted(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New())
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCodeQuality)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "no code_quality evidence was submitted", ruling.Detail())
+	assert.True(t, ruling.Evaluated())
+}
+
+func TestEvaluateLeavesARuleWithoutEvidenceUnjudgedOnTheEvidenceAtHand(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().OnTheEvidenceAtHand())
+
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeCodeQuality).Evaluated())
+}
+
+func TestEvaluateFailsCoverageRulesWhenCoverageCouldNotBeMeasured(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(50)
+	require.NoError(t, err)
+	minNew, err := qualitygate.NewMinNewCodeCoverage(50)
+	require.NoError(t, err)
+	gate := gateOf(t,
+		ruleOf(t, evidence.SubtypeCoverage, minPercent),
+		ruleOf(t, evidence.SubtypeNewCodeCoverage, minNew),
+	)
+	circumstance := circumstances.New().WithoutCoverage(casefilevo.CoverageNoData)
+
+	rulings := gate.Evaluate(dossierOf(t, coverageOf(t, 10, 10)), nil, circumstance)
+
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage} {
+		ruling := rulingFor(t, rulings, subtype)
+		assert.False(t, ruling.Passed(), subtype.String())
+		assert.Equal(t, "coverage was not measured: "+string(casefilevo.CoverageNoData), ruling.Detail())
+	}
+}
+
+func TestEvaluateFailsOnlyTheNewCodeRuleWhenOnlyThatCoverageCouldNotBeMeasured(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(50)
+	require.NoError(t, err)
+	minNew, err := qualitygate.NewMinNewCodeCoverage(50)
+	require.NoError(t, err)
+	gate := gateOf(t,
+		ruleOf(t, evidence.SubtypeCoverage, minPercent),
+		ruleOf(t, evidence.SubtypeNewCodeCoverage, minNew),
+	)
+	circumstance := circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNoData)
+
+	rulings := gate.Evaluate(dossierOf(t, coverageOf(t, 10, 10)), nil, circumstance)
+
+	assert.True(t, rulingFor(t, rulings, evidence.SubtypeCoverage).Passed())
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeNewCodeCoverage).Passed())
+}
+
+func TestEvaluateAddsTheConditionsOfTheComparison(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(10)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent, qualitygate.WithMinDelta(0)))
+	observed := dossierOf(t, coverageOf(t, 10, 5))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	reference, err := standing.NewCoverage(80, nil)
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), reference)
+	compared := comparison.Between(previous, current, observed.Findings())
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCoverage)
+	assert.False(t, ruling.Passed())
+	assert.Contains(t, ruling.Detail(), "coverage delta -30.0% (min 0.0%)")
+	names := make([]string, 0, len(ruling.Conditions()))
+	for _, condition := range ruling.Conditions() {
+		names = append(names, condition.Name())
+	}
+	assert.Equal(t, []string{"coverage", "coverage change"}, names)
+}
+
+func TestEvaluateAlwaysRulesOnToolExecution(t *testing.T) {
+	gate := gateOf(t)
+	hard, err := toolexecution.NewFailure("pmd", "crashed")
+	require.NoError(t, err)
+	soft, err := toolexecution.NewDegradedFailure("semgrep", "partial")
+	require.NoError(t, err)
+	failed, err := toolexecution.NewContent([]toolexecution.Failure{hard})
+	require.NoError(t, err)
+	degraded, err := toolexecution.NewContent([]toolexecution.Failure{soft})
+	require.NoError(t, err)
+
+	clean := rulingFor(t, gate.Evaluate(dossierOf(t), nil, circumstances.New()), evidence.SubtypeToolExecution)
+	hardRuling := rulingFor(t, gate.Evaluate(dossierOf(t, evidenceOf(t, evidence.SubtypeToolExecution, failed)), nil, circumstances.New()), evidence.SubtypeToolExecution)
+	softRuling := rulingFor(t, gate.Evaluate(dossierOf(t, evidenceOf(t, evidence.SubtypeToolExecution, degraded)), nil, circumstances.New()), evidence.SubtypeToolExecution)
+
+	assert.True(t, clean.Passed())
+	assert.False(t, hardRuling.Passed())
+	assert.Equal(t, "pmd: crashed", hardRuling.Detail())
+	assert.True(t, softRuling.Passed())
+	assert.Equal(t, "incomplete analysis — semgrep: partial", softRuling.Detail())
+}
+
+func TestEvaluateRulesOnTheTestsOnlyWhenTheirResultIsKnown(t *testing.T) {
+	gate := gateOf(t)
+
+	for _, known := range []struct {
+		result casefilevo.TestResult
+		passed bool
+	}{{casefilevo.TestsPassed, true}, {casefilevo.TestsFailed, false}, {casefilevo.TestsIncomplete, false}} {
+		rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithTests(known.result))
+		assert.Equal(t, known.passed, rulingFor(t, rulings, evidence.SubtypeTests).Passed())
+	}
+
+	for _, ruling := range gate.Evaluate(dossierOf(t), nil, circumstances.New()) {
+		assert.NotEqual(t, evidence.SubtypeTests, ruling.Subtype())
+	}
+}
+
+func TestEvaluateKeepsTheOrderOfTheRulesThenToolExecutionThenTests(t *testing.T) {
+	gate := gateOf(t,
+		ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()),
+		ruleOf(t, evidence.SubtypeSecrets, qualitygate.NewZeroTolerance()),
+	)
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithTests(casefilevo.TestsPassed))
+
+	subtypes := make([]evidence.Subtype, 0, len(rulings))
+	for _, ruling := range rulings {
+		subtypes = append(subtypes, ruling.Subtype())
+	}
+	assert.Equal(t, []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeSecrets, evidence.SubtypeToolExecution, evidence.SubtypeTests}, subtypes)
+}

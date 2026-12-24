@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Query struct {
@@ -13,7 +14,12 @@ type Query struct {
 	withRulings bool
 }
 
-func NewQuery(rawTenantID string, commits []ProjectCommit, withRulings bool) (Query, error) {
+type AskedCommit struct {
+	ProjectID string
+	CommitSHA string
+}
+
+func NewQuery(rawTenantID string, asked []AskedCommit, withRulings bool) (Query, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
 	}
@@ -21,12 +27,17 @@ func NewQuery(rawTenantID string, commits []ProjectCommit, withRulings bool) (Qu
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	distinct := make([]ProjectCommit, 0, len(commits))
-	seen := make(map[ProjectCommit]struct{}, len(commits))
-	for _, commit := range commits {
-		if strings.TrimSpace(commit.ProjectID) == "" || strings.TrimSpace(commit.CommitSHA) == "" {
+	distinct := make([]ProjectCommit, 0, len(asked))
+	seen := make(map[ProjectCommit]struct{}, len(asked))
+	for _, item := range asked {
+		if strings.TrimSpace(item.ProjectID) == "" || strings.TrimSpace(item.CommitSHA) == "" {
 			return Query{}, fmt.Errorf("%w: projectID and commitSHA must not be empty", ErrInvalidQuery)
 		}
+		projectID, err := projectvo.ParseProjectID(item.ProjectID)
+		if err != nil {
+			return Query{}, fmt.Errorf("%w: project id %q: %w", ErrInvalidQuery, item.ProjectID, err)
+		}
+		commit := ProjectCommit{ProjectID: projectID, CommitSHA: item.CommitSHA}
 		if _, duplicate := seen[commit]; duplicate {
 			continue
 		}

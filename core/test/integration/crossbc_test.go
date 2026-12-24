@@ -50,10 +50,10 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	updateGate := updatequalitygate.NewHandler(projectRepo)
 
 	baselines := casefiletest.NewBaselines()
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	createCF := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestEv := ingestevidence.NewHandler(caseFileRepo)
-	submitH := submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	ingestEv := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
+	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
 	createGS := gscreate.NewHandler(gavelspaceRepo)
 	registerH := gsregister.NewHandler(gavelspaceRepo)

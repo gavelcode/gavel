@@ -2,13 +2,12 @@ package finalize_test
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -19,15 +18,16 @@ import (
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
-var errNotFound = errors.New("not found")
-
 type fakeCaseFileRepo struct {
 	mu      sync.Mutex
 	store   map[string]casefileagg.CaseFile
 	findErr error
 	saveErr error
 
-	saveCalls int
+	replaceErr      error
+	replaced        []string
+	vanishOnReplace bool
+	saveCalls       int
 }
 
 func newFakeCaseFileRepo() *fakeCaseFileRepo {
@@ -47,6 +47,16 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 	return nil
 }
 
+func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, judged casefileagg.CaseFile) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.replaced = append(r.replaced, judged.ID().String())
+	if r.vanishOnReplace {
+		delete(r.store, judged.ID().String())
+	}
+	return r.replaceErr
+}
+
 func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -55,26 +65,9 @@ func (r *fakeCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, caseFi
 	}
 	caseFile, ok := r.store[caseFileID.String()]
 	if !ok {
-		return casefileagg.CaseFile{}, errNotFound
+		return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 	}
 	return caseFile, nil
-}
-
-type fakeDeltaWriter struct {
-	lastCaseFileID  string
-	lastWritten     *finalize.Counters
-	lastFingerprint map[string]bool
-	calls           int
-	err             error
-}
-
-func (w *fakeDeltaWriter) WriteDelta(_ context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
-	w.calls++
-	w.lastCaseFileID = caseFileID
-	c := counters
-	w.lastWritten = &c
-	w.lastFingerprint = newFingerprints
-	return w.err
 }
 
 type environment struct {

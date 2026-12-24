@@ -89,9 +89,9 @@ func newTestDeps() deps {
 	baselines := casefiletest.NewBaselines()
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	return deps{
 		submitH:          submitHandler,
@@ -438,9 +438,9 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	collectEvH := collectevidence.NewHandler(
 		stubFindingsCollector{}, nil, nil,
@@ -998,9 +998,9 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
 	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}})
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
 	proj := newProject(t, "core", "//core/...")
 	require.NoError(t, projectRepo.Save(context.Background(), proj))

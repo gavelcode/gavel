@@ -385,16 +385,14 @@ func TestExecuteRemoteBaselineSkipsInvalidFingerprints(t *testing.T) {
 	assert.Equal(t, []string{"valid-fp"}, stored.Standing().Fingerprints())
 }
 
-func TestExecuteReportsNoBaselineForAnInvalidProjectID(t *testing.T) {
-	handler := preparebaseline.NewHandler(casefiletest.NewBaselines())
-	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: "not-a-uuid", Key: "core", Name: "core", DefaultBranch: "main"}}, testTenant.String())
+func TestNewCommandRefusesAProjectWhoseIdIsNotAnIdAndSaysWhich(t *testing.T) {
+	_, err := preparebaseline.NewCommand(testTenant.String(), []preparebaseline.ProjectInput{
+		{ID: testProjectID.String(), Key: "web", Name: "web", DefaultBranch: "main"},
+		{ID: "not-a-uuid", Key: "core", Name: "core", DefaultBranch: "main"},
+	})
 
-	result, err := handler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	require.Len(t, result.Baselines, 1)
-	assert.Equal(t, "core", result.Baselines[0].ProjectName)
-	assert.False(t, result.Baselines[0].HasPrevious)
+	require.ErrorIs(t, err, preparebaseline.ErrInvalidCommand)
+	assert.Contains(t, err.Error(), "core")
 }
 
 func TestExecuteReportsNoBaselineForAnInvalidDefaultBranch(t *testing.T) {

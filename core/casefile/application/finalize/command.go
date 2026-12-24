@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
@@ -16,9 +18,12 @@ type Reported struct {
 }
 
 type Command struct {
-	tenantID     tenant.TenantID
-	caseFileID   casefilevo.CaseFileID
-	circumstance circumstances.Circumstances
+	tenantID           tenant.TenantID
+	caseFileID         casefilevo.CaseFileID
+	circumstance       circumstances.Circumstances
+	withoutBaseline    bool
+	fileCoverage       []standing.FileCoverage
+	coverageUnmeasured bool
 }
 
 type Option func(*Command)
@@ -29,6 +34,18 @@ func OverPartOfTheProject() Option {
 
 func OnTheEvidenceAtHand() Option {
 	return func(c *Command) { c.circumstance = c.circumstance.OnTheEvidenceAtHand() }
+}
+
+func WithoutBaseline() Option {
+	return func(c *Command) { c.withoutBaseline = true }
+}
+
+func WithFileCoverage(files []standing.FileCoverage) Option {
+	return func(c *Command) { c.fileCoverage = files }
+}
+
+func WithUnmeasuredCoverage() Option {
+	return func(c *Command) { c.coverageUnmeasured = true }
 }
 
 func NewCommand(rawTenantID, rawCaseFileID string, reported Reported, opts ...Option) (Command, error) {
@@ -91,6 +108,16 @@ func (c Command) TenantID() tenant.TenantID         { return c.tenantID }
 func (c Command) CaseFileID() casefilevo.CaseFileID { return c.caseFileID }
 
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
+
+func (c Command) recordsBaseline() bool { return !c.withoutBaseline }
+
+func (c Command) baselineOptions() []recordbaseline.Option {
+	opts := []recordbaseline.Option{recordbaseline.WithFileCoverage(c.fileCoverage)}
+	if c.coverageUnmeasured {
+		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
+	}
+	return opts
+}
 
 func (r Reported) CoverageUnmeasured() bool {
 	return r.CoverageGap != ""

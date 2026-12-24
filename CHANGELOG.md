@@ -84,6 +84,18 @@
 
 ### Server
 
+- **Fixed: a second run of a commit no longer hides the first, and the
+  counters are the ones of the verdict.** Opening a run deleted the earlier
+  run of the same commit, so two jobs at once (or a retry) could leave the
+  commit without a verdict. A run replaces the earlier ones of the commit and
+  branch only when it is judged, and `POST /casefiles` no longer answers
+  `409` for a commit that already has a run. The new, existing and resolved
+  counts are saved with the verdict: before, the answer said `2 new` and the
+  database kept 0. Finalizing a case file again answers its stored verdict and
+  records the baseline if that failed, so a client that lost the answer can
+  repeat the request; a baseline that cannot be recorded answers `500`, and the
+  CLI repeats the request up to twice. `GET /findings` answers `400` for a
+  `project_id` or `casefile_id` that is not an id.
 - **Fixed: the source of a repository is always served as text.**
   `GET /projects/{key}/source` answers `application/json` for `.json` files
   and `text/plain` for the rest, also for files stored before. Every answer

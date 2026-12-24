@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"
@@ -32,12 +33,25 @@ func (f *fakeFinder) ListByFile(_ context.Context, tenantID tenant.TenantID, cas
 type fakeKeys struct {
 	keys  map[string]string
 	err   error
-	calls [][]string
+	calls [][]projectvo.ProjectID
 }
 
-func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]string, error) {
+func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
 	f.calls = append(f.calls, projectIDs)
 	return f.keys, f.err
+}
+
+const (
+	projectOne  = "33333333-3333-3333-3333-333333333331"
+	projectTwo  = "33333333-3333-3333-3333-333333333332"
+	projectGone = "33333333-3333-3333-3333-333333333339"
+)
+
+func projectIDOf(t *testing.T, raw string) projectvo.ProjectID {
+	t.Helper()
+	id, err := projectvo.ParseProjectID(raw)
+	require.NoError(t, err)
+	return id
 }
 
 var caseFileID = uuid.NewString()
@@ -66,16 +80,16 @@ func TestNewHandlerPanicsOnNil(t *testing.T) {
 
 func TestListByFileNamesTheProjectsWithOneQuery(t *testing.T) {
 	finder := &fakeFinder{views: []listfindings.FindingView{
-		{FingerprintID: "a", ProjectID: "p-1"},
-		{FingerprintID: "b", ProjectID: "p-1"},
+		{FingerprintID: "a", ProjectID: projectOne},
+		{FingerprintID: "b", ProjectID: projectOne},
 	}}
-	keys := &fakeKeys{keys: map[string]string{"p-1": "core"}}
+	keys := &fakeKeys{keys: map[string]string{projectOne: "core"}}
 
 	result, err := execute(t, listfindingsbyfile.NewHandler(finder, keys), testTenant, caseFileID, "src/a.go")
 
 	require.NoError(t, err)
 	assert.Equal(t, [3]string{testTenant, caseFileID, "src/a.go"}, finder.asked)
-	assert.Equal(t, [][]string{{"p-1"}}, keys.calls)
+	assert.Equal(t, [][]projectvo.ProjectID{{projectIDOf(t, projectOne)}}, keys.calls)
 	require.Len(t, result.Findings, 2)
 	assert.Equal(t, "core", result.Findings[0].ProjectKey)
 	assert.Equal(t, "core", result.Findings[1].ProjectKey)
@@ -97,7 +111,7 @@ func TestListByFilePropagatesFailures(t *testing.T) {
 	_, err := execute(t, listfindingsbyfile.NewHandler(&fakeFinder{err: boom}, &fakeKeys{}), testTenant, caseFileID, "f")
 	require.ErrorIs(t, err, boom)
 
-	failing := &fakeFinder{views: []listfindings.FindingView{{ProjectID: "p-1"}}}
+	failing := &fakeFinder{views: []listfindings.FindingView{{ProjectID: projectOne}}}
 	_, err = execute(t, listfindingsbyfile.NewHandler(failing, &fakeKeys{err: boom}), testTenant, caseFileID, "f")
 	require.ErrorIs(t, err, boom)
 }

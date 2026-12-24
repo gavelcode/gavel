@@ -22,7 +22,7 @@ func TestParallelUploadsToOneCaseFileAreAllKept(t *testing.T) {
 	ctx := context.Background()
 	caseFile := newTestCaseFile(t, project.ID(), "parallel", "main")
 	require.NoError(t, repo.Save(ctx, caseFile))
-	handler := ingestevidence.NewHandler(repo)
+	handler := ingestevidence.NewHandler(repo, ingestevidence.DiscardedFileCoverage{})
 
 	const uploads = 16
 	failures := make([]error, uploads)

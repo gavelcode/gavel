@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ latestverdicts.Finder = (*LatestVerdictFinder)(nil)
@@ -19,10 +20,10 @@ const (
 		    SELECT c.id, c.project_id, c.commit_sha, c.verdict_outcome,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id, c.commit_sha
-		               ORDER BY c.created_at DESC, c.started_at DESC, c.id
+		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND (%s)
+		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (%s)
 		)
 		`
 	verdictsOnly = `
@@ -58,7 +59,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 	pairs := make([]string, 0, len(commits))
 	for _, commit := range commits {
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ?)")
-		args = append(args, commit.ProjectID, commit.CommitSHA)
+		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA)
 	}
 	statement := fmt.Sprintf(latestCaseFilesOfCommits, strings.Join(pairs, " OR "))
 	if withRulings {
@@ -85,7 +86,11 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		if err := rows.Scan(&projectID, &commitSHA, &outcome, &subtype, &passed, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
-		key := latestverdicts.ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA}
+		parsed, err := projectvo.ParseProjectID(projectID)
+		if err != nil {
+			return nil, fmt.Errorf("read the project of a latest verdict: %w", err)
+		}
+		key := latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA}
 		verdict := verdicts[key]
 		verdict.Outcome = outcome.String
 		if subtype.Valid {

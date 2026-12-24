@@ -18,10 +18,12 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/judgingpolicy",
@@ -37,6 +39,7 @@ go_library(
 go_test(
     name = "finalize_test",
     srcs = [
+        "baseline_recording_test.go",
         "command_test.go",
         "fakes_test.go",
         "handler_test.go",
@@ -47,6 +50,7 @@ go_test(
     ],
     deps = [
         ":finalize",
+        "//core/casefile/application/recordbaseline",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/aggregates/casefile",

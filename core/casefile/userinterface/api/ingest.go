@@ -10,7 +10,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
-	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -54,8 +53,6 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 			return gen.CreateCaseFile404JSONResponse(httpx.NewProblem(http.StatusNotFound, "project not found")), nil
 		case apperr.Validation:
 			return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		case apperr.Conflict:
-			return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
 		default:
 			return nil, err
 		}
@@ -117,7 +114,11 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if req.Body.NewCodeGap != nil {
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
-	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
+	var options []finalize.Option
+	if reported.CoverageUnmeasured() {
+		options = append(options, finalize.WithUnmeasuredCoverage())
+	}
+	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported, options...)
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -126,7 +127,9 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if err != nil {
 		return mapFinalizeError(err)
 	}
-	h.recordBaseline(ctx, principal.TenantID, res.CaseFileID, reported)
+	if res.BaselineFailure != nil {
+		return nil, res.BaselineFailure
+	}
 
 	rulings := make([]gen.Ruling, 0, len(res.Verdict.Rulings))
 	for _, r := range res.Verdict.Rulings {
@@ -148,20 +151,6 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 			HasTracking:     res.Counters.HasTracking,
 		},
 	}, nil
-}
-
-func (h *Handler) recordBaseline(ctx context.Context, tenantID, caseFileID string, reported finalize.Reported) {
-	var opts []recordbaseline.Option
-	if reported.CoverageUnmeasured() {
-		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
-	}
-	cmd, err := recordbaseline.NewCommand(tenantID, caseFileID, opts...)
-	if err == nil {
-		_, err = h.deps.RecordBaseline.Execute(ctx, cmd)
-	}
-	if err != nil {
-		h.deps.Logger.WarnContext(ctx, "baseline not recorded", "caseFileID", caseFileID, "error", err)
-	}
 }
 
 const outdatedClientMessage = "this server judges the run itself: send tests (passed, failed, incomplete or not_run) and update the gavel CLI"

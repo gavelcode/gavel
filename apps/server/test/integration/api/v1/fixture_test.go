@@ -168,9 +168,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfGetH := casefileget.NewHandler(cfStore)
 	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{})
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	cfIngestH := ingestevidence.NewHandler(cfRepo)
+	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
@@ -198,7 +198,6 @@ func newTestFixture(t *testing.T) *testFixture {
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
-			RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

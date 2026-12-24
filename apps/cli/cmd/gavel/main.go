@@ -99,9 +99,9 @@ func main() {
 
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
-	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
+	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(lcovParser, sourcecode.NewReader())
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
@@ -124,7 +124,7 @@ func main() {
 		collectevidence.WithBatcher(bazelRunner),
 	)
 	inst := installer.NewInstaller()
-	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordBaselineHandler, submit.WithLogger(logger))
+	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, submit.WithLogger(logger))
 	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
 	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry,
 		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),

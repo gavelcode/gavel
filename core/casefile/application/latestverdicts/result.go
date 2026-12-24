@@ -1,7 +1,9 @@
 package latestverdicts
 
+import projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+
 type ProjectCommit struct {
-	ProjectID string
+	ProjectID projectvo.ProjectID
 	CommitSHA string
 }
 

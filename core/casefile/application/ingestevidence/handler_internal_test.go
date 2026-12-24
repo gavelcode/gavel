@@ -28,6 +28,9 @@ type stubCaseFileRepo struct {
 }
 
 func (s *stubCaseFileRepo) Save(_ context.Context, _ casefileagg.CaseFile) error { return s.saveErr }
+func (s *stubCaseFileRepo) ReplaceEarlierRuns(_ context.Context, _ casefileagg.CaseFile) error {
+	return nil
+}
 func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	if s.findErr != nil {
 		return casefileagg.CaseFile{}, s.findErr
@@ -35,7 +38,11 @@ func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ case
 	return s.cf, nil
 }
 func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
-	assert.Panics(t, func() { NewHandler(nil) })
+	assert.Panics(t, func() { NewHandler(nil, DiscardedFileCoverage{}) })
+}
+
+func TestNewHandlerPanicsWithoutAStoreOfFileCoverage(t *testing.T) {
+	assert.Panics(t, func() { NewHandler(&stubCaseFileRepo{}, nil) })
 }
 
 func TestExecuteEvidenceToDomainError(t *testing.T) {
@@ -69,7 +76,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
-	_, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
+	_, _, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: caseFile}}

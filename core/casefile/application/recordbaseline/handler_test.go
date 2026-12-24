@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -36,7 +37,7 @@ func TestExecuteRefusesACaseFileThatWasNotJudged(t *testing.T) {
 
 	_, err := world.record(t, id)
 
-	require.ErrorIs(t, err, recordbaseline.ErrNotJudged)
+	require.ErrorIs(t, err, casefileagg.ErrNotJudged)
 	assert.False(t, world.has(t, "main"))
 }
 

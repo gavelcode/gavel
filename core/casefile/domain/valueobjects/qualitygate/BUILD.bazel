@@ -39,7 +39,6 @@ go_test(
     name = "qualitygate_test",
     srcs = [
         "conditions_test.go",
-        "equal_test.go",
         "evaluate_test.go",
         "foreign_evidence_test.go",
         "gate_test.go",

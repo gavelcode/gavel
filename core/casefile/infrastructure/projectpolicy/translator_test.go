@@ -139,7 +139,7 @@ func TestForProjectBuildsStrategyPerRule(t *testing.T) {
 			require.NoError(t, err)
 			rule, ok := ruleOf(policy.Gate(), tcase.subtype)
 			require.True(t, ok)
-			assert.True(t, tcase.expected.Equal(rule.Strategy()))
+			assert.Equal(t, tcase.expected, rule.Strategy())
 		})
 	}
 }
@@ -183,7 +183,7 @@ func TestForProjectCountBySeverityTreatsAbsentThresholdsAsZero(t *testing.T) {
 
 	require.NoError(t, err)
 	rule, _ := ruleOf(policy.Gate(), evidence.SubtypeCodeQuality)
-	assert.True(t, expected.Equal(rule.Strategy()))
+	assert.Equal(t, expected, rule.Strategy())
 }
 
 func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {

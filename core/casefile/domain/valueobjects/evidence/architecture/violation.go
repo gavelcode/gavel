@@ -10,9 +10,16 @@ type Violation struct {
 	sourcePkg string
 	targetPkg string
 	message   string
+	layers    Layers
 }
 
-func NewViolation(rule, sourcePkg, targetPkg, message string) (Violation, error) {
+type ViolationOption func(*Violation)
+
+func BetweenLayers(source, target string) ViolationOption {
+	return func(violation *Violation) { violation.layers = LayersBetween(source, target) }
+}
+
+func NewViolation(rule, sourcePkg, targetPkg, message string, opts ...ViolationOption) (Violation, error) {
 	if strings.TrimSpace(rule) == "" {
 		return Violation{}, fmt.Errorf("%w: rule must not be empty", ErrInvalidViolation)
 	}
@@ -23,12 +30,22 @@ func NewViolation(rule, sourcePkg, targetPkg, message string) (Violation, error)
 		return Violation{}, fmt.Errorf("%w: message must not be empty", ErrInvalidViolation)
 	}
 
-	return Violation{
+	made := Violation{
 		rule:      rule,
 		sourcePkg: sourcePkg,
 		targetPkg: targetPkg,
 		message:   message,
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&made)
+	}
+	if made.layers.isHalfStated() {
+		return Violation{}, fmt.Errorf("%w: sourceLayer and targetLayer go together", ErrInvalidViolation)
+	}
+	if !made.layers.AreStated() {
+		made.layers = Layers{}
+	}
+	return made, nil
 }
 
 func (av Violation) Rule() string      { return av.rule }
@@ -36,4 +53,15 @@ func (av Violation) SourcePkg() string { return av.sourcePkg }
 func (av Violation) TargetPkg() string { return av.targetPkg }
 func (av Violation) Message() string   { return av.message }
 
-func (av Violation) ID() string { return NewViolationID(av.rule, av.sourcePkg, av.targetPkg).String() }
+func (av Violation) Layers() Layers { return av.layers }
+
+func (av Violation) ID() string {
+	return NewViolationID(av.rule, av.sourcePkg, av.targetPkg, av.layers).String()
+}
+
+func (av Violation) FormerID() (ViolationID, bool) {
+	if !av.layers.AreStated() {
+		return ViolationID{}, false
+	}
+	return NewViolationID(av.rule, av.layers.source, av.layers.target, Layers{}), true
+}

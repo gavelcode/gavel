@@ -62,7 +62,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	judged, isJudged := caseFile.Verdict()
 	if !isJudged {
-		return Result{}, fmt.Errorf("%w: judge it before recording its baseline", ErrNotJudged)
+		return Result{}, fmt.Errorf("%w: judge it before recording its baseline", casefileagg.ErrNotJudged)
 	}
 	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() {
 		return Result{}, nil

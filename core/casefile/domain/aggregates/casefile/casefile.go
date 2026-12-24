@@ -150,7 +150,7 @@ func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 		}
 	}
 	cf.evidences = append(cf.evidences, received)
-	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Origin(), occurredAt))
+	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Source(), occurredAt))
 	return nil
 }
 
@@ -210,9 +210,6 @@ func (cf *CaseFile) comparedWith(held dossier.Dossier, reference standing.Standi
 	var doubts []comparison.Option
 	if circumstance.PartOfTheProject() {
 		doubts = append(doubts, comparison.OverPartOfTheProject())
-	}
-	if len(held.ToolFailures()) > 0 {
-		doubts = append(doubts, comparison.OfAnIncompleteAnalysis())
 	}
 	return comparison.Between(reference, observed, held.Findings(), doubts...), nil
 }

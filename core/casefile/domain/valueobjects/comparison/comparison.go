@@ -26,11 +26,8 @@ func OverPartOfTheProject() Option {
 	}
 }
 
-func OfAnIncompleteAnalysis() Option {
-	return func(comparison *Comparison) { comparison.doubted = true }
-}
-
 func Between(reference, current standing.Standing, findings []finding.Finding, doubts ...Option) Comparison {
+	reference = reference.RenamedAfter(current)
 	var classified tracking.Result
 	var fingerprints tracking.IdentifierResult
 	if current.Findings().IsKnown() {
@@ -46,6 +43,9 @@ func Between(reference, current standing.Standing, findings []finding.Finding, d
 	}
 	for _, doubt := range doubts {
 		doubt(&compared)
+	}
+	if !current.IsComplete() {
+		compared.doubted = true
 	}
 	if compared.doubted {
 		compared.findings = compared.findings.WithoutResolved()

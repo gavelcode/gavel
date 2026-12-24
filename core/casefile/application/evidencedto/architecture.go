@@ -13,12 +13,14 @@ type Architecture struct {
 func fromDomainArchitecture(c architecture.Content) Architecture {
 	violations := c.Violations()
 	out := make([]Violation, 0, len(violations))
-	for _, v := range violations {
+	for _, held := range violations {
 		out = append(out, Violation{
-			Rule:      v.Rule(),
-			SourcePkg: v.SourcePkg(),
-			TargetPkg: v.TargetPkg(),
-			Message:   v.Message(),
+			Rule:        held.Rule(),
+			SourcePkg:   held.SourcePkg(),
+			TargetPkg:   held.TargetPkg(),
+			SourceLayer: held.Layers().Source(),
+			TargetLayer: held.Layers().Target(),
+			Message:     held.Message(),
 		})
 	}
 	return Architecture{Violations: out}
@@ -26,8 +28,8 @@ func fromDomainArchitecture(c architecture.Content) Architecture {
 
 func toDomainArchitecture(in Architecture) (architecture.Content, error) {
 	violations := make([]architecture.Violation, 0, len(in.Violations))
-	for i, v := range in.Violations {
-		av, err := architecture.NewViolation(v.Rule, v.SourcePkg, v.TargetPkg, v.Message)
+	for i, stated := range in.Violations {
+		av, err := architecture.NewViolation(stated.Rule, stated.SourcePkg, stated.TargetPkg, stated.Message, architecture.BetweenLayers(stated.SourceLayer, stated.TargetLayer))
 		if err != nil {
 			return architecture.Content{}, fmt.Errorf("violations[%d]: %w", i, err)
 		}

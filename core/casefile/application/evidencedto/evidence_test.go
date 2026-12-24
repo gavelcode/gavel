@@ -348,12 +348,50 @@ func TestEvidenceToDomainFindingSubtypeWithAnEmptyListOfFindingsIsValid(t *testi
 func TestFromContentGivesTheEvidenceAnIDOfItsOwn(t *testing.T) {
 	held := buildFindingsEvidence(t)
 
-	first, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	first, err := evidencedto.FromContent(held.Subtype(), held.Source().String(), held.Content(), held.CollectedAt())
 	require.NoError(t, err)
-	second, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	second, err := evidencedto.FromContent(held.Subtype(), held.Source().String(), held.Content(), held.CollectedAt())
 	require.NoError(t, err)
 
 	_, parseErr := casefileagg.ParseEvidenceID(first.ID)
 	require.NoError(t, parseErr)
 	assert.NotEqual(t, first.ID, second.ID)
+}
+
+func TestArchitectureEvidenceKeepsTheLayersOfAViolation(t *testing.T) {
+	between, err := architecture.NewViolation("layer-dependency", "domain/foo", "infra/bar", "domain imports infra", architecture.BetweenLayers("domain", "infra"))
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{between})
+	require.NoError(t, err)
+	original, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, time.Now().UTC())
+	require.NoError(t, err)
+
+	dto := toDTO(t, original)
+	back, err := evidencedto.EvidenceToDomain(dto)
+	require.NoError(t, err)
+
+	violation := dto.Architecture.Violations[0]
+	assert.Equal(t, "domain", violation.SourceLayer)
+	assert.Equal(t, "infra", violation.TargetLayer)
+	assert.Equal(t, between.ID(), violation.ID())
+	assert.Equal(t, "layer-dependency:domain/foo->infra/bar", violation.ID())
+	restored := back.Content().(architecture.Content).Violations()[0]
+	assert.Equal(t, between.Layers(), restored.Layers())
+}
+
+func TestEvidenceToDomainRefusesAViolationWithOnlyOneLayer(t *testing.T) {
+	dto := evidencedto.Evidence{
+		Subtype:      "architecture",
+		Source:       "archtest",
+		CollectedAt:  time.Now().UTC(),
+		Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{{Rule: "r", SourcePkg: "a", TargetPkg: "b", SourceLayer: "domain", Message: "m"}}},
+	}
+
+	_, err := evidencedto.EvidenceToDomain(dto)
+
+	assert.ErrorIs(t, err, architecture.ErrInvalidViolation)
+}
+
+func TestViolationWithoutLayersKeepsTheOldIdentity(t *testing.T) {
+	assert.Equal(t, "r:a:b", evidencedto.Violation{Rule: "r", SourcePkg: "a", TargetPkg: "b"}.ID())
 }

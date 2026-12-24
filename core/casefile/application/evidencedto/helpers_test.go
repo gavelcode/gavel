@@ -12,7 +12,7 @@ import (
 
 func toDTO(t *testing.T, held casefileagg.Evidence) evidencedto.Evidence {
 	t.Helper()
-	made, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	made, err := evidencedto.FromContent(held.Subtype(), held.Source().String(), held.Content(), held.CollectedAt())
 	require.NoError(t, err)
 	made.ID = held.ID().String()
 	return made

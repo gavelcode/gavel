@@ -227,7 +227,7 @@ func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx,
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET id = evidences.id
 		WHERE evidences.casefile_id = excluded.casefile_id
-	`, evidenceItem.ID().UUID(), caseFileID, evidenceItem.Subtype().String(), evidenceItem.Source(),
+	`, evidenceItem.ID().UUID(), caseFileID, evidenceItem.Subtype().String(), evidenceItem.Source().String(),
 		evidenceItem.CollectedAt().UTC().Format(time.RFC3339))
 	if err != nil {
 		return err
@@ -329,9 +329,9 @@ func (r *Repository) saveArchViolations(ctx context.Context, transaction *databa
 	}
 	for _, v := range ac.Violations() {
 		_, err := transaction.ExecContext(ctx, `
-			INSERT INTO architecture_violations (evidence_id, rule, source_pkg, target_pkg, message)
-			VALUES (?, ?, ?, ?, ?)
-		`, evidenceID, v.Rule(), v.SourcePkg(), v.TargetPkg(), v.Message())
+			INSERT INTO architecture_violations (evidence_id, rule, source_pkg, target_pkg, source_layer, target_layer, message)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, evidenceID, v.Rule(), v.SourcePkg(), v.TargetPkg(), v.Layers().Source(), v.Layers().Target(), v.Message())
 		if err != nil {
 			return err
 		}
@@ -746,7 +746,7 @@ func (r reading) loadNewCodeCoverageContent(ctx context.Context, evidenceID uuid
 
 func (r reading) loadArchitectureContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
 	rows, err := r.transaction.QueryContext(ctx, `
-		SELECT rule, source_pkg, target_pkg, message
+		SELECT rule, source_pkg, target_pkg, source_layer, target_layer, message
 		FROM architecture_violations WHERE evidence_id = ?
 		ORDER BY id
 	`, evidenceID)
@@ -757,11 +757,11 @@ func (r reading) loadArchitectureContent(ctx context.Context, evidenceID uuid.UU
 
 	var violations []architecture.Violation
 	for rows.Next() {
-		var rule, sourcePkg, targetPkg, message string
-		if err := rows.Scan(&rule, &sourcePkg, &targetPkg, &message); err != nil {
+		var rule, sourcePkg, targetPkg, sourceLayer, targetLayer, message string
+		if err := rows.Scan(&rule, &sourcePkg, &targetPkg, &sourceLayer, &targetLayer, &message); err != nil {
 			return nil, err
 		}
-		v, err := architecture.NewViolation(rule, sourcePkg, targetPkg, message)
+		v, err := architecture.NewViolation(rule, sourcePkg, targetPkg, message, architecture.BetweenLayers(sourceLayer, targetLayer))
 		if err != nil {
 			return nil, err
 		}

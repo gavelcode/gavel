@@ -27,26 +27,6 @@ func (f ForbiddenList) Forbidden() []string {
 	return copied
 }
 
-func (f ForbiddenList) Equal(other Strategy) bool {
-	otherForbiddenList, ok := other.(ForbiddenList)
-	if !ok {
-		return false
-	}
-	if len(f.forbidden) != len(otherForbiddenList.forbidden) {
-		return false
-	}
-	set := make(map[string]struct{}, len(f.forbidden))
-	for _, s := range f.forbidden {
-		set[s] = struct{}{}
-	}
-	for _, s := range otherForbiddenList.forbidden {
-		if _, found := set[s]; !found {
-			return false
-		}
-	}
-	return true
-}
-
 func (f ForbiddenList) Evaluate(content evidence.Content) Outcome {
 	lc, ok := content.(license.Content)
 	if !ok {

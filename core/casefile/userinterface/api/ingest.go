@@ -251,12 +251,14 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 	}
 	if input.Architecture != nil {
 		violations := make([]evidencedto.Violation, 0, len(input.Architecture.Violations))
-		for _, v := range input.Architecture.Violations {
+		for _, stated := range input.Architecture.Violations {
 			violations = append(violations, evidencedto.Violation{
-				Rule:      v.Rule,
-				SourcePkg: v.SourcePkg,
-				TargetPkg: v.TargetPkg,
-				Message:   v.Message,
+				Rule:        stated.Rule,
+				SourcePkg:   stated.SourcePkg,
+				TargetPkg:   stated.TargetPkg,
+				SourceLayer: stringOrEmpty(stated.SourceLayer),
+				TargetLayer: stringOrEmpty(stated.TargetLayer),
+				Message:     stated.Message,
 			})
 		}
 		dto.Architecture = &evidencedto.Architecture{Violations: violations}
@@ -286,4 +288,11 @@ func toIntSlice(input []int32) []int {
 		out[i] = int(v)
 	}
 	return out
+}
+
+func stringOrEmpty(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
 }

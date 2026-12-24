@@ -70,10 +70,14 @@ func (d Dossier) Standing() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := d.contents[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
 		ids := make([]string, 0, len(content.Violations()))
+		former := make(map[string]string)
 		for _, violation := range content.Violations() {
 			ids = append(ids, violation.ID())
+			if formerID, renamed := violation.FormerID(); renamed {
+				former[violation.ID()] = formerID.String()
+			}
 		}
-		violations = standing.KnownViolations(ids)
+		violations = standing.KnownViolations(ids).FormerlyKnownAs(former)
 	}
 	observed := standing.Unmeasured()
 	if content, measured := d.contents[evidence.SubtypeCoverage].(coverage.Content); measured {
@@ -83,7 +87,11 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	return standing.New(d.observedFindings(), violations, observed), nil
+	seen := standing.New(d.observedFindings(), violations, observed)
+	if len(d.ToolFailures()) > 0 {
+		seen = seen.OfAnIncompleteAnalysis()
+	}
+	return seen, nil
 }
 
 func (d Dossier) observedFindings() standing.Findings {

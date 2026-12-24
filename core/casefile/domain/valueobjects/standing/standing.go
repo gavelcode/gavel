@@ -9,6 +9,7 @@ type Standing struct {
 	findings   Findings
 	violations Violations
 	coverage   Coverage
+	incomplete bool
 }
 
 func New(findings Findings, violations Violations, coverage Coverage) Standing {
@@ -33,15 +34,22 @@ func (standing Standing) IsEmpty() bool {
 	return !standing.findings.IsKnown() && !standing.violations.IsKnown() && !standing.coverage.IsMeasured()
 }
 
+func (standing Standing) IsComplete() bool { return !standing.incomplete }
+
+func (standing Standing) OfAnIncompleteAnalysis() Standing {
+	standing.incomplete = true
+	return standing
+}
+
 func (standing Standing) WithCoverage(coverage Coverage) Standing {
-	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage}
+	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete}
 }
 
 func (standing Standing) KeepingFindingsOf(previous Standing) Standing {
 	if standing.findings.IsKnown() {
 		return standing
 	}
-	return Standing{findings: previous.findings, violations: standing.violations, coverage: standing.coverage}
+	return Standing{findings: previous.findings, violations: standing.violations, coverage: standing.coverage, incomplete: standing.incomplete}
 }
 
 func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
@@ -52,6 +60,7 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 		findings:   standing.findings,
 		violations: standing.violations,
 		coverage:   previous.coverage,
+		incomplete: standing.incomplete,
 	}
 }
 
@@ -63,18 +72,49 @@ func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
 		findings:   standing.findings,
 		violations: previous.violations,
 		coverage:   standing.coverage,
+		incomplete: standing.incomplete,
 	}
 }
 
 func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
-	return standing.KeepingFindingsOf(previous).KeepingViolationsOf(previous).KeepingCoverageOf(previous)
+	seen := standing
+	if standing.incomplete {
+		seen = Standing{
+			findings:   standing.findings.joinedTo(previous.findings),
+			violations: standing.violations.joinedTo(previous.violations),
+			coverage:   standing.coverage,
+		}
+	}
+	kept := seen.KeepingFindingsOf(previous).KeepingViolationsOf(previous).KeepingCoverageOf(previous)
+	kept.incomplete = false
+	return kept
 }
 
 func (standing Standing) RetainingOnly(current Standing) Standing {
+	if current.incomplete {
+		return standing
+	}
 	return Standing{
 		findings:   standing.findings.retainingOnly(current.findings),
 		violations: standing.violations.retainingOnly(current.violations),
 		coverage:   standing.coverage,
+		incomplete: standing.incomplete,
+	}
+}
+
+func (standing Standing) RatchetedBy(current Standing) Standing {
+	if current.incomplete {
+		return standing
+	}
+	return standing.RenamedAfter(current).RetainingOnly(current)
+}
+
+func (standing Standing) RenamedAfter(current Standing) Standing {
+	return Standing{
+		findings:   standing.findings,
+		violations: standing.violations.renamedAfter(current.violations),
+		coverage:   standing.coverage,
+		incomplete: standing.incomplete,
 	}
 }
 

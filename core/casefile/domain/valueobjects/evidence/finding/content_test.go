@@ -49,3 +49,26 @@ func TestContentMergeKeepsDistinctFindings(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, fc.Findings(), 2)
 }
+
+func TestNewContentKeepsTheFirstOfTheFindingsWithOneFingerprint(t *testing.T) {
+	first := mustFinding(t, "fp-dup", 10)
+	second := mustFinding(t, "fp-dup", 99)
+	other := mustFinding(t, "fp-other", 5)
+
+	content := mustContent(t, first, other, second)
+
+	assert.Equal(t, []finding.Finding{first, other}, content.Findings())
+}
+
+func TestContentMergeIsTheConcatenationThroughNewContent(t *testing.T) {
+	first := mustFinding(t, "fp-a", 1)
+	repeated := mustFinding(t, "fp-b", 2)
+	later := mustFinding(t, "fp-b", 20)
+	last := mustFinding(t, "fp-c", 3)
+
+	merged, err := mustContent(t, first, repeated).Merge(mustContent(t, later, last))
+
+	require.NoError(t, err)
+	assert.Equal(t, mustContent(t, first, repeated, later, last), merged)
+	assert.Equal(t, []finding.Finding{first, repeated, last}, merged.(finding.Content).Findings())
+}

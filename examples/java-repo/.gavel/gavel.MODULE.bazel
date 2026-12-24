@@ -1,1 +1,1 @@
-bazel_dep(name = "gavel_tools_java", version = "0.7.0")
+bazel_dep(name = "gavel_tools_java", version = "0.8.0")

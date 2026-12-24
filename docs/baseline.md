@@ -18,7 +18,7 @@ A baseline is a snapshot stored in `.gavel/baseline/<project>/`:
 | File | Content |
 |------|---------|
 | `findings` | One fingerprint per line — identifies each known finding |
-| `architecture` | One violation ID per line (`rule:sourcePkg:targetPkg`) |
+| `architecture` | One violation ID per line (`rule:sourcePkg->targetPkg`) |
 | `coverage` | A single number — overall coverage percentage at snapshot time |
 | `coverage.json` | Per-file coverage (covered/uncovered lines) — feeds the per-file coverage diff, and carries `counts_untested_files: true` |
 
@@ -35,6 +35,11 @@ An empty `findings` or `architecture` file is a clean baseline: the project was
 analysed and had none. A file that does not exist means the baseline never
 measured it, which is not the same thing: nothing is compared against it and
 nothing counts as fixed.
+
+An entry written before the violations carried their packages is
+`rule:sourceLayer:targetLayer`. It stays valid: a violation between those two
+layers is existing, whatever its packages, until the first complete run of the
+branch replaces the entry with the exact names of the violations it saw.
 
 ## When it is created
 
@@ -66,8 +71,11 @@ server either.
 A run whose analysis did not complete never changes the baseline, whatever
 the verdict: a tool failed to run or some targets failed to build (a failed
 `tool_execution` ruling), so findings that were not analyzed would otherwise
-read as resolved. Failed tests do not count; "incomplete analysis" passes
-(degraded tools) still update it.
+read as resolved. Failed tests do not count.
+
+A run in which a tool analysed only part of the project (a degraded tool) adds
+to the baseline what it saw and accepted, and removes nothing: what it did not
+see is unknown, not fixed. The next complete run is the one that removes.
 
 A run that submitted no findings evidence (for instance one that only
 evaluated the architecture) never empties the findings of the baseline, and a

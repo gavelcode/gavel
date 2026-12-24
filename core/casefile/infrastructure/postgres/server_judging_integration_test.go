@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -139,4 +140,67 @@ func TestServerJudgingAgainstPostgresLeavesTheBaselineAloneOnAnIncompleteAnalysi
 
 	assert.Equal(t, "fail", broken.Verdict.Outcome)
 	assert.Equal(t, []string{"fp-a"}, judging.fingerprintsOn(t, "main"))
+}
+
+func degradedFailureOf(t *testing.T, tool, reason string) casefileagg.Evidence {
+	t.Helper()
+	failed, err := toolexecution.NewDegradedFailure(tool, reason)
+	require.NoError(t, err)
+	content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
+	require.NoError(t, err)
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, tool), content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func violationsOf(t *testing.T, violations ...architecture.Violation) casefileagg.Evidence {
+	t.Helper()
+	content, err := architecture.NewContent(violations)
+	require.NoError(t, err)
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, time.Now().UTC())
+	require.NoError(t, err)
+	return ev
+}
+
+func violationBetween(t *testing.T, sourcePkg, targetPkg string, layers ...string) architecture.Violation {
+	t.Helper()
+	var opts []architecture.ViolationOption
+	if len(layers) == 2 {
+		opts = append(opts, architecture.BetweenLayers(layers[0], layers[1]))
+	}
+	violation, err := architecture.NewViolation("r", sourcePkg, targetPkg, "forbidden", opts...)
+	require.NoError(t, err)
+	return violation
+}
+
+func (s serverJudging) violationsOn(t *testing.T, branch string) []string {
+	t.Helper()
+	found, err := s.baselines.FindByBranch(context.Background(), testTenantID, s.project.ID(), branchOf(t, branch))
+	require.NoError(t, err)
+	return found.Standing().ViolationIDs()
+}
+
+func TestServerJudgingAgainstPostgresKeepsWhatADegradedAnalysisDidNotSee(t *testing.T) {
+	judging := newServerJudging(t, "main", minResolvedRule(t, 0))
+	judging.judge(t, "main", findingsOf(t, "fp-a", "fp-b"))
+
+	partial := judging.judge(t, "main", findingsOf(t, "fp-a"), degradedFailureOf(t, "pmd", "analysed part of the project"))
+
+	assert.Equal(t, "pass", partial.Verdict.Outcome)
+	assert.Equal(t, []string{"fp-a", "fp-b"}, judging.fingerprintsOn(t, "main"))
+}
+
+func TestServerJudgingAgainstPostgresLeavesNothingNewAfterADegradedRunOverAFormerName(t *testing.T) {
+	judging := newServerJudging(t, "main", minResolvedRule(t, 0))
+	judging.judge(t, "main", findingsOf(t, "fp-a"), violationsOf(t, violationBetween(t, "ui", "infra")))
+	judging.judge(t, "main", findingsOf(t, "fp-a"), degradedFailureOf(t, "archtest", "analysed part"),
+		violationsOf(t, violationBetween(t, "ui/a", "infra/x", "ui", "infra")))
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui:infra"}, judging.violationsOn(t, "main"))
+
+	complete := judging.judge(t, "main", findingsOf(t, "fp-a"),
+		violationsOf(t, violationBetween(t, "ui/a", "infra/x", "ui", "infra"), violationBetween(t, "ui/b", "infra/y", "ui", "infra")))
+
+	assert.Zero(t, complete.Delta.NewViolationsCount)
+	assert.Equal(t, 2, complete.Delta.ExistingViolationsCount)
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, judging.violationsOn(t, "main"))
 }

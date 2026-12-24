@@ -209,8 +209,6 @@ func (u unknownStrategy) Evaluate(evidence.Content) qualitygate.Outcome {
 	return qualitygate.NewOutcome(true, "")
 }
 
-func (u unknownStrategy) Equal(qualitygate.Strategy) bool { return false }
-
 func TestNewRuleRejectsUnknownStrategyType(t *testing.T) {
 	_, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, unknownStrategy{})
 	require.Error(t, err)
@@ -224,29 +222,6 @@ func TestNewRuleMinNewCodeCoverageIncompatible(t *testing.T) {
 	_, err = qualitygate.NewRule(evidence.SubtypeCoverage, ncc)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, qualitygate.ErrInvalidRule)
-}
-
-func TestRuleEqualDifferentSubtypes(t *testing.T) {
-	ruleA, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
-	require.NoError(t, err)
-	ruleB, err := qualitygate.NewRule(evidence.SubtypeSAST, qualitygate.NewZeroTolerance())
-	require.NoError(t, err)
-
-	assert.False(t, ruleA.Equal(ruleB))
-}
-
-func TestRuleEqualDifferentMinDelta(t *testing.T) {
-	pct, err := qualitygate.NewMinPercentage(80)
-	require.NoError(t, err)
-	ruleA, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct, qualitygate.WithMinDelta(0))
-	require.NoError(t, err)
-	ruleB, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct, qualitygate.WithMinDelta(5))
-	require.NoError(t, err)
-	ruleC, err := qualitygate.NewRule(evidence.SubtypeCoverage, pct)
-	require.NoError(t, err)
-
-	assert.False(t, ruleA.Equal(ruleB), "different minDelta values")
-	assert.False(t, ruleA.Equal(ruleC), "minDelta vs none")
 }
 
 func TestNewRuleRejectsNegativeMinResolved(t *testing.T) {

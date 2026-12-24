@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "content.go",
         "errors.go",
+        "layers.go",
         "violation.go",
         "violation_id.go",
     ],

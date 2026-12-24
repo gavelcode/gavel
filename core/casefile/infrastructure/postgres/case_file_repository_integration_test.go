@@ -97,7 +97,7 @@ func TestCaseFileRepoSaveWithFindingsEvidence(t *testing.T) {
 
 	loadedEv := found.Evidences()[0]
 	assert.Equal(t, evidence.SubtypeCodeQuality, loadedEv.Subtype())
-	assert.Equal(t, "pmd", loadedEv.Source())
+	assert.Equal(t, "pmd", loadedEv.Source().String())
 
 	fc, ok := loadedEv.Content().(finding.Content)
 	require.True(t, ok)
@@ -161,6 +161,34 @@ func TestCaseFileRepoSaveWithArchitectureEvidence(t *testing.T) {
 	assert.Equal(t, "no-domain-to-infra", ac.Violations()[0].Rule())
 	assert.Equal(t, "domain.user", ac.Violations()[0].SourcePkg())
 	assert.Equal(t, "infra.db", ac.Violations()[0].TargetPkg())
+}
+
+func TestCaseFileRepoKeepsTheLayersOfTheViolations(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	between, err := architecture.NewViolation("r", "domain/order", "infrastructure/db", "m", architecture.BetweenLayers("domain", "infrastructure"))
+	require.NoError(t, err)
+	plain, err := architecture.NewViolation("r", "domain", "infrastructure", "from an older tool")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{between, plain})
+	require.NoError(t, err)
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, time.Now().UTC())
+	require.NoError(t, err)
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+
+	require.NoError(t, err)
+	violations := found.Evidences()[0].Content().(architecture.Content).Violations()
+	require.Len(t, violations, 2)
+	assert.Equal(t, architecture.LayersBetween("domain", "infrastructure"), violations[0].Layers())
+	assert.Equal(t, "r:domain/order->infrastructure/db", violations[0].ID())
+	assert.False(t, violations[1].Layers().AreStated())
+	assert.Equal(t, "r:domain:infrastructure", violations[1].ID())
 }
 
 func TestCaseFileRepoSaveWithToolExecutionEvidence(t *testing.T) {

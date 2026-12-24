@@ -45,7 +45,7 @@
   lint does not collect (`coverage`, `new_code_coverage`) shows
   `NOT EVALUATED` instead of `PASS`, takes no part in the verdict, and has
   `"evaluated": false` in the JSON (`passed` stays `true` for older readers).
-- **`gavel_tools` 0.7.0.** Two layers of `.gavel/architecture.yml` that claim
+- **`gavel_tools` 0.8.0.** Two layers of `.gavel/architecture.yml` that claim
   a package equally make the run fail; the first name won, and the rules of the
   other layer were not checked. `dddcheck` has eight more rules, about the
   application layer, SQL and the borders between contexts. Three of them need
@@ -55,6 +55,14 @@
   [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 - **`--gavelspace` of `judge` and `lint` is removed.** It never had an effect;
   the name of the gavelspace comes from `gavel.yaml`.
+- **A violation is known by its packages, not by its layers.** A new violation
+  between two layers that already had one was reported as existing; now it is
+  new. `gavel_tools` 0.8.0 names the packages and the layers of each violation;
+  with an older one the layers are all Gavel knows. Update the CLI and the
+  server together: the ingest evidence accepts the optional `source_layer` and
+  `target_layer`. A baseline written before keeps working: its entry
+  `rule:sourceLayer:targetLayer` stands until the first complete run of the
+  branch replaces it.
 
 ### CLI
 
@@ -118,6 +126,15 @@
 
 ### Server
 
+- **Fixed: the same finding, or the same violation, counts once.** An evidence
+  that repeated a finding made a rule with a maximum count it twice, while two
+  evidences with it counted it once. Findings with one fingerprint, and
+  violations equal in everything, are now one.
+- **Fixed: a run that analysed only part of the project no longer makes the
+  baseline forget the rest.** With a degraded tool, a passing run replaced the
+  baseline by what it saw and the next complete run reported the rest as new.
+  Now it adds what it saw and removes nothing, and a failing one removes
+  nothing.
 - **Fixed: analysing an old commit again keeps its place.** The latest
   analysis of a branch was the run that started last, so running again the
   job of an old commit of `main` made it the latest: the project showed its

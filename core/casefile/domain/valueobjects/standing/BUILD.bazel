@@ -3,8 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_test(
     name = "standing_test",
     srcs = [
+        "completeness_test.go",
         "coverage_test.go",
         "file_coverage_test.go",
+        "renaming_test.go",
         "standing_test.go",
         "violations_test.go",
     ],

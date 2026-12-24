@@ -845,6 +845,12 @@ components:
           type: string
         target_pkg:
           type: string
+        source_layer:
+          type: string
+          description: The layer of source_pkg. Both layers or none.
+        target_layer:
+          type: string
+          description: The layer of target_pkg. Both layers or none.
         message:
           type: string
 

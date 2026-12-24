@@ -372,12 +372,14 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 	}
 	if input.Architecture != nil {
 		violations := make([]gavelapi.IngestViolation, 0, len(input.Architecture.Violations))
-		for _, v := range input.Architecture.Violations {
+		for _, stated := range input.Architecture.Violations {
 			violations = append(violations, gavelapi.IngestViolation{
-				Rule:      v.Rule,
-				SourcePkg: v.SourcePkg,
-				TargetPkg: v.TargetPkg,
-				Message:   v.Message,
+				Rule:        stated.Rule,
+				SourcePkg:   stated.SourcePkg,
+				TargetPkg:   stated.TargetPkg,
+				SourceLayer: textOrNil(stated.SourceLayer),
+				TargetLayer: textOrNil(stated.TargetLayer),
+				Message:     stated.Message,
 			})
 		}
 		out.Architecture = &gavelapi.IngestArchitecture{Violations: violations}
@@ -508,4 +510,11 @@ func parseID(s string) (gavelapi.CaseFileID, error) {
 		return gavelapi.CaseFileID{}, fmt.Errorf("invalid id %q: %w", s, err)
 	}
 	return id, nil
+}
+
+func textOrNil(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
 }

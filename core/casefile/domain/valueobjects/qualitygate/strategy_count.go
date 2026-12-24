@@ -46,14 +46,6 @@ func (c CountBySeverity) MaxError() int   { return c.maxError }
 func (c CountBySeverity) MaxWarning() int { return c.maxWarning }
 func (c CountBySeverity) MaxNote() int    { return c.maxNote }
 
-func (c CountBySeverity) Equal(other Strategy) bool {
-	o, ok := other.(CountBySeverity)
-	if !ok {
-		return false
-	}
-	return c.maxError == o.maxError && c.maxWarning == o.maxWarning && c.maxNote == o.maxNote
-}
-
 func (c CountBySeverity) checkThresholds(counts map[finding.Severity]int) Outcome {
 	errors, warnings, notes := counts[finding.SeverityError], counts[finding.SeverityWarning], counts[finding.SeverityNote]
 	conditions := []verdict.Condition{

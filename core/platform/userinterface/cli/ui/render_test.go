@@ -115,6 +115,16 @@ func TestRulingLineEmptyDetail(t *testing.T) {
 	assert.Contains(t, got, "PASS")
 }
 
+func TestRulingNotEvaluatedLineIsNeitherPassNorFail(t *testing.T) {
+	got := ui.RulingNotEvaluatedLine("coverage", false)
+
+	assert.Contains(t, got, "coverage: ")
+	assert.Contains(t, got, "NOT EVALUATED")
+	assert.NotContains(t, got, "PASS")
+	assert.NotContains(t, got, "FAIL")
+	assert.Contains(t, got, "├─")
+}
+
 func TestSummaryTableMultipleProjects(t *testing.T) {
 	projects := []ui.ProjectSummary{
 		{Name: "core", Verdict: "fail", Findings: 792, NewFindings: 0, Coverage: 73.1, Violations: 13},

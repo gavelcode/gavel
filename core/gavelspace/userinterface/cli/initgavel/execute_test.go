@@ -265,15 +265,44 @@ func TestBuildConfigDTO_WithServer(t *testing.T) {
 	require.NotNil(t, dto.Projects[0].Gate)
 }
 
-func TestDefaultQualityGate(t *testing.T) {
-	gate := defaultQualityGate()
-	require.NotNil(t, gate.Findings)
-	require.NotNil(t, gate.Coverage)
-	require.NotNil(t, gate.Violations)
-	assert.Equal(t, 0, gate.Findings.MaxError)
-	assert.Equal(t, defaultCoverageMin, gate.Coverage.Min)
-	assert.Equal(t, 0, gate.Violations.Max)
+func TestQualityGateForAskForWhatTheToolsCollect(t *testing.T) {
+	tests := []struct {
+		name         string
+		selection    map[string][]string
+		findings     bool
+		architecture bool
+	}{
+		{"linter and archtest", map[string][]string{"go": {"golangci-lint", "archtest"}}, true, true},
+		{"linter only", map[string][]string{"go": {"golangci-lint"}}, true, false},
+		{"archtest only", map[string][]string{"go": {"archtest"}}, false, true},
+		{"archtest of one language is enough", map[string][]string{"go": {"golangci-lint"}, "java": {"pmd", "archtest"}}, true, true},
+		{"no tools", map[string][]string{"go": {}}, false, false},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			gate := qualityGateFor(tcase.selection)
+
+			require.NotNil(t, gate.Coverage)
+			assert.Equal(t, defaultCoverageMin, gate.Coverage.Min)
+			assert.Equal(t, tcase.findings, gate.Findings != nil)
+			assert.Equal(t, tcase.architecture, gate.Violations != nil)
+		})
+	}
 }
+
+func TestBuildConfigDTOGateOnlyHasTheRulesTheToolsCollect(t *testing.T) {
+	linterOnly := &linterOnlyCatalog{}
+
+	dto := buildConfigDTO("proj", validProjects(), Server{}, linterOnly)
+
+	gate := dto.Projects[0].Gate
+	require.NotNil(t, gate.Findings)
+	assert.Nil(t, gate.Violations)
+}
+
+type linterOnlyCatalog struct{ fakeCatalog }
+
+func (*linterOnlyCatalog) ToolsForLanguage(_ string) []string { return []string{"golangci-lint"} }
 
 func TestExtractTooling_Deduplication(t *testing.T) {
 	projects := []Project{

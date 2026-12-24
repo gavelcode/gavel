@@ -14,9 +14,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	outputjson "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/json"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
@@ -337,7 +339,7 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 		}
 		for i, rl := range projResult.Rulings {
 			last := i == len(projResult.Rulings)-1
-			if _, err := fmt.Fprint(writer, ui.RulingLine(rl.Subtype, rl.Passed, rl.Detail, last)); err != nil {
+			if _, err := fmt.Fprint(writer, rulingLine(rl, last)); err != nil {
 				return err
 			}
 		}
@@ -463,10 +465,11 @@ func runProject(
 		if ownerErr != nil {
 			return pipeline.Result{}, fmt.Errorf("find owner target: %w", ownerErr)
 		}
-		scoped := scopeTargetsToPattern([]string{ownerTarget}, project.TargetPattern, project.ExcludePatterns)
+		projectScope := targetscope.New(project.TargetPattern, project.ExcludePatterns)
+		scoped := projectScope.Narrow([]string{ownerTarget})
 		if len(scoped) == 0 {
 			deps.log.Debug("target-file outside project scope, skipping", "file", opts.TargetFile, "target", ownerTarget, "project", project.Name)
-			if matchesPattern(ownerTarget, project.TargetPattern) {
+			if projectScope.ContainsTarget(ownerTarget) {
 				return pipeline.Result{}, errTargetFileExcluded
 			}
 			return pipeline.Result{}, errProjectOutOfScope
@@ -560,4 +563,11 @@ func gateOf(project loadgavelspace.ProjectView) sendtoserver.Gate {
 		})
 	}
 	return sendtoserver.Gate{Rules: rules}
+}
+
+func rulingLine(ruling finalize.RulingView, last bool) string {
+	if ruling.NotEvaluated {
+		return ui.RulingNotEvaluatedLine(ruling.Subtype, last)
+	}
+	return ui.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
 }

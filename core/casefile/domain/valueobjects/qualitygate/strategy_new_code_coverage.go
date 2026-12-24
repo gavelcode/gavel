@@ -2,11 +2,14 @@ package qualitygate
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
+
+const maxNamedFiles = 3
 
 type MinNewCodeCoverage struct {
 	min float64
@@ -42,5 +45,16 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	if condition.Passed() {
 		return NewOutcome(true, "", condition)
 	}
-	return NewOutcome(false, fmt.Sprintf("%.1f%% new code coverage (min %.1f%%)", pct, m.min), condition)
+	detail := fmt.Sprintf("%.1f%% new code coverage (min %.1f%%)", pct, m.min)
+	if unmeasured := ncc.UnmeasuredFiles(); len(unmeasured) > 0 {
+		detail += "; not measured: " + namedFiles(unmeasured)
+	}
+	return NewOutcome(false, detail, condition)
+}
+
+func namedFiles(files []string) string {
+	if len(files) <= maxNamedFiles {
+		return strings.Join(files, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(files[:maxNamedFiles], ", "), len(files)-maxNamedFiles)
 }

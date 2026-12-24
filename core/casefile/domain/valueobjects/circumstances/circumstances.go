@@ -12,6 +12,7 @@ type Circumstances struct {
 	coverageGap casefilevo.CoverageGapReason
 	newCodeGap  casefilevo.CoverageGapReason
 	partial     bool
+	atHand      bool
 }
 
 func New() Circumstances { return Circumstances{} }
@@ -41,6 +42,13 @@ func (circumstances Circumstances) OverPartOfTheProject() Circumstances {
 	circumstances.partial = true
 	return circumstances
 }
+
+func (circumstances Circumstances) OnTheEvidenceAtHand() Circumstances {
+	circumstances.atHand = true
+	return circumstances
+}
+
+func (circumstances Circumstances) OnlyOnTheEvidenceAtHand() bool { return circumstances.atHand }
 
 func (circumstances Circumstances) PartOfTheProject() bool { return circumstances.partial }
 

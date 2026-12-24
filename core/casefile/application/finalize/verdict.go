@@ -31,11 +31,13 @@ func (h *Handler) save(ctx context.Context, caseFile *casefileagg.CaseFile, judg
 func toVerdictView(declared verdict.Result) VerdictView {
 	rulings := declared.Rulings()
 	out := make([]RulingView, 0, len(rulings))
-	for _, r := range rulings {
+	for _, judgedRuling := range rulings {
 		out = append(out, RulingView{
-			Subtype: r.Subtype().String(),
-			Passed:  r.Passed(),
-			Detail:  r.Detail(),
+			Subtype: judgedRuling.Subtype().String(),
+			Passed:  judgedRuling.Passed(),
+			Detail:  judgedRuling.Detail(),
+
+			NotEvaluated: !judgedRuling.Evaluated(),
 		})
 	}
 	return VerdictView{

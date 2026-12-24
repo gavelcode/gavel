@@ -2,16 +2,36 @@ package coverage
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 type PatchContent struct {
-	coveredLines   int
-	coverableLines int
+	coveredLines    int
+	coverableLines  int
+	unmeasuredFiles []string
 }
 
-func NewPatchContent(coveredLines, coverableLines int) (PatchContent, error) {
+type PatchOption func(*PatchContent)
+
+func NotMeasured(files ...string) PatchOption {
+	return func(content *PatchContent) {
+		content.unmeasuredFiles = distinctSorted(append(slices.Clone(content.unmeasuredFiles), files...))
+	}
+}
+
+func distinctSorted(files []string) []string {
+	if len(files) == 0 {
+		return nil
+	}
+	sorted := slices.Clone(files)
+	sort.Strings(sorted)
+	return slices.Compact(sorted)
+}
+
+func NewPatchContent(coveredLines, coverableLines int, opts ...PatchOption) (PatchContent, error) {
 	if coveredLines < 0 {
 		return PatchContent{}, fmt.Errorf("%w: coveredLines must be >= 0", ErrInvalidPatchContent)
 	}
@@ -21,17 +41,27 @@ func NewPatchContent(coveredLines, coverableLines int) (PatchContent, error) {
 	if coveredLines > coverableLines {
 		return PatchContent{}, fmt.Errorf("%w: coveredLines must be <= coverableLines", ErrInvalidPatchContent)
 	}
-	return PatchContent{
+	content := PatchContent{
 		coveredLines:   coveredLines,
 		coverableLines: coverableLines,
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&content)
+	}
+	return content, nil
 }
 
 func NewPatchContentFromChanges(changedLines map[string][]int, perLineCoverage map[string]map[int]int) (PatchContent, error) {
 	var covered, coverable int
+	var unmeasured []string
 	for file, lines := range changedLines {
+		if len(lines) == 0 {
+			continue
+		}
 		fileCov, exists := perLineCoverage[file]
 		if !exists {
+			coverable += len(lines)
+			unmeasured = append(unmeasured, file)
 			continue
 		}
 		for _, lineNum := range lines {
@@ -45,7 +75,7 @@ func NewPatchContentFromChanges(changedLines map[string][]int, perLineCoverage m
 			}
 		}
 	}
-	return NewPatchContent(covered, coverable)
+	return NewPatchContent(covered, coverable, NotMeasured(unmeasured...))
 }
 
 func (c PatchContent) Type() evidence.Type {
@@ -64,6 +94,10 @@ func (c PatchContent) CoverableLines() int {
 	return c.coverableLines
 }
 
+func (c PatchContent) UnmeasuredFiles() []string {
+	return slices.Clone(c.unmeasuredFiles)
+}
+
 func (c PatchContent) Percent() float64 {
 	if c.coverableLines == 0 {
 		return 0
@@ -72,9 +106,14 @@ func (c PatchContent) Percent() float64 {
 }
 
 func (c PatchContent) Merge(other evidence.Content) (evidence.Content, error) {
-	o, ok := other.(PatchContent)
+	incoming, ok := other.(PatchContent)
 	if !ok {
 		return nil, fmt.Errorf("%w: cannot merge patch content with %T", ErrInvalidPatchContent, other)
 	}
-	return NewPatchContent(c.coveredLines+o.coveredLines, c.coverableLines+o.coverableLines)
+	return NewPatchContent(
+		c.coveredLines+incoming.coveredLines,
+		c.coverableLines+incoming.coverableLines,
+		NotMeasured(c.unmeasuredFiles...),
+		NotMeasured(incoming.unmeasuredFiles...),
+	)
 }

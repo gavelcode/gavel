@@ -242,6 +242,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 			CoveredLines:   int(input.NewCodeCoverage.CoveredLines),
 			CoverableLines: int(input.NewCodeCoverage.CoverableLines),
 		}
+		if input.NewCodeCoverage.UnmeasuredFiles != nil {
+			dto.NewCodeCoverage.UnmeasuredFiles = *input.NewCodeCoverage.UnmeasuredFiles
+		}
 	}
 	if input.License != nil {
 		deps := make([]evidencedto.Dependency, 0, len(input.License.Dependencies))

@@ -29,7 +29,7 @@ func Compose(rulings []Ruling, evaluatedAt time.Time) (Result, error) {
 
 func determineOutcome(rulings []Ruling) Outcome {
 	for _, r := range rulings {
-		if !r.Passed() {
+		if r.Evaluated() && !r.Passed() {
 			return OutcomeFail
 		}
 	}

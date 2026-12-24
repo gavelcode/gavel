@@ -86,3 +86,13 @@ func TestJudgeArgs_AllFlags(t *testing.T) {
 
 	assert.Equal(t, []string{"judge", "--no-baseline-update", "--project", "core"}, args)
 }
+
+func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
+	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"coverage","passed":true,"evaluated":false,"detail":""},{"subtype":"findings","passed":true,"evaluated":true,"detail":""}]}]}`)
+
+	result, err := formatJudgeOutput(input, 0)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "coverage: NOT EVALUATED")
+	assert.Contains(t, result, "findings: PASS")
+}

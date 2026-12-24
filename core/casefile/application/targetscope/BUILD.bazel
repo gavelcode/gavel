@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "targetscope",
+    srcs = ["scope.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/targetscope",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "targetscope_test",
+    srcs = ["scope_test.go"],
+    deps = [
+        ":targetscope",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

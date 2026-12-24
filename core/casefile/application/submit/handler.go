@@ -80,6 +80,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.PartOfTheProject() {
 		finalized = append(finalized, finalize.OverPartOfTheProject())
 	}
+	if cmd.Quick() {
+		finalized = append(finalized, finalize.OnTheEvidenceAtHand())
+	}
 	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalized...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)

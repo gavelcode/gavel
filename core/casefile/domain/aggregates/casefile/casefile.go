@@ -399,19 +399,18 @@ func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Su
 			continue
 		}
 		content, hasEvidence := grouped[rule.Subtype()]
-		if gate.DemandsEvidence() && !hasEvidence {
+		if !hasEvidence && circumstance.OnlyOnTheEvidenceAtHand() {
+			rulings = append(rulings, verdict.NotEvaluated(rule.Subtype()))
+			continue
+		}
+		if !hasEvidence {
 			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
 			continue
 		}
-		absolutePassed := true
-		absoluteDetail := ""
-		var conditions []verdict.Condition
-		if hasEvidence {
-			outcome := rule.Strategy().Evaluate(content)
-			absolutePassed = outcome.Passed()
-			absoluteDetail = outcome.Detail()
-			conditions = outcome.Conditions()
-		}
+		outcome := rule.Strategy().Evaluate(content)
+		absolutePassed := outcome.Passed()
+		absoluteDetail := outcome.Detail()
+		conditions := outcome.Conditions()
 
 		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
 

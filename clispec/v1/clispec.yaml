@@ -194,6 +194,10 @@ commands:
                             description: Quality gate rule subtype, or tool_execution / tests (always-on rulings; tests is present only when the project's tests ran).
                           passed:
                             type: bool
+                            description: True also when evaluated is false, for readers that predate evaluated; read evaluated first.
+                          evaluated:
+                            type: bool
+                            description: False when the run did not collect the evidence the rule needs (gavel lint does not run tests or coverage). A ruling that was not evaluated neither passes nor fails and does not take part in the verdict.
                           detail:
                             type: string
                     findings:

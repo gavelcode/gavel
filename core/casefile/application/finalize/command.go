@@ -26,6 +26,10 @@ func OverPartOfTheProject() Option {
 	return func(c *Command) { c.circumstance = c.circumstance.OverPartOfTheProject() }
 }
 
+func OnTheEvidenceAtHand() Option {
+	return func(c *Command) { c.circumstance = c.circumstance.OnTheEvidenceAtHand() }
+}
+
 func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)

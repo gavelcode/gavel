@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -225,11 +226,15 @@ func (r *Repository) saveCoverage(ctx context.Context, transaction *database.Tx,
 }
 
 func (r *Repository) saveNewCodeCoverage(ctx context.Context, transaction *database.Tx, evidenceID uuid.UUID, ncc coverage.PatchContent) error {
-	_, err := transaction.ExecContext(ctx, `
-		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines)
-		VALUES (?, ?, ?)
+	unmeasured, err := unmeasuredFilesColumn(ncc.UnmeasuredFiles())
+	if err != nil {
+		return err
+	}
+	_, err = transaction.ExecContext(ctx, `
+		INSERT INTO new_code_coverage_data (evidence_id, covered_lines, coverable_lines, unmeasured_files)
+		VALUES (?, ?, ?, ?)
 		ON CONFLICT(evidence_id) DO NOTHING
-	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines())
+	`, evidenceID, ncc.CoveredLines(), ncc.CoverableLines(), unmeasured)
 	return err
 }
 
@@ -557,16 +562,25 @@ func (r *Repository) loadCoverageContent(ctx context.Context, evidenceID uuid.UU
 
 func (r *Repository) loadNewCodeCoverageContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
 	var coveredLines, coverableLines int
+	var unmeasured *string
 	err := r.db.QueryRowContext(ctx, `
-		SELECT covered_lines, coverable_lines FROM new_code_coverage_data WHERE evidence_id = ?
-	`, evidenceID).Scan(&coveredLines, &coverableLines)
+		SELECT covered_lines, coverable_lines, unmeasured_files FROM new_code_coverage_data WHERE evidence_id = ?
+	`, evidenceID).Scan(&coveredLines, &coverableLines, &unmeasured)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
+		return nil, fmt.Errorf("load new code coverage: %w", err)
+	}
+	files, err := unmeasuredFilesFrom(unmeasured)
+	if err != nil {
 		return nil, err
 	}
-	return coverage.NewPatchContent(coveredLines, coverableLines)
+	content, err := coverage.NewPatchContent(coveredLines, coverableLines, coverage.NotMeasured(files...))
+	if err != nil {
+		return nil, fmt.Errorf("new code coverage evidence: %w", err)
+	}
+	return content, nil
 }
 
 func (r *Repository) loadArchitectureContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {

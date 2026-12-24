@@ -20,6 +20,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -568,6 +570,39 @@ func TestIngestCaseFileEvidence_NewCodeCoverage(t *testing.T) {
 	assert.True(t, ok, "expected 201 response, got %T", resp)
 }
 
+func TestIngestCaseFileEvidence_NewCodeCoverageKeepsTheFilesThatWereNotMeasured(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	unmeasured := []string{"core/a.go", "core/b.go"}
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.NewCodeCoverage,
+			Source:      "gavel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			NewCodeCoverage: &gen.IngestNewCodeCoverage{
+				CoveredLines:    0,
+				CoverableLines:  8,
+				UnmeasuredFiles: &unmeasured,
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	patch, ok := stored.Evidences()[0].Content().(coverage.PatchContent)
+	require.True(t, ok)
+	assert.Equal(t, unmeasured, patch.UnmeasuredFiles())
+}
+
 func TestIngestCaseFileEvidence_EmptyContentReturns400(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
@@ -911,7 +946,7 @@ func TestGetProjectBaseline_ProjectNotFoundReturns404(t *testing.T) {
 }
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
-	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects), projectpolicy.DemandingEvidence())
+	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
 }
 
 type failingSaves struct {

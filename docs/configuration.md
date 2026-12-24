@@ -217,6 +217,14 @@ new errors, not zero total errors.
 Use `--absolute` to evaluate against all findings regardless of baseline
 (useful for release gates or audits).
 
+A rule needs evidence of its own kind: a rule for which the run submitted
+none fails with `no <rule> evidence was submitted`, in `gavel judge` as on a
+server (for instance `architecture_violations` without `archtest` in
+`tooling`). `gavel lint` only judges what it collects: a rule without
+evidence is shown as `NOT EVALUATED` (`"evaluated": false` in the JSON, where
+`passed` stays `true` for older readers), and takes no part in the verdict.
+A tool that fails still fails the run.
+
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified, defaults to zero tolerance (no new findings
 allowed). Optional `min_resolved` requires a minimum number of findings
@@ -230,11 +238,34 @@ to improve by at least the given amount per run (e.g., `min_delta: 0.0`
 means "do not regress"). A full `gavel judge` run that cannot measure
 coverage — tests failed, no tests were found, or no coverage data was produced
 — fails this rule (and `new_code_coverage`) with
-`coverage was not measured: <reason>`; `gavel lint` does not evaluate it.
+`coverage was not measured: <reason>`; `gavel lint` does not evaluate it
+(`NOT EVALUATED`, see above).
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
 since the merge base with the project's default branch. The `min` field is
-required when this rule is present. A change with no coverable lines passes.
+required when this rule is present. A change with no executable lines passes.
+A changed executable line that the coverage report does not know — a new
+package with no test, for instance — counts as not covered, and the ruling
+names the files: `0.0% new code coverage (min 80.0%); not measured:
+internal/domain/refund/refund.go` (three names at most, then `and N more`).
+A file that is in the coverage report is judged by the lines of the report,
+as always. The rest applies only to files missing from the report: they count
+when they belong to the project (its target pattern, minus its `...` excludes,
+and `coverage_options.instrumentation_filter` when set) and are written in a
+language the report measures; tests, generated files and lines without code
+(types, interfaces, constants, comments, imports) do not. For a pattern
+without `...` the owner of a file is the nearest parent directory with a
+`BUILD` or `BUILD.bazel`; when it cannot be told, the file counts. The
+instrumentation filter is Bazel's: regular expressions separated by commas
+(`\,` is a literal comma), `-` excludes, and Bazel matches target labels, which
+a file path does not give. Gavel compares the label of the owning package for
+exclusions, and `//pkg`, `//pkg:<dir name>` and `//pkg:<file name>` for
+inclusions; a filter that cannot be interpreted does not drop the file.
+Executable lines are exact for Go; for Java, Python, TypeScript/JavaScript and
+Rust they are an approximation (lines that are not blank, comments, imports,
+closing braces or type declarations, in a file that defines a function). For
+any other language of the report, and for a Go file that does not parse, every
+non-blank changed line counts.
 When the default branch cannot be found (`origin/<branch>` is tried when there
 is no local one) the changed lines are unknown and the rule fails with
 `coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).
@@ -249,10 +280,10 @@ Requires `architecture.yml` to be configured. Optional `min_resolved`
 requires a minimum number of violations to be resolved per run.
 
 **`license`** — fails when a dependency carries a license listed in
-`forbidden`. It is evaluated against license evidence submitted to the server
-API; `gavel judge` itself does not collect license evidence. On a server, a
-project with a `license` rule and no license evidence fails with
-`no license evidence was submitted`; a local run does not.
+`forbidden`. Gavel does not collect licenses by itself: the rule is evaluated
+against license evidence submitted to the server API. A project with a
+`license` rule and no license evidence fails with
+`no license evidence was submitted`, in a local `gavel judge` as on a server.
 
 ### Server and quality gate
 

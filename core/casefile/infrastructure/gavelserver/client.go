@@ -325,6 +325,10 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 			CoveredLines:   int32(input.NewCodeCoverage.CoveredLines),
 			CoverableLines: int32(input.NewCodeCoverage.CoverableLines),
 		}
+		if len(input.NewCodeCoverage.UnmeasuredFiles) > 0 {
+			files := append([]string(nil), input.NewCodeCoverage.UnmeasuredFiles...)
+			out.NewCodeCoverage.UnmeasuredFiles = &files
+		}
 	}
 	if input.Architecture != nil {
 		violations := make([]gavelapi.IngestViolation, 0, len(input.Architecture.Violations))

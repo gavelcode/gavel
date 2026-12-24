@@ -1,0 +1,143 @@
+package targetscope_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/usegavel/gavel/core/casefile/application/targetscope"
+)
+
+func TestNarrowKeepsTheTargetsOfThePattern(t *testing.T) {
+	affected := []string{"//core/domain:model", "//apps/server:server", "//core/application:app"}
+
+	scoped := targetscope.New("//core/...", nil).Narrow(affected)
+
+	assert.Equal(t, []string{"//core/domain:model", "//core/application:app"}, scoped)
+}
+
+func TestNarrowWithNoMatches(t *testing.T) {
+	scoped := targetscope.New("//core/...", nil).Narrow([]string{"//apps/server:server", "//apps/cli:cli"})
+
+	assert.Empty(t, scoped)
+}
+
+func TestNarrowWithAnExactTarget(t *testing.T) {
+	affected := []string{"//core/domain:model", "//core/domain:model_test"}
+
+	scoped := targetscope.New("//core/domain:model", nil).Narrow(affected)
+
+	assert.Equal(t, []string{"//core/domain:model"}, scoped)
+}
+
+func TestNarrowDropsTheExcluded(t *testing.T) {
+	affected := []string{"//core/domain:model", "//core/gen:api", "//core/gen/sub:x"}
+
+	scoped := targetscope.New("//core/...", []string{"//core/gen/..."}).Narrow(affected)
+
+	assert.Equal(t, []string{"//core/domain:model"}, scoped)
+}
+
+func TestNarrowDoesNotConfuseASiblingPackageWithTheBase(t *testing.T) {
+	affected := []string{"//apps/web:web", "//apps/web/src:lib", "//apps/webx:other"}
+
+	scoped := targetscope.New("//apps/web/...", nil).Narrow(affected)
+
+	assert.Equal(t, []string{"//apps/web:web", "//apps/web/src:lib"}, scoped)
+}
+
+func TestNarrowWithTheWholeWorkspace(t *testing.T) {
+	affected := []string{"//:root", "//core:lib"}
+
+	assert.Equal(t, affected, targetscope.New("//...", nil).Narrow(affected))
+}
+
+func TestContainsTargetIgnoresTheExclusions(t *testing.T) {
+	scope := targetscope.New("//core/...", []string{"//core/gen/..."})
+
+	assert.True(t, scope.ContainsTarget("//core/gen:api"))
+	assert.False(t, scope.ContainsTarget("//apps/cli:cli"))
+}
+
+func TestHasFile(t *testing.T) {
+	tests := []struct {
+		name     string
+		scope    targetscope.Scope
+		file     string
+		expected bool
+	}{
+		{"file under the pattern", targetscope.New("//core/...", nil), "core/domain/model.go", true},
+		{"file of another project", targetscope.New("//core/...", nil), "apps/cli/main.go", false},
+		{"file of a sibling directory with the same prefix", targetscope.New("//apps/web/...", nil), "apps/webx/a.ts", false},
+		{"file excluded by a subtree", targetscope.New("//core/...", []string{"//core/gen/..."}), "core/gen/sub/a.go", false},
+		{"file next to the excluded subtree", targetscope.New("//core/...", []string{"//core/gen/..."}), "core/domain/a.go", true},
+		{"whole workspace reaches the root", targetscope.New("//...", nil), "main.go", true},
+		{"file of the package of an exact target", targetscope.New("//core/domain:model", nil), "core/domain/model.go", true},
+		{"file below the package of an exact target", targetscope.New("//core/domain:model", nil), "core/domain/sub/model.go", false},
+		{"exact target exclusion does not hide the package", targetscope.New("//core/...", []string{"//core/gen:api"}), "core/gen/a.go", true},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			assert.Equal(t, tcase.expected, tcase.scope.HasFile(tcase.file, nil))
+		})
+	}
+}
+
+func TestHasFileWithAnInstrumentationFilter(t *testing.T) {
+	tests := []struct {
+		name     string
+		filter   string
+		file     string
+		expected bool
+	}{
+		{"inclusion matches the package", "^//core/", "core/domain/model.go", true},
+		{"inclusion leaves the package out", "^//core/domain", "core/application/app.go", false},
+		{"inclusion names the target after the directory", "^//core/domain:domain$", "core/domain/model.go", true},
+		{"several inclusions separated by commas", "^//apps/,^//core/domain", "core/domain/model.go", true},
+		{"several inclusions and none matches", "^//apps/,^//tools/", "core/domain/model.go", false},
+		{"an exclusion takes the package out", "^//core/,-/domain", "core/domain/model.go", false},
+		{"an exclusion that does not match leaves it in", "^//core/,-/infra", "core/domain/model.go", true},
+		{"only exclusions include everything else", "-/infra", "core/domain/model.go", true},
+		{"only exclusions still exclude", "-/domain", "core/domain/model.go", false},
+		{"an escaped comma does not separate", `^//core/do\,main`, "core/domain/model.go", false},
+		{"an escaped comma stays inside the expression", `^//core/(domain|x)\,?`, "core/domain/model.go", true},
+		{"a filter that cannot be interpreted counts the file", "(", "core/domain/model.go", true},
+		{"an exclusion that cannot be interpreted counts the file", "^//core/,-(", "core/domain/model.go", true},
+		{"an exclusion only of the target label does not take the package out", "^//core/,-:domain$", "core/domain/model.go", true},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			scope := targetscope.New("//core/...", nil, targetscope.WithInstrumentationFilter(tcase.filter))
+
+			assert.Equal(t, tcase.expected, scope.HasFile(tcase.file, nil))
+		})
+	}
+}
+
+func TestHasFileOfAnExactTargetUsesThePackageThatOwnsTheFile(t *testing.T) {
+	scope := targetscope.New("//core/domain:model", nil)
+	owners := map[string]string{"core/domain/sub/x.go": "core/domain", "core/domain/y.go": "core/domain", "core/domain/z/w.go": "core/domain/z"}
+	owner := func(file string) (string, bool) {
+		dir, known := owners[file]
+		return dir, known
+	}
+
+	assert.True(t, scope.HasFile("core/domain/sub/x.go", owner))
+	assert.True(t, scope.HasFile("core/domain/y.go", owner))
+	assert.False(t, scope.HasFile("core/domain/z/w.go", owner))
+}
+
+func TestHasFileOfAnExactTargetCountsWhenTheOwnerIsUnknown(t *testing.T) {
+	scope := targetscope.New("//core/domain:model", nil)
+	unknown := func(string) (string, bool) { return "", false }
+
+	assert.True(t, scope.HasFile("core/domain/sub/x.go", unknown))
+}
+
+func TestHasFileOfAnyOfTheScopedTargets(t *testing.T) {
+	scope := targetscope.Of([]string{"//core/domain:model", "//core/app:app"}, nil)
+
+	assert.True(t, scope.HasFile("core/domain/model.go", nil))
+	assert.True(t, scope.HasFile("core/app/app.go", nil))
+	assert.False(t, scope.HasFile("core/other/other.go", nil))
+}

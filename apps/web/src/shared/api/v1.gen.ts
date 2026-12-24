@@ -848,6 +848,7 @@ export interface components {
         IngestNewCodeCoverage: {
             covered_lines: number;
             coverable_lines: number;
+            unmeasured_files?: string[];
         };
         IngestLicense: {
             dependencies: components["schemas"]["IngestDependency"][];

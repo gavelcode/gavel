@@ -16,6 +16,8 @@ type rulingDTO struct {
 	Subtype string `json:"subtype"`
 	Passed  bool   `json:"passed"`
 	Detail  string `json:"detail"`
+
+	Evaluated bool `json:"evaluated"`
 }
 
 type findingDTO struct {
@@ -213,11 +215,13 @@ func previousPercents(entries []evidencedto.FileCoverage) map[string]float64 {
 
 func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 	out := make([]rulingDTO, 0, len(rulings))
-	for _, rl := range rulings {
+	for _, ruling := range rulings {
 		out = append(out, rulingDTO{
-			Subtype: rl.Subtype,
-			Passed:  rl.Passed,
-			Detail:  rl.Detail,
+			Subtype: ruling.Subtype,
+			Passed:  ruling.Passed,
+			Detail:  ruling.Detail,
+
+			Evaluated: !ruling.NotEvaluated,
 		})
 	}
 	return out

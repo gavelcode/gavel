@@ -184,3 +184,14 @@ func TestResolvePackages_Deduplicates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"core/a/sub/y.go", "core/a/x.go"}, files)
 }
+
+func TestFormatCoverage_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
+	resp := judgeResponse{Projects: []judgeProject{{Name: "core", Rulings: []judgeRuling{{Subtype: "coverage", Passed: true, Evaluated: boolPointer(false)}}}}}
+
+	out := formatCoverage(resp, nil)
+
+	assert.Contains(t, out, "Rule coverage: NOT EVALUATED")
+	assert.NotContains(t, out, "PASS")
+}
+
+func boolPointer(value bool) *bool { return &value }

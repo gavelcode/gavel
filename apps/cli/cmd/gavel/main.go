@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -73,6 +76,14 @@ func connectRuns(keys listserverruns.ProjectKeys, logger *slog.Logger) func(serv
 }
 
 func main() {
+	root := newRootCommand(os.Stderr)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	code := run(ctx, root, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+func newRootCommand(stderr io.Writer) *cobra.Command {
 	workspace, wsErr := bazel.WorkspaceDir()
 
 	projectRepo := projectmemory.NewProjectRepository()
@@ -98,7 +109,7 @@ func main() {
 
 	logLevel := new(slog.LevelVar)
 	logLevel.Set(slog.LevelWarn)
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel}))
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: logLevel}))
 
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
@@ -165,15 +176,18 @@ func main() {
 		ChecksPublisher:     github.NewChecksPublisher,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	return app.NewRootCommand(deps)
+}
 
-	root := app.NewRootCommand(deps)
-	root.SetContext(ctx)
-	if err := root.Execute(); err != nil {
+func run(ctx context.Context, root *cobra.Command, args []string, stdout, stderr io.Writer) int {
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	if err := root.ExecuteContext(ctx); err != nil {
 		if !errors.Is(err, judge.ErrVerdictFail) {
 			root.PrintErrln(err)
 		}
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

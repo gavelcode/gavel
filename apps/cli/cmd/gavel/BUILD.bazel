@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 
 go_library(
     name = "gavel_lib",
@@ -47,6 +47,7 @@ go_library(
         "//core/project/application/getpolicy",
         "//core/project/infrastructure/memory",
         "//core/supporting/application/analyzetarget",
+        "@com_github_spf13_cobra//:cobra",
     ],
 )
 
@@ -54,4 +55,14 @@ go_binary(
     name = "gavel",
     embed = [":gavel_lib"],
     visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "gavel_test",
+    srcs = ["run_test.go"],
+    embed = [":gavel_lib"],
+    deps = [
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
 )

@@ -1,0 +1,247 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const appSource = "package app\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n"
+const mainSource = "package app\n\nfunc Sub(a, b int) int {\n\treturn a - b\n}\n"
+
+const smallGavelYAML = `name: small
+projects:
+  - name: app
+    pattern: //app/...
+    tooling:
+      go: [golangci-lint]
+    quality_gate:
+      coverage:
+        min: 90
+`
+
+type outcome struct {
+	code   int
+	stdout string
+	stderr string
+}
+
+func gavel(t *testing.T, args ...string) outcome {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), newRootCommand(&stderr), args, &stdout, &stderr)
+	return outcome{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func workspaceWith(t *testing.T, gavelYAML string) string {
+	t.Helper()
+	workspace := t.TempDir()
+	writeFile(t, filepath.Join(workspace, "MODULE.bazel"), "module(name = \"small\")\ninclude(\"//:.gavel/gavel.MODULE.bazel\")\n")
+	writeFile(t, filepath.Join(workspace, ".bazelrc"), "try-import %workspace%/.gavel/gavel.bazelrc\n")
+	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.bazelrc"), "")
+	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.MODULE.bazel"), "")
+	writeFile(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), gavelYAML)
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", workspace)
+	t.Chdir(workspace)
+	return workspace
+}
+
+func commitWorkspace(t *testing.T, workspace string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"add", "-A"},
+		{"-c", "user.name=gavel", "-c", "user.email=gavel@example.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "initial"},
+	} {
+		command := exec.CommandContext(t.Context(), "git", args...)
+		command.Dir = workspace
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, string(output))
+	}
+}
+
+const fakeBazel = `#!/bin/sh
+echo "bazel $*" >> "$GAVEL_FAKE_BAZEL_LOG"
+if [ "$1" = "info" ]; then
+  echo "$GAVEL_FAKE_TESTLOGS"
+  exit 0
+fi
+for arg in "$@"; do
+  case "$arg" in
+    --build_event_json_file=*)
+      if [ "$1" = "coverage" ]; then
+        cp "$GAVEL_FAKE_BEP" "${arg#--build_event_json_file=}"
+      else
+        : > "${arg#--build_event_json_file=}"
+      fi
+      ;;
+  esac
+done
+exit 0
+`
+
+func withFakeBazel(t *testing.T, workspace, lcov string) string {
+	t.Helper()
+	scratch := t.TempDir()
+	lcovPath := filepath.Join(scratch, "app.lcov")
+	writeFile(t, lcovPath, lcov)
+	bep := `{"id":{"testResult":{"label":"//app:app_test","run":1,"shard":1,"attempt":1}},"testResult":{"testActionOutput":[{"name":"test.lcov","uri":"file://` + lcovPath + `"}]}}` + "\n"
+	bepPath := filepath.Join(scratch, "bep.json")
+	writeFile(t, bepPath, bep)
+	binDir := filepath.Join(scratch, "bin")
+	writeFile(t, filepath.Join(binDir, "bazel"), fakeBazel)
+	require.NoError(t, os.Chmod(filepath.Join(binDir, "bazel"), 0o755))
+	logPath := filepath.Join(scratch, "bazel.log")
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GAVEL_FAKE_BAZEL_LOG", logPath)
+	t.Setenv("GAVEL_FAKE_BEP", bepPath)
+	t.Setenv("GAVEL_FAKE_TESTLOGS", scratch)
+	return logPath
+}
+
+func TestVersionIsPrintedWithExitCodeZero(t *testing.T) {
+	got := gavel(t, "--version")
+
+	assert.Equal(t, 0, got.code)
+	assert.Equal(t, "gavel version dev\n", got.stdout)
+	assert.Empty(t, got.stderr)
+}
+
+func TestAnUnknownCommandExitsWithOneAndSaysWhy(t *testing.T) {
+	got := gavel(t, "no-such-command")
+
+	assert.Equal(t, 1, got.code)
+	assert.Contains(t, got.stderr, "unknown command")
+}
+
+func TestConfigListsTheProjectsOfTheWorkspace(t *testing.T) {
+	workspaceWith(t, smallGavelYAML)
+
+	got := gavel(t, "config")
+
+	require.Equal(t, 0, got.code, got.stderr)
+	assert.Contains(t, got.stdout, `"name": "app"`)
+	assert.Contains(t, got.stdout, `"pattern": "//app/..."`)
+}
+
+func TestValidateAcceptsAWorkspaceWhoseStructureIsComplete(t *testing.T) {
+	workspaceWith(t, smallGavelYAML)
+
+	got := gavel(t, "validate")
+
+	assert.Equal(t, 0, got.code, got.stderr)
+	assert.Contains(t, got.stdout, "VALID")
+}
+
+func TestValidateExitsWithOneWhenTheStructureIsIncomplete(t *testing.T) {
+	workspace := workspaceWith(t, smallGavelYAML)
+	require.NoError(t, os.Remove(filepath.Join(workspace, ".gavel", "gavel.bazelrc")))
+
+	got := gavel(t, "validate")
+
+	assert.Equal(t, 1, got.code)
+	assert.Contains(t, got.stdout, ".gavel/gavel.bazelrc not found")
+	assert.Contains(t, got.stderr, "validation failed")
+}
+
+func TestACommandThatNeedsAWorkspaceFailsOutsideOfOne(t *testing.T) {
+	t.Setenv("BUILD_WORKSPACE_DIRECTORY", t.TempDir())
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code)
+	assert.NotEmpty(t, got.stderr)
+}
+
+func TestAnInvalidConfigurationExitsWithOne(t *testing.T) {
+	workspaceWith(t, "name: [unterminated\n")
+
+	got := gavel(t, "config")
+
+	assert.Equal(t, 1, got.code)
+	assert.NotEmpty(t, got.stderr)
+}
+
+func TestAFileOfTheProjectThatNoTestRunsFailsTheGateAndExitsWithOneWithoutAnErrorMessage(t *testing.T) {
+	workspace := workspaceWith(t, smallGavelYAML)
+	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
+	writeFile(t, filepath.Join(workspace, "app", "main.go"), mainSource)
+	commitWorkspace(t, workspace)
+	logPath := withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\nSF:app/main.go\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code)
+	assert.Empty(t, got.stderr, "a failed verdict is an exit code, not an error message")
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+	log, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(log), "--instrumentation_filter=^//app[/:]")
+}
+
+func TestAFileOfTheProjectWhoseEveryLineIsAtZeroHitsIsNamedLikeOneWithoutLines(t *testing.T) {
+	workspace := workspaceWith(t, smallGavelYAML)
+	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
+	writeFile(t, filepath.Join(workspace, "app", "main.go"), mainSource)
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\nSF:app/main.go\nDA:4,0\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code)
+	assert.Contains(t, got.stdout, "50.0% coverage (min 90.0%); not run by any test: app/main.go")
+}
+
+func TestAProjectWhoseEveryFileIsTestedPassesWithExitCodeZero(t *testing.T) {
+	workspace := workspaceWith(t, smallGavelYAML)
+	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 0, got.code, got.stdout+got.stderr)
+	assert.NotContains(t, got.stdout, "not run by any test")
+}
+
+func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
+	workspace := workspaceWith(t, smallGavelYAML+"    coverage_options:\n      instrumentation_filter: ^//app/only[/:]\n")
+	writeFile(t, filepath.Join(workspace, "app", "app.go"), appSource)
+	commitWorkspace(t, workspace)
+	logPath := withFakeBazel(t, workspace, "TN:\nSF:app/app.go\nDA:4,1\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	require.Equal(t, 0, got.code, got.stdout+got.stderr)
+	log, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(log), "--instrumentation_filter=^//app/only[/:]")
+	assert.NotContains(t, string(log), "--instrumentation_filter=^//app[/:]")
+}
+
+type fixedKeys struct{}
+
+func (fixedKeys) KeyOf(context.Context, string) (string, bool, error) { return "key", true, nil }
+
+func TestConnectingToAServerBuildsAClientWithoutCallingIt(t *testing.T) {
+	server, serverErr := connectServer("https://gavel.example.test", "token")
+	runs, runsErr := connectRuns(fixedKeys{}, slog.New(slog.DiscardHandler))("https://gavel.example.test", "token")
+
+	require.NoError(t, serverErr)
+	assert.NotNil(t, server)
+	require.NoError(t, runsErr)
+	assert.NotNil(t, runs)
+}

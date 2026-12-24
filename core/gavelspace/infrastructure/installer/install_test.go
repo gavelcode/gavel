@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/installer"
 )
 
 const gavelDepLine = `bazel_dep(name = "gavel_tools", version = "0.5.4")`
@@ -308,7 +308,7 @@ func TestInstall_ErrorWhenBazelrcWriteFails(t *testing.T) {
 	gavelDir := filepath.Join(root, ".gavel")
 	require.NoError(t, os.MkdirAll(gavelDir, 0o755))
 	require.NoError(t, os.Chmod(gavelDir, 0o555))
-	t.Cleanup(func() { _ = os.Chmod(gavelDir, 0o755) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(gavelDir, 0o755)) })
 
 	_, err := installer.NewInstaller().Install(root, []string{"go"})
 
@@ -319,7 +319,7 @@ func TestInstall_ErrorWhenBazelrcWriteFails(t *testing.T) {
 func TestInstall_ErrorWhenBazelrcUnreadable(t *testing.T) {
 	root := setupWorkspace(t, `module(name = "app")`+"\n")
 	require.NoError(t, os.Chmod(filepath.Join(root, ".bazelrc"), 0o000))
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, ".bazelrc"), 0o644) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(filepath.Join(root, ".bazelrc"), 0o644)) })
 
 	_, err := installer.NewInstaller().Install(root, []string{"go"})
 
@@ -330,7 +330,7 @@ func TestInstall_ErrorWhenBazelrcUnreadable(t *testing.T) {
 func TestInstall_ErrorWhenModuleUnreadable(t *testing.T) {
 	root := setupWorkspace(t, `module(name = "app")`+"\n")
 	require.NoError(t, os.Chmod(filepath.Join(root, "MODULE.bazel"), 0o000))
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "MODULE.bazel"), 0o644) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(filepath.Join(root, "MODULE.bazel"), 0o644)) })
 
 	_, err := installer.NewInstaller().Install(root, []string{"go"})
 
@@ -341,7 +341,7 @@ func TestInstall_ErrorWhenModuleUnreadable(t *testing.T) {
 func TestInstall_ErrorWhenBuildFileUnreadable(t *testing.T) {
 	root := setupWorkspace(t, `module(name = "app")`+"\n")
 	require.NoError(t, os.WriteFile(filepath.Join(root, "BUILD.bazel"), []byte("existing"), 0o000))
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "BUILD.bazel"), 0o644) })
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(filepath.Join(root, "BUILD.bazel"), 0o644)) })
 
 	_, err := installer.NewInstaller().Install(root, []string{"go"})
 
@@ -418,8 +418,9 @@ func TestInstall_WithoutCommon_OmitsCommonSection(t *testing.T) {
 
 func moduleDepNames(t *testing.T, root string) []string {
 	t.Helper()
-	var names []string
-	for _, match := range regexp.MustCompile(`bazel_dep\(name = "([^"]+)"`).FindAllStringSubmatch(readRaw(t, filepath.Join(root, installer.GavelModule)), -1) {
+	matches := regexp.MustCompile(`bazel_dep\(name = "([^"]+)"`).FindAllStringSubmatch(readRaw(t, filepath.Join(root, installer.GavelModule)), -1)
+	names := make([]string, 0, len(matches))
+	for _, match := range matches {
 		names = append(names, match[1])
 	}
 	return names

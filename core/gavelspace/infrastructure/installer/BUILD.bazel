@@ -13,7 +13,7 @@ go_library(
         "bazelrc.tmpl",
         "module.bazel.tmpl",
     ],
-    importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer",
+    importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/installer",
     visibility = ["//visibility:public"],
     deps = [
         "//core/gavelspace/application/loadgavelspace",
@@ -31,8 +31,8 @@ go_test(
     data = glob(["testdata/*"]) + [
         "//:MODULE.bazel",
     ],
-    embed = [":installer"],
     deps = [
+        ":installer",
         "//core/gavelspace/application/loadgavelspace",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

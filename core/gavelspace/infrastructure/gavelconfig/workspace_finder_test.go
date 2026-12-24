@@ -26,11 +26,11 @@ projects:
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-mono", declaration.Gavelspace.ID().String())
-	require.Len(t, declaration.Projects, 1)
-	assert.Equal(t, "api", declaration.Projects[0].Name())
-	assert.Equal(t, "//api/...", declaration.Projects[0].Pattern().String())
-	_, planned := declaration.Workspace.PlanOf(declaration.Projects[0].ID())
-	assert.True(t, planned)
+	projects := declaration.Projects.List()
+	require.Len(t, projects, 1)
+	assert.Equal(t, "api", projects[0].Name())
+	assert.Equal(t, "//api/...", projects[0].Pattern().String())
+	assert.Equal(t, "//api/...", projects[0].Plan().Scope().Pattern().String())
 }
 
 func TestWorkspaceFinderLoadFromConfigReturnsErrorForMissingFile(t *testing.T) {

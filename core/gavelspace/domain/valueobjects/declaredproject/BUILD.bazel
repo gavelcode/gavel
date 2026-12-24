@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "declaredproject",
+    srcs = [
+        "errors.go",
+        "gate_rule.go",
+        "project.go",
+        "projects.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "declaredproject_test",
+    srcs = [
+        "declaredproject_test.go",
+        "helpers_test.go",
+    ],
+    deps = [
+        ":declaredproject",
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

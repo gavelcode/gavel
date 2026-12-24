@@ -36,12 +36,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/installer"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
+	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
@@ -120,11 +123,12 @@ func main() {
 	)
 	inst := installer.NewInstaller()
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler, recordBaselineHandler, submit.WithLogger(logger))
-	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(),
+	projectRegistry := projectregistry.New(projectcreate.NewHandler(projectRepo))
+	loadWsHandler := loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), projectRegistry,
 		loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader()),
-		loadgavelspace.WithProjectSaver(projectRepo),
 		loadgavelspace.WithLogger(logger),
 	)
+	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
 	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner))
@@ -140,6 +144,7 @@ func main() {
 		SubmitHandler:       submitHandler,
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
+		RegisterDeclared:    registerDeclaredHandler,
 		Baselines:           baselineRepo,
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselineRepo),
 		SourceContext:       sourceContext,

@@ -23,6 +23,7 @@ go_library(
         "//core/casefile/userinterface/cli/trends",
         "//core/casefile/userinterface/cli/watch",
         "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/userinterface/cli/config",
         "//core/gavelspace/userinterface/cli/initgavel",
         "//core/gavelspace/userinterface/cli/projects",

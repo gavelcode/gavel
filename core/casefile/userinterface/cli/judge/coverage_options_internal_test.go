@@ -12,7 +12,6 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 )
 
@@ -29,14 +28,6 @@ for arg in "$@"; do
 done
 exit 0
 `
-
-type declarationFinder struct {
-	declaration loadgavelspace.Declaration
-}
-
-func (f declarationFinder) LoadFromConfig(string) (loadgavelspace.Declaration, error) {
-	return f.declaration, nil
-}
 
 func coverageRunsOf(t *testing.T, logPath string) [][]string {
 	t.Helper()
@@ -68,8 +59,7 @@ func judgeAgainstFakeBazel(t *testing.T, gavelYAML string, batched bool) [][]str
 
 	declaration, err := gavelconfig.NewWorkspaceFinder().LoadFromConfig(configPath)
 	require.NoError(t, err)
-	dependencies := newRunDeps(t, fakeFinder{gavelspace: declaration.Gavelspace, projects: declaration.Projects})
-	dependencies.loadWorkspace = loadgavelspace.NewHandler(declarationFinder{declaration: declaration})
+	dependencies := newRunDeps(t, fakeFinder{declaration: &declaration})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
 	bazel := collector.NewBatchRunner(collector.NewBazelRunner())

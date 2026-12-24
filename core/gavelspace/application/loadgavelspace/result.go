@@ -3,12 +3,13 @@ package loadgavelspace
 import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
 
 type Result struct {
-	View WorkspaceView
+	View     WorkspaceView
+	Declared []declaredproject.Project
 }
 
 type WorkspaceView struct {
@@ -74,7 +75,7 @@ type ArchDenyRuleView struct {
 	Deny   []string
 }
 
-func buildView(gavelspace gavelspaceagg.Gavelspace, declared workspace.Workspace, projects []projectagg.Project) WorkspaceView {
+func buildView(gavelspace gavelspaceagg.Gavelspace, declared workspace.Workspace, projects []declaredproject.Project, drafts []ProjectDraft) WorkspaceView {
 	view := WorkspaceView{
 		TenantID:       gavelspace.TenantID().String(),
 		GavelspaceName: gavelspace.ID().String(),
@@ -85,46 +86,28 @@ func buildView(gavelspace gavelspaceagg.Gavelspace, declared workspace.Workspace
 		view.ServerURL = server.URL()
 		view.ServerToken = server.Token()
 	}
-	for _, project := range projects {
-		view.Projects = append(view.Projects, projectView(project, declared, view.BazelConfigs))
+	for index, project := range projects {
+		view.Projects = append(view.Projects, projectView(project, drafts[index], view.BazelConfigs))
 	}
 	return view
 }
 
-func projectView(project projectagg.Project, declared workspace.Workspace, bazelConfigs []string) ProjectView {
-	langs := make([]string, 0, len(project.Languages()))
-	for _, l := range project.Languages() {
-		langs = append(langs, l.String())
-	}
-
-	var rules []GateRuleView
-	for _, rule := range project.GatePolicy().Rules() {
-		rules = append(rules, GateRuleView{
-			Subtype:     rule.Subtype(),
-			Strategy:    rule.Strategy(),
-			Thresholds:  rule.Thresholds(),
-			Forbidden:   rule.Forbidden(),
-			MinResolved: rule.MinResolved(),
-			MinDelta:    rule.MinDelta(),
-		})
-	}
-
-	plan, _ := declared.PlanOf(project.ID())
+func projectView(project declaredproject.Project, draft ProjectDraft, bazelConfigs []string) ProjectView {
+	plan := project.Plan()
 	excludes := make([]string, 0, len(plan.Scope().Excludes()))
 	for _, exclude := range plan.Scope().Excludes() {
 		excludes = append(excludes, exclude.String())
 	}
 
 	return ProjectView{
-		ID:              project.ID().String(),
-		Key:             project.Key(),
+		Key:             draft.Key,
 		Name:            project.Name(),
 		TargetPattern:   project.Pattern().String(),
 		ExcludePatterns: excludes,
-		DefaultBranch:   project.DefaultBranch(),
-		Languages:       langs,
+		DefaultBranch:   draft.DefaultBranch,
+		Languages:       draft.Languages,
 		ToolSelection:   plan.Selection(),
-		GateRules:       rules,
+		GateRules:       draft.GateRules,
 		BazelConfigs:    bazelConfigs,
 		Bridges:         bridgeViews(plan.Bridges()),
 		CoverageOptions: coverageOptionsView(plan.CoverageOptions()),

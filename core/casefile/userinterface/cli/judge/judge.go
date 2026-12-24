@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -49,6 +50,7 @@ func NewRunner(
 	submitHandler *submit.Handler,
 	collectEvHandler *collectevidence.Handler,
 	loadWsHandler *loadgavelspace.Handler,
+	registerDeclaredHandler *registerdeclared.Handler,
 	baselines preparebaseline.BaselineRepository,
 	resolveWorkspace WorkspaceResolver,
 	source SourceContext,
@@ -78,6 +80,7 @@ func NewRunner(
 		submitH:          submitHandler,
 		collectEvH:       collectEvHandler,
 		loadWorkspace:    loadWsHandler,
+		registerDeclared: registerDeclaredHandler,
 		baselines:        baselines,
 		resolveWorkspace: resolveWorkspace,
 		source:           source,
@@ -249,12 +252,20 @@ func setupWorkspace(ctx context.Context, writer io.Writer, opts *Options, deps d
 	if err != nil {
 		return "", loadgavelspace.WorkspaceView{}, err
 	}
-	wsResult, err := deps.loadWorkspace.Execute(ctx, q)
+	loaded, err := deps.loadWorkspace.Execute(ctx, q)
+	if err != nil {
+		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
+	}
+	cmd, err := registerdeclared.NewCommand(loaded)
+	if err != nil {
+		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
+	}
+	registered, err := deps.registerDeclared.Execute(ctx, cmd)
 	if err != nil {
 		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
 	}
 
-	view := wsResult.View
+	view := registered.View
 	if opts.Gavelspace == "" && view.GavelspaceName != "" {
 		opts.Gavelspace = view.GavelspaceName
 	}

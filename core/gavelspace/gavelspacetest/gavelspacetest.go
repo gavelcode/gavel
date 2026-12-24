@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
 
 func ID(tb testing.TB, value string) valueobjects.GavelspaceID {
@@ -13,4 +14,15 @@ func ID(tb testing.TB, value string) valueobjects.GavelspaceID {
 	id, err := valueobjects.NewGavelspaceID(value)
 	require.NoError(tb, err)
 	return id
+}
+
+func Projects(tb testing.TB, projects ...declaredproject.Project) declaredproject.Projects {
+	tb.Helper()
+	declared := declaredproject.Projects{}
+	for _, project := range projects {
+		var err error
+		declared, err = declared.Add(project)
+		require.NoError(tb, err)
+	}
+	return declared
 }

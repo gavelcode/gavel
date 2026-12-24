@@ -9,10 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -36,18 +35,28 @@ func locateGavelYaml(t *testing.T) string {
 	}
 }
 
-func TestParseGavelProjectYaml(t *testing.T) {
-	path := locateGavelYaml(t)
+func only(t *testing.T, config gavelconfig.WorkspaceConfig) declaredproject.Project {
+	t.Helper()
+	projects := config.Projects().List()
+	require.Len(t, projects, 1)
+	return projects[0]
+}
 
-	config, err := gavelconfig.ParseFile(path)
+func parseOne(t *testing.T, projectYAML string) declaredproject.Project {
+	t.Helper()
+	config, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n" + projectYAML))
+	require.NoError(t, err)
+	return only(t, config)
+}
+
+func TestParseGavelProjectYaml(t *testing.T) {
+	config, err := gavelconfig.ParseFile(locateGavelYaml(t))
 	require.NoError(t, err)
 
-	gs := config.Gavelspace()
-	assert.Equal(t, "gavel", gs.ID().String())
-
-	projects := config.Projects()
+	gavelspace := config.Gavelspace()
+	assert.Equal(t, "gavel", gavelspace.ID().String())
+	projects := config.Projects().List()
 	require.Len(t, projects, 5, "gavel-project's gavel.yaml must declare 5 projects: core, cli, server, web, tools")
-
 	expected := map[string]string{
 		"core":   "//core/...",
 		"cli":    "//apps/cli/...",
@@ -62,7 +71,7 @@ func TestParseGavelProjectYaml(t *testing.T) {
 	}
 }
 
-func TestParseShouldProduceGavelspaceWithProjects(t *testing.T) {
+func TestParseShouldDeclareTheProjectsInTheOrderOfTheFile(t *testing.T) {
 	data := []byte(`
 name: my-monorepo
 projects:
@@ -75,491 +84,211 @@ projects:
 `)
 
 	config, err := gavelconfig.Parse(data)
+
 	require.NoError(t, err)
-
-	gs := config.Gavelspace()
-	assert.Equal(t, "my-monorepo", gs.ID().String())
-	assert.Len(t, gs.Projects(), 2)
-	assert.Len(t, config.Projects(), 2)
-
-	backend := config.Projects()[0]
-	assert.Equal(t, "backend", backend.Name())
-	assert.Equal(t, "//backend/...", backend.Pattern().String())
-	assert.Len(t, backend.Languages(), 2)
-	assert.Equal(t, "java", backend.Languages()[0].String())
-	assert.Equal(t, "kotlin", backend.Languages()[1].String())
-	assert.Equal(t, map[string][]string{"java": {"pmd"}, "kotlin": {"spotbugs"}}, planOf(t, config, backend).Selection())
-
-	frontend := config.Projects()[1]
-	assert.Equal(t, "frontend", frontend.Name())
-	assert.Equal(t, "//web/...", frontend.Pattern().String())
-	assert.Len(t, frontend.Languages(), 1)
-	assert.Equal(t, "typescript", frontend.Languages()[0].String())
+	gavelspace := config.Gavelspace()
+	assert.Equal(t, "my-monorepo", gavelspace.ID().String())
+	assert.Empty(t, gavelspace.Projects(), "projects are given an identity only when they are registered")
+	projects := config.Projects().List()
+	require.Len(t, projects, 2)
+	assert.Equal(t, "backend", projects[0].Name())
+	assert.Equal(t, "//backend/...", projects[0].Pattern().String())
+	assert.Equal(t, []string{"java", "kotlin"}, projects[0].Languages())
+	assert.Equal(t, map[string][]string{"java": {"pmd"}, "kotlin": {"spotbugs"}}, projects[0].Plan().Selection())
+	assert.Equal(t, "frontend", projects[1].Name())
+	assert.Equal(t, []string{"typescript"}, projects[1].Languages())
 }
 
 func TestParseShouldKeepCommonToolsInTheSelectionButOutOfTheLanguages(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    tooling: {common: [nocomments], go: [golangci-lint]}
-`)
+	backend := parseOne(t, "    tooling: {common: [nocomments], go: [golangci-lint]}\n")
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	backend := config.Projects()[0]
-	require.Len(t, backend.Languages(), 1)
-	assert.Equal(t, "go", backend.Languages()[0].String())
-	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}}, planOf(t, config, backend).Selection())
+	assert.Equal(t, []string{"go"}, backend.Languages())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}, "go": {"golangci-lint"}}, backend.Plan().Selection())
 }
 
 func TestParseShouldKeepAProjectWithOnlyCommonToolsSelected(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    tooling: {common: [nocomments]}
-`)
+	backend := parseOne(t, "    tooling: {common: [nocomments]}\n")
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	backend := config.Projects()[0]
 	assert.Empty(t, backend.Languages())
-	assert.Equal(t, map[string][]string{"common": {"nocomments"}}, planOf(t, config, backend).Selection())
+	assert.Equal(t, map[string][]string{"common": {"nocomments"}}, backend.Plan().Selection())
 }
 
-func TestParseShouldRejectCommonWithNoTools(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    tooling: {common: []}
-`)
+func TestParseShouldKeepTheLanguagesAsDeclaredInAlphabeticalOrder(t *testing.T) {
+	backend := parseOne(t, "    tooling: {typescript: [eslint], Go: [golangci-lint], go: [archtest]}\n")
 
-	_, err := gavelconfig.Parse(data)
-
-	require.Error(t, err)
+	assert.Equal(t, []string{"Go", "go", "typescript"}, backend.Languages())
 }
 
-func TestParseShouldProduceProjectWithExcludePatterns(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    exclude:
-      - //backend/gen/...
-    tooling: {go: [golangci-lint]}
-`)
+func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
+	for _, tooling := range []string{"{common: []}", "{go: []}", "{go: }"} {
+		t.Run(tooling, func(t *testing.T) {
+			data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling: " + tooling + "\n")
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
+			_, err := gavelconfig.Parse(data)
 
-	backend := config.Projects()[0]
-	assert.Equal(t, []string{"//backend/gen/..."}, excludesOf(planOf(t, config, backend)))
-}
-
-func TestParseShouldRejectExcludeOutsideProjectScope(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    exclude:
-      - //web/...
-    tooling: {go: [golangci-lint]}
-`)
-
-	_, err := gavelconfig.Parse(data)
-
-	require.Error(t, err)
-}
-
-func TestParseShouldProduceQualityGateWithZeroTolerance(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings: {}
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCodeQuality.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyZeroTolerance, rule.Strategy())
-}
-
-func TestParseShouldProduceQualityGateWithCountBySeverity(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: 0
-        max_warning: 10
-        max_note: 50
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCodeQuality.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyCountBySeverity, rule.Strategy())
-}
-
-func TestParseShouldProduceQualityGateWithMinCoverage(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      coverage:
-        min: 80
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeCoverage.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyMinPercentage, rule.Strategy())
-}
-
-func TestParseShouldProduceQualityGateWithAllRules(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: 0
-      coverage:
-        min: 80
-      new_code_coverage:
-        min: 80
-      architecture_violations:
-        max: 0
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	assert.Len(t, qg.Rules(), 4)
-}
-
-func TestParseShouldProduceQualityGateWithMaxViolations(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      architecture_violations:
-        max: 0
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeArchitecture.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyMaxViolations, rule.Strategy())
-}
-
-func TestParseShouldProduceQualityGateWithForbiddenLicenseList(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      license:
-        forbidden:
-          - GPL-3.0
-          - AGPL-3.0
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeLicense.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyForbiddenList, rule.Strategy())
-	assert.ElementsMatch(t, []string{"GPL-3.0", "AGPL-3.0"}, rule.Forbidden())
-}
-
-func TestParseShouldRejectLicenseRuleWithEmptyForbiddenList(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      license:
-        forbidden: []
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err, "license rule with empty forbidden list must be rejected")
-}
-
-func TestParseShouldProduceFindingsRuleWithMinResolved(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: 0
-        min_resolved: 5
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	require.NotNil(t, rule.MinResolved())
-	assert.Equal(t, 5, *rule.MinResolved())
-}
-
-func TestParseShouldProduceViolationsRuleWithMinResolved(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      architecture_violations:
-        max: 0
-        min_resolved: 3
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	require.NotNil(t, rule.MinResolved())
-	assert.Equal(t, 3, *rule.MinResolved())
-}
-
-func TestParseShouldProduceCoverageRuleWithMinDelta(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      coverage:
-        min: 80
-        min_delta: 0
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	require.NotNil(t, rule.MinDelta())
-	assert.InDelta(t, 0.0, *rule.MinDelta(), 0.001)
-}
-
-func TestParseShouldRejectNegativeMinResolved(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: 0
-        min_resolved: -1
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
-}
-
-func TestParseShouldOmitDeltaFieldsWhenNotSpecified(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: 0
-      coverage:
-        min: 80
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 2)
-
-	for _, rule := range rules {
-		assert.Nil(t, rule.MinResolved(), "no min_resolved specified for %s", rule.Subtype())
-		assert.Nil(t, rule.MinDelta(), "no min_delta specified for %s", rule.Subtype())
+			require.Error(t, err)
+			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			assert.Contains(t, err.Error(), `projects[0] "backend": tooling: language`)
+			assert.Contains(t, err.Error(), "must list at least one tool")
+		})
 	}
 }
 
-func TestParseShouldRejectNegativeMaxViolations(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      architecture_violations:
-        max: -1
-`)
+func TestParseShouldProduceProjectWithExcludePatterns(t *testing.T) {
+	backend := parseOne(t, "    exclude:\n      - //backend/gen/...\n")
+
+	assert.Equal(t, []string{"//backend/gen/..."}, excludesOf(backend.Plan()))
+}
+
+func TestParseShouldRejectExcludeOutsideProjectScope(t *testing.T) {
+	data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    exclude:\n      - //web/...\n")
 
 	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
+
+	require.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
+	assert.Contains(t, err.Error(), `projects[0] "backend": exclude: `)
+}
+
+func TestParseShouldRejectAnExcludeThatIsNotABazelPattern(t *testing.T) {
+	data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    exclude: [nope]\n")
+
+	_, err := gavelconfig.Parse(data)
+
+	require.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
+	assert.Contains(t, err.Error(), `exclude "nope" is not a valid Bazel pattern`)
+}
+
+func TestParseShouldDeclareNoGateWhenThereIsNone(t *testing.T) {
+	assert.Empty(t, parseOne(t, "").Gate())
+}
+
+func TestParseShouldDeclareFindingsWithoutThresholds(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      findings: {}\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindFindings, rules[0].Kind())
+	assert.Nil(t, rules[0].MaxError())
+	assert.Nil(t, rules[0].MaxWarning())
+	assert.Nil(t, rules[0].MaxNote())
+	assert.Nil(t, rules[0].MinResolved())
+}
+
+func TestParseShouldDeclareFindingsThresholdsAndMinResolved(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      findings:\n        max_error: 0\n        max_warning: 10\n        max_note: 50\n        min_resolved: 5\n").Gate()
+
+	require.Len(t, rules, 1)
+	require.NotNil(t, rules[0].MaxError())
+	assert.Equal(t, 0, *rules[0].MaxError())
+	require.NotNil(t, rules[0].MaxWarning())
+	assert.Equal(t, 10, *rules[0].MaxWarning())
+	require.NotNil(t, rules[0].MaxNote())
+	assert.Equal(t, 50, *rules[0].MaxNote())
+	require.NotNil(t, rules[0].MinResolved())
+	assert.Equal(t, 5, *rules[0].MinResolved())
+}
+
+func TestParseShouldDeclareCoverageWithItsDelta(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      coverage:\n        min: 80\n        min_delta: 0\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindCoverage, rules[0].Kind())
+	assert.InDelta(t, 80.0, rules[0].Min(), 0)
+	require.NotNil(t, rules[0].MinDelta())
+	assert.InDelta(t, 0.0, *rules[0].MinDelta(), 0)
+}
+
+func TestParseShouldDeclareNewCodeCoverage(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      new_code_coverage:\n        min: 75\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindNewCodeCoverage, rules[0].Kind())
+	assert.InDelta(t, 75.0, rules[0].Min(), 0)
+}
+
+func TestParseShouldDeclareArchitectureViolations(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      architecture_violations:\n        max: 2\n        min_resolved: 3\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindArchitectureViolations, rules[0].Kind())
+	assert.Equal(t, 2, rules[0].Max())
+	require.NotNil(t, rules[0].MinResolved())
+	assert.Equal(t, 3, *rules[0].MinResolved())
+}
+
+func TestParseShouldDeclareTheForbiddenLicenses(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      license:\n        forbidden:\n          - GPL-3.0\n          - AGPL-3.0\n").Gate()
+
+	require.Len(t, rules, 1)
+	assert.Equal(t, declaredproject.KindLicense, rules[0].Kind())
+	assert.Equal(t, []string{"GPL-3.0", "AGPL-3.0"}, rules[0].Forbidden())
+}
+
+func TestParseShouldDeclareEveryRuleInTheOrderOfTheGate(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      license:\n        forbidden: [GPL-3.0]\n      architecture_violations:\n        max: 0\n      new_code_coverage:\n        min: 80\n      coverage:\n        min: 80\n      findings:\n        max_error: 0\n").Gate()
+
+	kinds := make([]declaredproject.GateKind, 0, len(rules))
+	for _, rule := range rules {
+		kinds = append(kinds, rule.Kind())
+	}
+	assert.Equal(t, []declaredproject.GateKind{
+		declaredproject.KindFindings,
+		declaredproject.KindCoverage,
+		declaredproject.KindNewCodeCoverage,
+		declaredproject.KindArchitectureViolations,
+		declaredproject.KindLicense,
+	}, kinds)
+}
+
+func TestParseShouldLeaveTheRulesOfTheGateToTheProjectContext(t *testing.T) {
+	rules := parseOne(t, "    quality_gate:\n      findings:\n        max_error: -1\n      coverage:\n        min: 150\n      license:\n        forbidden: []\n").Gate()
+
+	assert.Len(t, rules, 3)
 }
 
 func TestParseShouldProduceServerConfig(t *testing.T) {
 	data := []byte(`
 name: my-monorepo
+server:
+  url: https://gavel.example.com
+  token: secret
 projects:
   - name: backend
     pattern: //backend/...
-server:
-  url: https://gavel.example.com
-  token: gav_xxx
 `)
 
 	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
 
+	require.NoError(t, err)
 	assert.Equal(t, "https://gavel.example.com", config.Workspace().Server().URL())
-	assert.Equal(t, "gav_xxx", config.Workspace().Server().Token())
-	assert.True(t, config.Workspace().Server().IsConfigured())
+	assert.Equal(t, "secret", config.Workspace().Server().Token())
 }
 
 func TestParseShouldAcceptConfigWithoutServer(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-`)
+	config, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n"))
 
-	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
-
 	assert.False(t, config.Workspace().Server().IsConfigured())
 }
 
-func TestParseShouldAcceptConfigWithoutQualityGate(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	assert.Empty(t, qg.Rules())
-}
-
 func TestParseShouldRejectEmptyName(t *testing.T) {
-	data := []byte(`
-name: ""
-projects:
-  - name: backend
-    pattern: //backend/...
-`)
+	_, err := gavelconfig.Parse([]byte("name: \"\"\nprojects:\n  - name: backend\n    pattern: //backend/...\n"))
 
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "name")
 }
 
 func TestParseShouldRejectMissingProjects(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-`)
+	_, err := gavelconfig.Parse([]byte("name: my-monorepo\n"))
 
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one project")
 }
 
-func TestParseShouldRejectProjectWithEmptyName(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: ""
-    pattern: //backend/...
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
-}
-
 func TestParseShouldRejectProjectWithEmptyPattern(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: ""
-`)
+	_, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: \"\"\n"))
 
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `projects[0] "backend": pattern: `)
 }
 
 func TestParseShouldRejectDuplicatePatterns(t *testing.T) {
@@ -573,7 +302,10 @@ projects:
 `)
 
 	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
+
+	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
+	assert.Contains(t, err.Error(), `projects[1] "backend-copy"`)
 }
 
 func TestParseShouldRejectTwoProjectsWhoseNamesGiveTheSameKey(t *testing.T) {
@@ -594,121 +326,17 @@ projects:
 	assert.Contains(t, err.Error(), "back-end")
 }
 
-func TestParseShouldProduceQualityGateWithMinNewCodeCoverage(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      new_code_coverage:
-        min: 80
-`)
+func TestParseShouldLeaveTheNameOfAProjectToTheProjectContext(t *testing.T) {
+	config, err := gavelconfig.Parse([]byte("name: my-monorepo\nprojects:\n  - name: \"\"\n    pattern: //backend/...\n"))
 
-	config, err := gavelconfig.Parse(data)
 	require.NoError(t, err)
-
-	qg := config.Projects()[0].GatePolicy()
-	rules := qg.Rules()
-	require.Len(t, rules, 1)
-
-	rule := rules[0]
-	assert.Equal(t, evidence.SubtypeNewCodeCoverage.String(), rule.Subtype())
-	assert.Equal(t, gatepolicy.StrategyMinNewCodeCoverage, rule.Strategy())
-}
-
-func TestParseShouldRejectInvalidMinNewCodeCoverage(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      new_code_coverage:
-        min: 150
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
-}
-
-func TestParseShouldRejectInvalidMinCoverage(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      coverage:
-        min: 150
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
-}
-
-func TestParseShouldRejectNegativeMaxFindings(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      findings:
-        max_error: -1
-`)
-
-	_, err := gavelconfig.Parse(data)
-	assert.Error(t, err)
-}
-
-func TestParseShouldLinkProjectRefsToGavelspace(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-  - name: frontend
-    pattern: //web/...
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	gs := config.Gavelspace()
-	refs := gs.Projects()
-	require.Len(t, refs, 2)
-
-	assert.Equal(t, config.Projects()[0].ID(), refs[0].ID())
-	assert.Equal(t, "//backend/...", refs[0].TargetPattern())
-
-	assert.Equal(t, config.Projects()[1].ID(), refs[1].ID())
-	assert.Equal(t, "//web/...", refs[1].TargetPattern())
-}
-
-func coverageOptionsOf(t *testing.T, config gavelconfig.WorkspaceConfig) analysisplan.CoverageOptions {
-	t.Helper()
-	plan, found := config.Workspace().PlanOf(config.Projects()[0].ID())
-	require.True(t, found)
-	return plan.CoverageOptions()
+	assert.Equal(t, "", only(t, config).Name())
 }
 
 func TestParseShouldPutCoverageOptionsInThePlanOfTheProject(t *testing.T) {
-	data := []byte(`
-name: mono
-projects:
-  - name: backend
-    pattern: //backend/...
-    coverage_options:
-      test_size_filters: "small,medium,large"
-      test_tag_filters: "-integration,-manual"
-      instrumentation_filter: "//backend/..."
-`)
+	backend := parseOne(t, "    coverage_options:\n      test_size_filters: \"small,medium,large\"\n      test_tag_filters: \"-integration,-manual\"\n      instrumentation_filter: \"//backend/...\"\n")
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	opts := coverageOptionsOf(t, config)
+	opts := backend.Plan().CoverageOptions()
 	assert.Equal(t, "small,medium,large", opts.TestSizeFilters())
 	assert.Equal(t, "-integration,-manual", opts.TestTagFilters())
 	assert.Equal(t, "//backend/...", opts.InstrumentationFilter())
@@ -716,33 +344,12 @@ projects:
 }
 
 func TestParseShouldLeaveTheDefaultOptionsWhenNoneAreDeclared(t *testing.T) {
-	data := []byte(`
-name: mono
-projects:
-  - name: backend
-    pattern: //backend/...
-`)
-
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	assert.Equal(t, analysisplan.CoverageOptions{}, coverageOptionsOf(t, config))
+	assert.Equal(t, analysisplan.CoverageOptions{}, parseOne(t, "").Plan().CoverageOptions())
 }
 
 func TestParseShouldAcceptPartialCoverageOptions(t *testing.T) {
-	data := []byte(`
-name: mono
-projects:
-  - name: backend
-    pattern: //backend/...
-    coverage_options:
-      test_size_filters: "small"
-`)
+	opts := parseOne(t, "    coverage_options:\n      test_size_filters: \"small\"\n").Plan().CoverageOptions()
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	opts := coverageOptionsOf(t, config)
 	assert.Equal(t, "small", opts.TestSizeFilters())
 	assert.Equal(t, "", opts.TestTagFilters())
 	assert.Equal(t, "", opts.InstrumentationFilter())
@@ -781,7 +388,7 @@ func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.Error(t, err)
-			assert.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
 			assert.Contains(t, err.Error(), "findings_source was removed")
 			assert.Contains(t, err.Error(), "docs/configuration.md#bridges")
 		})
@@ -789,59 +396,21 @@ func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {
 }
 
 func TestParseShouldAcceptBazelConfig(t *testing.T) {
-	data := []byte(`
-name: mono
-bazel_config: [remote]
-projects:
-  - name: svc
-    pattern: //svc/...
-`)
-
-	config, err := gavelconfig.Parse(data)
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"remote"}, config.Workspace().BazelConfigs())
-}
-
-func TestParseShouldAcceptMultipleBazelConfigs(t *testing.T) {
-	data := []byte(`
-name: mono
-bazel_config: [remote, ci]
-projects:
-  - name: svc
-    pattern: //svc/...
-`)
-
-	config, err := gavelconfig.Parse(data)
+	config, err := gavelconfig.Parse([]byte("name: mono\nbazel_config: [remote, ci]\nprojects:\n  - name: svc\n    pattern: //svc/...\n"))
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"remote", "ci"}, config.Workspace().BazelConfigs())
 }
 
 func TestParseShouldDefaultBazelConfigToEmpty(t *testing.T) {
-	data := []byte(`
-name: mono
-projects:
-  - name: svc
-    pattern: //svc/...
-`)
-
-	config, err := gavelconfig.Parse(data)
+	config, err := gavelconfig.Parse([]byte("name: mono\nprojects:\n  - name: svc\n    pattern: //svc/...\n"))
 
 	require.NoError(t, err)
 	assert.Empty(t, config.Workspace().BazelConfigs())
 }
 
 func TestParseShouldRejectInvalidBazelConfigName(t *testing.T) {
-	data := []byte(`
-name: mono
-bazel_config: ["-bad"]
-projects:
-  - name: svc
-    pattern: //svc/...
-`)
-
-	_, err := gavelconfig.Parse(data)
+	_, err := gavelconfig.Parse([]byte("name: mono\nbazel_config: [\"-bad\"]\nprojects:\n  - name: svc\n    pattern: //svc/...\n"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel_config")
@@ -851,129 +420,64 @@ projects:
 func TestParseFileNonexistentPathReturnsReadConfigError(t *testing.T) {
 	_, err := gavelconfig.ParseFile("/nonexistent/path/gavel.yaml")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, gavelconfig.ErrReadConfig)
+	require.ErrorIs(t, err, gavelconfig.ErrReadConfig)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
 func TestParseInvalidYAMLReturnsParseConfigError(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte(`{invalid yaml`))
 	require.Error(t, err)
-	assert.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
-func TestParseDomainErrorsAreClassifiedAsParseConfig(t *testing.T) {
-	cases := []struct {
-		name string
-		data []byte
-	}{
-		{
-			name: "invalid gavelspace name",
-			data: []byte(`
-name: ""
-projects:
-  - name: backend
-    pattern: //backend/...
-`),
-		},
-		{
-			name: "invalid project pattern",
-			data: []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: ""
-`),
-		},
-		{
-			name: "invalid tooling language (empty)",
-			data: []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    tooling:
-      "  ": [golangci-lint]
-`),
-		},
-		{
-			name: "tooling language with no tools",
-			data: []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    tooling:
-      go: []
-`),
-		},
-		{
-			name: "invalid quality_gate license (empty forbidden list)",
-			data: []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-    quality_gate:
-      license:
-        forbidden: []
-`),
-		},
+func TestParseDeclarationErrorsAreClassifiedAsParseConfig(t *testing.T) {
+	cases := map[string]string{
+		"invalid gavelspace name":   "name: \"\"\nprojects:\n  - name: backend\n    pattern: //backend/...\n",
+		"invalid project pattern":   "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: \"\"\n",
+		"tooling language no tools": "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling:\n      go: []\n",
+		"repeated pattern":          "name: my-monorepo\nprojects:\n  - name: a\n    pattern: //a/...\n  - name: b\n    pattern: //a/...\n",
+		"repeated key":              "name: my-monorepo\nprojects:\n  - name: a b\n    pattern: //a/...\n  - name: a-b\n    pattern: //b/...\n",
 	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := gavelconfig.Parse([]byte(data))
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := gavelconfig.Parse(tc.data)
 			require.Error(t, err)
-			assert.ErrorIs(t, err, gavelconfig.ErrParseConfig,
-				"every error path out of Parse must wrap ErrParseConfig")
+			require.ErrorIs(t, err, gavelconfig.ErrParseConfig, "every error path out of Parse must wrap ErrParseConfig")
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}
 }
 
-func TestParseShouldMakeEveryProjectFollowTheConfiguredDefaultBranch(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-default_branch: develop
-projects:
-  - name: backend
-    pattern: //backend/...
-  - name: frontend
-    pattern: //web/...
-`)
+func TestParseShouldDeclareTheConfiguredDefaultBranchForEveryProject(t *testing.T) {
+	data := []byte("name: my-monorepo\ndefault_branch: develop\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: frontend\n    pattern: //web/...\n")
 
 	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
 
-	require.Len(t, config.Projects(), 2)
-	for _, project := range config.Projects() {
-		assert.Equal(t, "develop", project.DefaultBranch(), "default branch of %q", project.Name())
+	require.NoError(t, err)
+	require.Len(t, config.Projects().List(), 2)
+	for _, project := range config.Projects().List() {
+		branch, declared := project.DefaultBranch()
+		assert.True(t, declared, "default branch of %q", project.Name())
+		assert.Equal(t, "develop", branch)
 	}
 }
 
-func TestParseShouldKeepMainWhenNoDefaultBranchIsConfigured(t *testing.T) {
-	data := []byte(`
-name: my-monorepo
-projects:
-  - name: backend
-    pattern: //backend/...
-`)
+func TestParseShouldDeclareNoBranchWhenNoDefaultBranchIsConfigured(t *testing.T) {
+	_, declared := parseOne(t, "").DefaultBranch()
 
-	config, err := gavelconfig.Parse(data)
-	require.NoError(t, err)
-
-	assert.Equal(t, "main", config.Projects()[0].DefaultBranch())
+	assert.False(t, declared)
 }
 
-func TestParseShouldRejectABlankDefaultBranch(t *testing.T) {
+func TestParseShouldKeepABlankDefaultBranchAsDeclared(t *testing.T) {
 	for _, value := range []string{`""`, `"   "`} {
 		data := []byte("name: my-monorepo\ndefault_branch: " + value + "\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
 
-		_, err := gavelconfig.Parse(data)
+		config, err := gavelconfig.Parse(data)
 
-		require.ErrorIs(t, err, gavelconfig.ErrParseConfig, value)
-		assert.Contains(t, err.Error(), "default_branch: ")
-		assert.NotContains(t, err.Error(), "not found in type")
+		require.NoError(t, err, value)
+		_, declared := only(t, config).DefaultBranch()
+		assert.True(t, declared, value)
 	}
 }

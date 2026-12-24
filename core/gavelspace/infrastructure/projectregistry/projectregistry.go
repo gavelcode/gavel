@@ -1,0 +1,92 @@
+package projectregistry
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/project/application/create"
+)
+
+var (
+	_ loadgavelspace.ProjectRules      = (*Registry)(nil)
+	_ registerdeclared.ProjectRegistry = (*Registry)(nil)
+)
+
+type Registry struct {
+	create *create.Handler
+}
+
+func New(create *create.Handler) *Registry {
+	if create == nil {
+		panic("projectregistry: create handler must not be nil")
+	}
+	return &Registry{create: create}
+}
+
+func (r *Registry) Register(ctx context.Context, tenantID string, declared declaredproject.Project) (registerdeclared.Registered, error) {
+	cmd, err := commandOf(tenantID, declared)
+	if err != nil {
+		return registerdeclared.Registered{}, err
+	}
+	result, err := r.create.Execute(ctx, cmd)
+	if err != nil {
+		return registerdeclared.Registered{}, fmt.Errorf("create project: %w", err)
+	}
+	return registerdeclared.Registered{ID: result.ProjectID, Key: cmd.Key()}, nil
+}
+
+func (r *Registry) Preview(tenantID string, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	cmd, err := commandOf(tenantID, declared)
+	if err != nil {
+		return loadgavelspace.ProjectDraft{}, err
+	}
+	draft, err := create.Preview(cmd)
+	if err != nil {
+		return loadgavelspace.ProjectDraft{}, fmt.Errorf("preview project: %w", err)
+	}
+	return loadgavelspace.ProjectDraft{
+		Key:           draft.Key,
+		DefaultBranch: draft.DefaultBranch,
+		Languages:     draft.Languages,
+		GateRules:     gateRuleViews(draft.GateRules),
+	}, nil
+}
+
+func commandOf(tenantID string, declared declaredproject.Project) (create.Command, error) {
+	opts := []create.Option{
+		create.WithTargetPattern(declared.Pattern().String()),
+		create.WithGate(gateInputOf(declared.Gate())),
+	}
+	if branch, declaredBranch := declared.DefaultBranch(); declaredBranch {
+		opts = append(opts, create.WithDefaultBranch(branch))
+	}
+	if languages := declared.Languages(); len(languages) > 0 {
+		opts = append(opts, create.WithLanguages(languages))
+	}
+	cmd, err := create.NewCommand(tenantID, declared.Key(), declared.Name(), opts...)
+	if err != nil {
+		return create.Command{}, fmt.Errorf("describe project: %w", err)
+	}
+	return cmd, nil
+}
+
+func gateRuleViews(rules []create.GateRule) []loadgavelspace.GateRuleView {
+	if len(rules) == 0 {
+		return nil
+	}
+	views := make([]loadgavelspace.GateRuleView, 0, len(rules))
+	for _, rule := range rules {
+		views = append(views, loadgavelspace.GateRuleView{
+			Subtype:     rule.Subtype,
+			Strategy:    rule.Strategy,
+			Thresholds:  rule.Thresholds,
+			Forbidden:   rule.Forbidden,
+			MinResolved: rule.MinResolved,
+			MinDelta:    rule.MinDelta,
+		})
+	}
+	return views
+}

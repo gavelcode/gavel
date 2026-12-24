@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 )
 
 type WorkspaceResolver func() (string, error)
@@ -61,21 +62,21 @@ type denyDTO struct {
 	Deny   []string `json:"deny"`
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, summary BaselineSummary) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) *cobra.Command {
 	var configPath string
 	cmd := &cobra.Command{
 		Use:   "projects",
 		Short: "List configured projects with quality gates and baselines",
 		Long:  `Read gavel.yaml and baseline data, output project details as JSON.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, configPath, resolveWorkspace, handler, summary)
+			return run(cmd, configPath, resolveWorkspace, handler, register, summary)
 		},
 	}
 	cmd.Flags().StringVar(&configPath, "config", "", "Path to gavel.yaml")
 	return cmd
 }
 
-func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, summary BaselineSummary) error {
+func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceResolver, handler *loadgavelspace.Handler, register *registerdeclared.Handler, summary BaselineSummary) error {
 	workspace, err := resolveWorkspace()
 	if err != nil {
 		return err
@@ -86,12 +87,20 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	if err != nil {
 		return err
 	}
-	result, err := handler.Execute(context.Background(), q)
+	loaded, err := handler.Execute(cmd.Context(), q)
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	registration, err := registerdeclared.NewCommand(loaded)
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	registered, err := register.Execute(cmd.Context(), registration)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	view := result.View
+	view := registered.View
 	var projects []projectDTO
 	for _, proj := range view.Projects {
 		var rules []ruleDTO

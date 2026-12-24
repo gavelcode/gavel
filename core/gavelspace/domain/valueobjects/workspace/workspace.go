@@ -2,38 +2,28 @@ package workspace
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Workspace struct {
 	server       valueobjects.ServerConfig
 	bazelConfigs []string
 	architecture *archpolicy.Policy
-	plans        map[projectvo.ProjectID]analysisplan.Plan
 }
 
-func New(server valueobjects.ServerConfig, bazelConfigs []string, plans map[projectvo.ProjectID]analysisplan.Plan) (Workspace, error) {
+func New(server valueobjects.ServerConfig, bazelConfigs []string) (Workspace, error) {
 	for _, name := range bazelConfigs {
 		if err := validateBazelConfigName(name); err != nil {
 			return Workspace{}, err
 		}
 	}
-	for projectID := range plans {
-		if projectID.IsZero() {
-			return Workspace{}, fmt.Errorf("%w: a plan must belong to a project", ErrInvalidWorkspace)
-		}
-	}
 	return Workspace{
 		server:       server,
 		bazelConfigs: slices.Clone(bazelConfigs),
-		plans:        maps.Clone(plans),
 	}, nil
 }
 
@@ -48,11 +38,6 @@ func (w Workspace) BazelConfigs() []string {
 	copied := make([]string, len(w.bazelConfigs))
 	copy(copied, w.bazelConfigs)
 	return copied
-}
-
-func (w Workspace) PlanOf(projectID projectvo.ProjectID) (analysisplan.Plan, bool) {
-	plan, found := w.plans[projectID]
-	return plan, found
 }
 
 func (w Workspace) Architecture() (archpolicy.Policy, bool) {

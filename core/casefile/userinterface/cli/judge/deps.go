@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 )
 
 type SourceContext interface {
@@ -37,6 +38,7 @@ type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
 	loadWorkspace    *loadgavelspace.Handler
+	registerDeclared *registerdeclared.Handler
 	baselines        preparebaseline.BaselineRepository
 	resolveWorkspace WorkspaceResolver
 	source           SourceContext

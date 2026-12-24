@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,17 +15,14 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
-
-var testUUID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
 type fakeFinder struct {
 	declaration loadgavelspace.Declaration
@@ -47,37 +43,34 @@ func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	return gs
 }
 
-func newProject(t *testing.T, name, pattern string) projectagg.Project {
-	t.Helper()
-	p, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, name+"-key"), projecttest.Name(t, name), projecttest.TargetPattern(t, pattern), projecttest.Moment)
-	require.NoError(t, err)
-	return p
+type fakeRules struct {
+	gate map[string][]loadgavelspace.GateRuleView
 }
 
-func newProjectWithGate(t *testing.T, name, pattern string) projectagg.Project {
+func (f fakeRules) Preview(_ string, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	return loadgavelspace.ProjectDraft{Key: declared.Key(), DefaultBranch: "main", GateRules: f.gate[declared.Name()]}, nil
+}
+
+func newProject(t *testing.T, name, pattern string) declaredproject.Project {
 	t.Helper()
-	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
-		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 0),
-		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 0),
-		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 0))
+	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), nil)
 	require.NoError(t, err)
-	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
-	project, err := projectagg.ReconstituteProject(
-		projectvo.NewProjectID(testUUID),
-		tenant.LocalTenantID,
-		name+"-key", name, "main",
-		projecttest.TargetPattern(t, pattern), nil, gate, 1,
-	)
+	project, err := declaredproject.New(name, projecttest.TargetPattern(t, pattern), nil, nil, plan)
 	require.NoError(t, err)
 	return project
 }
 
+var codeQualityGate = map[string][]loadgavelspace.GateRuleView{
+	"core": {{Subtype: "code_quality", Strategy: "count_by_severity"}},
+}
+
 func TestConfigOutputsJSON(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	proj := newProjectWithGate(t, "core", "//core/...")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: []projectagg.Project{proj}}}
-	handler := loadgavelspace.NewHandler(finder)
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: gavelspacetest.Projects(t, proj)}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{gate: codeQualityGate})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -103,7 +96,7 @@ func TestConfigOutputsJSON(t *testing.T) {
 }
 
 func TestConfigWorkspaceResolverError(t *testing.T) {
-	handler := loadgavelspace.NewHandler(fakeFinder{})
+	handler := loadgavelspace.NewHandler(fakeFinder{}, fakeRules{})
 	cmd := config.NewCommand(workspaceFail, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -117,7 +110,7 @@ func TestConfigWorkspaceResolverError(t *testing.T) {
 
 func TestConfigHandlerError(t *testing.T) {
 	finder := fakeFinder{err: errors.New("bad config")}
-	handler := loadgavelspace.NewHandler(finder)
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -139,7 +132,7 @@ func TestConfigResolvesConfigPathFromGavelDir(t *testing.T) {
 
 	gs := newGavelspace(t, "test")
 	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs}}
-	handler := loadgavelspace.NewHandler(finder)
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	resolver := func() (string, error) { return dir, nil }
 	cmd := config.NewCommand(resolver, handler)
@@ -162,7 +155,7 @@ func TestConfigResolvesConfigPathFromRoot(t *testing.T) {
 
 	gs := newGavelspace(t, "test")
 	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs}}
-	handler := loadgavelspace.NewHandler(finder)
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	resolver := func() (string, error) { return dir, nil }
 	cmd := config.NewCommand(resolver, handler)
@@ -182,7 +175,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 	dir := t.TempDir()
 
 	finder := fakeFinder{err: errors.New("not found")}
-	handler := loadgavelspace.NewHandler(finder)
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	resolver := func() (string, error) { return dir, nil }
 	cmd := config.NewCommand(resolver, handler)
@@ -198,7 +191,7 @@ func TestConfigFallsBackToGavelDirPath(t *testing.T) {
 
 func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 	finder := fakeFinder{}
-	handler := loadgavelspace.NewHandler(finder)
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
@@ -218,11 +211,11 @@ func TestConfigOmitsEmptyGavelspaceAndServer(t *testing.T) {
 
 func TestConfigIncludesServerURL(t *testing.T) {
 	gs := newGavelspace(t, "myrepo")
-	declared, err := workspace.New(gavelspacevo.NewServerConfig("https://gavel.example.com", "tok"), nil, nil)
+	declared, err := workspace.New(gavelspacevo.NewServerConfig("https://gavel.example.com", "tok"), nil)
 	require.NoError(t, err)
 
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: []projectagg.Project{newProject(t, "core", "//core/...")}, Workspace: declared}}
-	handler := loadgavelspace.NewHandler(finder)
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{Gavelspace: gs, Projects: gavelspacetest.Projects(t, newProject(t, "core", "//core/...")), Workspace: declared}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{})
 
 	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer

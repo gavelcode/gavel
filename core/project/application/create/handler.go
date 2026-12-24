@@ -45,22 +45,22 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 func born(cmd Command) (aggregates.Project, error) {
 	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("tenant id: %w", err)
+		return aggregates.Project{}, fieldError(FieldTenantID, -1, err, fmt.Sprintf("tenant id: %s", err))
 	}
 
 	key, err := valueobjects.NewKey(cmd.Key())
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+		return aggregates.Project{}, refused(FieldKey, err)
 	}
 	name, err := valueobjects.NewName(cmd.Name())
 	if err != nil {
-		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+		return aggregates.Project{}, refused(FieldName, err)
 	}
 	targetPattern := valueobjects.WholeRepository()
 	if requested := cmd.TargetPattern(); requested != "" {
 		targetPattern, err = valueobjects.NewTargetPattern(requested)
 		if err != nil {
-			return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+			return aggregates.Project{}, refused(FieldTargetPattern, err)
 		}
 	}
 
@@ -68,7 +68,7 @@ func born(cmd Command) (aggregates.Project, error) {
 	if requested := cmd.DefaultBranch(); requested != "" {
 		branch, err := valueobjects.NewBranch(requested)
 		if err != nil {
-			return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+			return aggregates.Project{}, refused(FieldDefaultBranch, err)
 		}
 		opts = append(opts, aggregates.FollowingBranch(branch))
 	}
@@ -80,9 +80,13 @@ func born(cmd Command) (aggregates.Project, error) {
 
 	if languages := cmd.Languages(); len(languages) > 0 {
 		if _, err := project.AdoptLanguages(languages, now); err != nil {
-			return aggregates.Project{}, fmt.Errorf("adopt languages: %w", err)
+			return aggregates.Project{}, fieldError(FieldLanguages, -1, err, fmt.Sprintf("adopt languages: %s", err))
 		}
 	}
 	project.EnforceGate(cmd.Gate(), now)
 	return project, nil
+}
+
+func refused(field Field, err error) *FieldError {
+	return fieldError(field, -1, err, fmt.Sprintf("new project: %s", err))
 }

@@ -1,6 +1,7 @@
 package create
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -49,39 +50,52 @@ func WithTargetPattern(pattern string) Option {
 
 func NewCommand(tenantID, key, name string, opts ...Option) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
-		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
+		return Command{}, blank(FieldTenantID, "tenantID")
 	}
 	if strings.TrimSpace(key) == "" {
-		return Command{}, fmt.Errorf("%w: key must not be empty", ErrInvalidCommand)
+		return Command{}, blank(FieldKey, "key")
 	}
 	if strings.TrimSpace(name) == "" {
-		return Command{}, fmt.Errorf("%w: name must not be empty", ErrInvalidCommand)
+		return Command{}, blank(FieldName, "name")
 	}
 	cmd := Command{tenantID: tenantID, key: key, name: name}
 	for _, opt := range opts {
 		opt(&cmd)
 	}
 	if cmd.targetPatternSet && strings.TrimSpace(cmd.targetPattern) == "" {
-		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
+		return Command{}, blank(FieldTargetPattern, "targetPattern")
 	}
 	if cmd.defaultBranchSet && strings.TrimSpace(cmd.defaultBranch) == "" {
-		return Command{}, fmt.Errorf("%w: defaultBranch must not be empty", ErrInvalidCommand)
+		return Command{}, blank(FieldDefaultBranch, "defaultBranch")
 	}
 	for i, name := range cmd.languageNames {
 		parsed, err := language.NewLanguage(name)
 		if err != nil {
-			return Command{}, fmt.Errorf("%w: languages[%d]: %s", ErrInvalidCommand, i, err.Error())
+			return Command{}, fieldError(FieldLanguages, i, err, fmt.Sprintf("%s: languages[%d]: %s", ErrInvalidCommand, i, err))
 		}
 		cmd.languages = append(cmd.languages, parsed)
 	}
 	if cmd.gateInput != nil {
 		policy, err := cmd.gateInput.Policy()
 		if err != nil {
-			return Command{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
+			return Command{}, gateError(err)
 		}
 		cmd.gatePolicy = policy
 	}
 	return cmd, nil
+}
+
+func blank(field Field, label string) *FieldError {
+	return fieldError(field, -1, ErrBlank, fmt.Sprintf("%s: %s %s", ErrInvalidCommand, label, ErrBlank))
+}
+
+func gateError(err error) *FieldError {
+	message := fmt.Sprintf("%s: %s", ErrInvalidCommand, err)
+	var broken *gateinput.RuleError
+	if errors.As(err, &broken) {
+		return fieldError(FieldGate, broken.Index(), broken.Cause(), message)
+	}
+	return fieldError(FieldGate, -1, err, message)
 }
 
 func (c Command) TenantID() string      { return c.tenantID }

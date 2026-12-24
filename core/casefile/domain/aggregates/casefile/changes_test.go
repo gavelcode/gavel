@@ -99,7 +99,7 @@ func TestReconstituteReturnsTheChangesItIsGiven(t *testing.T) {
 	stored, err := changes.New([]string{"fp-new"}, 2, 1)
 	require.NoError(t, err)
 
-	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, &judged, &stored, false, 2)
+	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, &judged, &stored, false, 2)
 
 	require.NoError(t, err)
 	found, judgedWithChanges := caseF.Changes()
@@ -111,7 +111,7 @@ func TestReconstituteRefusesChangesOfARunThatIsNotJudged(t *testing.T) {
 	stored, err := changes.New(nil, 0, 0)
 	require.NoError(t, err)
 
-	_, err = casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, &stored, false, 2)
+	_, err = casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, &stored, false, 2)
 
 	require.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
@@ -121,7 +121,7 @@ func TestReconstituteRefusesChangesOfAnAbsoluteRun(t *testing.T) {
 	stored, err := changes.New(nil, 0, 0)
 	require.NoError(t, err)
 
-	_, err = casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, &judged, &stored, true, 2)
+	_, err = casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, &judged, &stored, true, 2)
 
 	require.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }

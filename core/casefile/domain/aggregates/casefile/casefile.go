@@ -74,7 +74,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -84,15 +84,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if projectID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
-	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
-	if err != nil {
-		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
-	}
-	branchVO, err := casefilevo.NewBranch(branch)
-	if err != nil {
-		return CaseFile{}, fmt.Errorf("branch: %w", err)
-	}
-	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
+	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
 		return CaseFile{}, err
 	}
 	if version < 1 {
@@ -108,8 +100,8 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		id:        caseFileID,
 		tenantID:  tenantID,
 		projectID: projectID,
-		commitSHA: commitSHAVO,
-		branch:    branchVO,
+		commitSHA: commitSHA,
+		branch:    branch,
 		startedAt: startedAt,
 		evidences: copyEvidences(evidences),
 		verdict:   verdict,

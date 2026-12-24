@@ -93,7 +93,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 		verdict.NewRuling(evidence.SubtypeCoverage, true, "85.3% coverage (min 80.0%)"),
 	}, startedAt)
 	require.NoError(t, err)
-	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
+	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), reconstituted))

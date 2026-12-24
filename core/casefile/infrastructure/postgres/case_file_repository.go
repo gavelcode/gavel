@@ -462,10 +462,18 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 		found = &loaded
 	}
 
+	commit, err := casefilevo.NewCommitSHA(commitSHA)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("stored commit sha of case file %s: %w", caseFileID, err)
+	}
+	branchName, err := casefilevo.NewBranch(branch)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("stored branch of case file %s: %w", caseFileID, err)
+	}
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
-	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, found, isFreshEval, version)
+	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, evidences, verdict, found, isFreshEval, version)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}

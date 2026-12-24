@@ -141,7 +141,7 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if stored, compared := toSave.Changes(); compared {
 		found = &stored
 	}
-	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA().String(), toSave.Branch().String(),
+	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
 		toSave.StartedAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)

@@ -40,6 +40,7 @@ go_test(
         "concurrent_use_cases_integration_test.go",
         "followed_branches_integration_test.go",
         "gate_rule_codec_internal_test.go",
+        "project_one_view_integration_test.go",
         "project_repository_integration_test.go",
         "project_search_finder_integration_test.go",
         "query_finder_integration_test.go",

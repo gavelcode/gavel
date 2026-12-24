@@ -121,10 +121,38 @@ func (r *Repository) replaceQualityGateRules(ctx context.Context, transaction *d
 }
 
 func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
+	var found aggregates.Project
+	err := readInOneView(ctx, r.db, "project "+projectID.String(), func(transaction *database.Tx) error {
+		var err error
+		found, err = reading{transaction: transaction}.project(ctx, tenantID, projectID)
+		return err
+	})
+	if err != nil {
+		return aggregates.Project{}, err
+	}
+	return found, nil
+}
+
+func readInOneView(ctx context.Context, db *database.DB, what string, read func(transaction *database.Tx) error) error {
+	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	transaction, err := db.BeginTx(ctx, oneView)
+	if err != nil {
+		return fmt.Errorf("begin read of %s: %w", what, err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+
+	return read(transaction)
+}
+
+type reading struct {
+	transaction *database.Tx
+}
+
+func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
 	var version int
-	err := r.db.QueryRowContext(ctx,
+	err := r.transaction.QueryRowContext(ctx,
 		"SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?",
 		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
 	if err != nil {
@@ -167,8 +195,8 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 	return project, nil
 }
 
-func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
-	rows, err := r.db.QueryContext(ctx, `
+func (r reading) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]language.Language, error) {
+	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT language FROM project_languages WHERE project_id = ?
 	`, projectID)
 	if err != nil {
@@ -191,8 +219,8 @@ func (r *Repository) loadLanguages(ctx context.Context, projectID uuid.UUID) ([]
 	return languages, rows.Err()
 }
 
-func (r *Repository) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatepolicy.Policy, error) {
-	rows, err := r.db.QueryContext(ctx, `
+func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatepolicy.Policy, error) {
+	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT subtype, strategy_type, strategy_params, min_resolved, min_delta
 		FROM project_quality_gate_rules
 		WHERE project_id = ? ORDER BY sort_order

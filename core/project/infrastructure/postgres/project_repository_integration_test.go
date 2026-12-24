@@ -297,7 +297,7 @@ func TestCoreProjectRepoFindByIDReturnsErrorOnCancelledContext(t *testing.T) {
 
 	_, err = repo.FindByID(cancelledCtx, testTenantID, project.ID())
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "query project")
+	assert.Contains(t, err.Error(), "begin read of project")
 }
 
 func TestCoreProjectRepoFindReturnsErrorOnCorruptedStrategyType(t *testing.T) {

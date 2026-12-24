@@ -211,6 +211,9 @@
   with `min_resolved` failed every judgement. A forbidden license list and a
   language list are trimmed and cleaned of blanks and repeats, and a gate
   without rules is no longer "adopted" with `201`.
+- **Fixed: a project is read as it was at one moment.** Reading a project while
+  another request saved it could mix its name with the languages or the gate
+  of the other version; the server could then judge with that mix.
 
 ### Web
 

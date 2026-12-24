@@ -612,7 +612,7 @@ commands:
           description: Validation results with pass/fail per check.
 
   watch:
-    package: core/casefile/userinterface/cli/watch
+    package: core/supporting/userinterface/cli/watch
     summary: Watch workspace and emit JSONL analysis events
     description: >
       Watches for file changes, determines affected Bazel targets, and runs

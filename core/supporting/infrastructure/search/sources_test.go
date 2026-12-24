@@ -17,7 +17,7 @@ import (
 	searchinfra "github.com/usegavel/gavel/core/supporting/infrastructure/search"
 )
 
-var testTenant = uuid.NewString()
+var testTenant = tenant.NewTenantID(uuid.New())
 
 type projectFinder struct {
 	matches  []searchprojects.Match
@@ -74,7 +74,7 @@ func TestProjectSourceShowsTheNameWithTheKeyAndLinksToTheProject(t *testing.T) {
 	assert.Equal(t, []search.SearchResult{
 		{Type: "project", ID: "p-1", Title: "Payments Service", Subtitle: "payments", URL: "/projects/payments"},
 	}, results)
-	assert.Equal(t, testTenant, finder.tenantID.String())
+	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, "Pay", finder.text)
 	assert.Equal(t, 4, finder.limit)
 }
@@ -93,7 +93,7 @@ func TestCaseFileSourceShowsTheShortCommitWithTheBranchAndTheOutcome(t *testing.
 		{Type: "casefile", ID: "c-1", Title: "abc123d", Subtitle: "main · pass", URL: "/casefiles/c-1"},
 		{Type: "casefile", ID: "c-2", Title: "abc", Subtitle: "dev · pending", URL: "/casefiles/c-2"},
 	}, results)
-	assert.Equal(t, testTenant, finder.tenantID.String())
+	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, 4, finder.limit)
 }
 
@@ -107,7 +107,7 @@ func TestFindingSourceShowsTheRuleWithTheLocationAndLinksToTheCaseFile(t *testin
 	assert.Equal(t, []search.SearchResult{
 		{Type: "finding", ID: "7", Title: "NP_NULL_DEREF", Subtitle: "src/Bar.java:25", URL: "/casefiles/c-1"},
 	}, results)
-	assert.Equal(t, testTenant, finder.tenantID.String())
+	assert.Equal(t, testTenant, finder.tenantID)
 }
 
 func TestSourcesFailWhenTheirContextFails(t *testing.T) {
@@ -123,12 +123,4 @@ func TestSourcesFailWhenTheirContextFails(t *testing.T) {
 			require.ErrorIs(t, err, cause)
 		})
 	}
-}
-
-func TestSourcesRejectATenantThatIsNotAnId(t *testing.T) {
-	source := searchinfra.NewProjectSource(searchprojects.NewHandler(&projectFinder{}))
-
-	_, err := source.Find(context.Background(), "not-a-tenant", "core", 3)
-
-	require.Error(t, err)
 }

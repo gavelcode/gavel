@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -24,6 +26,8 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
+	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
+	"github.com/usegavel/gavel/core/supporting/application/filefindings"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 )
 
@@ -291,11 +295,11 @@ func (s *searchStore) add(tenantID string, result searchquery.SearchResult) {
 	s.byTenant[tenantID] = append(s.byTenant[tenantID], result)
 }
 
-func (s *searchStore) Find(_ context.Context, tenantID, _ string, limit int) ([]searchquery.SearchResult, error) {
+func (s *searchStore) Find(_ context.Context, tenantID tenant.TenantID, _ string, limit int) ([]searchquery.SearchResult, error) {
 	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	results := s.byTenant[tenantID]
+	results := s.byTenant[tenantID.String()]
 	if limit > len(results) {
 		limit = len(results)
 	}
@@ -450,4 +454,16 @@ func (f *limitedTokenFinder) ListOfUser(ctx context.Context, userID user.UserID,
 		return nil, 0, fmt.Errorf("list the tokens of the user: %w", err)
 	}
 	return records, total, nil
+}
+
+type noFileCoverage struct{}
+
+func (noFileCoverage) Fetch(context.Context, tenant.TenantID, uuid.UUID, string) (*filecoverage.Coverage, error) {
+	return nil, nil
+}
+
+type noFileFindings struct{}
+
+func (noFileFindings) Fetch(context.Context, tenant.TenantID, uuid.UUID, string) ([]filefindings.Finding, error) {
+	return nil, nil
 }

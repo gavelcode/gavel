@@ -21,7 +21,6 @@ go_library(
         "//core/casefile/userinterface/cli/lint",
         "//core/casefile/userinterface/cli/report",
         "//core/casefile/userinterface/cli/trends",
-        "//core/casefile/userinterface/cli/watch",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/userinterface/cli/config",
@@ -29,6 +28,7 @@ go_library(
         "//core/gavelspace/userinterface/cli/projects",
         "//core/gavelspace/userinterface/cli/validate",
         "//core/supporting/application/analyzetarget",
+        "//core/supporting/userinterface/cli/watch",
         "@com_github_spf13_cobra//:cobra",
     ],
 )

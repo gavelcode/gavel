@@ -10,7 +10,7 @@ go_library(
         "flags.gen.go",
         "watch.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/watch",
+    importpath = "github.com/usegavel/gavel/core/supporting/userinterface/cli/watch",
     deps = [
         "//core/supporting/application/analyzetarget",
         "@com_github_fsnotify_fsnotify//:fsnotify",
@@ -22,6 +22,7 @@ go_test(
     name = "watch_test",
     srcs = [
         "events_test.go",
+        "export_test.go",
         "fakes_test.go",
         "filewatcher_test.go",
         "flags_test.go",

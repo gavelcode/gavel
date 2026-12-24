@@ -1,0 +1,27 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sourcefile",
+    srcs = [
+        "blobs.go",
+        "errors.go",
+        "path.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/supporting/application/sourcefile",
+    visibility = ["//visibility:public"],
+    deps = ["//core/shared/domain/failure"],
+)
+
+go_test(
+    name = "sourcefile_test",
+    srcs = [
+        "errors_test.go",
+        "path_test.go",
+    ],
+    deps = [
+        ":sourcefile",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

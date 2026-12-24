@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,7 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
 )
 
-const testTenant = "22222222-2222-2222-2222-222222222222"
+var testTenant = tenant.NewTenantID(uuid.New())
 
 type fakeFinder struct {
 	id  string

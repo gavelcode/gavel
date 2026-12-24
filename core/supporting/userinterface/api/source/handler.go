@@ -3,35 +3,22 @@ package source
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
-	"strings"
 
-	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
-	"github.com/usegavel/gavel/core/shared/application/apperr"
-	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
-	"github.com/usegavel/gavel/core/supporting/application/projectids"
+	"github.com/usegavel/gavel/core/supporting/application/filefindings"
+	"github.com/usegavel/gavel/core/supporting/application/getsource"
+	"github.com/usegavel/gavel/core/supporting/application/savesource"
+	"github.com/usegavel/gavel/core/supporting/application/sourcefile"
 )
 
-type Blobs interface {
-	Fetch(ctx context.Context, projectID, commitSHA, filePath string) ([]byte, string, error)
-	Save(ctx context.Context, projectID, commitSHA, filePath string, content []byte, contentType string) error
-}
-
-type FindingsByFileFetcher interface {
-	Execute(ctx context.Context, query findingsbyfile.Query) (findingsbyfile.Result, error)
-}
-
 type Deps struct {
-	Blobs        Blobs
-	ProjectIDs   projectids.ProjectIDs
-	FileCoverage filecoverage.Fetcher
-	Findings     FindingsByFileFetcher
+	GetSource  *getsource.Handler
+	SaveSource *savesource.Handler
 }
 
 type Handler struct {
@@ -39,6 +26,12 @@ type Handler struct {
 }
 
 func New(deps Deps) *Handler {
+	if deps.GetSource == nil {
+		panic("source: get source handler must not be nil")
+	}
+	if deps.SaveSource == nil {
+		panic("source: save source handler must not be nil")
+	}
 	return &Handler{deps: deps}
 }
 
@@ -50,29 +43,22 @@ func (h *Handler) UploadProjectSource(ctx context.Context, req gen.UploadProject
 	if req.Body == nil {
 		return gen.UploadProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("request body is required")}, nil
 	}
-	commit := strings.TrimSpace(req.Body.Commit)
-	if commit == "" {
-		return gen.UploadProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("commit is required")}, nil
+	files := make([]savesource.File, 0, len(req.Body.Files))
+	for _, file := range req.Body.Files {
+		files = append(files, savesource.File{Path: file.Path, Content: file.Content})
 	}
-	if len(req.Body.Files) == 0 {
-		return gen.UploadProjectSource204Response{}, nil
-	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
+	cmd, err := savesource.NewCommand(principal.TenantID, string(req.Key), req.Body.Commit, files)
 	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.UploadProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
+		if errors.Is(err, savesource.ErrCommitRequired) {
+			return gen.UploadProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(savesource.ErrCommitRequired.Error())}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("upload source command: %w", err)
 	}
-	for _, finding := range req.Body.Files {
-		path := strings.TrimSpace(finding.Path)
-		if path == "" || !isSafeSourcePath(path) {
-			continue
+	if err := h.deps.SaveSource.Execute(ctx, cmd); err != nil {
+		if errors.Is(err, sourcefile.ErrProjectNotFound) {
+			return gen.UploadProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound(sourcefile.ErrProjectNotFound.Error())}, nil
 		}
-		contentType := sourceContentType(path)
-		if err := h.deps.Blobs.Save(ctx, projectID, commit, path, []byte(finding.Content), contentType); err != nil {
-			return nil, err
-		}
+		return nil, fmt.Errorf("upload source: %w", err)
 	}
 	return gen.UploadProjectSource204Response{}, nil
 }
@@ -82,84 +68,59 @@ func (h *Handler) GetProjectSource(ctx context.Context, req gen.GetProjectSource
 	if !ok {
 		return gen.GetProjectSource401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
-	commit := req.Params.Commit
-	path := req.Params.Path
-	if strings.TrimSpace(commit) == "" || strings.TrimSpace(path) == "" {
-		return gen.GetProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("commit and path are required")}, nil
-	}
-	if !isSafeSourcePath(path) {
-		return gen.GetProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("path must be a relative repository path")}, nil
-	}
-	projectID, err := h.deps.ProjectIDs.IDOf(ctx, principal.TenantID, string(req.Key))
-	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("project not found")}, nil
-		}
-		return nil, err
-	}
-	content, contentType, err := h.deps.Blobs.Fetch(ctx, projectID, commit, path)
-	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound("source not found")}, nil
-		}
-		return nil, err
-	}
-
+	caseFileID := ""
 	if req.Params.Casefile != nil {
-		return h.sourceWithContext(ctx, principal.TenantID, content, req.Params.Casefile.String(), path)
+		caseFileID = req.Params.Casefile.String()
 	}
-
-	if contentType == "" {
-		contentType = sourceContentType(path)
+	query, err := getsource.NewQuery(principal.TenantID, string(req.Key), req.Params.Commit, req.Params.Path, caseFileID)
+	if err != nil {
+		switch {
+		case errors.Is(err, getsource.ErrCommitAndPathRequired):
+			return gen.GetProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(getsource.ErrCommitAndPathRequired.Error())}, nil
+		case errors.Is(err, sourcefile.ErrUnsafePath):
+			return gen.GetProjectSource400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(sourcefile.ErrUnsafePath.Error())}, nil
+		}
+		return nil, fmt.Errorf("get source query: %w", err)
+	}
+	view, err := h.deps.GetSource.Execute(ctx, query)
+	if err != nil {
+		switch {
+		case errors.Is(err, sourcefile.ErrProjectNotFound):
+			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound(sourcefile.ErrProjectNotFound.Error())}, nil
+		case errors.Is(err, sourcefile.ErrSourceNotFound):
+			return gen.GetProjectSource404JSONResponse{NotFoundJSONResponse: httpx.NotFound(sourcefile.ErrSourceNotFound.Error())}, nil
+		}
+		return nil, fmt.Errorf("get source: %w", err)
+	}
+	if view.WithContext {
+		return sourceWithContext(view), nil
 	}
 	return gen.GetProjectSource200AsteriskResponse{
-		Body:          io.NopCloser(bytes.NewReader(content)),
-		ContentType:   contentType,
-		ContentLength: int64(len(content)),
+		Body:          io.NopCloser(bytes.NewReader(view.Content)),
+		ContentType:   view.ContentType,
+		ContentLength: int64(len(view.Content)),
 	}, nil
 }
 
-func (h *Handler) sourceWithContext(ctx context.Context, tenantID string, content []byte, caseFileID, filePath string) (gen.GetProjectSourceResponseObject, error) {
-	resp := gen.GetProjectSource200JSONResponse{
-		Content: string(content),
-	}
-
-	if h.deps.FileCoverage != nil {
-		cov, err := h.deps.FileCoverage.Fetch(ctx, tenantID, caseFileID, filePath)
-		if err != nil {
-			return nil, err
-		}
-		if cov != nil {
-			resp.Coverage = &gen.FileCoverageData{
-				CoveredLines:   toInt32Slice(cov.Covered),
-				UncoveredLines: toInt32Slice(cov.Uncovered),
-			}
+func sourceWithContext(view getsource.View) gen.GetProjectSource200JSONResponse {
+	resp := gen.GetProjectSource200JSONResponse{Content: string(view.Content)}
+	if view.Coverage != nil {
+		resp.Coverage = &gen.FileCoverageData{
+			CoveredLines:   toInt32Slice(view.Coverage.Covered),
+			UncoveredLines: toInt32Slice(view.Coverage.Uncovered),
 		}
 	}
-
-	if h.deps.Findings != nil {
-		query, err := findingsbyfile.NewQuery(tenantID, caseFileID, filePath)
-		if err != nil {
-			return nil, fmt.Errorf("findings of file query: %w", err)
+	if len(view.Findings) > 0 {
+		findings := make([]gen.Finding, 0, len(view.Findings))
+		for _, violation := range view.Findings {
+			findings = append(findings, findingViewToGen(violation))
 		}
-		found, err := h.deps.Findings.Execute(ctx, query)
-		if err != nil {
-			return nil, fmt.Errorf("findings of file: %w", err)
-		}
-		views := found.Findings
-		if len(views) > 0 {
-			findings := make([]gen.Finding, 0, len(views))
-			for _, violation := range views {
-				findings = append(findings, findingViewToGen(violation))
-			}
-			resp.Findings = &findings
-		}
+		resp.Findings = &findings
 	}
-
-	return resp, nil
+	return resp
 }
 
-func findingViewToGen(violation findinglist.FindingView) gen.Finding {
+func findingViewToGen(violation filefindings.Finding) gen.Finding {
 	return gen.Finding{
 		Tool:        violation.Tool,
 		RuleId:      violation.RuleID,
@@ -182,26 +143,4 @@ func toInt32Slice(ints []int) []int32 {
 		out[i] = int32(violation)
 	}
 	return out
-}
-
-func isSafeSourcePath(p string) bool {
-	if p == "" {
-		return false
-	}
-	cleaned := filepath.ToSlash(filepath.Clean(p))
-	if strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "../") || cleaned == ".." {
-		return false
-	}
-	return true
-}
-
-func sourceContentType(p string) string {
-	switch strings.ToLower(filepath.Ext(p)) {
-	case ".json":
-		return "application/json; charset=utf-8"
-	case ".html", ".htm":
-		return "text/html; charset=utf-8"
-	default:
-		return "text/plain; charset=utf-8"
-	}
 }

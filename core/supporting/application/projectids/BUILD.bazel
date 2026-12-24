@@ -5,4 +5,5 @@ go_library(
     srcs = ["projectids.go"],
     importpath = "github.com/usegavel/gavel/core/supporting/application/projectids",
     visibility = ["//visibility:public"],
+    deps = ["//core/iam/domain/valueobjects/tenant"],
 )

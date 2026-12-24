@@ -44,6 +44,7 @@ go_library(
     deps = [
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/searchprojects",
         "//core/supporting/application/search",
     ],

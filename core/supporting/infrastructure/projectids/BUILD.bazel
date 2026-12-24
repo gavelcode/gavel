@@ -6,6 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/projectids",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/getid",
         "//core/supporting/application/projectids",
     ],
@@ -20,6 +21,7 @@ go_test(
         "//core/project/application/getid",
         "//core/project/domain/aggregates",
         "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

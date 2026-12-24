@@ -37,7 +37,7 @@ by tooling — LLM monitor modes, CI pipelines.`,
 	return cmd
 }
 
-func Run(ctx context.Context, stdout io.Writer, opts Options, handler *analyzetarget.Handler, resolver analyzetarget.TargetResolver) error {
+func Run(ctx context.Context, stdout io.Writer, opts Options, handler *analyzetarget.Handler, resolver analyzetarget.TargetResolver) (runErr error) {
 	if opts.Workspace == "" {
 		ws, err := detectWorkspace(ctx)
 		if err != nil {
@@ -49,23 +49,32 @@ func Run(ctx context.Context, stdout io.Writer, opts Options, handler *analyzeta
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
-	onChange := func(ctx context.Context, files []string) {
-		_ = emit.Changed(files)
+	onChange := func(ctx context.Context, files []string) error {
+		if err := emit.Changed(files); err != nil {
+			return err
+		}
 		targets, err := resolver.FindAffectedTargets(ctx, opts.Workspace, files, "")
 		if err != nil {
-			log.Warn("find affected targets", "err", err)
-			return
+			log.WarnContext(ctx, "find affected targets", "err", err)
+			targets = nil
 		}
 		if len(targets) == 0 {
-			return
+			return nil
 		}
-		_ = emit.Affected(targets)
+		if err := emit.Affected(targets); err != nil {
+			return err
+		}
 		for _, target := range targets {
-			if ctx.Err() != nil {
-				return
+			select {
+			case <-ctx.Done():
+				return nil
+			default:
 			}
-			analyzeAndEmit(ctx, handler, opts.Workspace, target, opts.Languages, emit)
+			if err := analyzeAndEmit(ctx, handler, opts.Workspace, target, opts.Languages, emit); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
 
 	watcher, err := NewFileWatcher(opts.Workspace, opts.Debounce, onChange, log)
@@ -73,32 +82,38 @@ func Run(ctx context.Context, stdout io.Writer, opts Options, handler *analyzeta
 		return err
 	}
 
-	watcher.onStart = func() {
-		_ = emit.Started(opts.Workspace, detectBazelVersion(ctx, opts.Workspace))
+	watcher.onStart = func() error {
+		return emit.Started(opts.Workspace, detectBazelVersion(ctx, opts.Workspace))
 	}
-	defer func() { _ = emit.Stopped("signal") }()
+	defer func() {
+		if err := emit.Stopped("signal"); err != nil && runErr == nil {
+			runErr = err
+		}
+	}()
 	return watcher.Run(ctx)
 }
 
-func analyzeAndEmit(ctx context.Context, handler *analyzetarget.Handler, workspace, target string, languages []string, emit *Emitter) {
-	_ = emit.AnalysisStarted(target)
+func analyzeAndEmit(ctx context.Context, handler *analyzetarget.Handler, workspace, target string, languages []string, emit *Emitter) error {
+	if err := emit.AnalysisStarted(target); err != nil {
+		return err
+	}
 
 	cmd, err := analyzetarget.NewCommand(workspace, target, languages)
 	if err != nil {
-		_ = emit.AnalysisFailed(target, fmt.Sprintf("invalid command: %v", err))
-		return
+		return emit.AnalysisFailed(target, fmt.Sprintf("invalid command: %v", err))
 	}
 
 	result, err := handler.Execute(ctx, cmd)
 	if err != nil {
-		_ = emit.AnalysisFailed(target, fmt.Sprintf("analysis failed: %v", err))
-		return
+		return emit.AnalysisFailed(target, fmt.Sprintf("analysis failed: %v", err))
 	}
 
 	for _, f := range result.Findings {
-		_ = emit.Finding(target, f.Tool, f.RuleID, f.Severity, f.FilePath, f.Line, f.Message, f.Fingerprint)
+		if err := emit.Finding(target, f.Tool, f.RuleID, f.Severity, f.FilePath, f.Line, f.Message, f.Fingerprint); err != nil {
+			return err
+		}
 	}
-	_ = emit.AnalysisDone(target, len(result.Findings), result.Duration)
+	return emit.AnalysisDone(target, len(result.Findings), result.Duration)
 }
 
 func detectWorkspace(ctx context.Context) (string, error) {
@@ -109,7 +124,7 @@ func detectWorkspace(ctx context.Context) (string, error) {
 	cmd := exec.CommandContext(ctx, "bazel", "info", "workspace")
 	cmd.Stdout = &stdout
 	if err := cmd.Run(); err != nil {
-		return "", err
+		return "", fmt.Errorf("detect bazel workspace: %w", err)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }

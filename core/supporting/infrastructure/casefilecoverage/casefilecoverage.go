@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
 )
 
@@ -21,8 +24,8 @@ func New(coverage *getfilecoverage.Handler) *Resolver {
 	return &Resolver{coverage: coverage}
 }
 
-func (r *Resolver) Fetch(ctx context.Context, tenantID, caseFileID, filePath string) (*filecoverage.Coverage, error) {
-	query, err := getfilecoverage.NewQuery(tenantID, caseFileID, filePath)
+func (r *Resolver) Fetch(ctx context.Context, tenantID tenant.TenantID, caseFileID uuid.UUID, filePath string) (*filecoverage.Coverage, error) {
+	query, err := getfilecoverage.NewQuery(tenantID.String(), caseFileID.String(), filePath)
 	if err != nil {
 		return nil, fmt.Errorf("file coverage query: %w", err)
 	}

@@ -5,16 +5,18 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
 )
 
-const (
-	tenantID   = "22222222-2222-2222-2222-222222222222"
-	caseFileID = "33333333-3333-3333-3333-333333333333"
+var (
+	tenantID   = tenant.NewTenantID(uuid.New())
+	caseFileID = uuid.New()
 )
 
 type fakeFinder struct {
@@ -37,7 +39,7 @@ func TestFetchAsksTheCaseFileApplicationWithTheTenant(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, []int{1, 2}, got.Covered)
 	assert.Equal(t, []int{3}, got.Uncovered)
-	assert.Equal(t, tenantID, finder.tenant)
+	assert.Equal(t, tenantID.String(), finder.tenant)
 }
 
 func TestFetchIsNilWhenTheCaseFileHasNoCoverageOfTheFile(t *testing.T) {

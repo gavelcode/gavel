@@ -3,11 +3,18 @@ package source_test
 import (
 	"context"
 
-	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
-	findingsbyfile "github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	"github.com/google/uuid"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 	"github.com/usegavel/gavel/core/supporting/application/filecoverage"
+	"github.com/usegavel/gavel/core/supporting/application/filefindings"
+	"github.com/usegavel/gavel/core/supporting/application/getsource"
+	"github.com/usegavel/gavel/core/supporting/application/projectids"
+	"github.com/usegavel/gavel/core/supporting/application/savesource"
+	"github.com/usegavel/gavel/core/supporting/application/sourcefile"
+	"github.com/usegavel/gavel/core/supporting/userinterface/api/source"
 )
 
 type fakeBlobs struct {
@@ -64,18 +71,18 @@ type fakeCoverageFetcher struct {
 	tenant string
 }
 
-func (f *fakeCoverageFetcher) Fetch(_ context.Context, tenantID, _, _ string) (*filecoverage.Coverage, error) {
-	f.tenant = tenantID
+func (f *fakeCoverageFetcher) Fetch(_ context.Context, tenantID tenant.TenantID, _ uuid.UUID, _ string) (*filecoverage.Coverage, error) {
+	f.tenant = tenantID.String()
 	return f.result, f.err
 }
 
 type fakeFindingFetcher struct {
-	items []findinglist.FindingView
+	items []filefindings.Finding
 	err   error
 }
 
-func (f *fakeFindingFetcher) Execute(_ context.Context, _ findingsbyfile.Query) (findingsbyfile.Result, error) {
-	return findingsbyfile.Result{Findings: f.items}, f.err
+func (f *fakeFindingFetcher) Fetch(_ context.Context, _ tenant.TenantID, _ uuid.UUID, _ string) ([]filefindings.Finding, error) {
+	return f.items, f.err
 }
 
 type fakeProjectIDs struct {
@@ -83,7 +90,7 @@ type fakeProjectIDs struct {
 	err error
 }
 
-func (f *fakeProjectIDs) IDOf(_ context.Context, _, _ string) (string, error) {
+func (f *fakeProjectIDs) IDOf(_ context.Context, _ tenant.TenantID, _ string) (string, error) {
 	return f.id, f.err
 }
 
@@ -99,4 +106,11 @@ const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {
 	return auth.WithPrincipal(context.Background(), &auth.Principal{TenantID: testTenant})
+}
+
+func newHandler(blobs sourcefile.Blobs, projects projectids.ProjectIDs, coverage filecoverage.Fetcher, findings filefindings.Fetcher) *source.Handler {
+	return source.New(source.Deps{
+		GetSource:  getsource.NewHandler(projects, blobs, coverage, findings),
+		SaveSource: savesource.NewHandler(projects, blobs),
+	})
 }

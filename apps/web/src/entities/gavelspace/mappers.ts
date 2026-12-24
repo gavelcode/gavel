@@ -1,9 +1,10 @@
 import type { components } from "@/shared/api/v1.gen";
-import type { GavelspaceSummary, GavelspaceDetail, ProjectRef } from "./model";
+import type { GavelspaceSummary, GavelspaceDetail, ProjectRef, FindingsDay } from "./model";
 
 export type ProjectRefDTO = components["schemas"]["GavelspaceProject"];
 export type GavelspaceSummaryDTO = components["schemas"]["Gavelspace"];
 export type GavelspaceDetailDTO = components["schemas"]["GavelspaceDetail"];
+export type FindingsHistoryDTO = components["schemas"]["FindingsHistory"];
 
 function toProjectRef(dto: ProjectRefDTO): ProjectRef {
   return {
@@ -29,4 +30,8 @@ export function toGavelspaceDetail(dto: GavelspaceDetailDTO): GavelspaceDetail {
     projects: dto.projects?.map(toProjectRef) ?? [],
     createdAt: dto.created_at,
   };
+}
+
+export function toFindingsDays(dto: FindingsHistoryDTO): FindingsDay[] {
+  return dto.items.map((item) => ({ day: item.day, count: item.total_findings }));
 }

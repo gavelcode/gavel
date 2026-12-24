@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
@@ -92,20 +93,113 @@ describe("OverviewTab — verdict of the gavelspace", () => {
   });
 });
 
+function historyOf(totals: number[]) {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  return {
+    items: totals.map((total, index) => {
+      const day = new Date(today);
+      day.setUTCDate(day.getUTCDate() - (totals.length - 1 - index));
+      return { day: day.toISOString().slice(0, 10), total_findings: total };
+    }),
+  };
+}
+
+function historyHandler(totals: number[], requests: URL[] = []) {
+  return http.get("/api/v1/findings/history", ({ request }) => {
+    requests.push(new URL(request.url));
+    return HttpResponse.json(historyOf(totals));
+  });
+}
+
 describe("OverviewTab — history", () => {
-  it("follows pages only until a run older than the first day of the series", async () => {
+  it("asks the server for the seven days of the gavelspace and draws what it answers", async () => {
     const requests: URL[] = [];
-    const items = [
-      ...Array.from({ length: 250 }, (_, i) => run(`cf-n${i}`, "p1", "pass", daysAgo(0))),
-      ...Array.from({ length: 200 }, (_, i) => run(`cf-x${i}`, "p1", "pass", daysAgo(40))),
-    ];
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      historyHandler([0, 0, 0, 0, 0, 0, 40], requests),
+    );
+    const { container } = renderOverview();
+
+    await screen.findByTestId("overview-verdict-pill");
+    await waitFor(() => expect(container.querySelector("polyline")).not.toBeNull());
+    expect(requests).toHaveLength(1);
+    expect(requests[0].searchParams.get("gavelspace")).toBe("acme-corp");
+    expect(requests[0].searchParams.get("days")).toBe("7");
+    const points = container.querySelector("polyline")?.getAttribute("points") ?? "";
+    expect(points.split(" ")).toHaveLength(7);
+    expect(points.split(" ")[0]).toBe("0.0,38.0");
+    expect(points.split(" ")[6]).toBe("200.0,2.0");
+  });
+
+  it("draws the value of the day and does not add the runs of the day", async () => {
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [
+        run("cf-a", "p1", "pass", daysAgo(0)),
+        run("cf-b", "p1", "pass", daysAgo(0)),
+        run("cf-c", "p1", "pass", daysAgo(0)),
+      ]),
+      historyHandler([100, 100, 100, 100, 100, 100, 100]),
+    );
+    const { container } = renderOverview();
+
+    await waitFor(() => expect(container.querySelector("polyline")).not.toBeNull());
+    const ys = (container.querySelector("polyline")?.getAttribute("points") ?? "")
+      .split(" ")
+      .map((point) => point.split(",")[1]);
+    expect(new Set(ys)).toEqual(new Set(["2.0"]));
+  });
+
+  it("asks only for the runs it shows and takes the last activity from the first one", async () => {
+    const requests: URL[] = [];
+    const items = Array.from({ length: 30 }, (_, i) => run(`cf-${i}`, "p1", "pass", daysAgo(i)));
     server.use(
       gavelspace([{ id: "p1", verdict: "pass" }]),
       pagedHandler("/api/v1/casefiles", items, { requests }),
+      historyHandler([1, 1, 1, 1, 1, 1, 1]),
     );
     renderOverview();
 
     await screen.findByTestId("overview-verdict-pill");
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].searchParams.get("limit")).toBe("5");
+    expect(requests[0].searchParams.get("gavelspace")).toBe("acme-corp");
+    expect(await screen.findAllByTestId("activity-feed-row")).toHaveLength(5);
+    expect(screen.getByTestId("overview-last-activity")).toHaveAttribute("title", items[0].created_at);
+  });
+
+  it("shows the rest of the page when the chart fails", async () => {
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      http.get("/api/v1/findings/history", () => HttpResponse.json({ error: "boom" }, { status: 500 })),
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId("overview-verdict-pill")).toHaveTextContent(/passed/i);
+    expect(await screen.findAllByTestId("activity-feed-row")).toHaveLength(1);
+    expect(screen.getByTestId("overview-last-activity")).toBeInTheDocument();
+    expect(await screen.findByText(/could not load the findings history/i)).toBeInTheDocument();
+    expect(screen.getAllByTestId("project-strip-card")).toHaveLength(1);
+  });
+
+  it("tries the chart again when asked", async () => {
+    let calls = 0;
+    server.use(
+      gavelspace([{ id: "p1", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "p1", "pass", daysAgo(0))]),
+      http.get("/api/v1/findings/history", () => {
+        calls += 1;
+        if (calls === 1) return HttpResponse.json({ error: "boom" }, { status: 500 });
+        return HttpResponse.json(historyOf([3, 3, 3, 3, 3, 3, 3]));
+      }),
+    );
+    const { container } = renderOverview();
+
+    await userEvent.click(await screen.findByRole("button", { name: /try again/i }));
+
+    await waitFor(() => expect(container.querySelector("polyline")).not.toBeNull());
   });
 });

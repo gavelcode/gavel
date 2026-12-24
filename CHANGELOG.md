@@ -177,6 +177,11 @@
   Coverage with a minimum and a minimum change showed "88.0% >= 0.0%", and a
   passing rule showed " >= ". Each condition now shows its own value, operator
   and limit. A run judged before this change shows its text without numbers.
+- **Fixed: the 7 days chart of a gavelspace draws the state of each day.** It
+  added the findings of every run of the day on every branch; three runs with
+  100 findings drew 300. It now draws the findings of the default branch at
+  the end of each day, and the page no longer downloads the case files of the
+  week to do it.
 
 ### CLI
 

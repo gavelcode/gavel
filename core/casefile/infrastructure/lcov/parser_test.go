@@ -9,169 +9,141 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 )
 
-func TestParseSingleLanguage(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "single_lang.lcov"))
-
-	require.NoError(t, err)
-	assert.Equal(t, 4, result.TotalLines)
-	assert.Equal(t, 3, result.CoveredLines)
-
-	require.Len(t, result.ByLanguage, 1)
-	lc := result.ByLanguage[0]
-	assert.Equal(t, "go", lc.Language().String())
-	assert.Equal(t, 4, lc.TotalLines())
-	assert.Equal(t, 3, lc.CoveredLines())
+func parseFixture(t *testing.T, name string) map[string]parsecoverage.File {
+	t.Helper()
+	return parseData(t, readFixture(t, name))
 }
 
-func TestParseMultipleLanguages(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "multi_lang.lcov"))
-
+func parseData(t *testing.T, data []byte) map[string]parsecoverage.File {
+	t.Helper()
+	parsed, err := lcov.NewParser().Parse(context.Background(), data)
 	require.NoError(t, err)
-	assert.Equal(t, 35, result.TotalLines)
-	assert.Equal(t, 28, result.CoveredLines)
-
-	languages := languageNames(result.ByLanguage)
-	assert.ElementsMatch(t, []string{"go", "java", "typescript"}, languages)
+	files := make(map[string]parsecoverage.File, len(parsed.Files))
+	for _, file := range parsed.Files {
+		files[file.Path] = file
+	}
+	return files
 }
 
-func TestParseUnknownExtensionFallsBackToOther(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "unknown_extension.lcov"))
+func TestParseReadsTheLinesOfEachFile(t *testing.T) {
+	files := parseFixture(t, "single_lang.lcov")
 
-	require.NoError(t, err)
-	require.Len(t, result.ByLanguage, 1)
-	assert.Equal(t, "other", result.ByLanguage[0].Language().String())
-	assert.Equal(t, 4, result.ByLanguage[0].TotalLines())
-	assert.Equal(t, 2, result.ByLanguage[0].CoveredLines())
+	require.Len(t, files, 2)
+	assert.Equal(t, map[int]int{1: 1, 2: 0, 3: 1}, files["src/foo.go"].Lines)
+	assert.Equal(t, map[int]int{1: 1}, files["src/bar.go"].Lines)
+}
+
+func TestParseKeepsTheSummaryOfAFileThatCameWithoutLines(t *testing.T) {
+	files := parseFixture(t, "multi_lang.lcov")
+
+	require.Len(t, files, 3)
+	assert.Empty(t, files["src/main.go"].Lines)
+	assert.Equal(t, 10, files["src/main.go"].TotalLines)
+	assert.Equal(t, 8, files["src/main.go"].CoveredLines)
+	assert.Equal(t, 20, files["src/App.java"].TotalLines)
+	assert.Equal(t, 15, files["src/App.java"].CoveredLines)
+	assert.Equal(t, 5, files["src/index.ts"].TotalLines)
+}
+
+func TestParseReportsAFileWithNothingAtAllAsWithoutLines(t *testing.T) {
+	files := parseData(t, []byte("SF:cmd/main.go\nend_of_record\nSF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nLF:0\nLH:0\nend_of_record\n"))
+
+	require.Len(t, files, 3)
+	assert.False(t, files["cmd/main.go"].HasLines())
+	assert.False(t, files["b.go"].HasLines())
+	assert.True(t, files["a.go"].HasLines())
 }
 
 func TestParseMalformedCountRejected(t *testing.T) {
-	parser := lcov.NewParser()
-	_, err := parser.Parse(context.Background(), readFixture(t, "malformed_count.lcov"))
+	_, err := lcov.NewParser().Parse(context.Background(), readFixture(t, "malformed_count.lcov"))
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, lcov.ErrInvalidLine)
 }
 
 func TestParseScannerError(t *testing.T) {
-	parser := lcov.NewParser()
 	longLine := make([]byte, 70000)
 	for i := range longLine {
 		longLine[i] = 'x'
 	}
 	data := append([]byte("SF:src/foo.go\n"), longLine...)
 
-	_, err := parser.Parse(context.Background(), data)
+	_, err := lcov.NewParser().Parse(context.Background(), data)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, lcov.ErrScanLCOV)
 }
 
-func TestParseCoveredExceedsTotalReturnsError(t *testing.T) {
-	parser := lcov.NewParser()
-	data := []byte("SF:src/foo.go\nLF:2\nLH:5\nend_of_record\n")
-
-	_, err := parser.Parse(context.Background(), data)
-
-	require.Error(t, err)
-}
-
 func TestParseMalformedHitCountRejected(t *testing.T) {
-	parser := lcov.NewParser()
 	data := []byte("SF:src/foo.go\nLF:10\nLH:not-a-number\nend_of_record\n")
 
-	_, err := parser.Parse(context.Background(), data)
+	_, err := lcov.NewParser().Parse(context.Background(), data)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, lcov.ErrInvalidLine)
 }
 
-func TestParseEmptyDataReturnsZero(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), nil)
+func TestParseMalformedLineRecordRejected(t *testing.T) {
+	_, err := lcov.NewParser().Parse(context.Background(), []byte("SF:a.go\nDA:x,1\n"))
 
-	require.NoError(t, err)
-	assert.Equal(t, 0, result.TotalLines)
-	assert.Equal(t, 0, result.CoveredLines)
-	assert.Empty(t, result.ByLanguage)
+	require.ErrorIs(t, err, lcov.ErrInvalidLine)
 }
 
-func TestParseAggregatesAcrossFilesSameLanguage(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "single_lang.lcov"))
+func TestParseEmptyDataHasNoFiles(t *testing.T) {
+	parsed, err := lcov.NewParser().Parse(context.Background(), nil)
 
 	require.NoError(t, err)
-	require.Len(t, result.ByLanguage, 1)
-	assert.Equal(t, 4, result.ByLanguage[0].TotalLines(), "two .go files should aggregate into a single language entry")
+	assert.Empty(t, parsed.Files)
 }
 
-func TestParseTotalsMatchSumOfLanguages(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "multi_lang.lcov"))
-	require.NoError(t, err)
+func TestParseWithoutSFRecordsCountsTheSummaryAsAFileWithoutAPath(t *testing.T) {
+	files := parseFixture(t, "no_sf_records.lcov")
 
-	var total, covered int
-	for _, lc := range result.ByLanguage {
-		total += lc.TotalLines()
-		covered += lc.CoveredLines()
-	}
-	assert.Equal(t, result.TotalLines, total)
-	assert.Equal(t, result.CoveredLines, covered)
+	require.Len(t, files, 1)
+	assert.Equal(t, 10, files[""].TotalLines)
+	assert.Equal(t, 5, files[""].CoveredLines)
 }
 
-func TestParsePopulatesByFile(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "single_lang.lcov"))
-
-	require.NoError(t, err)
-	require.NotEmpty(t, result.ByFile)
-
-	fileMap := make(map[string]struct{}, len(result.ByFile))
-	for _, fc := range result.ByFile {
-		fileMap[fc.FilePath] = struct{}{}
-		assert.NotEmpty(t, fc.Covered, "file %s should have covered lines", fc.FilePath)
-	}
-	assert.Contains(t, fileMap, "src/foo.go")
-	assert.Contains(t, fileMap, "src/bar.go")
-}
-
-func TestParseEmptyDataReturnsEmptyByFile(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), nil)
-
-	require.NoError(t, err)
-	assert.Empty(t, result.ByFile)
-}
-
-func TestParseWithoutSFRecordsCountsGlobally(t *testing.T) {
-	parser := lcov.NewParser()
-	result, err := parser.Parse(context.Background(), readFixture(t, "no_sf_records.lcov"))
-
-	require.NoError(t, err)
-	assert.Equal(t, 10, result.TotalLines)
-	assert.Equal(t, 5, result.CoveredLines)
-	assert.Empty(t, result.ByLanguage, "without SF, no language entries are created")
-}
-
-func TestParseDuplicateFileDeduplicatesTotals(t *testing.T) {
-	parser := lcov.NewParser()
+func TestParseMergesTheRecordsOfAFileKeepingTheBestHits(t *testing.T) {
 	data := []byte(
 		"SF:shared.go\nDA:1,10\nDA:2,5\nDA:3,0\nLF:3\nLH:2\nend_of_record\n" +
 			"SF:shared.go\nDA:1,0\nDA:2,8\nDA:3,0\nLF:3\nLH:1\nend_of_record\n" +
 			"SF:unique.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n",
 	)
 
-	result, err := parser.Parse(context.Background(), data)
+	files := parseData(t, data)
+
+	require.Len(t, files, 2)
+	assert.Equal(t, map[int]int{1: 10, 2: 8, 3: 0}, files["shared.go"].Lines)
+	assert.Equal(t, map[int]int{1: 1}, files["unique.go"].Lines)
+}
+
+func TestParseTakesTheSummaryOfTheFirstRecordOfAFileOnly(t *testing.T) {
+	data := []byte("SF:s.go\nLF:4\nLH:1\nend_of_record\nSF:s.go\nLF:4\nLH:3\nend_of_record\n")
+
+	files := parseData(t, data)
+
+	assert.Equal(t, 4, files["s.go"].TotalLines)
+	assert.Equal(t, 1, files["s.go"].CoveredLines)
+}
+
+func TestParseIgnoresTheSummaryOfAFileThatHasLines(t *testing.T) {
+	files := parseData(t, []byte("SF:a.go\nLF:9\nLH:9\nend_of_record\nSF:a.go\nDA:1,1\nend_of_record\n"))
+
+	assert.Equal(t, map[int]int{1: 1}, files["a.go"].Lines)
+}
+
+func TestParseListsTheFilesInPathOrder(t *testing.T) {
+	parsed, err := lcov.NewParser().Parse(context.Background(), []byte("SF:b.go\nDA:1,1\nend_of_record\nSF:a.go\nDA:1,1\nend_of_record\n"))
 
 	require.NoError(t, err)
-	assert.Equal(t, 4, result.TotalLines, "shared.go (3 lines) + unique.go (1 line), deduplicated")
-	assert.Equal(t, 3, result.CoveredLines, "shared.go lines 1+2 covered (max merge), unique.go line 1 covered")
+	require.Len(t, parsed.Files, 2)
+	assert.Equal(t, "a.go", parsed.Files[0].Path)
+	assert.Equal(t, "b.go", parsed.Files[1].Path)
 }
 
 func readFixture(t *testing.T, name string) []byte {
@@ -179,12 +151,4 @@ func readFixture(t *testing.T, name string) []byte {
 	data, err := os.ReadFile(filepath.Join("testdata", name))
 	require.NoError(t, err)
 	return data
-}
-
-func languageNames(coverages []coverage.LanguageStats) []string {
-	out := make([]string, 0, len(coverages))
-	for _, lc := range coverages {
-		out = append(out, lc.Language().String())
-	}
-	return out
 }

@@ -33,6 +33,22 @@ func batchCoverageOptions() collectevidence.CoverageOptions {
 	return collectevidence.CoverageOptions{TestSizeFilters: "small,large", TestTagFilters: "-slow", InstrumentationFilter: "//app/..."}
 }
 
+func TestExecute_TheAnnouncedPlanCarriesTheFilterThatTheCoverageRunWillUse(t *testing.T) {
+	batcher := &recordingBatcher{}
+	handler := collectevidence.NewHandler(
+		&eventFindings{batcher: batcher}, &fakeCoverageCollector{}, &fakeArchCollector{},
+		nil, nil, nil, collectevidence.WithBatcher(batcher))
+	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, false,
+		collectevidence.WithExcludePatterns([]string{"//app/gen/..."}))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	require.Len(t, batcher.plans, 1)
+	assert.Equal(t, `^//app[/:],-^//app/gen[/:]`, batcher.plans[0].Coverage.InstrumentationFilter)
+}
+
 func batchCommand(t *testing.T, quick bool) collectevidence.Command {
 	t.Helper()
 	cmd, err := collectevidence.NewCommand("/ws", "//app/...", "app", "main", nil, quick,

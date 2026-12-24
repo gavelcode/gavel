@@ -1,13 +1,16 @@
 package parsecoverage
 
-import (
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
-)
-
 type Parsed struct {
+	Files []File
+}
+
+type File struct {
+	Path         string
+	Lines        map[int]int
 	TotalLines   int
 	CoveredLines int
-	ByLanguage   []coverage.LanguageStats
-	ByFile       []evidencedto.FileCoverage
+}
+
+func (f File) HasLines() bool {
+	return len(f.Lines) > 0 || f.TotalLines > 0
 }

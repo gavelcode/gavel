@@ -113,16 +113,16 @@ func TestRun_TheCoverageOptionsOfGavelYamlReachTheBazelCoverageRun(t *testing.T)
 	}
 }
 
-func TestRun_WithoutCoverageOptionsBazelGetsTheDefaultTestSizes(t *testing.T) {
+func TestRun_WithoutAnInstrumentationFilterBazelMeasuresWhatTheProjectAnalyses(t *testing.T) {
 	for name, batched := range map[string]bool{"batched": true, "direct": false} {
 		t.Run(name, func(t *testing.T) {
 			runs := judgeAgainstFakeBazel(t, noOptionsYAML, batched)
 
 			require.Len(t, runs, 1)
 			assert.Contains(t, runs[0], "--test_size_filters=small,medium")
+			assert.Contains(t, runs[0], "--instrumentation_filter=^//apps/web[/:]")
 			for _, arg := range runs[0] {
 				assert.NotContains(t, arg, "test_tag_filters")
-				assert.NotContains(t, arg, "instrumentation_filter")
 			}
 		})
 	}

@@ -30,6 +30,45 @@ func Of(patterns, excludes []string, opts ...Option) Scope {
 	return scope
 }
 
+func (scope Scope) InstrumentationFilter() string {
+	if scope.instrumentationFilter != "" {
+		return scope.instrumentationFilter
+	}
+	var expressions []string
+	for _, pattern := range scope.patterns {
+		if expression := labelExpression(pattern, false); expression != "" {
+			expressions = append(expressions, expression)
+		}
+	}
+	for _, exclude := range scope.excludes {
+		if expression := labelExpression(exclude, true); expression != "" {
+			expressions = append(expressions, "-"+expression)
+		}
+	}
+	return strings.Join(expressions, ",")
+}
+
+func labelExpression(pattern string, exactTargets bool) string {
+	if pattern == "" {
+		return ""
+	}
+	if strings.HasSuffix(pattern, "...") {
+		prefix := strings.TrimSuffix(pattern, "...")
+		if strings.HasSuffix(prefix, "//") {
+			return "^" + regexp.QuoteMeta(prefix)
+		}
+		return "^" + regexp.QuoteMeta(strings.TrimSuffix(prefix, "/")) + "[/:]"
+	}
+	pkg, name := pattern, ""
+	if index := strings.LastIndex(pattern, ":"); index >= 0 {
+		pkg, name = pattern[:index], pattern[index+1:]
+	}
+	if exactTargets && name != "" && name != "all" && name != "*" {
+		return "^" + regexp.QuoteMeta(pkg+":"+name) + "$"
+	}
+	return "^" + regexp.QuoteMeta(pkg) + ":"
+}
+
 func (scope Scope) Narrow(targets []string) []string {
 	var narrowed []string
 	for _, target := range targets {

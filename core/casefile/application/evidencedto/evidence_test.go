@@ -51,6 +51,23 @@ func TestCoverageEvidenceRoundTrip(t *testing.T) {
 	assert.Equal(t, 100, cc.TotalLines())
 }
 
+func TestCoverageEvidenceKeepsTheFilesWithoutAnyTestOnTheRoundTrip(t *testing.T) {
+	content, err := coverage.NewContent(10, 4, nil, coverage.Untested("b.go", "a.go"))
+	require.NoError(t, err)
+	original, err := evidence.NewEvidence(evidence.SubtypeCoverage, "bazel", content, time.Now().UTC())
+	require.NoError(t, err)
+
+	dto := evidencedto.EvidenceFromDomain(original)
+	require.NotNil(t, dto.Coverage)
+	assert.Equal(t, []string{"a.go", "b.go"}, dto.Coverage.UntestedFiles)
+
+	back, err := evidencedto.EvidenceToDomain(dto)
+	require.NoError(t, err)
+	cc, ok := back.Content().(coverage.Content)
+	require.True(t, ok)
+	assert.Equal(t, []string{"a.go", "b.go"}, cc.UntestedFiles())
+}
+
 func TestLicenseEvidenceRoundTrip(t *testing.T) {
 	original := buildLicenseEvidence(t)
 

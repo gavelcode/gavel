@@ -141,3 +141,43 @@ func TestHasFileOfAnyOfTheScopedTargets(t *testing.T) {
 	assert.True(t, scope.HasFile("core/app/app.go", nil))
 	assert.False(t, scope.HasFile("core/other/other.go", nil))
 }
+
+func TestInstrumentationFilterIsMadeFromWhatTheScopeAnalyses(t *testing.T) {
+	cases := []struct {
+		name     string
+		patterns []string
+		excludes []string
+		want     string
+	}{
+		{"a tree", []string{"//apps/server/..."}, nil, `^//apps/server[/:]`},
+		{"the whole workspace", []string{"//..."}, nil, `^//`},
+		{"a package", []string{"//apps/cli/cmd/gavel"}, nil, `^//apps/cli/cmd/gavel:`},
+		{"a target", []string{"//apps/cli/cmd/gavel:gavel"}, nil, `^//apps/cli/cmd/gavel:`},
+		{"all the targets of a package", []string{"//apps/cli:all"}, nil, `^//apps/cli:`},
+		{"a tree with an excluded tree", []string{"//core/..."}, []string{"//core/platform/gen/..."}, `^//core[/:],-^//core/platform/gen[/:]`},
+		{"an excluded target", []string{"//core/..."}, []string{"//core/x:y"}, `^//core[/:],-^//core/x:y$`},
+		{"several targets of a scoped run", []string{"//a/b:c", "//d/..."}, nil, `^//a/b:,^//d[/:]`},
+		{"names that are not plain text", []string{"//a.b/c+d/..."}, nil, `^//a\.b/c\+d[/:]`},
+		{"an external repository", []string{"@dep//x/..."}, nil, `^@dep//x[/:]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, targetscope.Of(tc.patterns, tc.excludes).InstrumentationFilter())
+		})
+	}
+}
+
+func TestInstrumentationFilterOfTheConfigurationBeatsTheDerivedOne(t *testing.T) {
+	scope := targetscope.New("//core/...", nil, targetscope.WithInstrumentationFilter(`^//core/casefile[/:]`))
+
+	assert.Equal(t, `^//core/casefile[/:]`, scope.InstrumentationFilter())
+}
+
+func TestDerivedInstrumentationFilterKeepsWhatHasFileKeeps(t *testing.T) {
+	scope := targetscope.New("//core/...", []string{"//core/gen/..."})
+	derived := targetscope.New("//core/...", []string{"//core/gen/..."}, targetscope.WithInstrumentationFilter(scope.InstrumentationFilter()))
+
+	assert.True(t, derived.HasFile("core/casefile/a.go", nil))
+	assert.False(t, derived.HasFile("core/gen/a.go", nil))
+	assert.False(t, derived.HasFile("apps/cli/a.go", nil))
+}

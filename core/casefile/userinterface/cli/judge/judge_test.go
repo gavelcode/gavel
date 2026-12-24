@@ -168,6 +168,12 @@ var _ SourceContext = stubSourceContext{}
 var _ parsefind.Parser = stubFindingsParser{}
 var _ parsecov.Parser = stubCoverageParser{}
 
+type stubSourceCode struct{}
+
+func (stubSourceCode) LanguageOf(string) string               { return "" }
+func (stubSourceCode) CountsAsSource(string, string) bool     { return true }
+func (stubSourceCode) ExecutableLinesOf(string, string) []int { return nil }
+
 func stubWorkspaceResolver() (string, error) { return "/tmp/workspace", nil }
 
 var _ StructureVerifier = stubStructureVerifier{}
@@ -442,7 +448,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	coverageParser := stubCoverageParser{}
 
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": findingsParser})
-	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": coverageParser}, stubSourceCode{})
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
@@ -1003,7 +1009,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": stubFindingsParser{}})
-	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}})
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
@@ -1713,7 +1719,7 @@ func testFindingsHandler() *parsefind.Handler {
 }
 
 func testCoverageHandler() *parsecov.Handler {
-	return parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}})
+	return parsecov.NewHandler(map[string]parsecov.Parser{"lcov": stubCoverageParser{}}, stubSourceCode{})
 }
 
 func TestEmitResults_SaysWhichServerJudgedTheRun(t *testing.T) {

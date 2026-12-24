@@ -8,10 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/parsecoverage"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 )
 
 type Parser struct{}
@@ -26,149 +23,100 @@ func (p *Parser) ParsePerLine(data []byte) (map[string]map[int]int, error) {
 	return ParsePerLine(data)
 }
 
+type fileRecords struct {
+	lines         map[int]int
+	total         int
+	covered       int
+	summaryRecord int
+}
+
 func (p *Parser) Parse(_ context.Context, data []byte) (parsecoverage.Parsed, error) {
 	if len(data) == 0 {
 		return parsecoverage.Parsed{}, nil
 	}
 
-	perLine, err := ParsePerLine(data)
-	if err != nil {
-		return parsecoverage.Parsed{}, err
-	}
-
-	totalLines, coveredLines, langAccum, langOrder := tallyFromPerLine(perLine)
-
-	suppTotal, suppCovered, suppLangs, suppOrder, err := supplementFromLFLH(data, perLine)
-	if err != nil {
-		return parsecoverage.Parsed{}, err
-	}
-	totalLines += suppTotal
-	coveredLines += suppCovered
-	mergeLangAccum(langAccum, &langOrder, suppLangs, suppOrder)
-
-	byLanguage, err := buildLanguageStats(langAccum, langOrder)
-	if err != nil {
-		return parsecoverage.Parsed{}, err
-	}
-
-	return parsecoverage.Parsed{
-		TotalLines:   totalLines,
-		CoveredLines: coveredLines,
-		ByLanguage:   byLanguage,
-		ByFile:       evidencedto.FileCoverageFromPerLine(perLine),
-	}, nil
-}
-
-func tallyFromPerLine(perLine map[string]map[int]int) (int, int, map[string]*langTotals, []string) {
-	accum := make(map[string]*langTotals)
-	var order []string
-	var totalLines, coveredLines int
-
-	for filePath, lines := range perLine {
-		lang := languageFromPath(filePath)
-		if _, exists := accum[lang]; !exists {
-			accum[lang] = &langTotals{}
-			order = append(order, lang)
-		}
-		acc := accum[lang]
-		for _, hitCount := range lines {
-			totalLines++
-			acc.total++
-			if hitCount > 0 {
-				coveredLines++
-				acc.covered++
-			}
-		}
-	}
-	sort.Strings(order)
-	return totalLines, coveredLines, accum, order
-}
-
-func supplementFromLFLH(data []byte, perLine map[string]map[int]int) (int, int, map[string]*langTotals, []string, error) {
-	accum := make(map[string]*langTotals)
-	var order []string
-	var totalLines, coveredLines int
-
-	seen := make(map[string]bool)
-	var currentFile string
+	files := make(map[string]*fileRecords)
+	orphan := &fileRecords{}
+	var current *fileRecords
+	var currentPath string
+	record := 0
+	hasOrphan := false
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, "SF:"):
-			currentFile = strings.TrimPrefix(line, "SF:")
+			record++
+			currentPath = strings.TrimPrefix(line, "SF:")
+			current = files[currentPath]
+			if current == nil {
+				current = &fileRecords{}
+				files[currentPath] = current
+			}
+		case strings.HasPrefix(line, "DA:"):
+			if current == nil {
+				continue
+			}
+			lineNum, hitCount, err := parseDARecord(line)
+			if err != nil {
+				return parsecoverage.Parsed{}, err
+			}
+			if current.lines == nil {
+				current.lines = make(map[int]int)
+			}
+			if existing, exists := current.lines[lineNum]; !exists || hitCount > existing {
+				current.lines[lineNum] = hitCount
+			}
 		case strings.HasPrefix(line, "LF:"):
-			if seen[currentFile] {
-				continue
-			}
-			if currentFile != "" && len(perLine[currentFile]) > 0 {
-				seen[currentFile] = true
-				continue
-			}
 			count, err := parseCount(line, "LF:")
 			if err != nil {
-				return 0, 0, nil, nil, fmt.Errorf("line count: %w", err)
+				return parsecoverage.Parsed{}, fmt.Errorf("line count: %w", err)
 			}
-			totalLines += count
-			lang := languageFromPath(currentFile)
-			if currentFile != "" {
-				if _, exists := accum[lang]; !exists {
-					accum[lang] = &langTotals{}
-					order = append(order, lang)
-				}
-				accum[lang].total += count
-			}
-			seen[currentFile] = true
-		case strings.HasPrefix(line, "LH:"):
-			if currentFile != "" && len(perLine[currentFile]) > 0 {
+			if current == nil {
+				orphan.total += count
+				hasOrphan = true
 				continue
 			}
+			if current.summaryRecord == 0 || current.summaryRecord == record {
+				current.total, current.summaryRecord = count, record
+			}
+		case strings.HasPrefix(line, "LH:"):
 			count, err := parseCount(line, "LH:")
 			if err != nil {
-				return 0, 0, nil, nil, fmt.Errorf("hit count: %w", err)
+				return parsecoverage.Parsed{}, fmt.Errorf("hit count: %w", err)
 			}
-			coveredLines += count
-			lang := languageFromPath(currentFile)
-			if currentFile != "" {
-				if acc, ok := accum[lang]; ok {
-					acc.covered += count
-				}
+			if current == nil {
+				orphan.covered += count
+				hasOrphan = true
+				continue
+			}
+			if current.summaryRecord == 0 || current.summaryRecord == record {
+				current.covered, current.summaryRecord = count, record
 			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return 0, 0, nil, nil, fmt.Errorf("%w: %w", ErrScanLCOV, err)
+		return parsecoverage.Parsed{}, fmt.Errorf("%w: %w", ErrScanLCOV, err)
 	}
-	return totalLines, coveredLines, accum, order, nil
-}
 
-func mergeLangAccum(dst map[string]*langTotals, dstOrder *[]string, src map[string]*langTotals, srcOrder []string) {
-	for _, lang := range srcOrder {
-		acc := src[lang]
-		if existing, ok := dst[lang]; ok {
-			existing.total += acc.total
-			existing.covered += acc.covered
-		} else {
-			dst[lang] = acc
-			*dstOrder = append(*dstOrder, lang)
-		}
+	parsed := parsecoverage.Parsed{}
+	paths := make([]string, 0, len(files))
+	for path := range files {
+		paths = append(paths, path)
 	}
-}
-
-func buildLanguageStats(accum map[string]*langTotals, order []string) ([]coverage.LanguageStats, error) {
-	result := make([]coverage.LanguageStats, 0, len(order))
-	for _, langName := range order {
-		acc := accum[langName]
-		lang, err := language.NewLanguage(langName)
-		if err != nil {
-			return nil, fmt.Errorf("language %q: %w", langName, err)
-		}
-		stats, err := coverage.NewLanguageStats(lang, acc.total, acc.covered)
-		if err != nil {
-			return nil, fmt.Errorf("language %q: %w", langName, err)
-		}
-		result = append(result, stats)
+	sort.Strings(paths)
+	if hasOrphan {
+		parsed.Files = append(parsed.Files, parsecoverage.File{TotalLines: orphan.total, CoveredLines: orphan.covered})
 	}
-	return result, nil
+	for _, path := range paths {
+		records := files[path]
+		parsed.Files = append(parsed.Files, parsecoverage.File{
+			Path:         path,
+			Lines:        records.lines,
+			TotalLines:   records.total,
+			CoveredLines: records.covered,
+		})
+	}
+	return parsed, nil
 }

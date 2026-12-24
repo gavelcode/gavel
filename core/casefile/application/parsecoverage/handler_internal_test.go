@@ -18,12 +18,19 @@ func (s *stubParser) Parse(_ context.Context, _ []byte) (Parsed, error) {
 	return s.result, s.err
 }
 
+type stubSourceCode struct{}
+
+func (stubSourceCode) LanguageOf(string) string               { return "" }
+func (stubSourceCode) CountsAsSource(string, string) bool     { return true }
+func (stubSourceCode) ExecutableLinesOf(string, string) []int { return nil }
+
 func TestExecuteNewEvidenceError(t *testing.T) {
 	handler := &Handler{
 		parsers: map[string]Parser{
-			"lcov": &stubParser{result: Parsed{TotalLines: 100, CoveredLines: 80}},
+			"lcov": &stubParser{result: Parsed{Files: []File{{Path: "a.go", TotalLines: 100, CoveredLines: 80}}}},
 		},
-		now: func() time.Time { return time.Time{} },
+		code: stubSourceCode{},
+		now:  func() time.Time { return time.Time{} },
 	}
 
 	query := Query{data: []byte("data"), format: "lcov", source: "bazel"}

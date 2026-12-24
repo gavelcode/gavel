@@ -93,7 +93,8 @@ func main() {
 	lcovParser := lcov.NewParser()
 
 	findingsHandler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarifParser})
-	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser})
+	sourceReader := sourcecode.NewReader()
+	coverageHandler := parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}, sourceReader)
 
 	logLevel := new(slog.LevelVar)
 	logLevel.Set(slog.LevelWarn)
@@ -104,7 +105,7 @@ func main() {
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
-	nccHandler := measurenewcode.NewHandler(lcovParser, sourcecode.NewReader())
+	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
 
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
@@ -120,7 +121,6 @@ func main() {
 		findingsHandler, coverageHandler,
 		nccHandler,
 		collectevidence.WithChangedLinesSource(sourceContext),
-		collectevidence.WithPerLineParser(lcovParser),
 		collectevidence.WithToolExecutionParser(sarifParser),
 		collectevidence.WithBridgeCollector(bridgeCollector),
 		collectevidence.WithBatcher(bazelRunner),

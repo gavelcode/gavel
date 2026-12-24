@@ -2,6 +2,18 @@
 
 ### Breaking
 
+- **A file of the project that no test runs counts as 0 % coverage.** Gavel
+  now tells Bazel to instrument what the project analyses (its `pattern` minus
+  its `exclude`, unless `coverage_options.instrumentation_filter` says
+  otherwise) and adds the executable lines of the files that come without
+  lines to the total; tests, `testdata` and generated code never count. The
+  percentage can fall, in some projects a lot, and a project that passed the
+  gate can fail it, naming `not run by any test: <files>`. Write the tests, or
+  `exclude` what is not part of the project. Baselines from before are read as
+  coverage not measured, so `min_delta` does not judge against them, and the
+  server clears the coverage of its stored baselines when it migrates. Update
+  the CLI and the server together: the ingest evidence accepts the optional
+  `untested_files`.
 - **A run with a server is judged by the server.** Update the CLI and the
   server together: an older CLI is refused with `400` on finalize. With
   `--server`, `GAVEL_SERVER_URL` or `server.url`, the command ends with the

@@ -122,7 +122,7 @@ func TestSavingTheDefaultBranchWritesTheFormatOnDisk(t *testing.T) {
 	assert.Equal(t, "fp1\nfp2\n", env.read(t, "findings"))
 	assert.Equal(t, "arch1\n", env.read(t, "architecture"))
 	assert.Equal(t, "57.5\n", env.read(t, "coverage"))
-	assert.False(t, env.exists("coverage.json"))
+	assert.Equal(t, `{"percent":57.5,"counts_untested_files":true,"by_file":[]}`, env.read(t, "coverage.json"))
 }
 
 func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
@@ -135,7 +135,7 @@ func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
 
 	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), coverage)))
 
-	assert.Equal(t, `{"percent":75,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
+	assert.Equal(t, `{"percent":75,"counts_untested_files":true,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
 	assert.Equal(t, "75\n", env.read(t, "coverage"))
 }
 
@@ -164,7 +164,7 @@ func TestTheDefaultBranchSurvivesANewRepository(t *testing.T) {
 	assert.Equal(t, testTenant, found.TenantID())
 }
 
-func TestReadsTheLegacyCoverageFile(t *testing.T) {
+func TestACoverageFileAloneIsReadAsUnmeasuredBecauseItDidNotCountTheFilesWithoutTests(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "findings", "fp1\n")
 	env.write(t, "coverage", "85.5\n")
@@ -172,10 +172,57 @@ func TestReadsTheLegacyCoverageFile(t *testing.T) {
 	found, err := env.find(t, env.repository(), "main")
 
 	require.NoError(t, err)
+	assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestCoverageByFileWithoutTheMarkIsReadAsUnmeasured(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage", "85.5\n")
+	env.write(t, "coverage.json", `{"percent":85.5,"by_file":[{"file_path":"a.go","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+	assert.Empty(t, found.Standing().Coverage().Files())
+}
+
+func TestCoverageByFileWithTheMarkIsMeasured(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "coverage.json", `{"percent":85.5,"counts_untested_files":true,"by_file":[{"file_path":"a.go","covered":[1],"uncovered":[2]}]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
 	percent, ok := found.Standing().Coverage().Percent()
 	assert.True(t, ok)
 	assert.InDelta(t, 85.5, percent, 0.001)
-	assert.Empty(t, found.Standing().Coverage().Files())
+	assert.Len(t, found.Standing().Coverage().Files(), 1)
+}
+
+func TestAFalseMarkIsNoMark(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage.json", `{"percent":85.5,"counts_untested_files":false,"by_file":[]}`)
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestAMeasuredCoverageWithoutFilesSurvivesANewRepository(t *testing.T) {
+	env := newFixture(t)
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 57.5))))
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	percent, ok := found.Standing().Coverage().Percent()
+	assert.True(t, ok)
+	assert.InDelta(t, 57.5, percent, 0.001)
 }
 
 func TestAMissingArchitectureFileMeansTheViolationsAreUnknown(t *testing.T) {
@@ -274,7 +321,7 @@ func TestAnUnreadableCoverageIsReadAsUnmeasured(t *testing.T) {
 		{name: "out of range", files: map[string]string{"coverage": "250\n"}},
 		{name: "not a number", files: map[string]string{"coverage": "NaN\n"}},
 		{name: "corrupted json", files: map[string]string{"coverage.json": "{invalid json"}},
-		{name: "out of range json", files: map[string]string{"coverage.json": `{"percent":-3,"by_file":[]}`}},
+		{name: "out of range json", files: map[string]string{"coverage.json": `{"percent":-3,"counts_untested_files":true,"by_file":[]}`}},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -304,7 +351,7 @@ func TestAnUnreadableCoverageAloneMeansNotFound(t *testing.T) {
 
 func TestFileCoverageWithABlankPathIsSkipped(t *testing.T) {
 	env := newFixture(t)
-	env.write(t, "coverage.json", `{"percent":80.0,"by_file":[{"file_path":"","covered":[1],"uncovered":[2]}]}`)
+	env.write(t, "coverage.json", `{"percent":80.0,"counts_untested_files":true,"by_file":[{"file_path":"","covered":[1],"uncovered":[2]}]}`)
 
 	found, err := env.find(t, env.repository(), "main")
 

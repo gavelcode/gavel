@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -24,8 +23,9 @@ type fileCoverageJSON struct {
 }
 
 type coverageJSON struct {
-	Percent float64            `json:"percent"`
-	ByFile  []fileCoverageJSON `json:"by_file"`
+	Percent             float64            `json:"percent"`
+	CountsUntestedFiles bool               `json:"counts_untested_files"`
+	ByFile              []fileCoverageJSON `json:"by_file"`
 }
 
 func baselineDir(workspace, projectName string) string {
@@ -37,9 +37,6 @@ func readFiles(workspace, projectName string) (standing.Standing, bool) {
 	fingerprints, hasFindings := readLines(filepath.Join(dir, "findings"))
 	violationIDs, hasArchitecture := readLines(filepath.Join(dir, "architecture"))
 	percent, files, hasPercent := readCoverageJSON(filepath.Join(dir, "coverage.json"))
-	if !hasPercent {
-		percent, hasPercent = readCoverage(filepath.Join(dir, "coverage"))
-	}
 	if !hasFindings && !hasArchitecture && !hasPercent {
 		return standing.Standing{}, false
 	}
@@ -75,7 +72,7 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err := writeOrClearCoverage(filepath.Join(dir, "coverage"), percent, measured); err != nil {
 		return fmt.Errorf("write coverage: %w", err)
 	}
-	if err := writeOrClearFileCoverage(filepath.Join(dir, "coverage.json"), percent, toWrite.Coverage().Files()); err != nil {
+	if err := writeOrClearFileCoverage(filepath.Join(dir, "coverage.json"), percent, measured, toWrite.Coverage().Files()); err != nil {
 		return fmt.Errorf("write coverage by file: %w", err)
 	}
 	return nil
@@ -116,15 +113,15 @@ func writeOrClearCoverage(path string, percent float64, measured bool) error {
 	return nil
 }
 
-func writeOrClearFileCoverage(path string, percent float64, files []standing.FileCoverage) error {
-	if len(files) == 0 {
+func writeOrClearFileCoverage(path string, percent float64, measured bool, files []standing.FileCoverage) error {
+	if !measured {
 		return removeIfExists(path)
 	}
 	byFile := make([]fileCoverageJSON, 0, len(files))
 	for _, file := range files {
 		byFile = append(byFile, fileCoverageJSON{FilePath: file.Path(), Covered: file.Covered(), Uncovered: file.Uncovered()})
 	}
-	data, err := json.Marshal(coverageJSON{Percent: percent, ByFile: byFile})
+	data, err := json.Marshal(coverageJSON{Percent: percent, CountsUntestedFiles: true, ByFile: byFile})
 	if err != nil {
 		return fmt.Errorf("encode coverage by file: %w", err)
 	}
@@ -147,7 +144,7 @@ func readCoverageJSON(path string) (float64, []standing.FileCoverage, bool) {
 		return 0, nil, false
 	}
 	var parsed coverageJSON
-	if err := json.Unmarshal(data, &parsed); err != nil {
+	if err := json.Unmarshal(data, &parsed); err != nil || !parsed.CountsUntestedFiles {
 		return 0, nil, false
 	}
 	var files []standing.FileCoverage
@@ -159,22 +156,6 @@ func readCoverageJSON(path string) (float64, []standing.FileCoverage, bool) {
 		files = append(files, file)
 	}
 	return parsed.Percent, files, true
-}
-
-func readCoverage(path string) (float64, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0, false
-	}
-	content := strings.TrimSpace(string(data))
-	if content == "" {
-		return 0, false
-	}
-	value, err := strconv.ParseFloat(content, 64)
-	if err != nil {
-		return 0, false
-	}
-	return value, true
 }
 
 func readLines(path string) ([]string, bool) {

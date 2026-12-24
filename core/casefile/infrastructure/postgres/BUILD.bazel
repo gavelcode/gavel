@@ -66,6 +66,7 @@ go_test(
         "search_finders_integration_test.go",
         "server_judging_integration_test.go",
         "test_helpers_test.go",
+        "whole_reading_integration_test.go",
     ],
     deps = [
         ":postgres",

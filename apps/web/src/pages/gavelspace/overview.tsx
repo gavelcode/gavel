@@ -45,10 +45,10 @@ function seriesStart(days: number): Date {
   return start;
 }
 
-function FailingProjectCard({ projectId, projectName }: { projectId: string; projectName: string }) {
+function FailingProjectCard({ projectId, projectName, branch }: { projectId: string; projectName: string; branch: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["project-last-runs", projectId],
-    queryFn: () => casefileApi.listCaseFiles({ projectId, limit: 2 }),
+    queryKey: ["project-last-runs", projectId, branch],
+    queryFn: () => casefileApi.listCaseFiles({ projectId, branch, limit: 2 }),
   });
 
   if (isLoading) return <Spinner />;
@@ -146,7 +146,7 @@ export function OverviewTab() {
       {failingProjects.length > 0 && (
         <div className="space-y-3">
           {failingProjects.map((p) => (
-            <FailingProjectCard key={p.id} projectId={p.id} projectName={p.name} />
+            <FailingProjectCard key={p.id} projectId={p.id} projectName={p.name} branch={p.defaultBranch} />
           ))}
         </div>
       )}

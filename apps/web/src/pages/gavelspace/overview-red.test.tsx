@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { Routes, Route } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
@@ -20,10 +20,10 @@ function renderOverview(route = "/gavelspaces/acme-corp") {
   );
 }
 
-function gavelspaceWithProjects(projects: { id: string; name: string; latestVerdict: string }[]) {
+function gavelspaceWithProjects(projects: { id: string; name: string; latestVerdict: string; defaultBranch?: string }[]) {
   return {
     name: "acme-corp",
-    projects: projects.map((p) => ({ id: p.id, key: p.name, name: p.name, latest_verdict: p.latestVerdict })),
+    projects: projects.map((p) => ({ id: p.id, key: p.name, name: p.name, default_branch: p.defaultBranch ?? "main", latest_verdict: p.latestVerdict })),
     created_at: "2025-01-15T10:00:00Z",
   };
 }
@@ -141,6 +141,34 @@ describe("OverviewTab — red state (Phase 16)", () => {
     const billingCard = cards.find((c) => c.textContent?.includes("billing"))!;
     expect(apiCard.className).not.toMatch(/\bcalm\b/);
     expect(billingCard.className).toMatch(/\bcalm\b/);
+  });
+});
+
+describe("OverviewTab — the card of a failing project", () => {
+  it("asks for the runs of the default branch of the project", async () => {
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/gavelspaces/:name", () =>
+        HttpResponse.json(gavelspaceWithProjects([
+          { id: "p1", name: "api-gateway", latestVerdict: "fail", defaultBranch: "trunk" },
+        ])),
+      ),
+      http.get("/api/v1/casefiles", ({ request }) => {
+        asked.push(new URL(request.url).searchParams);
+        const run = { id: "cf-1", project_id: "p1", commit_sha: "abc1234", branch: "trunk", started_at: "2025-03-05T10:00:00Z", verdict_outcome: "fail", total_findings: 3, new_findings: 3, existing_findings: 0, resolved_findings: 0, coverage_percent: 80, created_at: "2025-03-05T10:00:00Z" };
+        return HttpResponse.json({ items: [run], total: 1 });
+      }),
+    );
+
+    renderOverview();
+
+    await waitFor(() => {
+      const card = asked.find((query) => query.get("project_id") === "p1");
+      expect(card?.get("branch")).toBe("trunk");
+      expect(card?.get("limit")).toBe("2");
+    });
+    const activity = asked.find((query) => query.get("gavelspace") === "acme-corp");
+    expect(activity?.get("branch")).toBeNull();
   });
 });
 

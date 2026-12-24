@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { server } from "@/test/msw-server";
 import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { ProjectDetailPage } from "./project-detail";
@@ -63,6 +64,23 @@ describe("Project Detail", () => {
   it("should show coverage trend chart when coverage data exists", async () => {
     renderDetailPage();
     expect(await screen.findByText("Coverage trend")).toBeInTheDocument();
+  });
+
+  it("asks for the coverage trend of the default branch and lists the runs of every branch", async () => {
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/casefiles", ({ request }) => {
+        asked.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ items: [], total: 0 });
+      }),
+    );
+
+    renderDetailPage();
+
+    await waitFor(() => {
+      expect(asked.find((query) => query.get("limit") === "20")?.get("branch")).toBe("main");
+    });
+    expect(asked.find((query) => query.get("limit") === "5")?.get("branch")).toBeNull();
   });
 
   it("should navigate to casefile detail on click", async () => {

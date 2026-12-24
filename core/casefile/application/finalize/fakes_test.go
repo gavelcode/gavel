@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -50,6 +51,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, caseFile casefileagg.CaseFile
 
 func (r *fakeCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ casefilevo.AbandonmentDeadline) error {
 	return nil
+}
+
+func (r *fakeCaseFileRepo) CommitSeenAt(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ casefilevo.CommitSHA, _ casefilevo.Branch) (time.Time, bool, error) {
+	return time.Time{}, false, nil
 }
 
 func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, judged casefileagg.CaseFile) error {

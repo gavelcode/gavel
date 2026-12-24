@@ -24,11 +24,11 @@ func Seed(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefi
 	return SeedFromRun(tenantID, projectID, branch, first, time.Time{})
 }
 
-func SeedFromRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, first standing.Standing, startedAt time.Time) (Baseline, error) {
+func SeedFromRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, first standing.Standing, commitSeenAt time.Time) (Baseline, error) {
 	if err := validateIdentity(tenantID, projectID, branch); err != nil {
 		return Baseline{}, err
 	}
-	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: first, standsFor: startedAt}, nil
+	return Baseline{tenantID: tenantID, projectID: projectID, branch: branch, standing: first, standsFor: commitSeenAt}, nil
 }
 
 func Reconstitute(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, stored standing.Standing, standsFor time.Time, version int) (Baseline, error) {
@@ -54,14 +54,14 @@ func validateIdentity(tenantID tenant.TenantID, projectID projectvo.ProjectID, b
 	return nil
 }
 
-func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing, startedAt time.Time) {
+func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.Standing, commitSeenAt time.Time) {
 	if !result.AnalysisCompleted() {
 		return
 	}
-	if startedAt.Before(baseline.standsFor) {
+	if commitSeenAt.Before(baseline.standsFor) {
 		return
 	}
-	baseline.standsFor = startedAt
+	baseline.standsFor = commitSeenAt
 	if result.Outcome().ShouldRecordAsBaseline() {
 		baseline.standing = current.KeepingUnknownOf(baseline.standing)
 		return

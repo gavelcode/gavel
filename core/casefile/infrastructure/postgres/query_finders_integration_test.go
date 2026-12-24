@@ -571,7 +571,7 @@ func saveJudgedRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) ca
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	judgment := newTestVerdict(t)
 	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
+		caseFile.StartedAt(), caseFile.CommitSeenAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), judged))
 	return judged

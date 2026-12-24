@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -31,6 +32,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefileagg.CaseFile) erro
 
 func (r *fakeCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ casefilevo.AbandonmentDeadline) error {
 	return nil
+}
+
+func (r *fakeCaseFileRepo) CommitSeenAt(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ casefilevo.CommitSHA, _ casefilevo.Branch) (time.Time, bool, error) {
+	return time.Time{}, false, nil
 }
 
 func (r *fakeCaseFileRepo) ReplaceEarlierRuns(_ context.Context, _ casefileagg.CaseFile) error {

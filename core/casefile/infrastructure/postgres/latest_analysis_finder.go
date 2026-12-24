@@ -40,7 +40,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		    SELECT c.id, c.project_id, c.verdict_outcome, c.total_findings,
 		           ROW_NUMBER() OVER (
 		               PARTITION BY c.project_id
-		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
+		               ORDER BY c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
 		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (`+strings.Join(conditions, " OR ")+`)

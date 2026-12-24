@@ -213,7 +213,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, commitOrZero(t, tcase.commitSHA), mustBranch(t, tcase.branch), tcase.startedAt, tcase.evidences, tcase.verdict, nil, false, 1)
+			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, commitOrZero(t, tcase.commitSHA), mustBranch(t, tcase.branch), tcase.startedAt, tcase.startedAt, tcase.evidences, tcase.verdict, nil, false, 1)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -260,11 +260,11 @@ func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
 func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
-	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, nil, true, 1)
+	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, true, 1)
 	require.NoError(t, err)
 	assert.True(t, caseF.IsAbsolute())
 
-	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, nil, false, 1)
+	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 1)
 	require.NoError(t, err)
 	assert.False(t, cf2.IsAbsolute())
 }
@@ -889,7 +889,7 @@ func TestReconstituteCaseFileRejectsAZeroIdentity(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := casefileagg.ReconstituteCaseFile(tcase.id, tcase.tenantID, tcase.projectID, mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, nil, false, 1)
+			_, err := casefileagg.ReconstituteCaseFile(tcase.id, tcase.tenantID, tcase.projectID, mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 1)
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
@@ -1110,14 +1110,14 @@ func TestNewCaseFileHasNeverBeenStored(t *testing.T) {
 }
 
 func TestReconstituteCaseFileKeepsItsVersion(t *testing.T) {
-	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, nil, false, 4)
+	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 4)
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, caseF.Version())
 }
 
 func TestReconstituteCaseFileRejectsAVersionBelowOne(t *testing.T) {
-	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, nil, nil, nil, false, 0)
+	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 0)
 
 	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }

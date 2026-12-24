@@ -118,6 +118,16 @@
 
 ### Server
 
+- **Fixed: analysing an old commit again keeps its place.** The latest
+  analysis of a branch was the run that started last, so running again the
+  job of an old commit of `main` made it the latest: the project showed its
+  old findings and its baseline moved back, accepting what later commits had
+  fixed. A commit now keeps the moment it was first seen on its branch and
+  that moment, not the start of the run, decides the latest analysis, the
+  findings of a project, the history by day and the baseline. `GET
+  /casefiles` and `GET /projects/{key}/casefiles` with `branch` list the
+  history of the branch in the order of its commits; without `branch` they
+  keep the order of `started_at`. The server migrates by itself (`0017`).
 - **Fixed: the branch and the commit of a run are plain text.** A branch or
   a commit with a line break, a tab or another control character is refused
   with `400`; spaces, accents and slashes stay valid.

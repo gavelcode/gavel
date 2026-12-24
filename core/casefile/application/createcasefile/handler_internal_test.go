@@ -28,6 +28,10 @@ func (s *stubCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.Tenan
 	return nil
 }
 
+func (s *stubCaseFileRepo) CommitSeenAt(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ casefilevo.CommitSHA, _ casefilevo.Branch) (time.Time, bool, error) {
+	return time.Time{}, false, nil
+}
+
 func (s *stubCaseFileRepo) ReplaceEarlierRuns(_ context.Context, _ casefileagg.CaseFile) error {
 	return nil
 }

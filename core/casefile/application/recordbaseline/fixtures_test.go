@@ -110,6 +110,7 @@ const (
 type run struct {
 	branch     string
 	startedAt  time.Time
+	seenAt     time.Time
 	findings   []string
 	violations []string
 	coverage   *float64
@@ -135,6 +136,9 @@ func (world *world) judged(t *testing.T, spec run) string {
 	var opts []casefileagg.Option
 	if spec.fresh {
 		opts = append(opts, casefileagg.Absolute())
+	}
+	if !spec.seenAt.IsZero() {
+		opts = append(opts, casefileagg.CommitFirstSeenAt(spec.seenAt))
 	}
 	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, spec.startedAt, spec.startedAt, opts...)
 	require.NoError(t, err)

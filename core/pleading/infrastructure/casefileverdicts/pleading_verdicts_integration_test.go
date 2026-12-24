@@ -94,7 +94,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 	}, startedAt)
 	require.NoError(t, err)
 	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
+		caseFile.StartedAt(), caseFile.CommitSeenAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), reconstituted))
 	return caseFile.ID().String()

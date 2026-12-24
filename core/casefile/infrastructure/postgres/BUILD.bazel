@@ -58,6 +58,7 @@ go_test(
         "abandoned_runs_integration_test.go",
         "baseline_repository_integration_test.go",
         "case_file_repository_integration_test.go",
+        "commit_place_integration_test.go",
         "cross_context_integration_test.go",
         "default_branch_integration_test.go",
         "error_paths_integration_test.go",

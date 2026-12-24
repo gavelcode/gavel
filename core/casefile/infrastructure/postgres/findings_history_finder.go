@@ -54,8 +54,8 @@ func (f *FindingsHistoryFinder) TotalsByDay(ctx context.Context, tenantID tenant
 		    FROM casefiles c
 		    JOIN scope s ON s.project_id = c.project_id AND s.branch = c.branch
 		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> ''
-		      AND c.started_at < d.day_end
-		    ORDER BY c.project_id, c.started_at DESC, c.created_at DESC, c.id
+		      AND c.commit_seen_at < d.day_end
+		    ORDER BY c.project_id, c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id
 		) latest ON TRUE
 		GROUP BY d.position
 		ORDER BY d.position

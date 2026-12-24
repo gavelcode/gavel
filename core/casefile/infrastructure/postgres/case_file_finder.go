@@ -48,7 +48,7 @@ func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, fil
 		       c.created_at
 		FROM casefiles c
 		`+coverageJoin+where+`
-		ORDER BY c.started_at DESC, c.created_at DESC, c.id
+		ORDER BY `+listOrder(filters)+`
 		LIMIT ? OFFSET ?
 	`, append(args, limit, offset)...)
 	if err != nil {
@@ -65,6 +65,13 @@ func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, fil
 		items = append(items, s)
 	}
 	return items, total, rows.Err()
+}
+
+func listOrder(filters casefilelist.Filters) string {
+	if filters.Branch.IsZero() {
+		return "c.started_at DESC, c.created_at DESC, c.id"
+	}
+	return "c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id"
 }
 
 func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters) (where string, args []any) {

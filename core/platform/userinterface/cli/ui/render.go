@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	branchMiddle = "├─"
+	branchLast   = "└─"
+)
+
 func Header(command string) string {
 	title := Title.Render(fmt.Sprintf("\u2696  GAVEL  ///  %s", command))
 	return "\n" + title + "\n"
@@ -96,15 +101,19 @@ func PhaseHeaderWithElapsed(number, total int, name, description, elapsed string
 	return "\n" + phase + "  " + label + desc + time + "\n"
 }
 
+func branchPrefix(last bool) string {
+	if last {
+		return branchLast
+	}
+	return branchMiddle
+}
+
 func RulingLine(subtype string, passed bool, detail string, last bool) string {
 	status := Success.Render("PASS")
 	if !passed {
 		status = Error.Render("FAIL")
 	}
-	prefix := "├─"
-	if last {
-		prefix = "└─"
-	}
+	prefix := branchPrefix(last)
 	info := fmt.Sprintf("%s: %s", subtype, status)
 	if detail != "" {
 		info += Dim.Render(fmt.Sprintf(" — %s", detail))
@@ -113,10 +122,7 @@ func RulingLine(subtype string, passed bool, detail string, last bool) string {
 }
 
 func RulingNotEvaluatedLine(subtype string, last bool) string {
-	prefix := "├─"
-	if last {
-		prefix = "└─"
-	}
+	prefix := branchPrefix(last)
 	return fmt.Sprintf("  %s %s: %s\n", prefix, subtype, Dim.Render("NOT EVALUATED"))
 }
 
@@ -221,9 +227,9 @@ func CoverageBlock(items []CoverageItem) string {
 	var out string
 	out += Dim.Render("  Coverage by directory:") + "\n"
 	for i, item := range items {
-		prefix := "├─"
+		prefix := branchMiddle
 		if i == len(items)-1 {
-			prefix = "└─"
+			prefix = branchLast
 		}
 		pct := fmt.Sprintf("%.1f%%", item.Percent)
 		detail := Dim.Render(fmt.Sprintf(" (%d/%d)", item.CoveredLines, item.TotalLines))

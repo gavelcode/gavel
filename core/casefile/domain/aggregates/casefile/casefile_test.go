@@ -1598,13 +1598,13 @@ func TestCaseFileJudgeOnTheEvidenceAtHandStillJudgesTheEvidenceItHas(t *testing.
 	require.NoError(t, err)
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeLicense, forbidden))
 
-	v, err := caseF.Judge(gate, circumstances.New().OnTheEvidenceAtHand(), testTime)
+	judged, err := caseF.Judge(gate, circumstances.New().OnTheEvidenceAtHand(), testTime)
 
 	require.NoError(t, err)
-	assert.True(t, rulingFor(v, evidence.SubtypeCodeQuality).Evaluated())
-	assert.False(t, rulingFor(v, evidence.SubtypeCodeQuality).Passed())
-	assert.False(t, rulingFor(v, evidence.SubtypeLicense).Evaluated())
-	assert.Equal(t, "fail", v.Outcome().String())
+	assert.True(t, rulingFor(judged, evidence.SubtypeCodeQuality).Evaluated())
+	assert.False(t, rulingFor(judged, evidence.SubtypeCodeQuality).Passed())
+	assert.False(t, rulingFor(judged, evidence.SubtypeLicense).Evaluated())
+	assert.Equal(t, "fail", judged.Outcome().String())
 }
 
 func TestCaseFileHasOneFindingPerFingerprintWhateverTheNumberOfReports(t *testing.T) {

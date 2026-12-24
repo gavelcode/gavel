@@ -215,13 +215,13 @@ func previousPercents(entries []evidencedto.FileCoverage) map[string]float64 {
 
 func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 	out := make([]rulingDTO, 0, len(rulings))
-	for _, rl := range rulings {
+	for _, ruling := range rulings {
 		out = append(out, rulingDTO{
-			Subtype: rl.Subtype,
-			Passed:  rl.Passed,
-			Detail:  rl.Detail,
+			Subtype: ruling.Subtype,
+			Passed:  ruling.Passed,
+			Detail:  ruling.Detail,
 
-			Evaluated: !rl.NotEvaluated,
+			Evaluated: !ruling.NotEvaluated,
 		})
 	}
 	return out

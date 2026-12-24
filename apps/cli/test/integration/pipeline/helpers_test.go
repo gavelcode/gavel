@@ -52,7 +52,7 @@ func newLocalFixture(t *testing.T) localFixture {
 
 	createCF := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestEv := ingestevidence.NewHandler(cfRepo)
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
 	return localFixture{

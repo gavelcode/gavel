@@ -8,6 +8,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
@@ -112,8 +113,12 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if v, ok := toSave.Verdict(); ok {
 		judged = &v
 	}
+	var found *changes.Changes
+	if stored, compared := toSave.Changes(); compared {
+		found = &stored
+	}
 	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA().String(), toSave.Branch().String(),
-		toSave.StartedAt(), toSave.Evidences(), judged, toSave.IsAbsolute(), toSave.Version()+1)
+		toSave.StartedAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}

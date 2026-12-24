@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "changes",
+    srcs = ["changes.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects/comparison",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "changes_test",
+    srcs = ["changes_test.go"],
+    deps = [
+        ":changes",
+        "//core/casefile/domain/valueobjects/comparison",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/standing",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

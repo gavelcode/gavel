@@ -328,7 +328,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	baselines := memcf.NewBaselineRepository()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
 
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createH,
@@ -970,7 +970,7 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	return casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
 		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
-		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		RecordBaseline:   recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
@@ -1181,7 +1181,7 @@ func TestListFindings_PassesTheFingerprintFilterToTheFinder(t *testing.T) {
 func TestNewPanicsWhenFinalizeComesWithoutTheBaselineRecorder(t *testing.T) {
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.NewBaselineRepository(), nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), memcf.NewBaselineRepository())
 
 	assert.Panics(t, func() { casefile.New(casefile.Deps{FinalizeCaseFile: finalizeH}) })
 }

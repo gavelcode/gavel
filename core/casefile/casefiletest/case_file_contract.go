@@ -11,6 +11,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -41,10 +43,46 @@ func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFil
 	require.NoError(tb, err)
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(tb, err)
-	_, err = stored.Judge(gate, circumstances.New(), stored.StartedAt().Add(time.Minute))
+	_, _, err = stored.Judge(gate, circumstances.New(), stored.StartedAt().Add(time.Minute))
 	require.NoError(tb, err)
 	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))
 	judged, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
+	require.NoError(tb, err)
+	return judged
+}
+
+func RunWithFindings(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit string, fingerprints ...string) casefileagg.CaseFile {
+	tb.Helper()
+	opened := OpenRun(tb, subject, projectID, commit, "main", Epoch)
+	stored, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
+	require.NoError(tb, err)
+	findings := make([]finding.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		id, err := finding.NewFingerprintID(fingerprint)
+		require.NoError(tb, err)
+		found, err := finding.NewFinding("tool", "rule", finding.SeverityError, "file.go", 1, "message "+fingerprint, id)
+		require.NoError(tb, err)
+		findings = append(findings, found)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
+	require.NoError(tb, err)
+	submitted, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "tool", content, Epoch)
+	require.NoError(tb, err)
+	require.NoError(tb, stored.AddEvidence(submitted, Epoch))
+	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))
+	saved, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
+	require.NoError(tb, err)
+	return saved
+}
+
+func JudgeAgainst(tb testing.TB, subject CaseFileSubject, run casefileagg.CaseFile, circumstance circumstances.Circumstances) casefileagg.CaseFile {
+	tb.Helper()
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(tb, err)
+	_, _, err = run.Judge(gate, circumstance, run.StartedAt().Add(time.Minute))
+	require.NoError(tb, err)
+	require.NoError(tb, subject.Repository.Save(tb.Context(), run))
+	judged, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, run.ID())
 	require.NoError(tb, err)
 	return judged
 }
@@ -61,6 +99,52 @@ func Stored(tb testing.TB, subject CaseFileSubject, run casefileagg.CaseFile) bo
 
 func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T) CaseFileSubject) {
 	t.Helper()
+
+	t.Run("a judged case file read back has the changes it was judged with", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		run := RunWithFindings(t, subject, project, "abc", "fp-new", "fp-kept")
+		reference := Standing([]string{"fp-kept", "fp-gone"}, nil)
+
+		judged := JudgeAgainst(t, subject, run, circumstances.New().ComparedWith(reference))
+
+		found, compared := judged.Changes()
+		require.True(t, compared)
+		assert.Equal(t, []string{"fp-new"}, found.NewFingerprints())
+		assert.Equal(t, 1, found.ExistingCount())
+		assert.Equal(t, 1, found.ResolvedCount())
+	})
+
+	t.Run("a judged case file that found nothing new reads back with changes that say so", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-kept")
+
+		judged := JudgeAgainst(t, subject, run, circumstances.New().ComparedWith(Standing([]string{"fp-kept"}, nil)))
+
+		found, compared := judged.Changes()
+		require.True(t, compared)
+		assert.Zero(t, found.NewCount())
+		assert.Equal(t, 1, found.ExistingCount())
+	})
+
+	t.Run("a case file judged without a comparison reads back without changes", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+
+		judged := JudgeAgainst(t, subject, run, circumstances.New())
+
+		_, compared := judged.Changes()
+		assert.False(t, compared)
+	})
+
+	t.Run("an open case file has no changes", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+
+		_, compared := run.Changes()
+
+		assert.False(t, compared)
+	})
 
 	t.Run("several runs of one commit can be open at the same time", func(t *testing.T) {
 		subject := newSubject(t)

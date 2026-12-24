@@ -226,7 +226,7 @@ func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectR
 }
 
 func newFinalizeHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *finalize.Handler {
-	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
+	return finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
 }
 
 func mustProject(t *testing.T, key, name, target string) projectagg.Project {

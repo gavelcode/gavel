@@ -203,7 +203,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfListH := casefilelist.NewHandler(cfFinder, noGavelspaceProjects{})
 	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{})
 	baselineRepo := memcasefile.NewBaselineRepository()
-	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, nil)
+	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo)
 
 	plMemRepo := newPleadingMemRepo()
 	plFileH := pleadingfile.NewHandler(plMemRepo)

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -32,6 +33,7 @@ type CaseFile struct {
 	startedAt time.Time
 	evidences []evidence.Evidence
 	verdict   *verdict.Result
+	changes   *changes.Changes
 	absolute  bool
 	version   int
 	events    []event.DomainEvent
@@ -75,7 +77,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -99,6 +101,12 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if version < 1 {
 		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
 	}
+	if found != nil && verdict == nil {
+		return CaseFile{}, fmt.Errorf("%w: a case file that is not judged has no changes", casefilevo.ErrInvalidCaseFile)
+	}
+	if found != nil && absolute {
+		return CaseFile{}, fmt.Errorf("%w: an absolute case file is not compared, so it has no changes", casefilevo.ErrInvalidCaseFile)
+	}
 	return CaseFile{
 		id:        caseFileID,
 		tenantID:  tenantID,
@@ -108,6 +116,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		startedAt: startedAt,
 		evidences: copyEvidences(evidences),
 		verdict:   verdict,
+		changes:   copyChanges(found),
 		absolute:  absolute,
 		version:   version,
 	}, nil
@@ -140,21 +149,29 @@ func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time
 	return nil
 }
 
-func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstances.Circumstances, evaluatedAt time.Time) (verdict.Result, error) {
+func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstances.Circumstances, evaluatedAt time.Time) (verdict.Result, *comparison.Comparison, error) {
 	if cf.verdict != nil {
-		return verdict.Result{}, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
+		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
 	grouped, err := cf.groupEvidenceBySubtype()
 	if err != nil {
-		return verdict.Result{}, fmt.Errorf("group evidence: %w", err)
+		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
 	compared, err := cf.comparisonFor(circumstance)
 	if err != nil {
-		return verdict.Result{}, fmt.Errorf("compare with the standing: %w", err)
+		return verdict.Result{}, nil, fmt.Errorf("compare with the standing: %w", err)
+	}
+	var found *changes.Changes
+	if compared != nil {
+		foundByComparing, err := changes.Found(*compared)
+		if err != nil {
+			return verdict.Result{}, nil, fmt.Errorf("changes since the standing: %w", err)
+		}
+		found = &foundByComparing
 	}
 	if err := applyComparisonFilter(grouped, compared); err != nil {
-		return verdict.Result{}, fmt.Errorf("filter findings: %w", err)
+		return verdict.Result{}, nil, fmt.Errorf("filter findings: %w", err)
 	}
 	rulings := cf.evaluateRules(qualityGate, grouped, compared, circumstance)
 	rulings = append(rulings, cf.toolExecutionRuling(grouped))
@@ -164,13 +181,14 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 
 	result, err := verdict.Compose(rulings, evaluatedAt)
 	if err != nil {
-		return verdict.Result{}, fmt.Errorf("compose verdict: %w", err)
+		return verdict.Result{}, nil, fmt.Errorf("compose verdict: %w", err)
 	}
 	cf.verdict = &result
+	cf.changes = found
 
 	cf.emitVerdictEvents(result, rulings, evaluatedAt)
 
-	return result, nil
+	return result, compared, nil
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
@@ -517,6 +535,13 @@ func (cf *CaseFile) Verdict() (verdict.Result, bool) {
 	return *cf.verdict, true
 }
 
+func (cf *CaseFile) Changes() (changes.Changes, bool) {
+	if cf.changes == nil {
+		return changes.Changes{}, false
+	}
+	return *cf.changes, true
+}
+
 func (cf *CaseFile) Version() int { return cf.version }
 
 func (cf *CaseFile) IsAbsolute() bool { return cf.absolute }
@@ -529,6 +554,14 @@ func (cf *CaseFile) Events() []event.DomainEvent {
 
 func (cf *CaseFile) ClearEvents() {
 	cf.events = nil
+}
+
+func copyChanges(found *changes.Changes) *changes.Changes {
+	if found == nil {
+		return nil
+	}
+	copied := *found
+	return &copied
 }
 
 func copyEvidences(evidences []evidence.Evidence) []evidence.Evidence {

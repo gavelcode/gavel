@@ -93,7 +93,7 @@ func (world wiring) caseFile(t *testing.T, project projectagg.Project, sha strin
 	}, startedAt)
 	require.NoError(t, err)
 	reconstituted, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenant, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, false, 1)
+		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), reconstituted))
 	return caseFile.ID().String()
@@ -257,7 +257,7 @@ func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha str
 	for _, collected := range evidences {
 		require.NoError(t, caseFile.AddEvidence(collected, epoch))
 	}
-	_, err = caseFile.Judge(gate, circumstance, epoch)
+	_, _, err = caseFile.Judge(gate, circumstance, epoch)
 	require.NoError(t, err)
 	require.NoError(t, casefilepostgres.NewRepository(world.db).Save(context.Background(), caseFile))
 }

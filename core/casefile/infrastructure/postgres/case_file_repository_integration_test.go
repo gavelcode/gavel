@@ -12,16 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -413,23 +414,23 @@ func TestCaseFileRepoSaveWithNewEvidencePreservesExistingFindings(t *testing.T) 
 func TestCaseFileRepoContract(t *testing.T) {
 	casefiletest.VerifyCaseFileRepositoryContract(t, func(t *testing.T) casefiletest.CaseFileSubject {
 		t.Helper()
-		db := setupDB(t)
+		testDB := setupDB(t)
 		keys := 0
 		return casefiletest.CaseFileSubject{
-			Repository: casefilepostgres.NewRepository(db),
+			Repository: casefilepostgres.NewRepository(testDB),
 			TenantID:   testTenantID,
 			NewProjectID: func() projectvo.ProjectID {
 				keys++
-				return insertProjectKeyed(t, db, fmt.Sprintf("contract-%d", keys)).ID()
+				return insertProjectKeyed(t, testDB, fmt.Sprintf("contract-%d", keys)).ID()
 			},
 		}
 	})
 }
 
 func TestCaseFileRepoReplacingEarlierRunsRemovesTheirFindings(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
 	ctx := context.Background()
 	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
 	earlier := newCaseFileAt(t, project.ID(), "same-commit", "main", casefiletest.Epoch)
@@ -441,32 +442,8 @@ func TestCaseFileRepoReplacingEarlierRunsRemovesTheirFindings(t *testing.T) {
 	require.NoError(t, repo.ReplaceEarlierRuns(ctx, later))
 
 	var left int
-	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", judgedEarlier.ID().UUID()).Scan(&left))
+	require.NoError(t, testDB.QueryRowContext(ctx, "SELECT count(*) FROM findings WHERE casefile_id = ?", judgedEarlier.ID().UUID()).Scan(&left))
 	assert.Zero(t, left)
-}
-
-func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := casefilepostgres.NewRepository(db)
-	cfFinder := casefilepostgres.NewCaseFileFinder(db)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	require.NoError(t, repo.Save(ctx, caseFile))
-
-	counters := finalize.Counters{
-		NewCount:      5,
-		ExistingCount: 3,
-		ResolvedCount: 2,
-	}
-	require.NoError(t, repo.WriteDelta(ctx, caseFile.ID().String(), counters, nil))
-
-	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID())
-	require.NoError(t, err)
-	assert.Equal(t, 5, detail.NewFindings)
-	assert.Equal(t, 3, detail.ExistingFindings)
-	assert.Equal(t, 2, detail.ResolvedFindings)
 }
 
 func savedCaseFile(t *testing.T, repo *casefilepostgres.Repository, project projectagg.Project, commitSHA string) casefileagg.CaseFile {
@@ -671,82 +648,126 @@ func findingStatuses(t *testing.T, conn *dbpkg.DB, caseFileID string) map[string
 	return statuses
 }
 
-func savedWithFindings(t *testing.T, repo *casefilepostgres.Repository, project projectagg.Project, commitSHA string) casefileagg.CaseFile {
+func judgedWithChanges(t *testing.T, repo *casefilepostgres.Repository, run casefileagg.CaseFile, reference ...string) casefileagg.CaseFile {
 	t.Helper()
-	caseFile := newTestCaseFile(t, project.ID(), commitSHA, "main")
-	require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
-	require.NoError(t, repo.Save(context.Background(), caseFile))
-	return caseFile
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	return casefiletest.JudgeAgainst(t, subject, run, circumstances.New().ComparedWith(casefiletest.Standing(reference, nil)))
 }
 
-func TestCaseFileRepoWriteDeltaMarksTheFindingsThatAreNotNewAsExisting(t *testing.T) {
+func TestCaseFileRepoSaveStoresTheCountersOfTheChanges(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
-	caseFile := savedWithFindings(t, repo, project, "statuses")
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "counters", "fp-aaa", "fp-bbb", "fp-ccc")
 
-	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 1, ExistingCount: 1}, map[string]bool{"fp-aaa": true})
+	judged := judgedWithChanges(t, repo, run, "fp-aaa", "fp-gone-1", "fp-gone-2")
 
+	detail, err := casefilepostgres.NewCaseFileFinder(conn).GetByID(context.Background(), testTenantID, judged.ID())
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "existing"}, findingStatuses(t, conn, caseFile.ID().String()))
+	assert.Equal(t, 2, detail.NewFindings)
+	assert.Equal(t, 1, detail.ExistingFindings)
+	assert.Equal(t, 2, detail.ResolvedFindings)
+	assert.Equal(t, 3, detail.TotalFindings)
 }
 
-func TestCaseFileRepoWriteDeltaWithNoNewFindingMarksEveryFindingExisting(t *testing.T) {
+func TestCaseFileRepoSaveMarksTheFindingsThatAreNotNewAsExisting(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
-	caseFile := savedWithFindings(t, repo, project, "none-new")
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "statuses", "fp-aaa", "fp-bbb")
 
-	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{ExistingCount: 2}, map[string]bool{})
+	judged := judgedWithChanges(t, repo, run, "fp-bbb")
 
+	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "existing"}, findingStatuses(t, conn, judged.ID().String()))
+}
+
+func TestCaseFileRepoSaveWithNothingNewMarksEveryFindingExisting(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "none-new", "fp-aaa", "fp-bbb")
+
+	judged := judgedWithChanges(t, repo, run, "fp-aaa", "fp-bbb")
+
+	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, conn, judged.ID().String()))
+}
+
+func TestCaseFileRepoSaveWithoutAComparisonLeavesTheStatusesAndTheCounters(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "no-previous", "fp-aaa", "fp-bbb")
+
+	judged := casefiletest.JudgeAgainst(t, subject, run, circumstances.New())
+
+	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "new"}, findingStatuses(t, conn, judged.ID().String()))
+	detail, err := casefilepostgres.NewCaseFileFinder(conn).GetByID(context.Background(), testTenantID, judged.ID())
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, conn, caseFile.ID().String()))
+	assert.Zero(t, detail.NewFindings)
+	assert.Zero(t, detail.ExistingFindings)
 }
 
-func TestCaseFileRepoWriteDeltaWithoutAClassificationLeavesTheStatuses(t *testing.T) {
+func TestCaseFileRepoSaveHandlesThousandsOfNewFingerprints(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
-	caseFile := savedWithFindings(t, repo, project, "no-previous")
-
-	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 2}, nil)
-
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "new"}, findingStatuses(t, conn, caseFile.ID().String()))
-}
-
-func TestCaseFileRepoWriteDeltaHandlesThousandsOfFingerprints(t *testing.T) {
-	conn := setupDB(t)
-	project := insertTestProject(t, conn)
-	repo := casefilepostgres.NewRepository(conn)
-	caseFile := savedWithFindings(t, repo, project, "many")
-	fingerprints := make(map[string]bool, 40000)
-	for i := range 40000 {
-		fingerprints[fmt.Sprintf("other-%d", i)] = true
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	fingerprints := make([]string, 0, 3000)
+	for i := range 3000 {
+		fingerprints = append(fingerprints, fmt.Sprintf("many-%d", i))
 	}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "many", fingerprints...)
 
-	err := repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{}, fingerprints)
+	judged := judgedWithChanges(t, repo, run, "other")
 
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, conn, caseFile.ID().String()))
+	found, compared := judged.Changes()
+	require.True(t, compared)
+	assert.Equal(t, 3000, found.NewCount())
 }
 
-func TestCaseFileRepoWriteDeltaRollsBackTheCountersWhenTheStatusesFail(t *testing.T) {
+func TestCaseFileRepoSaveWritesTheVerdictAndTheChangesTogether(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
-	caseFile := savedWithFindings(t, repo, project, "atomic")
-	_, err := conn.ExecContext(context.Background(), "ALTER TABLE findings RENAME COLUMN status TO status_gone")
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "atomic", "fp-aaa", "fp-bbb")
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+	_, _, err = run.Judge(gate, circumstances.New().ComparedWith(casefiletest.Standing([]string{"fp-bbb"}, nil)), time.Now().UTC())
+	require.NoError(t, err)
+	_, err = conn.ExecContext(context.Background(), "ALTER TABLE findings RENAME COLUMN status TO status_gone")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, restoreErr := conn.ExecContext(context.Background(), "ALTER TABLE findings RENAME COLUMN status_gone TO status")
 		require.NoError(t, restoreErr)
 	})
 
-	err = repo.WriteDelta(context.Background(), caseFile.ID().String(), finalize.Counters{NewCount: 9}, map[string]bool{})
+	err = repo.Save(context.Background(), run)
 
 	require.Error(t, err)
+	var outcome *string
 	var newFindings int
-	require.NoError(t, conn.QueryRowContext(context.Background(), "SELECT new_findings FROM casefiles WHERE id = ?", caseFile.ID().UUID()).Scan(&newFindings))
-	assert.Equal(t, 0, newFindings)
+	require.NoError(t, conn.QueryRowContext(context.Background(), "SELECT verdict_outcome, new_findings FROM casefiles WHERE id = ?", run.ID().UUID()).Scan(&outcome, &newFindings))
+	assert.Nil(t, outcome, "the verdict was not stored without its changes")
+	assert.Zero(t, newFindings)
+}
+
+func TestCaseFileRepoRefusesToReadChangesThatDisagreeWithTheStoredFindings(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "disagree", "fp-aaa", "fp-bbb")
+	judged := judgedWithChanges(t, repo, run, "fp-bbb")
+	_, err := conn.ExecContext(context.Background(), "UPDATE casefiles SET new_findings = 5 WHERE id = ?", judged.ID().UUID())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(context.Background(), testTenantID, judged.ID())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "changes")
 }

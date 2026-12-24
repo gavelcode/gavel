@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -65,8 +65,9 @@ func (r *Repository) saveAll(ctx context.Context, transaction *database.Tx, case
 		return fmt.Errorf("upsert casefile: %w", err)
 	}
 
+	statuses := findingStatusesOf(caseFile)
 	for _, ev := range caseFile.Evidences() {
-		if err := r.saveEvidence(ctx, transaction, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), ev); err != nil {
+		if err := r.saveEvidence(ctx, transaction, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), statuses, ev); err != nil {
 			return fmt.Errorf("save evidence %s: %w", ev.ID(), err)
 		}
 	}
@@ -87,17 +88,20 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 		verdictEvaluatedAt = v.EvaluatedAt().UTC().Format(time.RFC3339)
 	}
 
+	counts := changeCountsOf(caseFile)
 	var result sql.Result
 	var err error
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, counts)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
+			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
 			    is_fresh_evaluation = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()), caseFile.IsAbsolute(),
+		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()),
+			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -116,22 +120,52 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, counts changeCounts) (sql.Result, error) {
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at,
 		                       verdict_outcome, verdict_evaluated_at,
-		                       total_findings, new_findings, existing_findings, resolved_findings,
+		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 1)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
-		len(caseFile.Findings()),
+		len(caseFile.Findings()), counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
 	return result, nil
+}
+
+type changeCounts struct {
+	new, existing, resolved int
+	compared                bool
+}
+
+func changeCountsOf(caseFile casefileagg.CaseFile) changeCounts {
+	found, compared := caseFile.Changes()
+	if !compared {
+		return changeCounts{}
+	}
+	return changeCounts{new: found.NewCount(), existing: found.ExistingCount(), resolved: found.ResolvedCount(), compared: true}
+}
+
+type findingStatuses struct {
+	found    changes.Changes
+	compared bool
+}
+
+func findingStatusesOf(caseFile casefileagg.CaseFile) findingStatuses {
+	found, compared := caseFile.Changes()
+	return findingStatuses{found: found, compared: compared}
+}
+
+func (statuses findingStatuses) of(fingerprint string) string {
+	if statuses.compared && !statuses.found.IsNew(fingerprint) {
+		return "existing"
+	}
+	return "new"
 }
 
 func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) error {
@@ -165,7 +199,7 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 	})
 }
 
-func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, evidenceItem evidence.Evidence) error {
+func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, statuses findingStatuses, evidenceItem evidence.Evidence) error {
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO evidences (id, casefile_id, subtype, source, collected_at)
 		VALUES (?, ?, ?, ?, ?)
@@ -184,13 +218,13 @@ func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx,
 		return fmt.Errorf("%w: %s", casefileagg.ErrEvidenceTaken, evidenceItem.ID())
 	}
 
-	return r.saveEvidenceContent(ctx, transaction, evidenceItem.ID().UUID(), caseFileID, projectID, evidenceItem.Content())
+	return r.saveEvidenceContent(ctx, transaction, evidenceItem.ID().UUID(), caseFileID, projectID, statuses, evidenceItem.Content())
 }
 
-func (r *Repository) saveEvidenceContent(ctx context.Context, transaction *database.Tx, evidenceID, caseFileID, projectID uuid.UUID, content evidence.Content) error {
+func (r *Repository) saveEvidenceContent(ctx context.Context, transaction *database.Tx, evidenceID, caseFileID, projectID uuid.UUID, statuses findingStatuses, content evidence.Content) error {
 	switch typedContent := content.(type) {
 	case finding.Content:
-		return r.saveFindings(ctx, transaction, evidenceID, caseFileID, projectID, typedContent)
+		return r.saveFindings(ctx, transaction, evidenceID, caseFileID, projectID, statuses, typedContent)
 	case coverage.Content:
 		return r.saveCoverage(ctx, transaction, evidenceID, typedContent)
 	case coverage.PatchContent:
@@ -205,7 +239,7 @@ func (r *Repository) saveEvidenceContent(ctx context.Context, transaction *datab
 	return fmt.Errorf("%w: %T", errUnsupportedContent, content)
 }
 
-func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx, evidenceID, caseFileID, projectID uuid.UUID, fc finding.Content) error {
+func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx, evidenceID, caseFileID, projectID uuid.UUID, statuses findingStatuses, fc finding.Content) error {
 	if _, err := transaction.ExecContext(ctx, "DELETE FROM findings WHERE evidence_id = ?", evidenceID); err != nil {
 		return fmt.Errorf("clear existing findings: %w", err)
 	}
@@ -214,10 +248,10 @@ func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx,
 			INSERT INTO findings (evidence_id, casefile_id, project_id,
 			                                tool, rule_id, severity, file_path, line,
 			                                message, fingerprint, status, provenance)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`, evidenceID, caseFileID, projectID,
 			fin.Tool(), fin.RuleID(), fin.Severity().String(),
-			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value(), fin.Provenance().String())
+			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value(), statuses.of(fin.ID().Value()), fin.Provenance().String())
 		if err != nil {
 			return err
 		}
@@ -334,47 +368,21 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 	return nil
 }
 
-func (r *Repository) WriteDelta(ctx context.Context, caseFileID string, counters finalize.Counters, newFingerprints map[string]bool) error {
-	return r.inTransaction(ctx, func(transaction *database.Tx) error {
-		_, err := transaction.ExecContext(ctx, `
-			UPDATE casefiles SET new_findings = ?, existing_findings = ?, resolved_findings = ?
-			WHERE id = ?
-		`, counters.NewCount, counters.ExistingCount, counters.ResolvedCount, caseFileID)
-		if err != nil {
-			return fmt.Errorf("write counters: %w", err)
-		}
-		if newFingerprints == nil {
-			return nil
-		}
-
-		fingerprints := make([]string, 0, len(newFingerprints))
-		for fingerprint := range newFingerprints {
-			fingerprints = append(fingerprints, fingerprint)
-		}
-		_, err = transaction.ExecContext(ctx, `
-			UPDATE findings SET status = 'existing'
-			WHERE casefile_id = ? AND NOT (fingerprint = ANY(?::text[]))
-		`, caseFileID, fingerprints)
-		if err != nil {
-			return fmt.Errorf("write finding statuses: %w", err)
-		}
-		return nil
-	})
-}
-
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var cfID, projectID, tenantID uuid.UUID
 	var commitSHA, branch, startedAtStr string
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
-	var isFreshEval bool
-	var version int
+	var isFreshEval, compared bool
+	var existingCount, resolvedCount, newCount, version int
 
 	err := r.db.QueryRowContext(ctx, `
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at,
-		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version
+		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version,
+		       new_findings, existing_findings, resolved_findings, compared
 		FROM casefiles WHERE id = ? AND tenant_id = ?
 	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr,
-		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version)
+		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version,
+		&newCount, &existingCount, &resolvedCount, &compared)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -401,14 +409,53 @@ func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, 
 		verdict = &v
 	}
 
+	var found *changes.Changes
+	if compared {
+		loaded, err := r.loadChanges(ctx, cfID, newCount, existingCount, resolvedCount)
+		if err != nil {
+			return casefileagg.CaseFile{}, fmt.Errorf("load changes of case file %s: %w", caseFileID, err)
+		}
+		found = &loaded
+	}
+
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
-	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, isFreshEval, version)
+	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, found, isFreshEval, version)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}
 	return reconstituted, nil
+}
+
+func (r *Repository) loadChanges(ctx context.Context, caseFileID uuid.UUID, newCount, existingCount, resolvedCount int) (changes.Changes, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT fingerprint FROM findings WHERE casefile_id = ? AND status = 'new'
+	`, caseFileID)
+	if err != nil {
+		return changes.Changes{}, fmt.Errorf("query the new findings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var fingerprints []string
+	for rows.Next() {
+		var fingerprint string
+		if err := rows.Scan(&fingerprint); err != nil {
+			return changes.Changes{}, fmt.Errorf("scan a new finding: %w", err)
+		}
+		fingerprints = append(fingerprints, fingerprint)
+	}
+	if err := rows.Err(); err != nil {
+		return changes.Changes{}, fmt.Errorf("read the new findings: %w", err)
+	}
+	found, err := changes.New(fingerprints, existingCount, resolvedCount)
+	if err != nil {
+		return changes.Changes{}, fmt.Errorf("changes stored for the case file are inconsistent: %w", err)
+	}
+	if found.NewCount() != newCount {
+		return changes.Changes{}, fmt.Errorf("changes stored for the case file are inconsistent: %d new findings counted, %d marked new", newCount, found.NewCount())
+	}
+	return found, nil
 }
 
 func (r *Repository) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evidence.Evidence, error) {

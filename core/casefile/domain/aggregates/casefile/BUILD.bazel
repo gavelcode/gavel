@@ -11,6 +11,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/evidence",
@@ -34,12 +35,14 @@ go_test(
     name = "casefile_test",
     srcs = [
         "casefile_test.go",
+        "changes_test.go",
         "conditions_test.go",
         "resolution_test.go",
     ],
     deps = [
         ":casefile",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/architecture",

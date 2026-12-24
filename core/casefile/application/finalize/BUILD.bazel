@@ -22,6 +22,7 @@ go_library(
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/circumstances",
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/judgingpolicy",

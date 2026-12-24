@@ -210,7 +210,7 @@ func TestExecuteAnswersTheVerdictAndSaysWhenTheEarlierRunsCannotBeReplaced(t *te
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 	cfRepo.replaceErr = errors.New("deadlock")
 	var logged bytes.Buffer
-	handler := finalize.NewHandler(cfRepo, projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects)), env.baselines, nil,
+	handler := finalize.NewHandler(cfRepo, projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects)), env.baselines,
 		finalize.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
 	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
 	require.NoError(t, err)

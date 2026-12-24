@@ -35,7 +35,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
 
 	project := seedProject(t, ctx, projectRepo, "dogfood")
 
@@ -71,7 +71,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
 
 	project := seedProject(t, ctx, projectRepo, "fresh-dogfood")
 
@@ -108,7 +108,7 @@ func TestSubmitFlow_DoubleFinalizeIsRejected(t *testing.T) {
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
 	ingestH := ingestevidence.NewHandler(caseFileRepo)
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
-	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines)
 
 	project := seedProject(t, ctx, projectRepo, "double-finalize")
 	createCmd, _ := createcasefile.NewCommand(tenant.LocalTenantID.String(), project.ID().String(), "abc123", "main", time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))

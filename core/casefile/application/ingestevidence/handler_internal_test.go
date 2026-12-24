@@ -72,7 +72,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
 
-	_, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
+	_, _, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
 	require.NoError(t, err)
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: caseFile}}

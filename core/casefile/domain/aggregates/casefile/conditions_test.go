@@ -47,7 +47,7 @@ func TestJudgeCarriesTheNumbersOfAFailingCoverageRuleAndItsDelta(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 88, testTime), testTime))
 
-	result, err := caseF.Judge(coverageRule(t, 90, qualitygate.WithMinDelta(0)), comparedWith(coverageStanding(t, 89)), testTime)
+	result, _, err := caseF.Judge(coverageRule(t, 90, qualitygate.WithMinDelta(0)), comparedWith(coverageStanding(t, 89)), testTime)
 
 	require.NoError(t, err)
 	ruling := result.Rulings()[0]
@@ -62,7 +62,7 @@ func TestJudgeCarriesTheNumbersOfAPassingRuleWhosDetailIsEmpty(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 95, testTime), testTime))
 
-	result, err := caseF.Judge(coverageRule(t, 90, qualitygate.WithMinDelta(0)), comparedWith(coverageStanding(t, 94)), testTime)
+	result, _, err := caseF.Judge(coverageRule(t, 90, qualitygate.WithMinDelta(0)), comparedWith(coverageStanding(t, 94)), testTime)
 
 	require.NoError(t, err)
 	ruling := result.Rulings()[0]
@@ -81,7 +81,7 @@ func TestJudgeCarriesTheResolvedFindingsOfAMinResolvedRule(t *testing.T) {
 	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	result, err := caseF.Judge(gate, comparedWith(fingerprintStanding("gone-1", "gone-2")), testTime)
+	result, _, err := caseF.Judge(gate, comparedWith(fingerprintStanding("gone-1", "gone-2")), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, []numbers{
@@ -101,7 +101,7 @@ func TestJudgeCarriesTheCountsOfAPassingCodeQualityRule(t *testing.T) {
 	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	result, err := caseF.Judge(gate, circumstances.New(), testTime)
+	result, _, err := caseF.Judge(gate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(result, evidence.SubtypeCodeQuality)
@@ -118,7 +118,7 @@ func TestJudgeGivesNoNumbersToWhatWasNotMeasured(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	unmeasured := circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests)
 
-	result, err := caseF.Judge(coverageRule(t, 90), unmeasured, testTime)
+	result, _, err := caseF.Judge(coverageRule(t, 90), unmeasured, testTime)
 
 	require.NoError(t, err)
 	assert.Empty(t, numbersOf(result.Rulings()[0]))
@@ -131,7 +131,7 @@ func TestJudgeGivesNoNumbersToARuleWithoutEvidence(t *testing.T) {
 	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
 
-	result, err := caseF.Judge(gate, circumstances.New(), testTime)
+	result, _, err := caseF.Judge(gate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	assert.Empty(t, numbersOf(result.Rulings()[0]))

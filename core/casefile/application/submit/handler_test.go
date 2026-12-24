@@ -255,7 +255,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()
 	baselines := casefiletest.NewBaselines()
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 
@@ -271,7 +271,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 }
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
-	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, nil)
+	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	ingestH := ingestevidence.NewHandler(cfRepo)
 	return submit.NewHandler(createH, ingestH, finalizeH, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))

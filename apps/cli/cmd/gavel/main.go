@@ -100,7 +100,7 @@ func main() {
 	judgingPolicies := projectpolicy.NewTranslator(projectPolicies)
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
 	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
-	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, nil, finalize.WithLogger(logger))
+	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, finalize.WithLogger(logger))
 	recordBaselineHandler := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(lcovParser, sourcecode.NewReader())
 

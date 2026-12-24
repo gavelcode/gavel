@@ -21,12 +21,26 @@ func NewProjectFinder(db *database.DB) *ProjectFinder {
 }
 
 func (q *ProjectFinder) List(ctx context.Context, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
+	var items []projectlist.ProjectSummary
 	var total int
-	if err := q.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE tenant_id = ?", tenantID.UUID()).Scan(&total); err != nil {
+	err := readInOneView(ctx, q.db, "the project list", func(transaction *database.Tx) error {
+		var err error
+		items, total, err = listIn(ctx, transaction, tenantID, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func listIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
+	var total int
+	if err := transaction.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects WHERE tenant_id = ?", tenantID.UUID()).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count projects: %w", err)
 	}
 
-	rows, err := q.db.QueryContext(ctx, `
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT p.id, p.key, p.name, p.default_branch, p.created_at
 		FROM projects p
 		WHERE p.tenant_id = ?
@@ -72,9 +86,22 @@ func (q *ProjectFinder) GetByKey(ctx context.Context, tenantID tenant.TenantID, 
 }
 
 func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID tenant.TenantID, param string) (*projectDetailRow, error) {
+	var detail *projectDetailRow
+	err := readInOneView(ctx, q.db, "project "+param, func(transaction *database.Tx) error {
+		var err error
+		detail, err = projectDetailIn(ctx, transaction, query, tenantID, param)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+func projectDetailIn(ctx context.Context, transaction *database.Tx, query string, tenantID tenant.TenantID, param string) (*projectDetailRow, error) {
 	var detail projectDetailRow
 	var createdAtStr string
-	err := q.db.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(
+	err := transaction.QueryRowContext(ctx, query, param, tenantID.UUID()).Scan(
 		&detail.id, &detail.key, &detail.name, &detail.targetPattern, &detail.defaultBranch, &createdAtStr)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -87,13 +114,13 @@ func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID t
 		return nil, fmt.Errorf("project %s created_at: %w", detail.id, err)
 	}
 
-	languages, err := q.loadLanguageStrings(ctx, detail.id)
+	languages, err := loadLanguageStrings(ctx, transaction, detail.id)
 	if err != nil {
 		return nil, err
 	}
 	detail.languages = languages
 
-	qgRules, err := q.loadQGRuleRows(ctx, detail.id)
+	qgRules, err := loadQGRuleRows(ctx, transaction, detail.id)
 	if err != nil {
 		return nil, err
 	}
@@ -102,8 +129,8 @@ func (q *ProjectFinder) getProject(ctx context.Context, query string, tenantID t
 	return &detail, nil
 }
 
-func (q *ProjectFinder) loadLanguageStrings(ctx context.Context, projectID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx,
+func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectID string) ([]string, error) {
+	rows, err := transaction.QueryContext(ctx,
 		"SELECT language FROM project_languages WHERE project_id = ?", projectID)
 	if err != nil {
 		return nil, err
@@ -121,8 +148,8 @@ func (q *ProjectFinder) loadLanguageStrings(ctx context.Context, projectID strin
 	return langs, rows.Err()
 }
 
-func (q *ProjectFinder) loadQGRuleRows(ctx context.Context, projectID string) ([]qgRuleRow, error) {
-	rows, err := q.db.QueryContext(ctx, `
+func loadQGRuleRows(ctx context.Context, transaction *database.Tx, projectID string) ([]qgRuleRow, error) {
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT subtype, strategy_type
 		FROM project_quality_gate_rules WHERE project_id = ? ORDER BY sort_order
 	`, projectID)

@@ -103,7 +103,7 @@ func TestProjectQueryListReturnsErrorOnCancelledContext(t *testing.T) {
 
 	_, _, err := query.List(ctx, testTenantID, 10, 0)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "count projects")
+	assert.Contains(t, err.Error(), "begin read of the project list")
 }
 
 func TestProjectQueryGetByKeyReturnsErrorOnCancelledContext(t *testing.T) {

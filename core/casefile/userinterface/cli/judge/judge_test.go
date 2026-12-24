@@ -187,6 +187,13 @@ func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	assert.NotNil(t, cmd.RunE)
 }
 
+func TestNewCommand_HasNoGavelspaceFlag(t *testing.T) {
+	dependencies := newTestDeps()
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+
+	assert.Nil(t, cmd.Flags().Lookup("gavelspace"))
+}
+
 func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {

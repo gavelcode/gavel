@@ -75,9 +75,6 @@ x-analysis-flags: &analysis_flags
     type: string
     field: OutputSARIF
     description: Write merged SARIF 2.1.0 report to the specified file path.
-  gavelspace:
-    type: string
-    description: Associate analysis with a gavelspace (multi-repo group).
 
 commands:
   judge:

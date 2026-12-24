@@ -13,7 +13,6 @@ type Options struct {
 	PRAuthor         string
 	PRBranch         string
 	PRTarget         string
-	Gavelspace       string
 	TargetPattern    string
 	Workspace        string
 	ServerURL        string

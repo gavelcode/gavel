@@ -41,6 +41,8 @@
   new findings. A raw identifier is also reported inside the filters and
   inputs that a command or a query is made of. The settings are in the
   [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
+- **`--gavelspace` of `judge` and `lint` is removed.** It never had an effect;
+  the name of the gavelspace comes from `gavel.yaml`.
 
 ### CLI
 

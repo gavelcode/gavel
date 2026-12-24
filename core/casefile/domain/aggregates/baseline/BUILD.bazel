@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "baseline.go",
         "errors.go",
+        "first_run.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline",
     visibility = ["//visibility:public"],
@@ -23,6 +24,7 @@ go_test(
     srcs = [
         "baseline_test.go",
         "errors_test.go",
+        "first_run_test.go",
     ],
     deps = [
         ":baseline",

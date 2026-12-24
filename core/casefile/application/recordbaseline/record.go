@@ -21,7 +21,7 @@ func (h *Handler) record(
 ) (recording, error) {
 	own, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
-		return h.seedBranch(ctx, caseFile, branch, defaultBranch, current.KeepingUnknownOf(reference))
+		return h.startBaselines(ctx, caseFile, branch, defaultBranch, current, reference)
 	}
 	if err != nil {
 		return recording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
@@ -33,49 +33,41 @@ func (h *Handler) record(
 	return recording{}, nil
 }
 
-func (h *Handler) seedBranch(
+func (h *Handler) startBaselines(
 	ctx context.Context,
 	caseFile casefileagg.CaseFile,
 	branch, defaultBranch casefilevo.Branch,
-	first standing.Standing,
+	current, reference standing.Standing,
 ) (recording, error) {
-	seed, err := baseline.SeedFromRun(caseFile.TenantID(), caseFile.ProjectID(), branch, first, caseFile.StartedAt())
+	started, err := baseline.OfFirstRun(caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, current, reference, caseFile.StartedAt())
 	if err != nil {
-		return recording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
+		return recording{}, fmt.Errorf("start the baseline of %s: %w", branch, err)
 	}
-	if err := h.baselines.Save(ctx, seed); err != nil {
+	if err := h.baselines.Save(ctx, started.Own()); err != nil {
 		return recording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
-	if branch.Equal(defaultBranch) {
+	fallback, startsTheDefault := started.Default()
+	if !startsTheDefault {
 		return recording{ownBranchSeeded: true}, nil
 	}
-	seeded, failure := h.seedDefaultBranch(ctx, caseFile, defaultBranch, first)
+	seeded, failure := h.saveDefaultBranchIfNone(ctx, fallback)
 	return recording{ownBranchSeeded: true, defaultBranchSeeded: seeded, defaultBranchFailed: failure}, nil
 }
 
-func (h *Handler) seedDefaultBranch(
-	ctx context.Context,
-	caseFile casefileagg.CaseFile,
-	defaultBranch casefilevo.Branch,
-	first standing.Standing,
-) (bool, error) {
-	_, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), defaultBranch)
+func (h *Handler) saveDefaultBranchIfNone(ctx context.Context, fallback baseline.Baseline) (bool, error) {
+	_, err := h.baselines.FindByBranch(ctx, fallback.TenantID(), fallback.ProjectID(), fallback.Branch())
 	if err == nil {
 		return false, nil
 	}
 	if !errors.Is(err, baseline.ErrBaselineNotFound) {
-		return false, fmt.Errorf("load baseline of %s: %w", defaultBranch, err)
+		return false, fmt.Errorf("load baseline of %s: %w", fallback.Branch(), err)
 	}
-	seed, err := baseline.SeedFromRun(caseFile.TenantID(), caseFile.ProjectID(), defaultBranch, first, caseFile.StartedAt())
-	if err != nil {
-		return false, fmt.Errorf("seed baseline of %s: %w", defaultBranch, err)
-	}
-	err = h.baselines.Save(ctx, seed)
+	err = h.baselines.Save(ctx, fallback)
 	if errors.Is(err, baseline.ErrConcurrentUpdate) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("save baseline of %s: %w", defaultBranch, err)
+		return false, fmt.Errorf("save baseline of %s: %w", fallback.Branch(), err)
 	}
 	return true, nil
 }

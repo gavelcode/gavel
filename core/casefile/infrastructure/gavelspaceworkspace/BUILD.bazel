@@ -4,6 +4,7 @@ go_library(
     name = "gavelspaceworkspace",
     srcs = [
         "errors.go",
+        "projectkeys.go",
         "registrar.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace",
@@ -17,10 +18,14 @@ go_library(
 
 go_test(
     name = "gavelspaceworkspace_test",
-    srcs = ["registrar_test.go"],
+    srcs = [
+        "projectkeys_test.go",
+        "registrar_test.go",
+    ],
     deps = [
         ":gavelspaceworkspace",
         "//core/casefile/application/declaredworkspace",
+        "//core/casefile/application/listserverruns",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/domain/valueobjects/declaredproject",

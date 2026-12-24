@@ -3,23 +3,52 @@ package listserverruns
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 )
 
 type Handler struct {
 	finder Finder
+	keys   ProjectKeys
+	log    *slog.Logger
 }
 
-func NewHandler(finder Finder) *Handler {
+type HandlerOption func(*Handler)
+
+func WithLogger(log *slog.Logger) HandlerOption {
+	return func(h *Handler) { h.log = log }
+}
+
+func NewHandler(finder Finder, keys ProjectKeys, opts ...HandlerOption) *Handler {
 	if finder == nil {
 		panic("listserverruns: finder must not be nil")
 	}
-	return &Handler{finder: finder}
+	if keys == nil {
+		panic("listserverruns: project keys must not be nil")
+	}
+	handler := &Handler{finder: finder, keys: keys, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, opt := range opts {
+		opt(handler)
+	}
+	return handler
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	runs, err := h.finder.ListRuns(ctx, query.Project(), query.Limit())
+	runs, err := h.finder.ListRuns(ctx, h.keyOf(ctx, query.Project()), query.Limit())
 	if err != nil {
 		return Result{}, fmt.Errorf("list runs: %w", err)
 	}
 	return Result{Runs: runs}, nil
+}
+
+func (h *Handler) keyOf(ctx context.Context, project string) string {
+	key, found, err := h.keys.KeyOf(ctx, project)
+	if err != nil {
+		h.log.DebugContext(ctx, "gavel.yaml not read, the project is taken as the key", "project", project, "error", err)
+		return project
+	}
+	if !found {
+		return project
+	}
+	return key
 }

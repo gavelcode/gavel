@@ -92,6 +92,10 @@
   `.gavel/baseline/`. A server without baseline for the project means no
   baseline; a server that cannot be read fails the command. A `404` is no
   longer logged as a warning.
+- **Fixed: `gavel trends --project` takes the name that `gavel.yaml` gives
+  the project**, not only its key: `"My Project"` is looked up as
+  `my-project`. A text that no project of `gavel.yaml` has as name is still
+  taken as the key, also outside a workspace.
 
 ### Server
 

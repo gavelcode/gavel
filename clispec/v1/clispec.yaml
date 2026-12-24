@@ -552,7 +552,7 @@ commands:
     flags:
       project:
         type: string
-        description: Project name (required).
+        description: Project name as gavel.yaml declares it, or its key (required).
       limit:
         type: int
         default: 10

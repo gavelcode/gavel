@@ -107,9 +107,13 @@ func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fa
 	return connectorOver(finder), finder
 }
 
+type undeclaredProjects struct{}
+
+func (undeclaredProjects) KeyOf(context.Context, string) (string, bool, error) { return "", false, nil }
+
 func connectorOver(finder listserverruns.Finder) trends.RunsConnector {
 	return func(string, string) (*listserverruns.Handler, error) {
-		return listserverruns.NewHandler(finder), nil
+		return listserverruns.NewHandler(finder, undeclaredProjects{}), nil
 	}
 }
 

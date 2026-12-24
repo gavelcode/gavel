@@ -456,10 +456,9 @@ not runtime behavior.
 
 When a package in `domain` imports a package in `infrastructure`, Gavel
 reports a violation identified as `rule:sourcePkg->targetPkg` (e.g.,
-`domain-imports-nothing:domain/order->infrastructure/persistence`): two
-violations between the same layers are different violations when their
-packages differ. These
-violations are evaluated by the quality gate as delta — only **new**
+`domain-imports-nothing:domain/order->infrastructure/persistence`), so two
+imports between the same layers are two violations when their packages differ.
+These violations are evaluated by the quality gate as delta — only **new**
 violations compared to the baseline affect the verdict.
 
 `gavel init` generates default layer patterns based on the project's

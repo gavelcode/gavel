@@ -223,22 +223,22 @@ func (s *pleadingStore) putDetail(d *pleadingget.PleadingDetail) {
 	s.byProject[d.ProjectID] = append(s.byProject[d.ProjectID], d.ID)
 }
 
-func (s *pleadingStore) GetByID(_ context.Context, _ tenant.TenantID, id string) (*pleadingget.PleadingDetail, error) {
+func (s *pleadingStore) GetByID(_ context.Context, _ tenant.TenantID, pleadingID valueobjects.PleadingID) (*pleadingget.PleadingDetail, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d, ok := s.byID[id]
+	d, ok := s.byID[pleadingID.String()]
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id)
+		return nil, fmt.Errorf("%w: %s", aggregates.ErrPleadingNotFound, pleadingID)
 	}
 	return d, nil
 }
 
-func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID, status string, _ []string, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
+func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, status string, _ []projectvo.ProjectID, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
 	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ids := s.byProject[projectID]
-	if projectID == "" {
+	ids := s.byProject[projectID.String()]
+	if projectID.IsZero() {
 		ids = nil
 		for _, list := range s.byProject {
 			ids = append(ids, list...)
@@ -415,6 +415,12 @@ func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.Tena
 type noGavelspaceProjects struct{}
 
 func (noGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]string, error) {
+	return nil, nil
+}
+
+type noPleadingGavelspaceProjects struct{}
+
+func (noPleadingGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]projectvo.ProjectID, error) {
 	return nil, nil
 }
 

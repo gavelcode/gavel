@@ -9,12 +9,9 @@ import (
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	"github.com/usegavel/gavel/core/pleading/domain/repositories"
 	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ repositories.PleadingRepository = (*PleadingRepository)(nil)
-
-var ErrPleadingNotFound = failure.New("pleading not found", failure.NotFound)
 
 type PleadingRepository struct {
 	mu       sync.RWMutex
@@ -43,7 +40,7 @@ func (r *PleadingRepository) FindByID(_ context.Context, tenantID tenant.TenantI
 	defer r.mu.RUnlock()
 	p, ok := r.byTenant[tenantID.String()][id.String()]
 	if !ok {
-		return aggregates.Pleading{}, fmt.Errorf("%w: %s", ErrPleadingNotFound, id)
+		return aggregates.Pleading{}, fmt.Errorf("%w: %s", aggregates.ErrPleadingNotFound, id)
 	}
 	return p, nil
 }

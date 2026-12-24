@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	"github.com/usegavel/gavel/core/pleading/domain/repositories"
 	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
@@ -24,17 +23,7 @@ func NewHandler(pleadings repositories.PleadingRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("resolve pleading: %w", err)
-	}
-
-	id, err := valueobjects.ParsePleadingID(cmd.PleadingID())
-	if err != nil {
-		return Result{}, fmt.Errorf("resolve pleading: %w", err)
-	}
-
-	pleading, err := h.pleadings.FindByID(ctx, tenantID, id)
+	pleading, err := h.pleadings.FindByID(ctx, cmd.TenantID(), cmd.PleadingID())
 	if err != nil {
 		return Result{}, fmt.Errorf("load pleading: %w", err)
 	}

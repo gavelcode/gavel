@@ -4,14 +4,15 @@ import (
 	"context"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Finder interface {
-	ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID, status string, inProjects []string, limit, offset int) ([]PleadingSummary, int, error)
+	ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID, limit, offset int) ([]PleadingSummary, int, error)
 }
 
 type GavelspaceProjects interface {
-	ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspace string) ([]string, error)
+	ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error)
 }
 
 type Verdicts interface {

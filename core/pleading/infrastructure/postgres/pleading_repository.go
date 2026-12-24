@@ -13,12 +13,9 @@ import (
 	pleadingrepo "github.com/usegavel/gavel/core/pleading/domain/repositories"
 	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var _ pleadingrepo.PleadingRepository = (*Repository)(nil)
-
-var errPleadingNotFound = failure.New("pleading not found", failure.NotFound)
 
 type Repository struct {
 	db *database.DB
@@ -91,7 +88,7 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, ple
 	)
 	if err := row.Scan(&rawID, &rawProjectID, &number, &title, &petitioner, &statusStr, &sourceBranch, &targetBranch, &commitSHA); err != nil {
 		if err == sql.ErrNoRows {
-			return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", errPleadingNotFound, pleadingID.String())
+			return pleadingagg.Pleading{}, fmt.Errorf("%w: %s", pleadingagg.ErrPleadingNotFound, pleadingID.String())
 		}
 		return pleadingagg.Pleading{}, fmt.Errorf("scan pleading: %w", err)
 	}

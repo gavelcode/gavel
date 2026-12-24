@@ -3,8 +3,6 @@ package get
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -23,10 +21,7 @@ func NewHandler(getter Finder, verdicts Verdicts) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (*PleadingDetail, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return nil, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := query.TenantID()
 	detail, err := h.getter.GetByID(ctx, tenantID, query.ID())
 	if err != nil {
 		return nil, fmt.Errorf("get pleading %s: %w", query.ID(), err)

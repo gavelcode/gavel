@@ -10,7 +10,6 @@ go_library(
         "//core/pleading/domain/aggregates",
         "//core/pleading/domain/repositories",
         "//core/pleading/domain/valueobjects",
-        "//core/shared/domain/failure",
     ],
 )
 

@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 
 	"github.com/usegavel/gavel/core/pleading/application/list"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestNewQuery(t *testing.T) {
@@ -23,12 +25,12 @@ func TestNewQuery(t *testing.T) {
 		offset    int
 		wantErr   bool
 	}{
-		{name: "validQuery", projectID: "proj-1", status: "open", limit: 10, offset: 0, wantErr: false},
+		{name: "validQuery", projectID: projectOne, status: "open", limit: 10, offset: 0, wantErr: false},
 		{name: "emptyProjectIDIsValid", projectID: "", status: "open", limit: 10, offset: 0, wantErr: false},
-		{name: "emptyStatusIsValid", projectID: "proj-1", status: "", limit: 10, offset: 0, wantErr: false},
-		{name: "zeroLimit", projectID: "proj-1", status: "open", limit: 0, offset: 0, wantErr: true},
-		{name: "negativeLimit", projectID: "proj-1", status: "open", limit: -1, offset: 0, wantErr: true},
-		{name: "negativeOffset", projectID: "proj-1", status: "open", limit: 10, offset: -1, wantErr: true},
+		{name: "emptyStatusIsValid", projectID: projectOne, status: "", limit: 10, offset: 0, wantErr: false},
+		{name: "zeroLimit", projectID: projectOne, status: "open", limit: 0, offset: 0, wantErr: true},
+		{name: "negativeLimit", projectID: projectOne, status: "open", limit: -1, offset: 0, wantErr: true},
+		{name: "negativeOffset", projectID: projectOne, status: "open", limit: 10, offset: -1, wantErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -39,7 +41,10 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.projectID, query.ProjectID())
+			assert.Equal(t, testCase.projectID == "", query.ProjectID().IsZero())
+			if testCase.projectID != "" {
+				assert.Equal(t, testCase.projectID, query.ProjectID().String())
+			}
 			assert.Equal(t, testCase.status, query.Status())
 			assert.Equal(t, testCase.limit, query.Limit())
 			assert.Equal(t, testCase.offset, query.Offset())
@@ -105,7 +110,7 @@ func TestExecuteDoesNotAskForVerdictsOfAnEmptyPage(t *testing.T) {
 
 func TestExecuteRestrictsTheListToTheProjectsOfTheGavelspace(t *testing.T) {
 	fake := &fakePleadingLister{}
-	gavelspaces := &fakeGavelspaces{ids: []string{"proj-1", "proj-2"}}
+	gavelspaces := &fakeGavelspaces{ids: []projectvo.ProjectID{projectvo.NewProjectID(uuid.MustParse(projectOne)), projectvo.NewProjectID(uuid.MustParse(projectTwo))}}
 	h := newHandler(fake, gavelspaces, &fakeVerdicts{})
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "", "monorepo", 10, 0)
 	require.NoError(t, err)
@@ -114,7 +119,7 @@ func TestExecuteRestrictsTheListToTheProjectsOfTheGavelspace(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "monorepo", gavelspaces.asked)
-	assert.Equal(t, []string{"proj-1", "proj-2"}, fake.inProjects)
+	assert.Equal(t, []string{projectOne, projectTwo}, projectIDStrings(fake.inProjects))
 }
 
 func TestExecuteAnswersAnEmptyListForAGavelspaceWithoutProjects(t *testing.T) {
@@ -134,7 +139,7 @@ func TestExecuteAnswersAnEmptyListForAGavelspaceWithoutProjects(t *testing.T) {
 func TestExecuteDoesNotAskTheGavelspaceWhenNoneIsGiven(t *testing.T) {
 	gavelspaces := &fakeGavelspaces{err: errors.New("must not be asked")}
 	h := newHandler(&fakePleadingLister{}, gavelspaces, &fakeVerdicts{})
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", "", 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", projectOne, "", "", 10, 0)
 	require.NoError(t, err)
 
 	_, err = h.Execute(context.Background(), query)
@@ -144,17 +149,17 @@ func TestExecuteDoesNotAskTheGavelspaceWhenNoneIsGiven(t *testing.T) {
 
 func TestExecutePropagatesError(t *testing.T) {
 	cause := errors.New("connection failed")
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "open", "monorepo", 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", projectOne, "open", "monorepo", 10, 0)
 	require.NoError(t, err)
 	items := []list.PleadingSummary{{ID: "pr-1", ProjectID: "proj-1", CommitSHA: "abc"}}
 
-	_, err = newHandler(&fakePleadingLister{err: cause}, &fakeGavelspaces{ids: []string{"proj-1"}}, &fakeVerdicts{}).Execute(context.Background(), query)
+	_, err = newHandler(&fakePleadingLister{err: cause}, &fakeGavelspaces{ids: []projectvo.ProjectID{projectvo.NewProjectID(uuid.MustParse(projectOne))}}, &fakeVerdicts{}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 
 	_, err = newHandler(&fakePleadingLister{}, &fakeGavelspaces{err: cause}, &fakeVerdicts{}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 
-	_, err = newHandler(&fakePleadingLister{items: items, total: 1}, &fakeGavelspaces{ids: []string{"proj-1"}}, &fakeVerdicts{err: cause}).Execute(context.Background(), query)
+	_, err = newHandler(&fakePleadingLister{items: items, total: 1}, &fakeGavelspaces{ids: []projectvo.ProjectID{projectvo.NewProjectID(uuid.MustParse(projectOne))}}, &fakeVerdicts{err: cause}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "verdicts")
 }
@@ -163,4 +168,17 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 	_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "", "", "", 0, 0)
 	require.Error(t, err)
 	assert.Equal(t, failure.Validation, failure.Of(err))
+}
+
+const (
+	projectOne = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
+	projectTwo = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2"
+)
+
+func projectIDStrings(ids []projectvo.ProjectID) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.String())
+	}
+	return out
 }

@@ -19,7 +19,7 @@ func TestNewQuery(t *testing.T) {
 		id      string
 		wantErr bool
 	}{
-		{name: "validQuery", id: "pr-1", wantErr: false},
+		{name: "validQuery", id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", wantErr: false},
 		{name: "emptyID", id: "", wantErr: true},
 		{name: "whitespaceID", id: "  ", wantErr: true},
 	}
@@ -32,7 +32,7 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.id, query.ID())
+			assert.Equal(t, testCase.id, query.ID().String())
 		})
 	}
 }
@@ -61,7 +61,7 @@ func TestExecuteReturnsTheDetailWithTheVerdictOfItsProjectAndCommit(t *testing.T
 	verdicts := &fakeVerdicts{result: gate}
 	h := get.NewHandler(&fakePleadingGetter{result: detail}, verdicts)
 
-	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1")
 	require.NoError(t, err)
 
 	result, err := h.Execute(context.Background(), query)
@@ -80,7 +80,7 @@ func TestExecuteReturnsTheDetailWithTheVerdictOfItsProjectAndCommit(t *testing.T
 func TestExecuteLeavesTheGateResultEmptyWhenTheCommitHasNoVerdict(t *testing.T) {
 	detail := &get.PleadingDetail{ID: "pr-1", ProjectID: "proj-1", CommitSHA: "abc123"}
 	h := get.NewHandler(&fakePleadingGetter{result: detail}, &fakeVerdicts{})
-	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1")
 	require.NoError(t, err)
 
 	result, err := h.Execute(context.Background(), query)
@@ -91,7 +91,7 @@ func TestExecuteLeavesTheGateResultEmptyWhenTheCommitHasNoVerdict(t *testing.T) 
 
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
-	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "pr-1")
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1")
 	require.NoError(t, err)
 
 	_, err = get.NewHandler(&fakePleadingGetter{err: queryErr}, &fakeVerdicts{}).Execute(context.Background(), query)

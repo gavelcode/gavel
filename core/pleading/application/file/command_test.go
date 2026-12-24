@@ -23,7 +23,7 @@ func TestNewCommand(t *testing.T) {
 	}{
 		{
 			name:         "valid",
-			projectID:    "proj-1",
+			projectID:    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 			number:       42,
 			title:        "Add login",
 			petitioner:   "alice",
@@ -34,7 +34,7 @@ func TestNewCommand(t *testing.T) {
 		},
 		{
 			name:         "valid without petitioner",
-			projectID:    "proj-1",
+			projectID:    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1",
 			number:       42,
 			title:        "Add login",
 			petitioner:   "",
@@ -44,13 +44,13 @@ func TestNewCommand(t *testing.T) {
 			expectErr:    false,
 		},
 		{name: "empty projectID rejected", projectID: "", number: 1, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "zero number rejected", projectID: "p", number: 0, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "negative number rejected", projectID: "p", number: -1, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "empty title rejected", projectID: "p", number: 1, title: "", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "whitespace title rejected", projectID: "p", number: 1, title: "   ", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "empty sourceBranch rejected", projectID: "p", number: 1, title: "t", sourceBranch: "", targetBranch: "d", commitSHA: "x", expectErr: true},
-		{name: "empty targetBranch rejected", projectID: "p", number: 1, title: "t", sourceBranch: "s", targetBranch: "", commitSHA: "x", expectErr: true},
-		{name: "empty commitSHA rejected", projectID: "p", number: 1, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "", expectErr: true},
+		{name: "zero number rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 0, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
+		{name: "negative number rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: -1, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
+		{name: "empty title rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 1, title: "", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
+		{name: "whitespace title rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 1, title: "   ", sourceBranch: "s", targetBranch: "d", commitSHA: "x", expectErr: true},
+		{name: "empty sourceBranch rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 1, title: "t", sourceBranch: "", targetBranch: "d", commitSHA: "x", expectErr: true},
+		{name: "empty targetBranch rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 1, title: "t", sourceBranch: "s", targetBranch: "", commitSHA: "x", expectErr: true},
+		{name: "empty commitSHA rejected", projectID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", number: 1, title: "t", sourceBranch: "s", targetBranch: "d", commitSHA: "", expectErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -62,7 +62,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.projectID, cmd.ProjectID())
+			assert.Equal(t, testCase.projectID, cmd.ProjectID().String())
 			assert.Equal(t, testCase.number, cmd.Number())
 			assert.Equal(t, testCase.title, cmd.Title())
 			assert.Equal(t, testCase.petitioner, cmd.Petitioner())

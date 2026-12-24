@@ -16,14 +16,14 @@ func TestNewCommand(t *testing.T) {
 		outcome    string
 		expectErr  bool
 	}{
-		{name: "merged valid", pleadingID: "p1", outcome: "merged", expectErr: false},
-		{name: "closed valid", pleadingID: "p1", outcome: "closed", expectErr: false},
-		{name: "open rejected", pleadingID: "p1", outcome: "open", expectErr: true},
-		{name: "unknown outcome rejected", pleadingID: "p1", outcome: "approved", expectErr: true},
-		{name: "empty outcome rejected", pleadingID: "p1", outcome: "", expectErr: true},
+		{name: "merged valid", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "merged", expectErr: false},
+		{name: "closed valid", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "closed", expectErr: false},
+		{name: "open rejected", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "open", expectErr: true},
+		{name: "unknown outcome rejected", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "approved", expectErr: true},
+		{name: "empty outcome rejected", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "", expectErr: true},
 		{name: "empty pleadingID rejected", pleadingID: "", outcome: "merged", expectErr: true},
 		{name: "whitespace pleadingID rejected", pleadingID: "   ", outcome: "merged", expectErr: true},
-		{name: "uppercase outcome rejected", pleadingID: "p1", outcome: "MERGED", expectErr: true},
+		{name: "uppercase outcome rejected", pleadingID: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1", outcome: "MERGED", expectErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -35,7 +35,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.pleadingID, cmd.PleadingID())
+			assert.Equal(t, testCase.pleadingID, cmd.PleadingID().String())
 			assert.Equal(t, testCase.outcome, cmd.Outcome())
 		})
 	}

@@ -269,7 +269,7 @@ func TestExecuteJudgesWhatTheClientReported(t *testing.T) {
 		detail   string
 	}{
 		"tests failed":        {finalize.Reported{Tests: "failed"}, "tests", "tests failed"},
-		"tests incomplete":    {finalize.Reported{Tests: "incomplete"}, "tests", "tests could not be fully run (the Bazel run did not complete)"},
+		"tests incomplete":    {finalize.Reported{Tests: "incomplete"}, "tests", "tests could not be fully run"},
 		"coverage unmeasured": {finalize.Reported{Tests: "passed", CoverageGap: "no_tests"}, "coverage", "coverage was not measured: no tests found"},
 	}
 	for name, tcase := range cases {

@@ -38,7 +38,11 @@ func (s *stubCaseFileRepo) FindByID(_ context.Context, _ tenant.TenantID, _ case
 	return s.cf, nil
 }
 func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
-	assert.Panics(t, func() { NewHandler(nil) })
+	assert.Panics(t, func() { NewHandler(nil, DiscardedFileCoverage{}) })
+}
+
+func TestNewHandlerPanicsWithoutAStoreOfFileCoverage(t *testing.T) {
+	assert.Panics(t, func() { NewHandler(&stubCaseFileRepo{}, nil) })
 }
 
 func TestExecuteEvidenceToDomainError(t *testing.T) {

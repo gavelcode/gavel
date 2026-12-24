@@ -1009,7 +1009,7 @@ func TestCaseFileJudgeIncompleteTestRunFailsTheVerdict(t *testing.T) {
 	assert.Equal(t, "fail", v.Outcome().String())
 	ruling := rulingFor(v, evidence.SubtypeTests)
 	assert.False(t, ruling.Passed())
-	assert.Equal(t, "tests could not be fully run (the Bazel run did not complete)", ruling.Detail())
+	assert.Equal(t, "tests could not be fully run", ruling.Detail())
 }
 
 func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {

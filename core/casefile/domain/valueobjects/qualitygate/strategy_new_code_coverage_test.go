@@ -60,18 +60,6 @@ func TestMinNewCodeCoverageShouldPassWithZeroCoverableLines(t *testing.T) {
 	assert.True(t, outcome.Passed())
 }
 
-func TestMinNewCodeCoverageShouldPassForNonMatchingContent(t *testing.T) {
-	strategy, err := qualitygate.NewMinNewCodeCoverage(80)
-	require.NoError(t, err)
-
-	content, err := coverage.NewContent(100, 80, nil)
-	require.NoError(t, err)
-
-	outcome := strategy.Evaluate(content)
-
-	assert.True(t, outcome.Passed())
-}
-
 func TestMinNewCodeCoverageShouldRejectNegativeMin(t *testing.T) {
 	_, err := qualitygate.NewMinNewCodeCoverage(-1)
 	assert.Error(t, err)

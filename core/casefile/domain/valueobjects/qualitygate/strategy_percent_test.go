@@ -6,21 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 )
-
-func TestMinPercentageEvaluatePassesForNonCoverageContent(t *testing.T) {
-	strategy, err := qualitygate.NewMinPercentage(80)
-	require.NoError(t, err)
-	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
-	require.NoError(t, err)
-
-	outcome := strategy.Evaluate(content)
-	assert.True(t, outcome.Passed())
-}
 
 func TestNewMinPercentage(t *testing.T) {
 	tests := []struct {

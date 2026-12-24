@@ -565,7 +565,7 @@ func TestConcurrentEvidenceUploadsKeepEveryFindingAndTheTotal(t *testing.T) {
 	repo := casefilepostgres.NewRepository(conn)
 	ctx := context.Background()
 	created := savedCaseFile(t, repo, project, "uploads")
-	handler := ingestevidence.NewHandler(repo)
+	handler := ingestevidence.NewHandler(repo, ingestevidence.DiscardedFileCoverage{})
 
 	var uploads sync.WaitGroup
 	errs := make([]error, 2)

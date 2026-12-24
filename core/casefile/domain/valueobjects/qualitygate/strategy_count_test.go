@@ -8,20 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 )
-
-func TestCountBySeverityEvaluatePassesForNonFindingContent(t *testing.T) {
-	strategy, err := qualitygate.NewCountBySeverity(0, 0, 0)
-	require.NoError(t, err)
-	content, err := coverage.NewContent(100, 80, nil)
-	require.NoError(t, err)
-
-	outcome := strategy.Evaluate(content)
-	assert.True(t, outcome.Passed())
-}
 
 func TestNewCountBySeverity(t *testing.T) {
 	tests := []struct {

@@ -342,7 +342,7 @@ func newMutationHandler(t *testing.T) (*casefile.Handler, *memcf.CaseFileReposit
 	projRepo := memproject.NewProjectRepository()
 
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
+	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := memcf.NewBaselineRepository()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 
@@ -702,7 +702,7 @@ func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T)
 	policies := judgingPolicies(projRepo)
 	handler := casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
-		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, baselines, recordbaseline.NewHandler(cfRepo, policies, baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})
@@ -1004,7 +1004,7 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	baselines := memcf.NewBaselineRepository()
 	return casefile.New(casefile.Deps{
 		CreateCaseFile:   createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo)),
-		IngestEvidence:   ingestevidence.NewHandler(cfRepo),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
 		FinalizeCaseFile: finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines)),
 		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 	})

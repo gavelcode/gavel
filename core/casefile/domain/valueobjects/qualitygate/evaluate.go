@@ -144,7 +144,7 @@ func testsRuling(result casefilevo.TestResult) verdict.Ruling {
 	case casefilevo.TestsFailed:
 		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
 	case casefilevo.TestsIncomplete:
-		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run (the Bazel run did not complete)")
+		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run")
 	case casefilevo.TestsPassed:
 	}
 	return verdict.NewRuling(evidence.SubtypeTests, true, "")

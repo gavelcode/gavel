@@ -32,7 +32,7 @@ func (m MinPercentage) Equal(other Strategy) bool {
 func (m MinPercentage) Evaluate(content evidence.Content) Outcome {
 	cc, ok := content.(coverage.Content)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	pct := cc.Percent()
 	condition := verdict.AtLeast("coverage", pct, m.min, verdict.UnitPercent)

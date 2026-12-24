@@ -83,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	current := h.currentStanding(ctx, observed, cmd)
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		recording, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), judged, current, reference)
+		seeded, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), judged, current, reference)
 		if errors.Is(err, baseline.ErrConcurrentUpdate) {
 			if err := pauseBeforeRetry(ctx); err != nil {
 				return Result{}, err
@@ -93,8 +93,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		h.reportDefaultBranch(ctx, recording, branch, policy.DefaultBranch())
-		return Result{BaselineCreated: recording.OwnBranchSeeded() && reference.IsEmpty()}, nil
+		h.reportDefaultBranch(ctx, seeded, branch, policy.DefaultBranch())
+		return Result{BaselineCreated: seeded.ownBranchSeeded && reference.IsEmpty()}, nil
 	}
 	return Result{}, fmt.Errorf("baseline of %s kept changing, not updated after %d attempts: %w", branch, maxAttempts, baseline.ErrConcurrentUpdate)
 }

@@ -7,21 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/license"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 )
-
-func TestForbiddenListEvaluatePassesForNonLicenseContent(t *testing.T) {
-	strategy, err := qualitygate.NewForbiddenList([]string{"GPL-3.0"})
-	require.NoError(t, err)
-	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
-	require.NoError(t, err)
-
-	outcome := strategy.Evaluate(content)
-	assert.True(t, outcome.Passed())
-}
 
 func TestNewForbiddenList(t *testing.T) {
 	tests := []struct {

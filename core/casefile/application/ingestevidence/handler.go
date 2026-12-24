@@ -20,26 +20,25 @@ type FileCoverageStore interface {
 	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
 }
 
+type DiscardedFileCoverage struct{}
+
+func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []evidencedto.FileCoverage) error {
+	return nil
+}
+
 type Handler struct {
 	caseFiles    repositories.CaseFileRepository
 	fileCoverage FileCoverageStore
 }
 
-type HandlerOption func(*Handler)
-
-func WithFileCoverage(store FileCoverageStore) HandlerOption {
-	return func(h *Handler) { h.fileCoverage = store }
-}
-
-func NewHandler(caseFiles repositories.CaseFileRepository, opts ...HandlerOption) *Handler {
+func NewHandler(caseFiles repositories.CaseFileRepository, fileCoverage FileCoverageStore) *Handler {
 	if caseFiles == nil {
 		panic("ingestevidence: caseFiles repository must not be nil")
 	}
-	handler := &Handler{caseFiles: caseFiles}
-	for _, opt := range opts {
-		opt(handler)
+	if fileCoverage == nil {
+		panic("ingestevidence: file coverage store must not be nil")
 	}
-	return handler
+	return &Handler{caseFiles: caseFiles, fileCoverage: fileCoverage}
 }
 
 const (
@@ -83,9 +82,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command) error {
-	if h.fileCoverage == nil {
-		return nil
-	}
 	for _, e := range cmd.Evidences() {
 		if e.Coverage == nil || len(e.Coverage.ByFile) == 0 {
 			continue

@@ -47,7 +47,7 @@ func newTestDepsWithBaselines(t *testing.T) (Deps, *projectmemory.ProjectReposit
 	caseFileRepo := casefilememory.NewCaseFileRepository()
 
 	createCFHandler := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo)
+	ingestEvHandler := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 	submitHandler := submit.NewHandler(createCFHandler, ingestEvHandler, finalizeHandler)
 
@@ -318,6 +318,30 @@ func TestMapSubmitResult_CoverageWarningsAreTheirOwnMessages(t *testing.T) {
 		assert.Equal(t, scenario.want, got.CoverageWarning, scenario.scenario)
 		assert.Empty(t, got.BuildWarning)
 	}
+}
+
+func TestMapSubmitResult_AdvisesWhatToDoWhenTheChangedLinesCouldNotBeDetermined(t *testing.T) {
+	got := mapSubmitResult(submit.Result{}, collectevidence.Result{NewCodeUnmeasured: true}, "web", Options{})
+
+	assert.Equal(t, "the lines changed since the default branch could not be determined: fetch that branch (fetch-depth: 0 in CI) or set default_branch in gavel.yaml", got.CoverageWarning)
+}
+
+func TestMapSubmitResult_AdvisesWhichRunDidNotCompleteWhenTheTestsDidNot(t *testing.T) {
+	got := mapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsIncomplete}, "web", Options{})
+
+	assert.Equal(t, "the test run did not complete; the reason is above", got.CoverageWarning)
+}
+
+func TestMapSubmitResult_JoinsTheAdviceWithTheCoverageWarning(t *testing.T) {
+	got := mapSubmitResult(submit.Result{}, collectevidence.Result{CoverageWarning: collectevidence.CoverageWarningPartial, Tests: collectevidence.TestsIncomplete}, "web", Options{})
+
+	assert.Equal(t, "the coverage run had partial failures — coverage may be incomplete; the test run did not complete; the reason is above", got.CoverageWarning)
+}
+
+func TestMapSubmitResult_SaysNothingExtraWhenNothingWentWrong(t *testing.T) {
+	got := mapSubmitResult(submit.Result{}, collectevidence.Result{Tests: collectevidence.TestsPassed}, "web", Options{})
+
+	assert.Empty(t, got.CoverageWarning)
 }
 
 func TestMapSubmitResult_CarriesNoCoverageData(t *testing.T) {

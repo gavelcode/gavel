@@ -50,7 +50,7 @@ func (f ForbiddenList) Equal(other Strategy) bool {
 func (f ForbiddenList) Evaluate(content evidence.Content) Outcome {
 	lc, ok := content.(license.Content)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	offending := f.findOffending(lc.Dependencies())
 	if len(offending) == 0 {

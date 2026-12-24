@@ -36,7 +36,7 @@ func TestExecuteAppendsEvidencesAndPersists(t *testing.T) {
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles, projects)
 
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
 	require.NoError(t, err)
 
@@ -49,7 +49,7 @@ func TestExecuteAppendsEvidencesAndPersists(t *testing.T) {
 func TestExecuteCaseFileNotFound(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, _ := ingestevidence.NewCommand(testTenantExternal.String(), uuid.NewString(), []evidencedto.Evidence{newFindings(t)})
 
 	_, err := handler.Execute(context.Background(), cmd)
@@ -126,7 +126,7 @@ func TestExecuteRetriesWhenTheCaseFileWasChangedConcurrently(t *testing.T) {
 	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 2}
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
 	require.NoError(t, err)
 
@@ -143,7 +143,7 @@ func TestExecuteGivesUpWhenConflictsDoNotStop(t *testing.T) {
 	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
 	require.NoError(t, err)
 
@@ -157,7 +157,7 @@ func TestExecuteStopsRetryingWhenTheRequestIsCancelled(t *testing.T) {
 	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t)})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -173,7 +173,7 @@ func TestExecuteKeepsEveryEvidenceOfSimultaneousUploads(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 
 	var uploads sync.WaitGroup
 	errs := make([]error, 2)
@@ -197,7 +197,7 @@ func TestExecuteWithAnEvidenceIdItAlreadyHoldsChangesNothing(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	projects := projectmemory.NewProjectRepository()
 	cfID := seedCaseFile(t, caseFiles, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	evidenceDTO := newFindings(t)
 	evidenceDTO.ID = uuid.NewString()
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{evidenceDTO})
@@ -218,7 +218,7 @@ func TestExecuteRejectsAnEvidenceIdOfAnotherCaseFile(t *testing.T) {
 	projects := projectmemory.NewProjectRepository()
 	first := seedCaseFile(t, caseFiles, projects)
 	second := seedCaseFile(t, caseFiles, projects)
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	evidenceDTO := newFindings(t)
 	evidenceDTO.ID = uuid.NewString()
 	firstCmd, err := ingestevidence.NewCommand(testTenantExternal.String(), first, []evidencedto.Evidence{evidenceDTO})
@@ -270,7 +270,7 @@ func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{}
-	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	handler := ingestevidence.NewHandler(caseFiles, store)
 	entry := evidencedto.FileCoverage{FilePath: "main.go", Covered: []int{1, 2}, Uncovered: []int{3}}
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(entry)})
 	require.NoError(t, err)
@@ -287,7 +287,7 @@ func TestExecuteSavesNoFileCoverageWithoutEntries(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{}
-	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	handler := ingestevidence.NewHandler(caseFiles, store)
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newFindings(t), newCoverage()})
 	require.NoError(t, err)
 
@@ -300,7 +300,7 @@ func TestExecuteSavesNoFileCoverageWithoutEntries(t *testing.T) {
 func TestExecuteWithoutAFileCoverageStoreIgnoresTheEntries(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
-	handler := ingestevidence.NewHandler(caseFiles)
+	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{})
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
 	require.NoError(t, err)
 
@@ -313,7 +313,7 @@ func TestExecuteSavesTheFileCoverageOnlyAfterTheEvidenceIsStored(t *testing.T) {
 	caseFiles := &conflictingCaseFiles{CaseFileRepository: casefilememory.NewCaseFileRepository(), conflicts: 1000}
 	cfID := seedCaseFile(t, caseFiles.CaseFileRepository, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{}
-	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	handler := ingestevidence.NewHandler(caseFiles, store)
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
 	require.NoError(t, err)
 
@@ -327,7 +327,7 @@ func TestExecuteReturnsAFailureToSaveTheFileCoverage(t *testing.T) {
 	caseFiles := casefilememory.NewCaseFileRepository()
 	cfID := seedCaseFile(t, caseFiles, projectmemory.NewProjectRepository())
 	store := &fakeFileCoverage{err: errors.New("disk full")}
-	handler := ingestevidence.NewHandler(caseFiles, ingestevidence.WithFileCoverage(store))
+	handler := ingestevidence.NewHandler(caseFiles, store)
 	cmd, err := ingestevidence.NewCommand(testTenantExternal.String(), cfID, []evidencedto.Evidence{newCoverage(evidencedto.FileCoverage{FilePath: "main.go"})})
 	require.NoError(t, err)
 

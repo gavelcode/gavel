@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 )
 
@@ -55,17 +54,6 @@ func TestMaxViolationsEvaluate(t *testing.T) {
 			assert.Equal(t, tcase.wantPass, outcome.Passed())
 		})
 	}
-}
-
-func TestMaxViolationsNonArchitectureContentPasses(t *testing.T) {
-	strategy, err := qualitygate.NewMaxViolations(0)
-	require.NoError(t, err)
-
-	content, err := coverage.NewContent(100, 80, nil)
-	require.NoError(t, err)
-
-	outcome := strategy.Evaluate(content)
-	assert.True(t, outcome.Passed())
 }
 
 func TestNewMaxViolationsRejectsNegative(t *testing.T) {

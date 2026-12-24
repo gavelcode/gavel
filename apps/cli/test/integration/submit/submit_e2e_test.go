@@ -34,7 +34,7 @@ func TestSubmitFlow_HappyPathProducesVerdict(t *testing.T) {
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestH := ingestevidence.NewHandler(caseFileRepo)
+	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
@@ -70,7 +70,7 @@ func TestSubmitFlow_FreshEvaluationSkipsClassify(t *testing.T) {
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestH := ingestevidence.NewHandler(caseFileRepo)
+	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 
@@ -107,7 +107,7 @@ func TestSubmitFlow_FinalizingAgainAnswersTheStoredVerdict(t *testing.T) {
 	projectRepo := projectpostgres.NewRepository(testDB)
 	caseFileRepo := casefilepostgres.NewRepository(testDB)
 	createH := createcasefile.NewHandler(caseFileRepo, judgingPolicies(projectRepo))
-	ingestH := ingestevidence.NewHandler(caseFileRepo)
+	ingestH := ingestevidence.NewHandler(caseFileRepo, ingestevidence.DiscardedFileCoverage{})
 	baselines := casefilepostgres.NewBaselineRepository(testDB)
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines, recordbaseline.NewHandler(caseFileRepo, judgingPolicies(projectRepo), baselines))
 

@@ -32,7 +32,7 @@ func (m MaxViolations) Equal(other Strategy) bool {
 func (m MaxViolations) Evaluate(content evidence.Content) Outcome {
 	ac, ok := content.(architecture.Content)
 	if !ok {
-		return NewOutcome(true, "")
+		return foreignEvidence(content)
 	}
 	count := len(ac.Violations())
 	condition := verdict.AtMost("violations", float64(count), float64(m.max), verdict.UnitCount)

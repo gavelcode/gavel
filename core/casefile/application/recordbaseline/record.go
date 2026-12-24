@@ -18,19 +18,19 @@ func (h *Handler) record(
 	branch, defaultBranch casefilevo.Branch,
 	judged verdict.Result,
 	current, reference standing.Standing,
-) (casefilevo.BaselineRecording, error) {
+) (recording, error) {
 	own, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
 		return h.seedBranch(ctx, caseFile, branch, defaultBranch, current.KeepingUnknownOf(reference))
 	}
 	if err != nil {
-		return casefilevo.BaselineRecording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
+		return recording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
 	}
 	own.ApplyVerdict(judged, current, caseFile.StartedAt())
 	if err := h.baselines.Save(ctx, own); err != nil {
-		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
+		return recording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
-	return casefilevo.BaselineRecording{}, nil
+	return recording{}, nil
 }
 
 func (h *Handler) seedBranch(
@@ -38,19 +38,19 @@ func (h *Handler) seedBranch(
 	caseFile casefileagg.CaseFile,
 	branch, defaultBranch casefilevo.Branch,
 	first standing.Standing,
-) (casefilevo.BaselineRecording, error) {
+) (recording, error) {
 	seed, err := baseline.SeedFromRun(caseFile.TenantID(), caseFile.ProjectID(), branch, first, caseFile.StartedAt())
 	if err != nil {
-		return casefilevo.BaselineRecording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
+		return recording{}, fmt.Errorf("seed baseline of %s: %w", branch, err)
 	}
 	if err := h.baselines.Save(ctx, seed); err != nil {
-		return casefilevo.BaselineRecording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
+		return recording{}, fmt.Errorf("save baseline of %s: %w", branch, err)
 	}
 	if branch.Equal(defaultBranch) {
-		return casefilevo.NewBaselineRecording(true, false, nil), nil
+		return recording{ownBranchSeeded: true}, nil
 	}
 	seeded, failure := h.seedDefaultBranch(ctx, caseFile, defaultBranch, first)
-	return casefilevo.NewBaselineRecording(true, seeded, failure), nil
+	return recording{ownBranchSeeded: true, defaultBranchSeeded: seeded, defaultBranchFailed: failure}, nil
 }
 
 func (h *Handler) seedDefaultBranch(
@@ -80,12 +80,12 @@ func (h *Handler) seedDefaultBranch(
 	return true, nil
 }
 
-func (h *Handler) reportDefaultBranch(ctx context.Context, recording casefilevo.BaselineRecording, from, defaultBranch casefilevo.Branch) {
-	if err := recording.DefaultBranchFailure(); err != nil {
+func (h *Handler) reportDefaultBranch(ctx context.Context, seeded recording, from, defaultBranch casefilevo.Branch) {
+	if err := seeded.defaultBranchFailed; err != nil {
 		h.log.WarnContext(ctx, "default branch baseline not seeded", "error", err)
 		return
 	}
-	if recording.DefaultBranchSeeded() {
+	if seeded.defaultBranchSeeded {
 		h.log.InfoContext(ctx, "seeded default branch baseline from feature branch analysis",
 			"branch", from.String(), "defaultBranch", defaultBranch.String())
 	}

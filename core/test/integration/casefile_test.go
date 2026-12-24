@@ -128,7 +128,7 @@ func TestCaseFileSubmitChainJudgesWhatTheClientReported(t *testing.T) {
 	require.NoError(t, projRepo.Save(context.Background(), project))
 
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
+	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 
 	now := time.Now().UTC()
@@ -221,7 +221,7 @@ func TestCaseFileSubmitChainFinalizingAgainAnswersTheStoredVerdict(t *testing.T)
 
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
+	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	finalizeH := newFinalizeHandler(cfRepo, projRepo, baselines)
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }

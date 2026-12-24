@@ -257,7 +257,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
+	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 
 	assert.Panics(t, func() {
 		submit.NewHandler(nil, ingestH, finalizeH)
@@ -273,7 +273,7 @@ func TestNewHandlerRejectsNilDeps(t *testing.T) {
 func newSubmitHandler(cfRepo *fakeCaseFileRepo, projRepo *projectmemory.ProjectRepository, baselines *casefiletest.Baselines) *submit.Handler {
 	finalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselines, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselines))
 	createH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
-	ingestH := ingestevidence.NewHandler(cfRepo)
+	ingestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	return submit.NewHandler(createH, ingestH, finalizeH)
 }
 

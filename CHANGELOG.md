@@ -101,8 +101,12 @@
   verdict and the findings that `GET /projects`, `GET /projects/{key}` and the
   dashboard showed came from the last run of any branch, so a run of a pull
   request turned the project red. A project whose default branch was never
-  analysed shows no verdict. `gavel judge` warns when the checkout has no
-  branch (`HEAD`) and `--branch` was not given: pass it in CI.
+  analysed shows no verdict. `GET /findings` without `casefile_id` lists the
+  findings of the last judged run of the default branch of each project, and
+  the failing-project card and the coverage trend of the dashboard show that
+  branch too. `GET /casefiles` takes an optional `branch`, and the projects of
+  a gavelspace carry their `default_branch`. `gavel judge` warns when the
+  checkout has no branch (`HEAD`) and `--branch` was not given: pass it in CI.
 - **Fixed: the source of a repository is always served as text.**
   `GET /projects/{key}/source` answers `application/json` for `.json` files
   and `text/plain` for the rest, also for files stored before. Every answer

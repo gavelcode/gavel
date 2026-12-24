@@ -49,7 +49,7 @@ func newQueryHandler(
 	return casefile.New(casefile.Deps{
 		ListCaseFiles: casefilelist.NewHandler(listFinder, fakeGavelspaceProjects{}),
 		GetCaseFile:   casefileget.NewHandler(getFinder),
-		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}),
+		ListFindings:  findinglist.NewHandler(findingFinder, fakeGavelspaceProjects{}, fakeProjectKeys{}, fakeFollowedBranches{}),
 		ProjectIDs:    projectIDs,
 	})
 }
@@ -108,6 +108,51 @@ func TestListCaseFiles_WithProjectID(t *testing.T) {
 	assert.Equal(t, int32(3), jsonResp.Items[0].ResolvedFindings)
 	require.NotNil(t, jsonResp.Items[0].CoveragePercent)
 	assert.InDelta(t, 85.5, *jsonResp.Items[0].CoveragePercent, 0.01)
+}
+
+func TestListCaseFiles_AsksTheFinderForTheBranch(t *testing.T) {
+	finder := &fakeListFinder{}
+	handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	branch := "feature/x"
+
+	resp, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{
+		Params: gen.ListCaseFilesParams{ProjectId: &projectUUID, Branch: &branch},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListCaseFiles200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.Equal(t, "feature/x", finder.filters.Branch.String())
+}
+
+func TestListCaseFiles_ABlankBranchListsEveryBranch(t *testing.T) {
+	finder := &fakeListFinder{}
+	handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+	blank := ""
+
+	resp, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{
+		Params: gen.ListCaseFilesParams{ProjectId: &projectUUID, Branch: &blank},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListCaseFiles200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.True(t, finder.filters.Branch.IsZero())
+}
+
+func TestListCaseFiles_WithoutABranchListsEveryBranch(t *testing.T) {
+	finder := &fakeListFinder{}
+	handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
+
+	_, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{
+		Params: gen.ListCaseFilesParams{ProjectId: &projectUUID},
+	})
+
+	require.NoError(t, err)
+	assert.True(t, finder.filters.Branch.IsZero())
 }
 
 func TestListCaseFiles_EmptyList(t *testing.T) {

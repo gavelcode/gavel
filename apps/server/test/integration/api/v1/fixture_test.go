@@ -164,9 +164,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	cfStore := newCaseFileStore()
 	cfStore.limits = limits
 	cfRepo := memcasefile.NewCaseFileRepository()
-	cfListH := casefilelist.NewHandler(cfStore, noGavelspaceProjects{})
+	cfListH := casefilelist.NewHandler(casefileSummaries{store: cfStore}, noGavelspaceProjects{})
 	cfGetH := casefileget.NewHandler(cfStore)
-	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{})
+	findListH := findinglist.NewHandler(cfStore, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	baselineRepo := memcasefile.NewBaselineRepository()

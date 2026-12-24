@@ -31,6 +31,7 @@ go_test(
     ],
     deps = [
         ":listfindings",
+        "//core/casefile/domain/valueobjects",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",

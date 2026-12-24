@@ -6,6 +6,7 @@ go_library(
         "gate_rule_codec.go",
         "project_detail_row.go",
         "project_finder.go",
+        "project_followed_branches_finder.go",
         "project_id_finder.go",
         "project_keys_finder.go",
         "project_repository.go",
@@ -20,6 +21,7 @@ go_library(
         "//core/iam/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/project/application/getbykey",
+        "//core/project/application/getfollowedbranches",
         "//core/project/application/getid",
         "//core/project/application/list",
         "//core/project/application/searchprojects",
@@ -36,6 +38,7 @@ go_test(
     name = "postgres_test",
     srcs = [
         "concurrent_use_cases_integration_test.go",
+        "followed_branches_integration_test.go",
         "gate_rule_codec_internal_test.go",
         "project_repository_integration_test.go",
         "project_search_finder_integration_test.go",

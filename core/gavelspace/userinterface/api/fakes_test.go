@@ -77,7 +77,7 @@ func testDetail() *gsget.GavelspaceDetail {
 	return &gsget.GavelspaceDetail{
 		Name: "gavel",
 		Projects: []gsget.ProjectRefView{
-			{ID: "00000000-0000-0000-0000-000000000001", Key: "core", Name: "Core", LatestVerdict: "pass"},
+			{ID: "00000000-0000-0000-0000-000000000001", Key: "core", Name: "Core", DefaultBranch: "trunk", LatestVerdict: "pass"},
 		},
 		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}

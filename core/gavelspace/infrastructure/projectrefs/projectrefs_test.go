@@ -52,16 +52,16 @@ func TestNewPanicsOnNil(t *testing.T) {
 func TestRefsOfAsksTheProjectContextOnceAndKeepsItsOrder(t *testing.T) {
 	first, second := uuid.NewString(), uuid.NewString()
 	finder := &fakeFinder{summaries: []list.ProjectSummary{
-		{ID: first, Key: "core", Name: "Core"},
-		{ID: second, Key: "web", Name: "Web"},
+		{ID: first, Key: "core", Name: "Core", DefaultBranch: "main"},
+		{ID: second, Key: "web", Name: "Web", DefaultBranch: "trunk"},
 	}}
 
 	refs, err := resolver(finder, fakeAnalyses{first: {Verdict: "pass"}}).RefsOf(context.Background(), testTenant, []string{second, first})
 
 	require.NoError(t, err)
 	assert.Equal(t, []get.ProjectRefView{
-		{ID: first, Key: "core", Name: "Core", LatestVerdict: "pass"},
-		{ID: second, Key: "web", Name: "Web"},
+		{ID: first, Key: "core", Name: "Core", DefaultBranch: "main", LatestVerdict: "pass"},
+		{ID: second, Key: "web", Name: "Web", DefaultBranch: "trunk"},
 	}, refs)
 	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Equal(t, []string{second, first}, finder.asked)

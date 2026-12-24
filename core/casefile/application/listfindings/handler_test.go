@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	list "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -79,15 +80,15 @@ func TestExecuteRefusesAFindingWhoseProjectIsNotAnId(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t)).Execute(context.Background(), query)
 
 	require.Error(t, err)
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
-	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeKeys{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, nil, &fakeKeys{}) })
-	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, nil) })
+	assert.Panics(t, func() { list.NewHandler(nil, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t)) })
+	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, nil, &fakeKeys{}, mainOfBoth(t)) })
+	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, nil, mainOfBoth(t)) })
 }
 
 func TestExecuteReturnsResult(t *testing.T) {
@@ -116,7 +117,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 		},
 	}
 	fake := &fakeFindingLister{items: expected, total: 25}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t))
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectOne}, 10, 0)
 	require.NoError(t, err)
@@ -131,7 +132,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 func TestExecutePropagatesError(t *testing.T) {
 	queryErr := errors.New("connection failed")
 	fake := &fakeFindingLister{err: queryErr}
-	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{})
+	h := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t))
 
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
@@ -158,7 +159,7 @@ func TestExecuteNamesEveryFindingAfterItsProjectWithOneQueryForThePage(t *testin
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
-	result, err := list.NewHandler(fake, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, keys, mainOfBoth(t)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	require.Len(t, keys.calls, 1)
@@ -176,7 +177,7 @@ func TestExecuteFiltersByTheProjectsOfTheGavelspace(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel", Tool: "pmd"}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(fake, gavelspaces, &fakeKeys{}).Execute(context.Background(), query)
+	_, err = list.NewHandler(fake, gavelspaces, &fakeKeys{}, mainOfBoth(t)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, []projectvo.ProjectID{projectIDOf(t, projectOne), projectIDOf(t, projectTwo)}, fake.filters.ProjectIDs)
@@ -188,7 +189,7 @@ func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "unknown"}, 10, 0)
 	require.NoError(t, err)
 
-	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}).Execute(context.Background(), query)
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, mainOfBoth(t)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, result.Items)
@@ -201,7 +202,7 @@ func TestExecuteDoesNotAskForKeysWhenThePageIsEmpty(t *testing.T) {
 	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 
-	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, keys).Execute(context.Background(), query)
+	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, keys, mainOfBoth(t)).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, keys.calls)
@@ -211,12 +212,109 @@ func TestExecutePropagatesGavelspaceAndKeyFailures(t *testing.T) {
 	boom := errors.New("down")
 	withGavelspace, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel"}, 10, 0)
 	require.NoError(t, err)
-	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{err: boom}, &fakeKeys{}).Execute(context.Background(), withGavelspace)
+	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{err: boom}, &fakeKeys{}, mainOfBoth(t)).Execute(context.Background(), withGavelspace)
 	require.ErrorIs(t, err, boom)
 
 	plain, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
 	require.NoError(t, err)
 	paged := &fakeFindingLister{items: []list.FindingView{{ProjectID: projectOne}}, total: 1}
-	_, err = list.NewHandler(paged, &fakeGavelspaces{}, &fakeKeys{err: boom}).Execute(context.Background(), plain)
+	_, err = list.NewHandler(paged, &fakeGavelspaces{}, &fakeKeys{err: boom}, mainOfBoth(t)).Execute(context.Background(), plain)
+	require.ErrorIs(t, err, boom)
+}
+
+func mainOfBoth(t *testing.T) *fakeFollowed {
+	t.Helper()
+	return &fakeFollowed{followed: []list.ProjectBranch{
+		{ProjectID: projectIDOf(t, projectOne), Branch: branchOf(t, "main")},
+		{ProjectID: projectIDOf(t, projectTwo), Branch: branchOf(t, "trunk")},
+	}}
+}
+
+func branchOf(t *testing.T, name string) casefilevo.Branch {
+	t.Helper()
+	branch, err := casefilevo.NewBranch(name)
+	require.NoError(t, err)
+	return branch
+}
+
+func TestNewHandlerPanicsOnANilFollowedBranches(t *testing.T) {
+	assert.Panics(t, func() { list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, &fakeKeys{}, nil) })
+}
+
+func TestExecuteWithoutACaseFileAsksTheFinderForTheBranchOfEveryProject(t *testing.T) {
+	fake := &fakeFindingLister{}
+	followed := mainOfBoth(t)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, followed).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, [][]projectvo.ProjectID{nil}, followed.calls)
+	assert.Equal(t, followed.followed, fake.filters.Followed)
+}
+
+func TestExecuteWithAProjectAsksOnlyForItsBranch(t *testing.T) {
+	fake := &fakeFindingLister{}
+	followed := mainOfBoth(t)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{ProjectID: projectTwo}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, followed).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, [][]projectvo.ProjectID{{projectIDOf(t, projectTwo)}}, followed.calls)
+	require.Len(t, fake.filters.Followed, 1)
+	assert.Equal(t, "trunk", fake.filters.Followed[0].Branch.String())
+}
+
+func TestExecuteWithAGavelspaceAsksForTheBranchesOfItsProjects(t *testing.T) {
+	fake := &fakeFindingLister{}
+	followed := mainOfBoth(t)
+	gavelspaces := &fakeGavelspaces{ids: map[string][]projectvo.ProjectID{"gavel": {projectIDOf(t, projectOne)}}}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Gavelspace: "gavel"}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, gavelspaces, &fakeKeys{}, followed).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	require.Len(t, fake.filters.Followed, 1)
+	assert.True(t, fake.filters.Followed[0].ProjectID.Equal(projectIDOf(t, projectOne)))
+}
+
+func TestExecuteWithACaseFileDoesNotAskForFollowedBranches(t *testing.T) {
+	fake := &fakeFindingLister{}
+	followed := mainOfBoth(t)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{CaseFileID: "44444444-4444-4444-4444-444444444444"}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, followed).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, followed.calls)
+	assert.Equal(t, 1, fake.calls)
+	assert.Empty(t, fake.filters.Followed)
+}
+
+func TestExecuteAnswersEmptyWhenNoProjectFollowsAnyBranchWithoutAskingTheFinder(t *testing.T) {
+	fake := &fakeFindingLister{items: []list.FindingView{{FingerprintID: "a"}}, total: 1}
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
+	require.NoError(t, err)
+
+	result, err := list.NewHandler(fake, &fakeGavelspaces{}, &fakeKeys{}, &fakeFollowed{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Items)
+	assert.Zero(t, result.Total)
+	assert.Zero(t, fake.calls)
+}
+
+func TestExecutePropagatesAFailureOfTheFollowedBranches(t *testing.T) {
+	boom := errors.New("projects down")
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{}, 10, 0)
+	require.NoError(t, err)
+
+	_, err = list.NewHandler(&fakeFindingLister{}, &fakeGavelspaces{}, &fakeKeys{}, &fakeFollowed{err: boom}).Execute(context.Background(), query)
+
 	require.ErrorIs(t, err, boom)
 }

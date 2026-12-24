@@ -50,3 +50,28 @@ func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []pro
 	f.calls = append(f.calls, projectIDs)
 	return f.keys, f.err
 }
+
+type fakeFollowed struct {
+	followed []list.ProjectBranch
+	err      error
+	calls    [][]projectvo.ProjectID
+}
+
+func (f *fakeFollowed) FollowedBranchesOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) ([]list.ProjectBranch, error) {
+	f.calls = append(f.calls, projectIDs)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if len(projectIDs) == 0 {
+		return f.followed, nil
+	}
+	var answered []list.ProjectBranch
+	for _, pair := range f.followed {
+		for _, id := range projectIDs {
+			if pair.ProjectID.Equal(id) {
+				answered = append(answered, pair)
+			}
+		}
+	}
+	return answered, nil
+}

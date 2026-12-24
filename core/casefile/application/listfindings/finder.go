@@ -18,3 +18,7 @@ type GavelspaceProjects interface {
 type ProjectKeys interface {
 	KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error)
 }
+
+type FollowedBranches interface {
+	FollowedBranchesOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) ([]ProjectBranch, error)
+}

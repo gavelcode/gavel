@@ -107,7 +107,9 @@ paths:
       description: |
         Cross-project read of the case-file index. At least one of `project_id`
         or `gavelspace` is recommended for sensible page sizes; passing
-        neither lists every case file the caller can see.
+        neither lists every case file the caller can see. `branch` keeps only
+        the case files of that branch; without it, or blank, every branch is
+        listed.
       operationId: listCaseFiles
       tags: [casefiles]
       parameters:
@@ -120,6 +122,11 @@ paths:
             type: string
             format: uuid
         - name: gavelspace
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: branch
           in: query
           required: false
           schema:
@@ -266,9 +273,10 @@ paths:
         `gavelspace`, and the metadata filters (`tool`, `severity`,
         `status`, `file_path`, `fingerprint`) to scope the result.
         Without `casefile_id` the index is what is true now: the findings of
-        the latest judged run of each project in scope (a run still receiving
-        evidence has no verdict and does not count), the metadata filters
-        applying to those findings. With `casefile_id` it is the findings of that run.
+        the latest judged run of each project in scope on the branch that
+        project follows, its default branch (a run still receiving evidence
+        has no verdict and does not count; a project never analysed on that
+        branch has no findings), the metadata filters applying to those findings. With `casefile_id` it is the findings of that run.
         Every parameter is optional.
       operationId: listFindings
       tags: [findings]

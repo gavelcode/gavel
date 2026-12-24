@@ -553,6 +553,7 @@ type GavelspaceList struct {
 }
 
 type GavelspaceProject struct {
+	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
 	Key           string             `json:"key"`
 	LatestVerdict string             `json:"latest_verdict"`
@@ -889,6 +890,7 @@ type ListCaseFilesParams struct {
 	Cursor     *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
 	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
 	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
+	Branch     *string             `form:"branch,omitempty" json:"branch,omitempty"`
 }
 
 type CreateCaseFileParams struct {
@@ -1285,6 +1287,17 @@ func (siw *ServerInterfaceWrapper) ListCaseFiles(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "gavelspace"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gavelspace", Err: err})
+		}
+		return
+	}
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "branch", r.URL.Query(), &params.Branch, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
 		}
 		return
 	}

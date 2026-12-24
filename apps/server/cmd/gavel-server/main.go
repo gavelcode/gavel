@@ -35,6 +35,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
@@ -85,6 +86,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
 	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -348,7 +350,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
 	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
-	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys)
+	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery)))
 	searchH := searchquery.NewHandler(
 		search.NewProjectSource(searchprojects.NewHandler(sqlProjectSearch)),
 		search.NewCaseFileSource(searchcasefiles.NewHandler(sqlCaseFileSearch)),

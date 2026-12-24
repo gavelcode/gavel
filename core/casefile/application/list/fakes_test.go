@@ -16,15 +16,17 @@ type fakeCaseFileLister struct {
 	err        error
 	calls      int
 	projectID  projectvo.ProjectID
+	branch     string
 	inProjects []projectvo.ProjectID
 }
 
-func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, _, _ int) ([]list.CaseFileSummary, int, error) {
+func (f *fakeCaseFileLister) List(_ context.Context, _ tenant.TenantID, filters list.Filters, _, _ int) ([]list.CaseFileSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	f.projectID = projectID
-	f.inProjects = inProjects
+	f.projectID = filters.ProjectID
+	f.branch = filters.Branch.String()
+	f.inProjects = filters.InProjects
 	if f.err != nil {
 		return nil, 0, f.err
 	}

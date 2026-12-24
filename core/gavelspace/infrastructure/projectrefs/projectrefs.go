@@ -33,7 +33,7 @@ func (r *Resolver) RefsOf(ctx context.Context, tenantID tenant.TenantID, project
 	}
 	refs := make([]get.ProjectRefView, 0, len(result.Summaries))
 	for _, summary := range result.Summaries {
-		refs = append(refs, get.ProjectRefView{ID: summary.ID, Key: summary.Key, Name: summary.Name, LatestVerdict: summary.LatestVerdict})
+		refs = append(refs, get.ProjectRefView{ID: summary.ID, Key: summary.Key, Name: summary.Name, DefaultBranch: summary.DefaultBranch, LatestVerdict: summary.LatestVerdict})
 	}
 	return refs, nil
 }

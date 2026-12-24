@@ -3,8 +3,6 @@ package list
 import (
 	"context"
 	"fmt"
-
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -24,18 +22,18 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
-	var inProjects []projectvo.ProjectID
+	filters := query.Filters()
 	if query.Gavelspace() != "" {
 		var err error
-		inProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, query.Gavelspace())
+		filters.InProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, query.Gavelspace())
 		if err != nil {
 			return Result{}, fmt.Errorf("projects of gavelspace %s: %w", query.Gavelspace(), err)
 		}
-		if len(inProjects) == 0 {
+		if len(filters.InProjects) == 0 {
 			return Result{}, nil
 		}
 	}
-	items, total, err := h.lister.ListByProject(ctx, tenantID, query.ProjectID(), inProjects, query.Limit(), query.Offset())
+	items, total, err := h.lister.List(ctx, tenantID, filters, query.Limit(), query.Offset())
 	if err != nil {
 		return Result{}, err
 	}

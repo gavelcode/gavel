@@ -11,6 +11,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
@@ -19,6 +20,7 @@ import (
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
@@ -50,10 +52,10 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	resolver := gavelspaceprojects.New(getprojectids.NewHandler(gspostgres.NewGavelspaceFinder(database)))
 	keys := projectkeys.New(getkeys.NewHandler(projectpostgres.NewProjectFinder(database)))
 	listCaseFiles := casefilelist.NewHandler(casefilepostgres.NewCaseFileFinder(database), resolver)
-	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys)
+	listFindings := findinglist.NewHandler(casefilepostgres.NewFindingFinder(database), resolver, keys, followedbranches.New(getfollowedbranches.NewHandler(projectpostgres.NewProjectFinder(database))))
 	tenantID := testTenantID.String()
 
-	caseFilesQuery, err := casefilelist.NewQuery(tenantID, "", "mine", 10, 0)
+	caseFilesQuery, err := casefilelist.NewQuery(tenantID, casefilelist.Criteria{Gavelspace: "mine"}, 10, 0)
 	require.NoError(t, err)
 	caseFiles, err := listCaseFiles.Execute(ctx, caseFilesQuery)
 	require.NoError(t, err)
@@ -61,7 +63,7 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	require.Len(t, caseFiles.Items, 1)
 	assert.Equal(t, insideCaseFile, caseFiles.Items[0].ID)
 
-	unknownQuery, err := casefilelist.NewQuery(tenantID, "", "nowhere", 10, 0)
+	unknownQuery, err := casefilelist.NewQuery(tenantID, casefilelist.Criteria{Gavelspace: "nowhere"}, 10, 0)
 	require.NoError(t, err)
 	unknown, err := listCaseFiles.Execute(ctx, unknownQuery)
 	require.NoError(t, err)

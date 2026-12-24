@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -375,7 +376,7 @@ func TestFindingFinderListReturnsErrorOnDataQueryFailure(t *testing.T) {
 			"ALTER TABLE findings RENAME COLUMN severity_corrupted TO severity")
 	})
 
-	filters := findinglist.Filters{ProjectID: project.ID()}
+	filters := findinglist.Filters{ProjectID: project.ID(), Followed: onMain(t, project.ID())}
 	_, _, err = finder.List(ctx, testTenantID, filters, 10, 0)
 	assert.Error(t, err)
 }
@@ -416,7 +417,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnQueryFailure(t *testing.T) {
 			"ALTER TABLE casefiles RENAME COLUMN commit_sha_corrupted TO commit_sha")
 	})
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	_, _, err = finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -451,7 +452,7 @@ func TestFindingFinderListReturnsErrorOnCountFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, err := finder.List(ctx, testTenantID, findinglist.Filters{}, 10, 0)
+	_, _, err := finder.List(ctx, testTenantID, findinglist.Filters{Followed: onMain(t, mustGenerateProjectID(t))}, 10, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "count findings")
 }
@@ -581,7 +582,7 @@ func TestCaseFileFinderListByProjectWithNoFiltersCoversEmptyConditions(t *testin
 	caseFile := newTestCaseFile(t, project.ID(), "no-filter", "main")
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, nil, 10, 0)
+	items, total, err := finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: projectvo.ProjectID{}}, 10, 0)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, total, 1)
 	assert.GreaterOrEqual(t, len(items), 1)
@@ -599,7 +600,7 @@ func TestCaseFileFinderListByProjectShowsCoveragePercent(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, _, err := finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	items, _, err := finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 	assert.NotNil(t, items[0].CoveragePercent)
@@ -620,7 +621,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnCorruptedStartedAt(t *testing.
 		caseFile.ID().UUID())
 	require.NoError(t, err)
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	_, _, err = finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -810,7 +811,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnScanCorruption(t *testing.T) {
 			"ALTER TABLE casefiles RENAME COLUMN verdict_outcome_corrupted TO verdict_outcome")
 	})
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	_, _, err = finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -821,7 +822,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnCountFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, nil, 10, 0)
+	_, _, err := finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: projectvo.ProjectID{}}, 10, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "count casefiles")
 }

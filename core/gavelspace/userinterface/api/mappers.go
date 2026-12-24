@@ -15,11 +15,12 @@ func gavelspaceFromSummary(s gslist.GavelspaceSummary) gen.Gavelspace {
 	}
 }
 
-func projectRefFromView(p gsget.ProjectRefView) gen.GavelspaceProject {
+func projectRefFromView(view gsget.ProjectRefView) gen.GavelspaceProject {
 	return gen.GavelspaceProject{
-		Id:            httpx.ParseUUIDOrZero(p.ID),
-		Key:           p.Key,
-		Name:          p.Name,
-		LatestVerdict: p.LatestVerdict,
+		Id:            httpx.ParseUUIDOrZero(view.ID),
+		Key:           view.Key,
+		Name:          view.Name,
+		DefaultBranch: view.DefaultBranch,
+		LatestVerdict: view.LatestVerdict,
 	}
 }

@@ -553,6 +553,7 @@ type GavelspaceList struct {
 }
 
 type GavelspaceProject struct {
+	DefaultBranch string             `json:"default_branch"`
 	Id            openapi_types.UUID `json:"id"`
 	Key           string             `json:"key"`
 	LatestVerdict string             `json:"latest_verdict"`
@@ -889,6 +890,7 @@ type ListCaseFilesParams struct {
 	Cursor     *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
 	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
 	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
+	Branch     *string             `form:"branch,omitempty" json:"branch,omitempty"`
 }
 
 type CreateCaseFileParams struct {
@@ -1916,6 +1918,18 @@ func NewListCaseFilesRequest(server string, params *ListCaseFilesParams) (*http.
 		if params.Gavelspace != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "gavelspace", *params.Gavelspace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Branch != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

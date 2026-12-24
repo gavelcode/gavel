@@ -2,10 +2,10 @@ package qualitygate
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
@@ -53,8 +53,5 @@ func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 }
 
 func namedFiles(files []string) string {
-	if len(files) <= maxNamedFiles {
-		return strings.Join(files, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(files[:maxNamedFiles], ", "), len(files)-maxNamedFiles)
+	return namedlist.New(files).Summary(maxNamedFiles, ", ")
 }

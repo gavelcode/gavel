@@ -1,6 +1,8 @@
 package sarif
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -141,4 +143,42 @@ func TestParseToolExecutionsBlankNotificationTextFallsBackToDefault(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, failures, 1)
 	assert.Equal(t, "analyzer reported an unsuccessful run", failures[0].Reason)
+}
+
+func manyNotifications(level string, count int) string {
+	var notes []string
+	for i := 1; i <= count; i++ {
+		notes = append(notes, fmt.Sprintf(`{"level":%q,"message":{"text":"problem %d"}}`, level, i))
+	}
+	return strings.Join(notes, ",")
+}
+
+func TestParseToolExecutionsNamesTheFirstThreeNotificationsOfAFailure(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"archtest"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[` + manyNotifications("error", 5) + `]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "problem 1; problem 2; problem 3 and 2 more", failures[0].Reason)
+}
+
+func TestParseToolExecutionsNamesTheFirstThreeWarningsOfADegradedRun(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"ErrorProne"}},"results":[],"invocations":[{"executionSuccessful":true,"toolExecutionNotifications":[` + manyNotifications("warning", 4) + `]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "problem 1; problem 2; problem 3 and 1 more", failures[0].Reason)
+}
+
+func TestParseToolExecutionsCountsEqualNotificationsOnce(t *testing.T) {
+	data := []byte(`{"runs":[{"tool":{"driver":{"name":"archtest"}},"results":[],"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"message":{"text":"same"}},{"message":{"text":"same"}},{"message":{"text":"same"}},{"message":{"text":"same"}}]}]}]}`)
+
+	failures, err := NewParser().ParseToolExecutions(data)
+
+	require.NoError(t, err)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "same", failures[0].Reason)
 }

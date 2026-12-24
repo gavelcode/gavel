@@ -94,9 +94,13 @@ func (c *capturingFindingsCollector) CollectFindings(_ context.Context, _ string
 }
 
 func newHandlerWith(findings *fakeFindingsCollector, opts ...collectevidence.HandlerOption) *collectevidence.Handler {
+	return newHandlerWithArch(findings, &fakeArchCollector{}, opts...)
+}
+
+func newHandlerWithArch(findings *fakeFindingsCollector, arch *fakeArchCollector, opts ...collectevidence.HandlerOption) *collectevidence.Handler {
 	lcovParser := lcov.NewParser()
 	return collectevidence.NewHandler(
-		findings, &fakeCoverageCollector{}, &fakeArchCollector{},
+		findings, &fakeCoverageCollector{}, arch,
 		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
 		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": lcovParser}),
 		measurenewcode.NewHandler(lcovParser, fakeSourceCode{}),
@@ -764,6 +768,23 @@ func TestExecute_AFailedBuildOfTheArchitectureRunIsAHardToolFailure(t *testing.T
 	assert.Equal(t, failedBuildReason, failures[0].Reason)
 	assert.False(t, failures[0].Degraded)
 	assert.Equal(t, "bazel build had failures", result.BuildWarning)
+}
+
+func TestExecute_AFileArchtestCouldNotAnalyseIsAHardToolFailure(t *testing.T) {
+	broken := []byte(`{"runs":[{"tool":{"driver":{"name":"gavel-archtest"}},"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"level":"error","message":{"text":"could not analyze core/a.go: ambiguous layer"}}]}],"results":[]}]}`)
+	clean := []byte(`{"runs":[{"tool":{"driver":{"name":"gavel-archtest"}},"invocations":[{"executionSuccessful":true}],"results":[]}]}`)
+	arch := &fakeArchCollector{evidence: emptyArchEvidence(), docs: [][]byte{clean, broken}}
+	handler := newHandlerWithArch(&fakeFindingsCollector{}, arch, collectevidence.WithToolExecutionParser(sarif.NewParser()))
+	for _, quick := range []bool{true, false} {
+		cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, quick)
+		require.NoError(t, err)
+
+		result, err := handler.Execute(context.Background(), cmd)
+
+		require.NoError(t, err)
+		assert.Equal(t, []evidencedto.ToolFailure{{Tool: "gavel-archtest", Reason: "could not analyze core/a.go: ambiguous layer"}}, evidencedto.ExtractToolFailures(result.Evidences))
+		assert.Len(t, architectureEvidencesOf(result), 1)
+	}
 }
 
 func TestExecute_ABuildFailureReportedByBothRunsIsRecordedOnce(t *testing.T) {

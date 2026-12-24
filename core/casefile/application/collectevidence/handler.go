@@ -326,10 +326,19 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 	if err != nil {
 		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
+	*evidences = h.appendToolExecutionEvidence(*evidences, architectureReports(run))
 	if archEv == nil {
 		return architectureOutcome{buildWarning: run.BuildWarning}, nil
 	}
 
 	*evidences = append(*evidences, *archEv)
 	return architectureOutcome{buildWarning: run.BuildWarning, violations: evidencedto.ExtractViolations(archEv)}, nil
+}
+
+func architectureReports(run ArchitectureRun) []RawFile {
+	reports := make([]RawFile, 0, len(run.SARIFDocs))
+	for _, doc := range run.SARIFDocs {
+		reports = append(reports, RawFile{Data: doc})
+	}
+	return reports
 }

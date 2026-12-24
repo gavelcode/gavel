@@ -43,6 +43,10 @@
 
 ### CLI
 
+- **Fixed: a package archtest could not analyse fails `tool_execution`**, for
+  instance one that two layers of `.gavel/architecture.yml` claim equally. It
+  used to pass with `architecture: PASS`. The ruling of a failed tool names
+  the first three failures and counts the rest.
 - **Fixed: failing vitest tests no longer pass the `tests` check.** For a
   TypeScript project with no Bazel coverage, Gavel runs `npx vitest`. A
   failed test, a crash or a missing `npx` now fails `tests`, and the last

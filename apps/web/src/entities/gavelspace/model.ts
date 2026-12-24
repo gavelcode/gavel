@@ -17,3 +17,8 @@ export interface GavelspaceDetail {
   projects: ProjectRef[];
   createdAt: string;
 }
+
+export interface FindingsDay {
+  day: string;
+  count: number;
+}

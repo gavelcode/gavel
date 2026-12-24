@@ -41,6 +41,10 @@ func (failingServer) ListFindings(context.Context, gen.ListFindingsRequestObject
 	return nil, errSecretStorage
 }
 
+func (failingServer) GetFindingsHistory(context.Context, gen.GetFindingsHistoryRequestObject) (gen.GetFindingsHistoryResponseObject, error) {
+	return nil, errSecretStorage
+}
+
 func (failingServer) ListGavelspaces(context.Context, gen.ListGavelspacesRequestObject) (gen.ListGavelspacesResponseObject, error) {
 	return nil, errSecretStorage
 }

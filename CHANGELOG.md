@@ -177,6 +177,14 @@
   Coverage with a minimum and a minimum change showed "88.0% >= 0.0%", and a
   passing rule showed " >= ". Each condition now shows its own value, operator
   and limit. A run judged before this change shows its text without numbers.
+- **Fixed: the 7 days chart of a gavelspace draws the state of each day.** It
+  added the findings of every run of the day on every branch; three runs with
+  100 findings drew 300. It now draws the findings of the default branch at
+  the end of each day, and the page no longer downloads the case files of the
+  week to do it.
+- **Fixed: a gavelspace passes only when all its projects do.** With some
+  projects passing and others without a verdict it said "Passed"; it is now
+  Pending and names the projects without a verdict.
 
 ### CLI
 
@@ -304,6 +312,11 @@
 - **Fixed: the gate result of a pleading is the one of its own project.**
   When several projects of a monorepo were analysed on the same commit, a
   pleading showed the verdict and conditions of whichever was analysed last.
+- **New: `GET /findings/history?gavelspace=<name>&days=<n>`** answers the
+  findings of a gavelspace at the end of each UTC day, oldest first, today
+  included (`days` from 1 to 90, 7 by default; `400` outside). A day counts
+  the last judged run of each project on the branch it follows, however old.
+  Same `read` scope as `GET /findings`.
 
 ### MCP
 

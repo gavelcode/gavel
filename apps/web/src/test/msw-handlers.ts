@@ -106,6 +106,15 @@ export const handlers = [
     }),
   ),
 
+  http.get("/api/v1/findings/history", () =>
+    HttpResponse.json({
+      items: Array.from({ length: 7 }, (_, index) => ({
+        day: `2025-03-0${index + 1}`,
+        total_findings: 0,
+      })),
+    }),
+  ),
+
   http.get("/api/v1/findings", ({ request }) => {
     const url = new URL(request.url);
     const casefileId = url.searchParams.get("casefile_id");

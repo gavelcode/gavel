@@ -1,12 +1,14 @@
 import { request } from "@/shared/api/client";
 import { listResource, type ListOptions } from "@/shared/api/pagination";
 import { v1Path, type PaginatedResponse } from "@/shared/api/types";
-import type { GavelspaceSummary, GavelspaceDetail } from "./model";
+import type { GavelspaceSummary, GavelspaceDetail, FindingsDay } from "./model";
 import {
   type GavelspaceSummaryDTO,
   type GavelspaceDetailDTO,
   toGavelspaceSummary,
   toGavelspaceDetail,
+  toFindingsDays,
+  type FindingsHistoryDTO,
 } from "./mappers";
 
 export async function listGavelspaces(
@@ -24,4 +26,10 @@ export async function getGavelspace(name: string): Promise<GavelspaceDetail> {
     v1Path(`/gavelspaces/${encodeURIComponent(name)}`),
   );
   return toGavelspaceDetail(dto);
+}
+
+export async function getFindingsHistory(gavelspace: string, days: number): Promise<FindingsDay[]> {
+  const query = new URLSearchParams({ gavelspace, days: String(days) });
+  const dto = await request<FindingsHistoryDTO>(v1Path(`/findings/history?${query.toString()}`));
+  return toFindingsDays(dto);
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -143,4 +144,18 @@ func (fakeFollowedBranches) FollowedBranchesOf(_ context.Context, _ tenant.Tenan
 		return nil, fmt.Errorf("main branch: %w", err)
 	}
 	return []findinglist.ProjectBranch{{ProjectID: projectvo.NewProjectID(uuid.MustParse("11111111-1111-1111-1111-111111111111")), Branch: branch}}, nil
+}
+
+type fakeHistoryFinder struct {
+	days []time.Time
+	err  error
+}
+
+func (f *fakeHistoryFinder) TotalsByDay(_ context.Context, _ tenant.TenantID, _ []findinglist.ProjectBranch, days []time.Time) ([]findingshistory.Day, error) {
+	f.days = days
+	items := make([]findingshistory.Day, 0, len(days))
+	for index, day := range days {
+		items = append(items, findingshistory.Day{Date: day, TotalFindings: index + 1})
+	}
+	return items, f.err
 }

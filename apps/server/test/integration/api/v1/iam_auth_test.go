@@ -206,6 +206,7 @@ var routePermissions = map[string]level{
 	"POST /casefiles/{id}/evidence":      ingest,
 	"POST /casefiles/{id}/finalize":      ingest,
 	"GET /findings":                      reader,
+	"GET /findings/history":              reader,
 	"GET /search":                        reader,
 	"POST /admin/users":                  administrator,
 }

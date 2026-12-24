@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import type { GavelspaceDetail } from "@/entities/gavelspace/model";
-import type { CaseFile } from "@/entities/casefile/model";
+import type { FindingsDay, GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as casefileApi from "@/entities/casefile/api";
-import { failingProjects as selectFailing, gavelspaceVerdict } from "@/entities/gavelspace/verdict";
-import { listAll, MAX_PAGE_SIZE } from "@/shared/api/pagination";
+import { failingProjects as selectFailing, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
+import { getFindingsHistory } from "@/entities/gavelspace/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
+import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
 import { LoadError } from "@/shared/ui/load-error";
@@ -19,31 +19,6 @@ import { ExpandedProjectCard } from "./expanded-project-card";
 
 const ACTIVITY_LIMIT = 5;
 const HISTORY_DAYS = 7;
-
-function bucketByDay(casefiles: CaseFile[], days: number) {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const buckets = new Map<string, number>();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setUTCDate(d.getUTCDate() - i);
-    buckets.set(d.toISOString().slice(0, 10), 0);
-  }
-  for (const cf of casefiles) {
-    const dayKey = cf.createdAt.slice(0, 10);
-    if (buckets.has(dayKey)) {
-      buckets.set(dayKey, (buckets.get(dayKey) ?? 0) + cf.totalFindings);
-    }
-  }
-  return Array.from(buckets, ([day, count]) => ({ day, count }));
-}
-
-function seriesStart(days: number): Date {
-  const start = new Date();
-  start.setUTCHours(0, 0, 0, 0);
-  start.setUTCDate(start.getUTCDate() - (days - 1));
-  return start;
-}
 
 function FailingProjectCard({ projectId, projectName, branch }: { projectId: string; projectName: string; branch: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
@@ -66,31 +41,45 @@ function FailingProjectCard({ projectId, projectName, branch }: { projectId: str
   );
 }
 
+interface HistoryChartProps {
+  days: FindingsDay[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+}
+
+function HistoryChart({ days, isLoading, isError, onRetry }: HistoryChartProps) {
+  if (isLoading) return null;
+  if (isError || !days) {
+    return (
+      <span role="alert" className="flex items-center gap-2 text-xs text-danger">
+        Could not load the findings history.
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </span>
+    );
+  }
+  return <Sparkline series={days} />;
+}
+
 export function OverviewTab() {
   const { gavelspace } = useOutletContext<{ gavelspace: GavelspaceDetail }>();
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["gavelspace-overview-casefiles", gavelspace.name],
-    queryFn: () => {
-      const start = seriesStart(HISTORY_DAYS);
-      return listAll(
-        (cursor) =>
-          casefileApi.listCaseFiles({
-            gavelspace: gavelspace.name,
-            limit: MAX_PAGE_SIZE,
-            cursor,
-          }),
-        { until: (cf) => new Date(cf.startedAt) < start },
-      );
-    },
+    queryKey: ["gavelspace-overview-recent", gavelspace.name],
+    queryFn: () => casefileApi.listCaseFiles({ gavelspace: gavelspace.name, limit: ACTIVITY_LIMIT }),
+  });
+  const history = useQuery({
+    queryKey: ["gavelspace-overview-history", gavelspace.name, HISTORY_DAYS],
+    queryFn: () => getFindingsHistory(gavelspace.name, HISTORY_DAYS),
   });
 
-  const casefiles = useMemo(() => data ?? [], [data]);
+  const recent = useMemo(() => (data?.items ?? []).slice(0, ACTIVITY_LIMIT), [data]);
 
   const verdict = gavelspaceVerdict(gavelspace.projects);
-  const series = useMemo(() => bucketByDay(casefiles, HISTORY_DAYS), [casefiles]);
-  const recent = casefiles.slice(0, ACTIVITY_LIMIT);
-  const lastActivityAt = casefiles[0]?.createdAt;
+  const note = pendingNote(gavelspace.projects);
+  const lastActivityAt = recent[0]?.createdAt;
   const failingProjects = useMemo(
     () => selectFailing(gavelspace.projects),
     [gavelspace.projects],
@@ -109,7 +98,7 @@ export function OverviewTab() {
     );
   }
 
-  if (casefiles.length === 0) {
+  if (recent.length === 0) {
     return (
       <div data-testid="gs-tab-overview" className="space-y-6">
         <Card className="p-6 text-center">
@@ -130,11 +119,23 @@ export function OverviewTab() {
       )}
 
       <div className="flex items-center justify-between gap-3">
-        <div data-testid="overview-verdict-pill">
-          <VerdictBadge outcome={verdict} />
+        <div className="flex items-center gap-3">
+          <div data-testid="overview-verdict-pill">
+            <VerdictBadge outcome={verdict} />
+          </div>
+          {note && (
+            <span data-testid="overview-pending-note" className="text-xs text-muted-foreground">
+              {note}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
-          <Sparkline series={series} />
+          <HistoryChart
+            days={history.data}
+            isLoading={history.isLoading}
+            isError={history.isError}
+            onRetry={() => void history.refetch()}
+          />
           {lastActivityAt && (
             <span data-testid="overview-last-activity" className="text-xs text-muted-foreground" title={lastActivityAt}>
               Last activity {timeAgo(lastActivityAt)}

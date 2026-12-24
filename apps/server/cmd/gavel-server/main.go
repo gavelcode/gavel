@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
@@ -350,7 +351,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	projectKeys := projectkeys.New(projectgetkeys.NewHandler(sqlProjectQuery))
 	caseFileListH := casefilelist.NewHandler(sqlCaseFileQuery, gavelspaceProjects)
 	caseFileGetH := casefileget.NewHandler(sqlCaseFileQuery)
-	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery)))
+	followedBranches := followedbranches.New(projectgetfollowedbranches.NewHandler(sqlProjectQuery))
+	findingListH := findinglist.NewHandler(sqlFindingQuery, gavelspaceProjects, projectKeys, followedBranches)
+	findingsHistoryH := findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), gavelspaceProjects, followedBranches, time.Now)
 	searchH := searchquery.NewHandler(
 		search.NewProjectSource(searchprojects.NewHandler(sqlProjectSearch)),
 		search.NewCaseFileSource(searchcasefiles.NewHandler(sqlCaseFileSearch)),
@@ -371,6 +374,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListCaseFiles:    caseFileListH,
 			GetCaseFile:      caseFileGetH,
 			ListFindings:     findingListH,
+			FindingsHistory:  findingsHistoryH,
 			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,

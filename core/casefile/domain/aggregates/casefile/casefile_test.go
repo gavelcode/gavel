@@ -1,6 +1,7 @@
 package casefile_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -1654,4 +1655,52 @@ func TestNewCaseFileKeepsAStartBeforeItWasOpened(t *testing.T) {
 func isJudged(caseF interface{ Verdict() (verdict.Result, bool) }) bool {
 	_, judged := caseF.Verdict()
 	return judged
+}
+
+func manyFailures(t *testing.T, count int) []toolexecution.Failure {
+	t.Helper()
+	failures := make([]toolexecution.Failure, 0, count)
+	for i := 1; i <= count; i++ {
+		failures = append(failures, mustFailure(t, "archtest", fmt.Sprintf("package %d does not parse", i)))
+	}
+	return failures
+}
+
+func judgeToolExecution(t *testing.T, failures []toolexecution.Failure) verdict.Ruling {
+	t.Helper()
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustToolExecutionEvidence(t, "archtest", testTime, failures), testTime))
+	result, err := caseF.Judge(mustQualityGate(t, qualitygate.NewZeroTolerance()), circumstances.New(), testTime)
+	require.NoError(t, err)
+	return findRuling(t, result, evidence.SubtypeToolExecution)
+}
+
+func TestCaseFileJudgeToolExecutionNamesTheFirstThreeFailures(t *testing.T) {
+	ruling := judgeToolExecution(t, manyFailures(t, 5))
+
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "archtest: package 1 does not parse; archtest: package 2 does not parse; archtest: package 3 does not parse and 2 more", ruling.Detail())
+}
+
+func TestCaseFileJudgeToolExecutionNamesTheFirstThreeDegradedRuns(t *testing.T) {
+	failures := []toolexecution.Failure{
+		mustDegradedFailure(t, "a", "r"), mustDegradedFailure(t, "b", "r"),
+		mustDegradedFailure(t, "c", "r"), mustDegradedFailure(t, "d", "r"),
+	}
+
+	ruling := judgeToolExecution(t, failures)
+
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, "incomplete analysis — a: r; b: r; c: r and 1 more", ruling.Detail())
+}
+
+func TestCaseFileJudgeToolExecutionCountsEqualReasonsOfOneToolOnce(t *testing.T) {
+	failures := []toolexecution.Failure{
+		mustFailure(t, "archtest", "cycle"), mustFailure(t, "archtest", "cycle"),
+		mustFailure(t, "pmd", "cycle"), mustFailure(t, "archtest", "cycle"),
+	}
+
+	ruling := judgeToolExecution(t, failures)
+
+	assert.Equal(t, "archtest: cycle; pmd: cycle", ruling.Detail())
 }

@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "namedlist",
+    srcs = ["namedlist.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "namedlist_test",
+    srcs = ["namedlist_test.go"],
+    deps = [
+        ":namedlist",
+        "@com_github_stretchr_testify//assert",
+    ],
+)

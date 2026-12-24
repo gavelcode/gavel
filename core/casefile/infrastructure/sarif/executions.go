@@ -6,12 +6,15 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist"
 )
 
 const (
 	unknownTool  = "unknown"
 	errorLevel   = "error"
 	warningLevel = "warning"
+
+	maxNamedNotifications = 3
 )
 
 func (*Parser) ParseToolExecutions(data []byte) ([]evidencedto.ToolFailure, error) {
@@ -63,7 +66,7 @@ func degradedReason(inv invocation) string {
 			texts = append(texts, text)
 		}
 	}
-	return strings.Join(texts, "; ")
+	return namedlist.New(texts).Distinct().Summary(maxNamedNotifications, "; ")
 }
 
 func isConfigurationOnly(inv invocation) bool {
@@ -89,7 +92,7 @@ func invocationReason(inv invocation) string {
 	if len(reasons) == 0 {
 		return "analyzer reported an unsuccessful run"
 	}
-	return strings.Join(reasons, "; ")
+	return namedlist.New(reasons).Distinct().Summary(maxNamedNotifications, "; ")
 }
 
 func appendNotificationTexts(reasons []string, notes []notification) []string {

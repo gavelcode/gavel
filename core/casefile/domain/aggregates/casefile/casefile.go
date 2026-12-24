@@ -2,7 +2,6 @@ package casefile
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -296,6 +296,8 @@ func (cf *CaseFile) toolExecutionRuling(grouped map[evidence.Subtype]evidence.Co
 	return verdict.NewRuling(evidence.SubtypeToolExecution, true, "")
 }
 
+const maxNamedFailures = 3
+
 func toolExecutionReasons(failures []toolexecution.Failure) string {
 	reasons := make([]string, 0, len(failures))
 	for _, failed := range failures {
@@ -305,7 +307,7 @@ func toolExecutionReasons(failures []toolexecution.Failure) string {
 		}
 		reasons = append(reasons, fmt.Sprintf("%s: %s", tool, failed.Reason()))
 	}
-	return strings.Join(reasons, "; ")
+	return namedlist.New(reasons).Distinct().Summary(maxNamedFailures, "; ")
 }
 
 func toolExecutionFailures(grouped map[evidence.Subtype]evidence.Content) []toolexecution.Failure {

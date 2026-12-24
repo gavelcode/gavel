@@ -23,6 +23,7 @@ go_library(
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
+        "//core/casefile/domain/valueobjects/namedlist",
         "//core/casefile/domain/valueobjects/verdict",
         "//core/shared/domain/failure",
     ],

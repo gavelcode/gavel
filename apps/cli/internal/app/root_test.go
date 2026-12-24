@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
@@ -86,17 +88,24 @@ func TestVersionFlagPrintsVersion(t *testing.T) {
 func minimalDeps() app.Deps {
 	logLevel := new(slog.LevelVar)
 	return app.Deps{
-		WorkspaceResolver: func() (string, error) { return "/tmp", nil },
-		Logger:            slog.Default(),
-		LogLevel:          logLevel,
-		Verifier:          stubVerifier{},
-		ConfigInstaller:   stubInstaller{},
-		ToolCatalog:       stubCatalog{},
-		ServerConnector:   func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
-		SourceReader:      stubSources{},
-		ChecksPublisher:   func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
-		RunsConnector:     func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
+		WorkspaceResolver:  func() (string, error) { return "/tmp", nil },
+		Logger:             slog.Default(),
+		LogLevel:           logLevel,
+		Verifier:           stubVerifier{},
+		ConfigInstaller:    stubInstaller{},
+		ToolCatalog:        stubCatalog{},
+		ServerConnector:    func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
+		SourceReader:       stubSources{},
+		WorkspaceRegistrar: stubRegistrar{},
+		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
+		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
 	}
+}
+
+type stubRegistrar struct{}
+
+func (stubRegistrar) Register(context.Context, string, string, string) (declaredworkspace.Workspace, error) {
+	return declaredworkspace.Workspace{}, nil
 }
 
 type stubSources struct{}

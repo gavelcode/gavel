@@ -8,7 +8,9 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -23,7 +25,7 @@ type fakeListFinder struct {
 	err   error
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ string, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return f.items, f.total, f.err
 }
 
@@ -32,7 +34,7 @@ type fakeGetFinder struct {
 	err    error
 }
 
-func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ string) (*casefileget.CaseFileDetail, error) {
+func (f *fakeGetFinder) GetByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	return f.detail, f.err
 }
 

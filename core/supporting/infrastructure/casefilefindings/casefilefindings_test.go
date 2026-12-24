@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/filefindings"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilefindings"
@@ -29,8 +30,8 @@ type fakeFinder struct {
 	filePath string
 }
 
-func (f *fakeFinder) ListByFile(_ context.Context, tenantID, caseFileID, filePath string) ([]listfindings.FindingView, error) {
-	f.tenantID, f.caseFile, f.filePath = tenantID, caseFileID, filePath
+func (f *fakeFinder) ListByFile(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) ([]listfindings.FindingView, error) {
+	f.tenantID, f.caseFile, f.filePath = tenantID.String(), caseFileID.String(), filePath
 	return f.views, f.err
 }
 

@@ -38,18 +38,6 @@ func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
 	assert.Panics(t, func() { NewHandler(nil) })
 }
 
-func TestExecuteParseCaseFileIDError(t *testing.T) {
-	handler := &Handler{caseFiles: &stubCaseFileRepo{}}
-
-	cmd := Command{tenantID: testTenant.String(), caseFileID: "not-a-uuid", evidences: []evidencedto.Evidence{{
-		Subtype: "code_quality", Source: "test", CollectedAt: time.Now(),
-	}}}
-
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "case file id")
-}
-
 func TestExecuteEvidenceToDomainError(t *testing.T) {
 	now := time.Now().UTC()
 	projectID := projectvo.NewProjectID(uuid.New())
@@ -62,7 +50,7 @@ func TestExecuteEvidenceToDomainError(t *testing.T) {
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf}}
 
-	cmd := Command{tenantID: testTenant.String(), caseFileID: cf.ID().String(), evidences: []evidencedto.Evidence{{
+	cmd := Command{tenantID: testTenant, caseFileID: cf.ID(), evidences: []evidencedto.Evidence{{
 		Subtype: "INVALID", Source: "test", CollectedAt: now,
 	}}}
 
@@ -86,7 +74,7 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: caseFile}}
 
-	cmd := Command{tenantID: testTenant.String(), caseFileID: caseFile.ID().String(), evidences: []evidencedto.Evidence{{
+	cmd := Command{tenantID: testTenant, caseFileID: caseFile.ID(), evidences: []evidencedto.Evidence{{
 		Subtype:     "code_quality",
 		Source:      "test",
 		CollectedAt: now,
@@ -113,7 +101,7 @@ func TestExecuteSaveError(t *testing.T) {
 
 	handler := &Handler{caseFiles: &stubCaseFileRepo{cf: cf, saveErr: errors.New("disk full")}}
 
-	cmd := Command{tenantID: testTenant.String(), caseFileID: cf.ID().String(), evidences: []evidencedto.Evidence{{
+	cmd := Command{tenantID: testTenant, caseFileID: cf.ID(), evidences: []evidencedto.Evidence{{
 		Subtype:     "code_quality",
 		Source:      "test",
 		CollectedAt: now,

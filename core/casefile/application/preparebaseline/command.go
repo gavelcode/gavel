@@ -3,6 +3,8 @@ package preparebaseline
 import (
 	"fmt"
 	"strings"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type ProjectInput struct {
@@ -13,13 +15,17 @@ type ProjectInput struct {
 }
 
 type Command struct {
-	tenantID string
+	tenantID tenant.TenantID
 	projects []ProjectInput
 }
 
-func NewCommand(tenantID string, projects []ProjectInput) (Command, error) {
-	if strings.TrimSpace(tenantID) == "" {
+func NewCommand(rawTenantID string, projects []ProjectInput) (Command, error) {
+	if strings.TrimSpace(rawTenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
+	}
+	tenantID, err := tenant.ParseTenantID(rawTenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
 	}
 	if len(projects) == 0 {
 		return Command{}, fmt.Errorf("%w: at least one project is required", ErrInvalidCommand)
@@ -37,5 +43,5 @@ func NewCommand(tenantID string, projects []ProjectInput) (Command, error) {
 	return Command{tenantID: tenantID, projects: cp}, nil
 }
 
-func (c Command) TenantID() string         { return c.tenantID }
-func (c Command) Projects() []ProjectInput { return c.projects }
+func (c Command) TenantID() tenant.TenantID { return c.tenantID }
+func (c Command) Projects() []ProjectInput  { return c.projects }

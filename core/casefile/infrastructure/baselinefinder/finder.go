@@ -1,0 +1,50 @@
+package baselinefinder
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+var _ getbaseline.Finder = (*Finder)(nil)
+
+type Finder struct {
+	baselines repositories.BaselineRepository
+}
+
+func New(baselines repositories.BaselineRepository) *Finder {
+	if baselines == nil {
+		panic("baselinefinder: baselines repository must not be nil")
+	}
+	return &Finder{baselines: baselines}
+}
+
+func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (getbaseline.Result, bool, error) {
+	reference, found, err := services.BaselineOf(ctx, f.baselines, tenantID, projectID, branch)
+	if err != nil {
+		return getbaseline.Result{}, false, fmt.Errorf("read stored baseline: %w", err)
+	}
+	if !found {
+		return getbaseline.Result{}, false, nil
+	}
+	known := reference.Standing()
+	return getbaseline.Result{
+		Fingerprints: nonNilStrings(known.Fingerprints()),
+		ArchIDs:      nonNilStrings(known.ViolationIDs()),
+		ArchKnown:    known.Violations().IsKnown(),
+		HasPrevious:  !known.IsEmpty(),
+	}, true, nil
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,12 +34,12 @@ func TestCaseFileQueryListByProject(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 2, 0)
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 2, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total)
 	assert.Len(t, items, 2)
 
-	items2, total2, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 2, 2)
+	items2, total2, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 2, 2)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total2)
 	assert.Len(t, items2, 1)
@@ -61,7 +62,7 @@ func TestCaseFileQueryGetByID(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	assert.Equal(t, caseFile.ID().String(), detail.ID)
 	assert.Equal(t, "abc123", detail.CommitSHA)
@@ -80,7 +81,7 @@ func TestCaseFileQueryGetByIDNotFound(t *testing.T) {
 	db := setupDB(t)
 	query := casefilepostgres.NewCaseFileFinder(db)
 
-	_, err := query.GetByID(context.Background(), testTenantID, "nonexistent-id")
+	_, err := query.GetByID(context.Background(), testTenantID, casefilevo.NewCaseFileID(uuid.New()))
 	assert.Error(t, err)
 }
 
@@ -298,13 +299,13 @@ func TestCaseFileQueryListByProjectIDs(t *testing.T) {
 	require.NoError(t, cfRepo.Save(ctx, inside))
 	require.NoError(t, cfRepo.Save(ctx, newTestCaseFile(t, other.ID(), "def456", "main")))
 
-	items, total, err := cfFinder.ListByProject(ctx, testTenantID, "", []string{project.ID().String()}, 10, 0)
+	items, total, err := cfFinder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, []string{project.ID().String()}, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	require.Len(t, items, 1)
 	assert.Equal(t, inside.ID().String(), items[0].ID)
 
-	_, total, err = cfFinder.ListByProject(ctx, testTenantID, other.ID().String(), []string{project.ID().String()}, 10, 0)
+	_, total, err = cfFinder.ListByProject(ctx, testTenantID, other.ID(), []string{project.ID().String()}, 10, 0)
 	require.NoError(t, err)
 	assert.Zero(t, total, "the project filter and the project list both apply")
 }
@@ -321,7 +322,7 @@ func TestCaseFileQueryGetByIDWithCoverage(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	require.NotNil(t, detail.CoveragePercent)
 	assert.InDelta(t, 80.0, *detail.CoveragePercent, 0.01)
@@ -347,9 +348,9 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 0), time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	items, total, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	require.NoError(t, err)
-	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, total)
@@ -369,9 +370,9 @@ func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
 	caseFile := newTestCaseFile(t, project.ID(), "no-coverage", "main")
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	require.NoError(t, err)
-	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 
 	require.Len(t, items, 1)
@@ -431,7 +432,7 @@ func TestCaseFileFinderListsTheNewestStartedFirst(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	items, _, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 
 	require.NoError(t, err)
 	require.Len(t, items, 3)
@@ -453,7 +454,7 @@ func TestCaseFileRepoLoadsEvidencesInCollectionOrder(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
-	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 
 	loaded := found.Evidences()
@@ -520,7 +521,7 @@ func TestFindingFinderListByFileListsAFindingReportedTwiceOnce(t *testing.T) {
 	project := insertTestProject(t, db)
 	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
 
-	items, err := casefilepostgres.NewFindingFinder(db).ListByFile(context.Background(), testTenantID.String(), caseFile.ID().String(), "src/Foo.java")
+	items, err := casefilepostgres.NewFindingFinder(db).ListByFile(context.Background(), testTenantID, caseFile.ID(), "src/Foo.java")
 
 	require.NoError(t, err)
 	assert.Len(t, items, 2)

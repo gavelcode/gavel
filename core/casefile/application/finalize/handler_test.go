@@ -616,16 +616,6 @@ func TestNewHandlerWithLoggerOption(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestExecuteInvalidCaseFileID(t *testing.T) {
-	handler := newHandler(newFakeCaseFileRepo(), newEnvironment())
-	cmd, err := finalize.NewCommand(testTenant.String(), "not-a-uuid", finalize.Reported{Tests: "not_run"})
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "case file id")
-}
-
 func TestExecuteCaseFileNotFound(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	cfRepo.findErr = errors.New("db error")

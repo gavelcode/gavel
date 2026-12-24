@@ -43,8 +43,8 @@ func TestExecuteNewCaseFileDomainError(t *testing.T) {
 	}
 
 	cmd := Command{
-		tenantID:  testTenant.String(),
-		projectID: uuid.NewString(),
+		tenantID:  testTenant,
+		projectID: projectvo.NewProjectID(uuid.New()),
 		commitSHA: "abc",
 		branch:    "main",
 		startedAt: time.Time{},
@@ -62,8 +62,8 @@ func TestExecuteSaveError(t *testing.T) {
 	}
 
 	cmd := Command{
-		tenantID:  testTenant.String(),
-		projectID: uuid.NewString(),
+		tenantID:  testTenant,
+		projectID: projectvo.NewProjectID(uuid.New()),
 		commitSHA: "abc",
 		branch:    "main",
 		startedAt: time.Now().UTC(),

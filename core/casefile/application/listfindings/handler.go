@@ -3,8 +3,6 @@ package listfindings
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -27,12 +25,10 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects, keys ProjectKeys)
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := query.TenantID()
 	filters := query.Filters()
 	if filters.Gavelspace != "" {
+		var err error
 		filters.ProjectIDs, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, filters.Gavelspace)
 		if err != nil {
 			return Result{}, fmt.Errorf("projects of gavelspace %s: %w", filters.Gavelspace, err)

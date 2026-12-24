@@ -27,6 +27,7 @@ go_test(
     srcs = [
         "handler_internal_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     embed = [":ingestevidence"],
     deps = [

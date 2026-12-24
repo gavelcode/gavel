@@ -29,6 +29,7 @@ go_test(
         "fakes_test.go",
         "handler_internal_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     embed = [":createcasefile"],
     deps = [

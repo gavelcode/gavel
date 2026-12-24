@@ -6,6 +6,7 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Reported struct {
@@ -15,8 +16,8 @@ type Reported struct {
 }
 
 type Command struct {
-	tenantID     string
-	caseFileID   string
+	tenantID     tenant.TenantID
+	caseFileID   casefilevo.CaseFileID
 	circumstance circumstances.Circumstances
 }
 
@@ -30,12 +31,20 @@ func OnTheEvidenceAtHand() Option {
 	return func(c *Command) { c.circumstance = c.circumstance.OnTheEvidenceAtHand() }
 }
 
-func NewCommand(tenantID, caseFileID string, reported Reported, opts ...Option) (Command, error) {
-	if strings.TrimSpace(tenantID) == "" {
+func NewCommand(rawTenantID, rawCaseFileID string, reported Reported, opts ...Option) (Command, error) {
+	if strings.TrimSpace(rawTenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
-	if strings.TrimSpace(caseFileID) == "" {
+	tenantID, err := tenant.ParseTenantID(rawTenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
+	}
+	if strings.TrimSpace(rawCaseFileID) == "" {
 		return Command{}, fmt.Errorf("%w: caseFileID must not be empty", ErrInvalidCommand)
+	}
+	caseFileID, err := casefilevo.ParseCaseFileID(rawCaseFileID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: case file id: %w", ErrInvalidCommand, err)
 	}
 	circumstance, err := circumstancesOf(reported)
 	if err != nil {
@@ -78,8 +87,8 @@ func circumstancesOf(reported Reported) (circumstances.Circumstances, error) {
 	return circumstance, nil
 }
 
-func (c Command) TenantID() string   { return c.tenantID }
-func (c Command) CaseFileID() string { return c.caseFileID }
+func (c Command) TenantID() tenant.TenantID         { return c.tenantID }
+func (c Command) CaseFileID() casefilevo.CaseFileID { return c.caseFileID }
 
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
 

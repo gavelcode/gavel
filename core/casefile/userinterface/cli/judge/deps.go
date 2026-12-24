@@ -5,11 +5,10 @@ import (
 	"log/slog"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 )
 
 type SourceContext interface {
@@ -37,8 +36,7 @@ type ServerConnector func(serverURL, token string) (RemoteServer, error)
 type deps struct {
 	submitH          *submit.Handler
 	collectEvH       *collectevidence.Handler
-	loadWorkspace    *loadgavelspace.Handler
-	registerDeclared *registerdeclared.Handler
+	registrar        declaredworkspace.Registrar
 	baselines        preparebaseline.BaselineRepository
 	resolveWorkspace WorkspaceResolver
 	source           SourceContext

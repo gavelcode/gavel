@@ -9,8 +9,10 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const coverageJoin = `LEFT JOIN LATERAL (
@@ -28,7 +30,7 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 	return &CaseFileFinder{db: db}
 }
 
-func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID string, inProjects []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	where, args := buildCaseFileFilter(tenantID, projectID, inProjects)
 
 	var total int
@@ -66,7 +68,7 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, rows.Err()
 }
 
-func buildCaseFileFilter(tenantID tenant.TenantID, projectID string, inProjects []string) (where string, args []any) {
+func buildCaseFileFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []string) (where string, args []any) {
 	conditions := []string{"c.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
 	if len(inProjects) > 0 {
@@ -75,14 +77,14 @@ func buildCaseFileFilter(tenantID tenant.TenantID, projectID string, inProjects 
 			args = append(args, id)
 		}
 	}
-	if projectID != "" {
+	if !projectID.IsZero() {
 		conditions = append(conditions, "c.project_id = ?")
-		args = append(args, projectID)
+		args = append(args, projectID.String())
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
 
-func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID string) (*casefileget.CaseFileDetail, error) {
+func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var detail casefileget.CaseFileDetail
 	var verdictOutcome sql.NullString
 	var coveragePct sql.NullFloat64
@@ -99,7 +101,7 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		FROM casefiles c
 		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
-	`, caseFileID, tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
+	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
 		&detail.ResolvedFindings, &coveragePct, &createdAtStr)
 	if err != nil {
@@ -122,13 +124,13 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		return nil, fmt.Errorf("case file %s created_at: %w", detail.ID, err)
 	}
 
-	evidences, err := q.loadEvidenceSummaries(ctx, caseFileID)
+	evidences, err := q.loadEvidenceSummaries(ctx, caseFileID.String())
 	if err != nil {
 		return nil, err
 	}
 	detail.Evidences = evidences
 
-	rulings, err := q.loadRulingViews(ctx, caseFileID)
+	rulings, err := q.loadRulingViews(ctx, caseFileID.String())
 	if err != nil {
 		return nil, err
 	}

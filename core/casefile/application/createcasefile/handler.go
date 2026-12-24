@@ -9,8 +9,6 @@ import (
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -30,16 +28,9 @@ func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.Jud
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := cmd.TenantID()
 
-	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
-	if err != nil {
-		return Result{}, fmt.Errorf("project id: %w", err)
-	}
-
+	projectID := cmd.ProjectID()
 	if _, err := h.policies.ForProject(ctx, tenantID, projectID); err != nil {
 		return Result{}, fmt.Errorf("load judging policy: %w", err)
 	}

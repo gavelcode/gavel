@@ -4,23 +4,34 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Command struct {
-	tenantID  string
-	projectID string
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
 	commitSHA string
 	branch    string
 	startedAt time.Time
 	absolute  bool
 }
 
-func NewCommand(tenantID, projectID, commitSHA, branch string, startedAt time.Time, opts ...Option) (Command, error) {
-	if strings.TrimSpace(tenantID) == "" {
+func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt time.Time, opts ...Option) (Command, error) {
+	if strings.TrimSpace(rawTenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
-	if strings.TrimSpace(projectID) == "" {
+	tenantID, err := tenant.ParseTenantID(rawTenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
+	}
+	if strings.TrimSpace(rawProjectID) == "" {
 		return Command{}, fmt.Errorf("%w: projectID must not be empty", ErrInvalidCommand)
+	}
+	projectID, err := projectvo.ParseProjectID(rawProjectID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(commitSHA) == "" {
 		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
@@ -44,9 +55,9 @@ func NewCommand(tenantID, projectID, commitSHA, branch string, startedAt time.Ti
 	return cmd, nil
 }
 
-func (c Command) TenantID() string     { return c.tenantID }
-func (c Command) ProjectID() string    { return c.projectID }
-func (c Command) CommitSHA() string    { return c.commitSHA }
-func (c Command) Branch() string       { return c.branch }
-func (c Command) StartedAt() time.Time { return c.startedAt }
-func (c Command) Absolute() bool       { return c.absolute }
+func (c Command) TenantID() tenant.TenantID      { return c.tenantID }
+func (c Command) ProjectID() projectvo.ProjectID { return c.projectID }
+func (c Command) CommitSHA() string              { return c.commitSHA }
+func (c Command) Branch() string                 { return c.branch }
+func (c Command) StartedAt() time.Time           { return c.startedAt }
+func (c Command) Absolute() bool                 { return c.absolute }

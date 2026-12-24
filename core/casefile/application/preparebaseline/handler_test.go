@@ -418,15 +418,6 @@ func TestExecuteReportsNoBaselineWhenTheStoredOneCannotBeRead(t *testing.T) {
 	assert.False(t, result.Baselines[0].HasPrevious)
 }
 
-func TestExecuteRejectsAnInvalidTenant(t *testing.T) {
-	handler := preparebaseline.NewHandler(casefiletest.NewBaselines())
-	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: "core", Name: "core", DefaultBranch: "main"}}, "not-a-uuid")
-
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
-}
-
 func TestNewHandlerPanicsOnNilRepository(t *testing.T) {
 	assert.Panics(t, func() { preparebaseline.NewHandler(nil) })
 }

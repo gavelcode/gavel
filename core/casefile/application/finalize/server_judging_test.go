@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -240,7 +241,7 @@ func TestNewCommandMapsWhatTheClientReportedOntoTheJudgement(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := finalize.NewCommand(testTenant.String(), "cf-1", tcase.reported)
+			_, err := finalize.NewCommand(testTenant.String(), uuid.NewString(), tcase.reported)
 
 			require.NoError(t, err)
 		})
@@ -253,7 +254,7 @@ func TestNewCommandRejectsWhatTheClientReportedThatItDoesNotKnow(t *testing.T) {
 		{Tests: "green"},
 		{Tests: "passed", CoverageGap: "sunspots"},
 	} {
-		_, err := finalize.NewCommand(testTenant.String(), "cf-1", reported)
+		_, err := finalize.NewCommand(testTenant.String(), uuid.NewString(), reported)
 
 		require.ErrorIs(t, err, finalize.ErrInvalidCommand, "%+v", reported)
 	}

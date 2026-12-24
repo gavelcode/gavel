@@ -2,9 +2,6 @@ package get
 
 import (
 	"context"
-	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -19,9 +16,6 @@ func NewHandler(getter Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (*CaseFileDetail, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return nil, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := q.TenantID()
 	return h.getter.GetByID(ctx, tenantID, q.ID())
 }

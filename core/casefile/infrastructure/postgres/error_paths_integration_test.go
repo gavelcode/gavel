@@ -5,13 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestFindingFinderListByFile(t *testing.T) {
@@ -26,7 +29,7 @@ func TestFindingFinderListByFile(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, err := finder.ListByFile(ctx, testTenantID.String(), caseFile.ID().String(), "src/Foo.java")
+	items, err := finder.ListByFile(ctx, testTenantID, caseFile.ID(), "src/Foo.java")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, "pmd", items[0].Tool)
@@ -47,7 +50,7 @@ func TestFindingFinderListByFileEmpty(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, err := finder.ListByFile(ctx, testTenantID.String(), caseFile.ID().String(), "nonexistent.java")
+	items, err := finder.ListByFile(ctx, testTenantID, caseFile.ID(), "nonexistent.java")
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }
@@ -97,7 +100,7 @@ func TestFileCoverageSaveErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err := store.Save(ctx, caseFile.ID().String(), entries)
+	err := store.Save(ctx, caseFile.ID(), entries)
 	assert.Error(t, err)
 }
 
@@ -108,7 +111,7 @@ func TestFileCoverageFetchErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := store.Find(ctx, testTenantID.String(), "00000000-0000-0000-0000-000000000000", "src/main.go")
+	_, err := store.Find(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()), "src/main.go")
 	assert.Error(t, err)
 }
 
@@ -390,7 +393,7 @@ func TestFindingFinderListByFileReturnsErrorOnQueryFailure(t *testing.T) {
 			"ALTER TABLE findings_corrupted RENAME TO findings")
 	})
 
-	_, err = finder.ListByFile(ctx, testTenantID.String(), "00000000-0000-0000-0000-000000000000", "src/Main.java")
+	_, err = finder.ListByFile(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()), "src/Main.java")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "list findings by file")
 }
@@ -413,7 +416,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnQueryFailure(t *testing.T) {
 			"ALTER TABLE casefiles RENAME COLUMN commit_sha_corrupted TO commit_sha")
 	})
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -437,7 +440,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 			"ALTER TABLE evidences RENAME COLUMN subtype_corrupted TO subtype")
 	})
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -578,7 +581,7 @@ func TestCaseFileFinderListByProjectWithNoFiltersCoversEmptyConditions(t *testin
 	caseFile := newTestCaseFile(t, project.ID(), "no-filter", "main")
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, total, err := finder.ListByProject(ctx, testTenantID, "", nil, 10, 0)
+	items, total, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, nil, 10, 0)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, total, 1)
 	assert.GreaterOrEqual(t, len(items), 1)
@@ -596,7 +599,7 @@ func TestCaseFileFinderListByProjectShowsCoveragePercent(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, _, err := finder.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	items, _, err := finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	require.NoError(t, err)
 	require.NotEmpty(t, items)
 	assert.NotNil(t, items[0].CoveragePercent)
@@ -617,7 +620,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnCorruptedStartedAt(t *testing.
 		caseFile.ID().UUID())
 	require.NoError(t, err)
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -636,7 +639,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnCorruptedStartedAt(t *testing.T) {
 		caseFile.ID().UUID())
 	require.NoError(t, err)
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -655,7 +658,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnCorruptedCreatedAt(t *testing.T) {
 		caseFile.ID().UUID())
 	require.NoError(t, err)
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -680,7 +683,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsQueryFailure(t *testing.T) {
 			"ALTER TABLE rulings_corrupted RENAME TO rulings")
 	})
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -701,7 +704,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceCollectedAtCorruption(t *tes
 		caseFile.ID().UUID())
 	require.NoError(t, err)
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -726,7 +729,7 @@ func TestFileCoverageSaveReturnsErrorOnInsertFailure(t *testing.T) {
 	entries := []evidencedto.FileCoverage{
 		{FilePath: "src/main.go", Covered: []int{1, 2, 3}, Uncovered: []int{4, 5}},
 	}
-	err = store.Save(ctx, caseFile.ID().String(), entries)
+	err = store.Save(ctx, caseFile.ID(), entries)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "upsert file coverage")
 }
@@ -736,7 +739,7 @@ func TestCaseFileFinderGetByIDReturnsNotFoundForMissingCaseFile(t *testing.T) {
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 	ctx := context.Background()
 
-	_, err := finder.GetByID(ctx, testTenantID, "00000000-0000-0000-0000-999999999999")
+	_, err := finder.GetByID(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()))
 	assert.ErrorIs(t, err, casefileagg.ErrCaseFileNotFound)
 }
 
@@ -760,7 +763,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceSourceCorruption(t *testing.
 			"ALTER TABLE evidences RENAME COLUMN source_corrupted TO source")
 	})
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -785,7 +788,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnRulingsScanCorruption(t *testing.T) 
 			"ALTER TABLE rulings RENAME COLUMN detail_corrupted TO detail")
 	})
 
-	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	_, err = finder.GetByID(ctx, testTenantID, caseFile.ID())
 	assert.Error(t, err)
 }
 
@@ -807,7 +810,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnScanCorruption(t *testing.T) {
 			"ALTER TABLE casefiles RENAME COLUMN verdict_outcome_corrupted TO verdict_outcome")
 	})
 
-	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID().String(), nil, 10, 0)
+	_, _, err = finder.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
 	assert.Error(t, err)
 }
 
@@ -818,7 +821,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnCountFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, err := finder.ListByProject(ctx, testTenantID, "", nil, 10, 0)
+	_, _, err := finder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, nil, 10, 0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "count casefiles")
 }
@@ -830,7 +833,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.GetByID(ctx, testTenantID, "00000000-0000-0000-0000-000000000000")
+	_, err := finder.GetByID(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()))
 	assert.Error(t, err)
 }
 

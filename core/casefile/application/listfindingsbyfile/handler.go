@@ -5,11 +5,12 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Finder interface {
-	ListByFile(ctx context.Context, tenantID, caseFileID, filePath string) ([]listfindings.FindingView, error)
+	ListByFile(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) ([]listfindings.FindingView, error)
 }
 
 type Handler struct {
@@ -28,11 +29,8 @@ func NewHandler(finder Finder, keys listfindings.ProjectKeys) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	views, err := h.finder.ListByFile(ctx, query.TenantID(), query.CaseFileID(), query.FilePath())
+	tenantID := query.TenantID()
+	views, err := h.finder.ListByFile(ctx, tenantID, query.CaseFileID(), query.FilePath())
 	if err != nil {
 		return Result{}, fmt.Errorf("list findings of file: %w", err)
 	}

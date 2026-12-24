@@ -17,7 +17,7 @@ import (
 )
 
 type FileCoverageStore interface {
-	Save(ctx context.Context, caseFileID string, entries []evidencedto.FileCoverage) error
+	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
 }
 
 type Handler struct {
@@ -48,14 +48,8 @@ const (
 )
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	caseFileID, err := valueobjects.ParseCaseFileID(cmd.CaseFileID())
-	if err != nil {
-		return Result{}, fmt.Errorf("case file id: %w", err)
-	}
+	tenantID := cmd.TenantID()
+	caseFileID := cmd.CaseFileID()
 
 	collected := make([]evidence.Evidence, 0, len(cmd.Evidences()))
 	ids := make([]string, 0, len(cmd.Evidences()))

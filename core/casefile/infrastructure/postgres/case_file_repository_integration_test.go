@@ -465,7 +465,7 @@ func TestCaseFileRepoWriteDeltaStoresTheCounters(t *testing.T) {
 	}
 	require.NoError(t, repo.WriteDelta(ctx, caseFile.ID().String(), counters, nil))
 
-	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := cfFinder.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	assert.Equal(t, 5, detail.NewFindings)
 	assert.Equal(t, 3, detail.ExistingFindings)

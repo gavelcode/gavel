@@ -49,14 +49,8 @@ func NewHandler(caseFiles repositories.CaseFileRepository, policies services.Jud
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	caseFileID, err := casefilevo.ParseCaseFileID(cmd.CaseFileID())
-	if err != nil {
-		return Result{}, fmt.Errorf("case file id: %w", err)
-	}
+	tenantID := cmd.TenantID()
+	caseFileID := cmd.CaseFileID()
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
 		return Result{}, fmt.Errorf("load case file: %w", err)

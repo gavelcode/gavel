@@ -3,9 +3,10 @@ package get
 import (
 	"context"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Finder interface {
-	GetByID(ctx context.Context, tenantID tenant.TenantID, id string) (*CaseFileDetail, error)
+	GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*CaseFileDetail, error)
 }

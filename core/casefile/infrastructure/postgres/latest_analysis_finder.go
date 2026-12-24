@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ latestanalyses.Finder = (*LatestAnalysisFinder)(nil)
@@ -20,7 +21,7 @@ func NewLatestAnalysisFinder(db *database.DB) *LatestAnalysisFinder {
 	return &LatestAnalysisFinder{db: db}
 }
 
-func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (analyses map[string]latestanalyses.Analysis, err error) {
+func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (analyses map[string]latestanalyses.Analysis, err error) {
 	analyses = make(map[string]latestanalyses.Analysis, len(projectIDs))
 	if len(projectIDs) == 0 {
 		return analyses, nil
@@ -29,7 +30,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 	args := make([]any, 0, len(projectIDs)+1)
 	args = append(args, tenantID.UUID())
 	for _, projectID := range projectIDs {
-		args = append(args, projectID)
+		args = append(args, projectID.String())
 	}
 
 	rows, err := f.db.QueryContext(ctx, `

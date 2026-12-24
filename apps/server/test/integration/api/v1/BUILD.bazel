@@ -38,6 +38,7 @@ go_test(
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/infrastructure/gavelserver",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectids",

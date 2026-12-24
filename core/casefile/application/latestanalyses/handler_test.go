@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -21,10 +22,10 @@ type fakeFinder struct {
 	err        error
 	calls      int
 	tenantID   tenant.TenantID
-	projectIDs []string
+	projectIDs []projectvo.ProjectID
 }
 
-func (f *fakeFinder) LatestAnalyses(_ context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]latestanalyses.Analysis, error) {
+func (f *fakeFinder) LatestAnalyses(_ context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]latestanalyses.Analysis, error) {
 	f.calls++
 	f.tenantID, f.projectIDs = tenantID, projectIDs
 	return f.analyses, f.err
@@ -56,7 +57,7 @@ func TestExecuteAsksTheFinderOnceForEveryProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, finder.calls)
 	assert.Equal(t, testTenant, finder.tenantID.String())
-	assert.Equal(t, []string{first, second}, finder.projectIDs)
+	assert.Equal(t, []string{first, second}, []string{finder.projectIDs[0].String(), finder.projectIDs[1].String()})
 	assert.Equal(t, "pass", result.Analyses[first].Verdict)
 	assert.Equal(t, 3, result.Analyses[first].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "note": 2}, result.Analyses[first].SeverityCounts)
@@ -84,13 +85,4 @@ func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "latest analyses")
-}
-
-func TestExecuteRejectsATenantThatIsNotAUUID(t *testing.T) {
-	query, err := latestanalyses.NewQuery("nope", nil)
-	require.NoError(t, err)
-
-	_, err = latestanalyses.NewHandler(&fakeFinder{}).Execute(context.Background(), query)
-
-	require.Error(t, err)
 }

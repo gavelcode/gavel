@@ -59,7 +59,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Absolute() {
 		created = append(created, createcasefile.WithAbsolute())
 	}
-	createCmd, err := createcasefile.NewCommand(cmd.TenantID(), cmd.ProjectID(), cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), created...)
+	createCmd, err := createcasefile.NewCommand(cmd.TenantID().String(), cmd.ProjectID().String(), cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), created...)
 	if err != nil {
 		return Result{}, fmt.Errorf("create case file: %w", err)
 	}
@@ -68,7 +68,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("create case file: %w", err)
 	}
 
-	ingestCmd, err := ingestevidence.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Evidences())
+	ingestCmd, err := ingestevidence.NewCommand(cmd.TenantID().String(), createRes.CaseFileID, cmd.Evidences())
 	if err != nil {
 		return Result{}, fmt.Errorf("ingest evidence: %w", err)
 	}
@@ -83,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Quick() {
 		finalized = append(finalized, finalize.OnTheEvidenceAtHand())
 	}
-	finalizeCmd, err := finalize.NewCommand(cmd.TenantID(), createRes.CaseFileID, cmd.Reported(), finalized...)
+	finalizeCmd, err := finalize.NewCommand(cmd.TenantID().String(), createRes.CaseFileID, cmd.Reported(), finalized...)
 	if err != nil {
 		return Result{}, fmt.Errorf("finalize: %w", err)
 	}
@@ -113,7 +113,7 @@ func (h *Handler) recordBaseline(ctx context.Context, cmd Command, caseFileID st
 	if cmd.Quick() || cmd.Reported().CoverageUnmeasured() {
 		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
 	}
-	recordCmd, err := recordbaseline.NewCommand(cmd.TenantID(), caseFileID, opts...)
+	recordCmd, err := recordbaseline.NewCommand(cmd.TenantID().String(), caseFileID, opts...)
 	if err != nil {
 		h.log.WarnContext(ctx, "baseline not recorded", "error", err)
 		return false

@@ -118,10 +118,20 @@ const (
 	writeTimeout      = 60 * time.Second
 	idleTimeout       = 120 * time.Second
 	shutdownTimeout   = 10 * time.Second
-	cleanupInterval   = 15 * time.Minute
 )
 
+var cleanupInterval = 15 * time.Minute
+
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err := newRootCmd().ExecuteContext(ctx)
+	stop()
+	if err != nil {
+		os.Exit(1)
+	}
+}
+
+func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "gavel-server",
 		Short: "Gavel Server — API and dashboard backend",
@@ -129,9 +139,7 @@ func main() {
 	root.AddCommand(serveCmd())
 	root.AddCommand(migrateCmd())
 	root.AddCommand(tenantCmd())
-	if err := root.Execute(); err != nil {
-		os.Exit(1)
-	}
+	return root
 }
 
 func serveCmd() *cobra.Command {
@@ -157,7 +165,7 @@ func serveCmd() *cobra.Command {
 
 			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
 			router := mountRootRouter(apiv1.NewMux(server, authMw, logger), logger)
-			return serveHTTP(cfg, router, sessions, logger)
+			return serveHTTP(cmd.Context(), cfg, router, sessions, logger)
 		},
 	}
 }
@@ -450,7 +458,7 @@ func mountRootRouter(v1Mux http.Handler, logger *slog.Logger) http.Handler {
 	return httpx.NoSniff(router)
 }
 
-func serveHTTP(cfg *config.Config, router http.Handler, sessions *pgiam.SessionRepo, logger *slog.Logger) error {
+func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgiam.SessionRepo, logger *slog.Logger) error {
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
@@ -459,7 +467,7 @@ func serveHTTP(cfg *config.Config, router http.Handler, sessions *pgiam.SessionR
 		IdleTimeout:       idleTimeout,
 	}
 
-	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
+	cleanupCtx, cleanupCancel := context.WithCancel(ctx)
 	defer cleanupCancel()
 	go runSessionCleanup(cleanupCtx, sessions, logger)
 
@@ -471,18 +479,16 @@ func serveHTTP(cfg *config.Config, router http.Handler, sessions *pgiam.SessionR
 		}
 	}()
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	select {
 	case err := <-serverErr:
-		logger.Error("server error", "err", err)
+		logger.ErrorContext(ctx, "server error", "err", err)
 		return err
-	case <-stop:
-		logger.Info("shutting down")
+	case <-ctx.Done():
+		logger.InfoContext(ctx, "shutting down")
 	}
 
 	cleanupCancel()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	return httpSrv.Shutdown(shutdownCtx)
 }

@@ -15,25 +15,14 @@ import (
 var _ services.JudgingPolicies = (*Translator)(nil)
 
 type Translator struct {
-	policies        *getpolicy.Handler
-	demandsEvidence bool
+	policies *getpolicy.Handler
 }
 
-type Option func(*Translator)
-
-func DemandingEvidence() Option {
-	return func(translator *Translator) { translator.demandsEvidence = true }
-}
-
-func NewTranslator(policies *getpolicy.Handler, opts ...Option) *Translator {
+func NewTranslator(policies *getpolicy.Handler) *Translator {
 	if policies == nil {
 		panic("projectpolicy: getpolicy handler must not be nil")
 	}
-	translator := &Translator{policies: policies}
-	for _, opt := range opts {
-		opt(translator)
-	}
-	return translator
+	return &Translator{policies: policies}
 }
 
 func (translator *Translator) ForProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID) (judgingpolicy.Policy, error) {
@@ -48,9 +37,6 @@ func (translator *Translator) ForProject(ctx context.Context, tenantID tenant.Te
 	gate, err := gateFromRules(published.GateRules)
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("build quality gate: %w", err)
-	}
-	if translator.demandsEvidence {
-		gate = gate.DemandingEvidence()
 	}
 	defaultBranch, err := casefilevo.NewBranch(published.DefaultBranch)
 	if err != nil {

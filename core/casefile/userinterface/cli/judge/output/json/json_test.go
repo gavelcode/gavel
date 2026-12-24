@@ -592,6 +592,27 @@ func TestWrite_ListsTheTestsRulingLikeAnyOther(t *testing.T) {
 	assert.Equal(t, "tests failed", ruling["detail"])
 }
 
+func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
+	var buf bytes.Buffer
+	err := json.Write(&buf, []pipeline.Result{{
+		Name: "web", Verdict: "pass",
+		Rulings: []finalize.RulingView{
+			{Subtype: "code_quality", Passed: true},
+			{Subtype: "coverage", Passed: true, NotEvaluated: true},
+		},
+	}})
+	require.NoError(t, err)
+
+	var decoded map[string][]struct {
+		Rulings []map[string]any `json:"rulings"`
+	}
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &decoded))
+	rulings := decoded["projects"][0].Rulings
+	assert.Equal(t, true, rulings[0]["evaluated"])
+	assert.Equal(t, false, rulings[1]["evaluated"])
+	assert.Equal(t, true, rulings[1]["passed"])
+}
+
 func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
 	var buf bytes.Buffer
 	results := []pipeline.Result{

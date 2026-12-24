@@ -23,6 +23,16 @@
   ruling names the files. The ingest evidence accepts the optional
   `unmeasured_files`; update the CLI and the server together to get the same
   verdict from both.
+- **A rule without evidence fails, in a local run as on the server.** A
+  gate with `architecture_violations` and no `archtest` in `tooling`, or with
+  a `license` rule (Gavel collects no licenses by itself), used to print
+  `PASS` locally and fail on the server; `gavel judge` now fails it with
+  `no <rule> evidence was submitted`. `gavel init` writes only the rules its
+  tooling collects. Remove the rule, or add the tool that collects it.
+- **`gavel lint` says which rules it did not evaluate.** A rule whose evidence
+  lint does not collect (`coverage`, `new_code_coverage`) shows
+  `NOT EVALUATED` instead of `PASS`, takes no part in the verdict, and has
+  `"evaluated": false` in the JSON (`passed` stays `true` for older readers).
 
 ### CLI
 

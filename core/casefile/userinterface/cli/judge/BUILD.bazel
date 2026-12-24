@@ -13,6 +13,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
         "//core/casefile/application/collectevidence",
+        "//core/casefile/application/finalize",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
         "//core/casefile/application/submit",

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
@@ -338,7 +339,7 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 		}
 		for i, rl := range projResult.Rulings {
 			last := i == len(projResult.Rulings)-1
-			if _, err := fmt.Fprint(writer, ui.RulingLine(rl.Subtype, rl.Passed, rl.Detail, last)); err != nil {
+			if _, err := fmt.Fprint(writer, rulingLine(rl, last)); err != nil {
 				return err
 			}
 		}
@@ -562,4 +563,11 @@ func gateOf(project loadgavelspace.ProjectView) sendtoserver.Gate {
 		})
 	}
 	return sendtoserver.Gate{Rules: rules}
+}
+
+func rulingLine(ruling finalize.RulingView, last bool) string {
+	if ruling.NotEvaluated {
+		return ui.RulingNotEvaluatedLine(ruling.Subtype, last)
+	}
+	return ui.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
 }

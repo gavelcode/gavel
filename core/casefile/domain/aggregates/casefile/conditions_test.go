@@ -130,7 +130,6 @@ func TestJudgeGivesNoNumbersToARuleWithoutEvidence(t *testing.T) {
 	require.NoError(t, err)
 	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})
 	require.NoError(t, err)
-	gate = gate.DemandingEvidence()
 
 	result, err := caseF.Judge(gate, circumstances.New(), testTime)
 

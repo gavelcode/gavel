@@ -7,8 +7,7 @@ import (
 )
 
 type Gate struct {
-	rules           []Rule
-	demandsEvidence bool
+	rules []Rule
 }
 
 func NewGate(rules []Rule) (Gate, error) {
@@ -30,14 +29,6 @@ func validateNoDuplicateSubtypes(rules []Rule) error {
 	}
 	return nil
 }
-
-func (g Gate) DemandingEvidence() Gate {
-	g.rules = g.Rules()
-	g.demandsEvidence = true
-	return g
-}
-
-func (g Gate) DemandsEvidence() bool { return g.demandsEvidence }
 
 func (g Gate) Rules() []Rule {
 	copied := make([]Rule, len(g.rules))

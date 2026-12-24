@@ -64,24 +64,3 @@ func buildTwoRules(t *testing.T) []qualitygate.Rule {
 
 	return []qualitygate.Rule{rule1, rule2}
 }
-
-func TestDemandingEvidenceReturnsACopyThatDemandsItAndLeavesTheOriginalAlone(t *testing.T) {
-	original, err := qualitygate.NewGate(nil)
-	require.NoError(t, err)
-
-	demanding := original.DemandingEvidence()
-
-	assert.True(t, demanding.DemandsEvidence())
-	assert.False(t, original.DemandsEvidence())
-}
-
-func TestDemandingEvidenceKeepsTheRules(t *testing.T) {
-	rule, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance())
-	require.NoError(t, err)
-	original, err := qualitygate.NewGate([]qualitygate.Rule{rule})
-	require.NoError(t, err)
-
-	demanding := original.DemandingEvidence()
-
-	assert.Equal(t, original.Rules(), demanding.Rules())
-}

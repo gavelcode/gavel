@@ -128,16 +128,23 @@ func writeConfig(path string, name string, projects []Project, server Server, ca
 	return os.WriteFile(path, data, filePermission)
 }
 
-func defaultQualityGate() *qualityGateDTO {
-	return &qualityGateDTO{
-		Findings:   &findingsRuleDTO{MaxError: 0},
-		Coverage:   &coverageRuleDTO{Min: defaultCoverageMin},
-		Violations: &violationsRuleDTO{Max: 0},
+const archtestTool = "archtest"
+
+func qualityGateFor(selection map[string][]string) *qualityGateDTO {
+	gate := &qualityGateDTO{Coverage: &coverageRuleDTO{Min: defaultCoverageMin}}
+	for _, tools := range selection {
+		for _, tool := range tools {
+			if tool == archtestTool {
+				gate.Violations = &violationsRuleDTO{Max: 0}
+			} else {
+				gate.Findings = &findingsRuleDTO{MaxError: 0}
+			}
+		}
 	}
+	return gate
 }
 
 func buildConfigDTO(name string, projects []Project, server Server, catalog ToolCatalogProvider) configDTO {
-	qGate := defaultQualityGate()
 	dtoProjects := make([]projectDTO, 0, len(projects))
 	for _, project := range projects {
 		selection := make(map[string][]string, len(project.Tooling))
@@ -148,7 +155,7 @@ func buildConfigDTO(name string, projects []Project, server Server, catalog Tool
 			Name:    project.Name,
 			Pattern: project.Pattern,
 			Tooling: selection,
-			Gate:    qGate,
+			Gate:    qualityGateFor(selection),
 		})
 	}
 

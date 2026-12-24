@@ -120,3 +120,8 @@ func TestComparedWithKeepsThatTheRunWasOverPartOfTheProject(t *testing.T) {
 
 	assert.True(t, partial.PartOfTheProject())
 }
+
+func TestACircumstanceIsJudgedOnAllTheEvidenceUnlessItIsOnTheEvidenceAtHand(t *testing.T) {
+	assert.False(t, circumstances.New().OnlyOnTheEvidenceAtHand())
+	assert.True(t, circumstances.New().OnTheEvidenceAtHand().OnlyOnTheEvidenceAtHand())
+}

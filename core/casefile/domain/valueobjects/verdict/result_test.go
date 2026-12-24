@@ -137,3 +137,28 @@ func TestReconstituteVerdictKeepsWhatWasStored(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, verdict.OutcomePass, stored.Outcome())
 }
+
+func TestComposeLeavesOutTheRulingsThatWereNotEvaluated(t *testing.T) {
+	now := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
+
+	result, err := verdict.Compose([]verdict.Ruling{
+		passRuling(t, evidence.SubtypeCodeQuality),
+		verdict.NotEvaluated(evidence.SubtypeCoverage),
+	}, now)
+
+	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Outcome().String())
+	assert.Len(t, result.Rulings(), 2)
+}
+
+func TestComposeStillFailsOnAFailedRulingBesideOnesNotEvaluated(t *testing.T) {
+	now := time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC)
+
+	result, err := verdict.Compose([]verdict.Ruling{
+		verdict.NotEvaluated(evidence.SubtypeCoverage),
+		failRuling(t, evidence.SubtypeCodeQuality, "1 errors (max 0)"),
+	}, now)
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.Outcome().String())
+}

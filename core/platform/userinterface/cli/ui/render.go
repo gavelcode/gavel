@@ -112,6 +112,14 @@ func RulingLine(subtype string, passed bool, detail string, last bool) string {
 	return fmt.Sprintf("  %s %s\n", prefix, info)
 }
 
+func RulingNotEvaluatedLine(subtype string, last bool) string {
+	prefix := "├─"
+	if last {
+		prefix = "└─"
+	}
+	return fmt.Sprintf("  %s %s: %s\n", prefix, subtype, Dim.Render("NOT EVALUATED"))
+}
+
 func FirstRunHint() string {
 	return fmt.Sprintf("  %s\n", Dim.Render("first run — baseline saved. Future runs will evaluate new findings only."))
 }

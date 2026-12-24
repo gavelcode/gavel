@@ -46,3 +46,17 @@ func TestNewRuling(t *testing.T) {
 		})
 	}
 }
+
+func TestARulingIsEvaluatedUnlessItWasLeftUnevaluated(t *testing.T) {
+	assert.True(t, verdict.NewRuling(evidence.SubtypeCoverage, true, "").Evaluated())
+	assert.True(t, verdict.NewRuling(evidence.SubtypeCoverage, false, "x").Evaluated())
+}
+
+func TestARulingNotEvaluatedStaysPassedForOlderReadersAndSaysSo(t *testing.T) {
+	ruling := verdict.NotEvaluated(evidence.SubtypeCoverage)
+
+	assert.False(t, ruling.Evaluated())
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, evidence.SubtypeCoverage, ruling.Subtype())
+	assert.Empty(t, ruling.Detail())
+}

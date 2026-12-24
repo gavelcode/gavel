@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	verdictPass    = "PASS"
-	verdictFail    = "FAIL"
-	statusNew      = "new"
-	statusNewLabel = "NEW"
+	verdictPass         = "PASS"
+	verdictNotEvaluated = "NOT EVALUATED"
+	verdictFail         = "FAIL"
+	statusNew           = "new"
+	statusNewLabel      = "NEW"
 )
 
 type CoverageInput struct {
@@ -168,11 +169,7 @@ func formatCoverage(resp judgeResponse, files []string) string {
 		}
 		for _, ruling := range proj.Rulings {
 			if strings.Contains(ruling.Subtype, "coverage") {
-				status := verdictPass
-				if !ruling.Passed {
-					status = verdictFail
-				}
-				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, status, ruling.Detail)
+				fmt.Fprintf(&builder, "Rule %s: %s — %s\n", ruling.Subtype, ruling.status(), ruling.Detail)
 			}
 		}
 		if len(files) > 0 {

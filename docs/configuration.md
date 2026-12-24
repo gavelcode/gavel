@@ -217,6 +217,14 @@ new errors, not zero total errors.
 Use `--absolute` to evaluate against all findings regardless of baseline
 (useful for release gates or audits).
 
+A rule needs evidence of its own kind: a rule for which the run submitted
+none fails with `no <rule> evidence was submitted`, in `gavel judge` as on a
+server (for instance `architecture_violations` without `archtest` in
+`tooling`). `gavel lint` only judges what it collects: a rule without
+evidence is shown as `NOT EVALUATED` (`"evaluated": false` in the JSON, where
+`passed` stays `true` for older readers), and takes no part in the verdict.
+A tool that fails still fails the run.
+
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified, defaults to zero tolerance (no new findings
 allowed). Optional `min_resolved` requires a minimum number of findings
@@ -230,7 +238,8 @@ to improve by at least the given amount per run (e.g., `min_delta: 0.0`
 means "do not regress"). A full `gavel judge` run that cannot measure
 coverage — tests failed, no tests were found, or no coverage data was produced
 — fails this rule (and `new_code_coverage`) with
-`coverage was not measured: <reason>`; `gavel lint` does not evaluate it.
+`coverage was not measured: <reason>`; `gavel lint` does not evaluate it
+(`NOT EVALUATED`, see above).
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
 since the merge base with the project's default branch. The `min` field is
@@ -271,10 +280,10 @@ Requires `architecture.yml` to be configured. Optional `min_resolved`
 requires a minimum number of violations to be resolved per run.
 
 **`license`** — fails when a dependency carries a license listed in
-`forbidden`. It is evaluated against license evidence submitted to the server
-API; `gavel judge` itself does not collect license evidence. On a server, a
-project with a `license` rule and no license evidence fails with
-`no license evidence was submitted`; a local run does not.
+`forbidden`. Gavel does not collect licenses by itself: the rule is evaluated
+against license evidence submitted to the server API. A project with a
+`license` rule and no license evidence fails with
+`no license evidence was submitted`, in a local `gavel judge` as on a server.
 
 ### Server and quality gate
 

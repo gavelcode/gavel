@@ -36,6 +36,8 @@ func toVerdictView(declared verdict.Result) VerdictView {
 			Subtype: r.Subtype().String(),
 			Passed:  r.Passed(),
 			Detail:  r.Detail(),
+
+			NotEvaluated: !r.Evaluated(),
 		})
 	}
 	return VerdictView{

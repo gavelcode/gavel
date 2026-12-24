@@ -39,11 +39,7 @@ func newHandler(cfRepo *fakeCaseFileRepo, env *environment) *finalize.Handler {
 }
 
 func newHandlerWithDeltaWriter(cfRepo *fakeCaseFileRepo, env *environment, deltaWriter finalize.DeltaWriter) *finalize.Handler {
-	var opts []projectpolicy.Option
-	if env.demandsEvidence {
-		opts = append(opts, projectpolicy.DemandingEvidence())
-	}
-	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects), opts...)
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(env.projects))
 	return finalize.NewHandler(cfRepo, policies, env.baselines, deltaWriter)
 }
 
@@ -174,19 +170,21 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
 
-	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"})
+	cmd, err := finalize.NewCommand(testTenant.String(), caseF.ID().String(), finalize.Reported{Tests: "not_run"}, finalize.OnTheEvidenceAtHand())
 	require.NoError(t, err)
 
 	result, err := newHandler(cfRepo, env).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
 	assert.Equal(t, "fail", result.Verdict.Outcome)
-	passedBySubtype := map[string]bool{}
+	bySubtype := map[string]finalize.RulingView{}
 	for _, ruling := range result.Verdict.Rulings {
-		passedBySubtype[ruling.Subtype] = ruling.Passed
+		bySubtype[ruling.Subtype] = ruling
 	}
-	assert.False(t, passedBySubtype[evidence.SubtypeArchitecture.String()], "the architecture rule must fail on the new violation")
-	assert.True(t, passedBySubtype[evidence.SubtypeCoverage.String()], "the coverage rule must not fail a run that measured no coverage")
+	assert.False(t, bySubtype[evidence.SubtypeArchitecture.String()].Passed, "the architecture rule must fail on the new violation")
+	assert.False(t, bySubtype[evidence.SubtypeArchitecture.String()].NotEvaluated)
+	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].NotEvaluated, "the coverage rule is not evaluated by a run that collected no coverage")
+	assert.True(t, bySubtype[evidence.SubtypeCoverage.String()].Passed, "a ruling not evaluated keeps passed for older readers")
 }
 
 func TestExecuteAbsoluteSkipsDeltaAndBaseline(t *testing.T) {

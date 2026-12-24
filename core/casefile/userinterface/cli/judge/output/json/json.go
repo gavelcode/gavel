@@ -16,6 +16,8 @@ type rulingDTO struct {
 	Subtype string `json:"subtype"`
 	Passed  bool   `json:"passed"`
 	Detail  string `json:"detail"`
+
+	Evaluated bool `json:"evaluated"`
 }
 
 type findingDTO struct {
@@ -218,6 +220,8 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 			Subtype: rl.Subtype,
 			Passed:  rl.Passed,
 			Detail:  rl.Detail,
+
+			Evaluated: !rl.NotEvaluated,
 		})
 	}
 	return out

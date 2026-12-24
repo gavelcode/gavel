@@ -151,3 +151,23 @@ func mustQuery(t *testing.T, changed map[string][]int) measurenewcode.Query {
 	require.NoError(t, err)
 	return query
 }
+
+func TestARuleNobodySubmittedEvidenceForFailsTheSameLocallyAndOnTheServer(t *testing.T) {
+	gate := gateOf(t,
+		ruleOf(t, "code_quality", gatepolicy.StrategyZeroTolerance),
+		ruleOf(t, "architecture", gatepolicy.StrategyMaxViolations, gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0)),
+	)
+	findings := []evidencedto.Evidence{{
+		Subtype:     "code_quality",
+		Source:      "golangci-lint",
+		CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
+	}}
+
+	local := judgeLocally(t, gate, findings, finalize.Reported{Tests: "passed"})
+	server := judgeOnTheServer(t, gate, findings, gen.Passed)
+
+	assert.Equal(t, "fail", local.Outcome)
+	assert.Equal(t, local, server)
+	assert.Equal(t, "no architecture evidence was submitted", server.Rulings["architecture"].Detail)
+}

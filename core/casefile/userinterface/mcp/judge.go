@@ -127,9 +127,22 @@ type judgeViolation struct {
 }
 
 type judgeRuling struct {
-	Subtype string `json:"subtype"`
-	Passed  bool   `json:"passed"`
-	Detail  string `json:"detail"`
+	Subtype   string `json:"subtype"`
+	Passed    bool   `json:"passed"`
+	Detail    string `json:"detail"`
+	Evaluated *bool  `json:"evaluated"`
+}
+
+func (ruling judgeRuling) notEvaluated() bool { return ruling.Evaluated != nil && !*ruling.Evaluated }
+
+func (ruling judgeRuling) status() string {
+	switch {
+	case ruling.notEvaluated():
+		return verdictNotEvaluated
+	case ruling.Passed:
+		return verdictPass
+	}
+	return verdictFail
 }
 
 type judgeDelta struct {
@@ -176,11 +189,7 @@ func formatJudgeOutput(output []byte, exitCode int) (string, error) {
 		if len(proj.Rulings) > 0 {
 			builder.WriteString("\nRulings:\n")
 			for _, ruling := range proj.Rulings {
-				status := verdictPass
-				if !ruling.Passed {
-					status = verdictFail
-				}
-				fmt.Fprintf(&builder, "  %s: %s", ruling.Subtype, status)
+				fmt.Fprintf(&builder, "  %s: %s", ruling.Subtype, ruling.status())
 				if ruling.Detail != "" {
 					fmt.Fprintf(&builder, " — %s", ruling.Detail)
 				}

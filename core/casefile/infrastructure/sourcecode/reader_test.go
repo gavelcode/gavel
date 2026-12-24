@@ -104,8 +104,8 @@ const Max = 3
 	assert.Empty(t, executableLinesOf(t, "core/refund/errors.go", source, lines(1, 15)))
 }
 
-func TestAGoFileThatDoesNotParseHasNoExecutableLines(t *testing.T) {
-	assert.Empty(t, executableLinesOf(t, "broken.go", "package x\nfunc (", lines(1, 2)))
+func TestAGoFileThatDoesNotParseCountsItsNonBlankLines(t *testing.T) {
+	assert.Equal(t, []int{1, 3}, executableLinesOf(t, "broken.go", "package x\n\nfunc (", lines(1, 3)))
 }
 
 func TestTestsAndGeneratedFilesHaveNoExecutableLines(t *testing.T) {
@@ -283,8 +283,35 @@ func TestAFileThatWasDeletedHasNoExecutableLines(t *testing.T) {
 	assert.Empty(t, sourcecode.NewReader().ExecutableLines(t.TempDir(), "gone.go", []int{1, 2}))
 }
 
-func TestALanguageWithoutAnApproximationHasNoExecutableLines(t *testing.T) {
-	assert.Empty(t, executableLinesOf(t, "a/refund.rb", "def f\n  1\nend\n", lines(1, 3)))
+func TestALanguageWithoutAnApproximationCountsItsNonBlankLines(t *testing.T) {
+	assert.Equal(t, []int{1, 3}, executableLinesOf(t, "a/refund.rb", "def f\n\nend\n", lines(1, 3)))
+}
+
+func TestPackageOfIsTheNearestParentWithABuildFile(t *testing.T) {
+	workspace := t.TempDir()
+	for _, file := range []string{"core/a/BUILD.bazel", "core/b/BUILD", "BUILD.bazel"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(workspace, file)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(workspace, file), nil, 0o644))
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "core/a/sub/deep"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "core/c"), 0o755))
+	reader := sourcecode.NewReader()
+
+	owned, known := reader.PackageOf(workspace, "core/a/sub/deep/x.go")
+	assert.True(t, known)
+	assert.Equal(t, "core/a", owned)
+	owned, known = reader.PackageOf(workspace, "core/b/y.go")
+	assert.True(t, known)
+	assert.Equal(t, "core/b", owned)
+	owned, known = reader.PackageOf(workspace, "core/c/z.go")
+	assert.True(t, known)
+	assert.Equal(t, "", owned)
+}
+
+func TestPackageOfIsUnknownWhenNoParentHasABuildFile(t *testing.T) {
+	_, known := sourcecode.NewReader().PackageOf(t.TempDir(), "core/c/z.go")
+
+	assert.False(t, known)
 }
 
 func TestLanguageOf(t *testing.T) {

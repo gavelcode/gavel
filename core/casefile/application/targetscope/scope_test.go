@@ -78,7 +78,7 @@ func TestHasFile(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			assert.Equal(t, tcase.expected, tcase.scope.HasFile(tcase.file))
+			assert.Equal(t, tcase.expected, tcase.scope.HasFile(tcase.file, nil))
 		})
 	}
 }
@@ -90,24 +90,54 @@ func TestHasFileWithAnInstrumentationFilter(t *testing.T) {
 		file     string
 		expected bool
 	}{
-		{"filter matches the package", "^//core/", "core/domain/model.go", true},
-		{"filter leaves the package out", "^//core/domain", "core/application/app.go", false},
-		{"filter names the target after the directory", "^//core/domain:domain$", "core/domain/model.go", true},
-		{"an invalid filter cannot be applied faithfully so the file does not count", "(", "core/domain/model.go", false},
+		{"inclusion matches the package", "^//core/", "core/domain/model.go", true},
+		{"inclusion leaves the package out", "^//core/domain", "core/application/app.go", false},
+		{"inclusion names the target after the directory", "^//core/domain:domain$", "core/domain/model.go", true},
+		{"several inclusions separated by commas", "^//apps/,^//core/domain", "core/domain/model.go", true},
+		{"several inclusions and none matches", "^//apps/,^//tools/", "core/domain/model.go", false},
+		{"an exclusion takes the package out", "^//core/,-/domain", "core/domain/model.go", false},
+		{"an exclusion that does not match leaves it in", "^//core/,-/infra", "core/domain/model.go", true},
+		{"only exclusions include everything else", "-/infra", "core/domain/model.go", true},
+		{"only exclusions still exclude", "-/domain", "core/domain/model.go", false},
+		{"an escaped comma does not separate", `^//core/do\,main`, "core/domain/model.go", false},
+		{"an escaped comma stays inside the expression", `^//core/(domain|x)\,?`, "core/domain/model.go", true},
+		{"a filter that cannot be interpreted counts the file", "(", "core/domain/model.go", true},
+		{"an exclusion that cannot be interpreted counts the file", "^//core/,-(", "core/domain/model.go", true},
+		{"an exclusion only of the target label does not take the package out", "^//core/,-:domain$", "core/domain/model.go", true},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
 			scope := targetscope.New("//core/...", nil, targetscope.WithInstrumentationFilter(tcase.filter))
 
-			assert.Equal(t, tcase.expected, scope.HasFile(tcase.file))
+			assert.Equal(t, tcase.expected, scope.HasFile(tcase.file, nil))
 		})
 	}
+}
+
+func TestHasFileOfAnExactTargetUsesThePackageThatOwnsTheFile(t *testing.T) {
+	scope := targetscope.New("//core/domain:model", nil)
+	owners := map[string]string{"core/domain/sub/x.go": "core/domain", "core/domain/y.go": "core/domain", "core/domain/z/w.go": "core/domain/z"}
+	owner := func(file string) (string, bool) {
+		dir, known := owners[file]
+		return dir, known
+	}
+
+	assert.True(t, scope.HasFile("core/domain/sub/x.go", owner))
+	assert.True(t, scope.HasFile("core/domain/y.go", owner))
+	assert.False(t, scope.HasFile("core/domain/z/w.go", owner))
+}
+
+func TestHasFileOfAnExactTargetCountsWhenTheOwnerIsUnknown(t *testing.T) {
+	scope := targetscope.New("//core/domain:model", nil)
+	unknown := func(string) (string, bool) { return "", false }
+
+	assert.True(t, scope.HasFile("core/domain/sub/x.go", unknown))
 }
 
 func TestHasFileOfAnyOfTheScopedTargets(t *testing.T) {
 	scope := targetscope.Of([]string{"//core/domain:model", "//core/app:app"}, nil)
 
-	assert.True(t, scope.HasFile("core/domain/model.go"))
-	assert.True(t, scope.HasFile("core/app/app.go"))
-	assert.False(t, scope.HasFile("core/other/other.go"))
+	assert.True(t, scope.HasFile("core/domain/model.go", nil))
+	assert.True(t, scope.HasFile("core/app/app.go", nil))
+	assert.False(t, scope.HasFile("core/other/other.go", nil))
 }

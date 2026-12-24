@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 	"testing"
 
@@ -65,6 +66,8 @@ func (fakeSourceCode) LanguageOf(file string) string {
 	}
 	return ""
 }
+
+func (fakeSourceCode) PackageOf(_, file string) (string, bool) { return path.Dir(file), true }
 
 func (fakeSourceCode) ExecutableLines(_, _ string, lines []int) []int { return lines }
 

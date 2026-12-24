@@ -9,8 +9,11 @@ import (
 func goExecutableLines(file string, content []byte) map[int]bool {
 	fileSet := token.NewFileSet()
 	parsed, err := parser.ParseFile(fileSet, file, content, parser.ParseComments)
-	if err != nil || ast.IsGenerated(parsed) {
+	if err != nil {
 		return nil
+	}
+	if ast.IsGenerated(parsed) {
+		return map[int]bool{}
 	}
 	lines := make(map[int]bool)
 	lineOf := func(position token.Pos) int { return fileSet.Position(position).Line }

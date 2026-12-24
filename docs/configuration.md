@@ -239,17 +239,24 @@ A changed executable line that the coverage report does not know — a new
 package with no test, for instance — counts as not covered, and the ruling
 names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
-Only files of the project (its target pattern, minus its excludes, and
-`coverage_options.instrumentation_filter` when set) written in a language the
-report measures count; tests, generated files and lines without code (types,
-interfaces, constants, comments, imports) do not. Bazel matches the filter
-against target labels, which cannot be derived from a file path, so Gavel
-tries the labels `//dir`, `//dir:<dir name>` and `//dir:<file name>` and drops
-the file when none matches. Executable lines are exact for Go; for Java,
-Python, TypeScript/JavaScript and Rust they are an approximation (lines that
-are not blank, comments, imports, closing braces or type declarations, in a
-file that defines a function). Other languages have no approximation: their
-unmeasured files do not count.
+A file that is in the coverage report is judged by the lines of the report,
+as always. The rest applies only to files missing from the report: they count
+when they belong to the project (its target pattern, minus its `...` excludes,
+and `coverage_options.instrumentation_filter` when set) and are written in a
+language the report measures; tests, generated files and lines without code
+(types, interfaces, constants, comments, imports) do not. For a pattern
+without `...` the owner of a file is the nearest parent directory with a
+`BUILD` or `BUILD.bazel`; when it cannot be told, the file counts. The
+instrumentation filter is Bazel's: regular expressions separated by commas
+(`\,` is a literal comma), `-` excludes, and Bazel matches target labels, which
+a file path does not give. Gavel compares the label of the owning package for
+exclusions, and `//pkg`, `//pkg:<dir name>` and `//pkg:<file name>` for
+inclusions; a filter that cannot be interpreted does not drop the file.
+Executable lines are exact for Go; for Java, Python, TypeScript/JavaScript and
+Rust they are an approximation (lines that are not blank, comments, imports,
+closing braces or type declarations, in a file that defines a function). For
+any other language of the report, and for a Go file that does not parse, every
+non-blank changed line counts.
 When the default branch cannot be found (`origin/<branch>` is tried when there
 is no local one) the changed lines are unknown and the rule fails with
 `coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).

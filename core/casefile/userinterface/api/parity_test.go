@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"path"
 	"testing"
 	"time"
 
@@ -126,6 +127,7 @@ func (neverParsed) ParsePerLine([]byte) (map[string]map[int]int, error) {
 type everyLineExecutable struct{}
 
 func (everyLineExecutable) LanguageOf(string) string                       { return "go" }
+func (everyLineExecutable) PackageOf(_, file string) (string, bool)        { return path.Dir(file), true }
 func (everyLineExecutable) ExecutableLines(_, _ string, lines []int) []int { return lines }
 
 func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {

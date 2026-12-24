@@ -6,5 +6,6 @@ type PerLineParser interface {
 
 type SourceCode interface {
 	LanguageOf(file string) string
+	PackageOf(workspace, file string) (string, bool)
 	ExecutableLines(workspace, file string, lines []int) []int
 }

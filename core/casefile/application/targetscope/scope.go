@@ -49,9 +49,11 @@ func (scope Scope) ContainsTarget(target string) bool {
 	return false
 }
 
-func (scope Scope) HasFile(file string) bool {
-	pkg := packageOfFile(file)
-	if !scope.containsPackage(pkg) {
+type PackageOwner func(file string) (string, bool)
+
+func (scope Scope) HasFile(file string, owner PackageOwner) bool {
+	pkg, known := ownerOf(file, owner)
+	if !scope.containsPackage(pkg, known) {
 		return false
 	}
 	for _, exclude := range scope.excludes {
@@ -59,12 +61,28 @@ func (scope Scope) HasFile(file string) bool {
 			return false
 		}
 	}
-	return scope.instrumented(file)
+	return scope.instrumented(file, pkg)
 }
 
-func (scope Scope) containsPackage(pkg string) bool {
+func ownerOf(file string, owner PackageOwner) (string, bool) {
+	if owner != nil {
+		if dir, known := owner(file); known {
+			return "//" + dir, true
+		}
+		return packageOfFile(file), false
+	}
+	return packageOfFile(file), true
+}
+
+func (scope Scope) containsPackage(pkg string, ownerKnown bool) bool {
 	for _, pattern := range scope.patterns {
-		if packageMatches(pkg, pattern) {
+		if strings.HasSuffix(pattern, "...") {
+			if packageMatches(pkg, pattern) {
+				return true
+			}
+			continue
+		}
+		if !ownerKnown || packageMatches(pkg, pattern) {
 			return true
 		}
 	}
@@ -80,25 +98,61 @@ func (scope Scope) excludesTarget(target string) bool {
 	return false
 }
 
-func (scope Scope) instrumented(file string) bool {
+func (scope Scope) instrumented(file, pkg string) bool {
 	if scope.instrumentationFilter == "" {
 		return true
 	}
-	filter, err := regexp.Compile(scope.instrumentationFilter)
-	if err != nil {
-		return false
+	var inclusions, exclusions []*regexp.Regexp
+	for _, expression := range splitFilter(scope.instrumentationFilter) {
+		if expression == "" {
+			continue
+		}
+		excluded := strings.HasPrefix(expression, "-")
+		compiled, err := regexp.Compile(strings.TrimPrefix(expression, "-"))
+		if err != nil {
+			return true
+		}
+		if excluded {
+			exclusions = append(exclusions, compiled)
+		} else {
+			inclusions = append(inclusions, compiled)
+		}
 	}
-	dir := path.Dir(file)
-	if dir == "." {
-		dir = ""
+	for _, exclusion := range exclusions {
+		if exclusion.MatchString(pkg) {
+			return false
+		}
+	}
+	if len(inclusions) == 0 {
+		return true
 	}
 	stem := strings.TrimSuffix(path.Base(file), path.Ext(file))
-	for _, label := range []string{"//" + dir, "//" + dir + ":" + path.Base(dir), "//" + dir + ":" + stem} {
-		if filter.MatchString(label) {
-			return true
+	for _, label := range []string{pkg, pkg + ":" + path.Base(pkg), pkg + ":" + stem} {
+		for _, inclusion := range inclusions {
+			if inclusion.MatchString(label) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+func splitFilter(filter string) []string {
+	var parts []string
+	var current strings.Builder
+	for index := 0; index < len(filter); index++ {
+		switch {
+		case filter[index] == '\\' && index+1 < len(filter) && filter[index+1] == ',':
+			current.WriteByte(',')
+			index++
+		case filter[index] == ',':
+			parts = append(parts, current.String())
+			current.Reset()
+		default:
+			current.WriteByte(filter[index])
+		}
+	}
+	return append(parts, current.String())
 }
 
 func packageOf(target string) string {

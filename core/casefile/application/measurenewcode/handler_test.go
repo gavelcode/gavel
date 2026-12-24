@@ -24,6 +24,12 @@ func (f fakePerLineParser) ParsePerLine(_ []byte) (map[string]map[int]int, error
 
 type fakeSourceCode struct {
 	executable map[string][]int
+	owners     map[string]string
+}
+
+func (f fakeSourceCode) PackageOf(_, file string) (string, bool) {
+	dir, known := f.owners[file]
+	return dir, known
 }
 
 func (f fakeSourceCode) LanguageOf(file string) string {
@@ -118,6 +124,40 @@ func TestExecute_AChangeThatTouchesNoExecutableCodePasses(t *testing.T) {
 
 	assert.Zero(t, result.Evidence.NewCodeCoverage.CoverableLines)
 	assert.Zero(t, result.Percent)
+}
+
+func TestExecute_AFileTheReportKnowsIsJudgedByItsLinesWhateverTheHeuristicsSay(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{
+		"apps/cli/main.go":    {1: 1, 2: 0},
+		"core/a/run.py":       {1: 0},
+		"core/a/a_test.go":    {1: 0},
+		"core/gen/api.gen.go": {1: 0},
+	}}
+	code := fakeSourceCode{executable: map[string][]int{}}
+
+	result := execute(t, parser, code, map[string][]int{
+		"apps/cli/main.go":    {1, 2},
+		"core/a/run.py":       {1},
+		"core/a/a_test.go":    {1},
+		"core/gen/api.gen.go": {1},
+	})
+
+	assert.Equal(t, 5, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Equal(t, 1, result.Evidence.NewCodeCoverage.CoveredLines)
+	assert.Empty(t, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_TheOwnerOfAnExactTargetDecidesWhichMissingFilesCount(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+	code := fakeSourceCode{owners: map[string]string{"core/a/sub/x.go": "core/a", "core/a/z/y.go": "core/a/z"}}
+	handler := measurenewcode.NewHandler(parser, code)
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), map[string][]int{"core/a/sub/x.go": {1}, "core/a/z/y.go": {1}}, targetscope.New("//core/a:a", nil), "/work")
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"core/a/sub/x.go"}, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
 }
 
 func TestExecute_ParserError(t *testing.T) {

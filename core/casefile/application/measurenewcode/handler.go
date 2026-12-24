@@ -56,17 +56,22 @@ func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int)
 			measured[language] = true
 		}
 	}
-	executable := make(map[string][]int)
+	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
+	changed := make(map[string][]int)
 	for file, lines := range query.ChangedLines() {
-		if !query.Scope().HasFile(file) {
+		if _, known := perLine[file]; known {
+			changed[file] = lines
+			continue
+		}
+		if !query.Scope().HasFile(file, owner) {
 			continue
 		}
 		if language := h.code.LanguageOf(file); language == "" || !measured[language] {
 			continue
 		}
 		if kept := h.code.ExecutableLines(query.Workspace(), file, lines); len(kept) > 0 {
-			executable[file] = kept
+			changed[file] = kept
 		}
 	}
-	return executable
+	return changed
 }

@@ -3,7 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { FindingsDay, GavelspaceDetail } from "@/entities/gavelspace/model";
 import * as casefileApi from "@/entities/casefile/api";
-import { failingProjects as selectFailing, gavelspaceVerdict } from "@/entities/gavelspace/verdict";
+import { failingProjects as selectFailing, gavelspaceVerdict, pendingNote } from "@/entities/gavelspace/verdict";
 import { getFindingsHistory } from "@/entities/gavelspace/api";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Button } from "@/shared/ui/button";
@@ -78,6 +78,7 @@ export function OverviewTab() {
   const recent = useMemo(() => (data?.items ?? []).slice(0, ACTIVITY_LIMIT), [data]);
 
   const verdict = gavelspaceVerdict(gavelspace.projects);
+  const note = pendingNote(gavelspace.projects);
   const lastActivityAt = recent[0]?.createdAt;
   const failingProjects = useMemo(
     () => selectFailing(gavelspace.projects),
@@ -122,6 +123,11 @@ export function OverviewTab() {
           <div data-testid="overview-verdict-pill">
             <VerdictBadge outcome={verdict} />
           </div>
+          {note && (
+            <span data-testid="overview-pending-note" className="text-xs text-muted-foreground">
+              {note}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <HistoryChart

@@ -182,6 +182,9 @@
   100 findings drew 300. It now draws the findings of the default branch at
   the end of each day, and the page no longer downloads the case files of the
   week to do it.
+- **Fixed: a gavelspace passes only when all its projects do.** With some
+  projects passing and others without a verdict it said "Passed"; it is now
+  Pending and names the projects without a verdict.
 
 ### CLI
 

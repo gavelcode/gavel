@@ -203,3 +203,32 @@ describe("OverviewTab — history", () => {
     await waitFor(() => expect(container.querySelector("polyline")).not.toBeNull());
   });
 });
+
+describe("OverviewTab — verdict next to the pill", () => {
+  it("says Pending and names the projects without a verdict when the others pass", async () => {
+    server.use(
+      gavelspace([
+        { id: "ci", verdict: "pass" },
+        { id: "prs", verdict: "" },
+      ]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "ci", "pass", daysAgo(0))]),
+      historyHandler([1, 1, 1, 1, 1, 1, 1]),
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId("overview-verdict-pill")).toHaveTextContent(/pending/i);
+    expect(screen.getByTestId("overview-pending-note")).toHaveTextContent("1 project without a verdict: prs");
+  });
+
+  it("says nothing next to the pill when every project passes", async () => {
+    server.use(
+      gavelspace([{ id: "ci", verdict: "pass" }]),
+      pagedHandler("/api/v1/casefiles", [run("cf-1", "ci", "pass", daysAgo(0))]),
+      historyHandler([1, 1, 1, 1, 1, 1, 1]),
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId("overview-verdict-pill")).toHaveTextContent(/passed/i);
+    expect(screen.queryByTestId("overview-pending-note")).not.toBeInTheDocument();
+  });
+});

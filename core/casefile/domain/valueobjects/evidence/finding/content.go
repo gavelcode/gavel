@@ -16,12 +16,20 @@ func NewContent(subtype evidence.Subtype, findings []Finding) (Content, error) {
 		return Content{}, fmt.Errorf("%w: subtype %q is not finding-based", ErrInvalidContent, subtype)
 	}
 
-	copied := make([]Finding, len(findings))
-	copy(copied, findings)
+	kept := make([]Finding, 0, len(findings))
+	seen := make(map[string]struct{}, len(findings))
+	for _, candidate := range findings {
+		fingerprint := candidate.ID().Value()
+		if _, repeated := seen[fingerprint]; repeated {
+			continue
+		}
+		seen[fingerprint] = struct{}{}
+		kept = append(kept, candidate)
+	}
 
 	return Content{
 		subtype:  subtype,
-		findings: copied,
+		findings: kept,
 	}, nil
 }
 
@@ -47,18 +55,8 @@ func (fc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	if fc.subtype != otherFindings.subtype {
 		return nil, fmt.Errorf("%w: cannot merge findings with subtypes %q and %q", ErrInvalidContent, fc.subtype, otherFindings.subtype)
 	}
-	capacity := len(fc.findings) + len(otherFindings.findings)
-	merged := make([]Finding, 0, capacity)
-	seen := make(map[string]struct{}, capacity)
-	for _, group := range [][]Finding{fc.findings, otherFindings.findings} {
-		for _, candidate := range group {
-			id := candidate.ID().Value()
-			if _, dup := seen[id]; dup {
-				continue
-			}
-			seen[id] = struct{}{}
-			merged = append(merged, candidate)
-		}
-	}
+	merged := make([]Finding, 0, len(fc.findings)+len(otherFindings.findings))
+	merged = append(merged, fc.findings...)
+	merged = append(merged, otherFindings.findings...)
 	return NewContent(fc.subtype, merged)
 }

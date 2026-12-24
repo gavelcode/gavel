@@ -11,11 +11,18 @@ type Content struct {
 }
 
 func NewContent(violations []Violation) (Content, error) {
-	copied := make([]Violation, len(violations))
-	copy(copied, violations)
+	kept := make([]Violation, 0, len(violations))
+	seen := make(map[Violation]struct{}, len(violations))
+	for _, candidate := range violations {
+		if _, repeated := seen[candidate]; repeated {
+			continue
+		}
+		seen[candidate] = struct{}{}
+		kept = append(kept, candidate)
+	}
 
 	return Content{
-		violations: copied,
+		violations: kept,
 	}, nil
 }
 

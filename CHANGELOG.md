@@ -125,6 +125,11 @@
 
 ### Server
 
+- **Fixed: the same finding, or the same violation, counts once.** An evidence
+  that repeated a finding made a rule with a maximum count it twice, and two
+  files of a package that import the same package gave the same violation
+  twice. Findings with one fingerprint and violations equal in everything are
+  now one.
 - **Fixed: a run that analysed only part of the project no longer makes the
   baseline forget the rest.** With a degraded tool, a passing run replaced the
   baseline by what it saw and the next complete run reported the rest as new.

@@ -1714,3 +1714,54 @@ func TestCaseFileJudgeToolExecutionCountsEqualReasonsOfOneToolOnce(t *testing.T)
 
 	assert.Equal(t, "archtest: cycle; pmd: cycle", ruling.Detail())
 }
+
+func findingWithFingerprint(t *testing.T, fingerprint string, line int) finding.Finding {
+	t.Helper()
+	return mustFinding(t, "pmd", "rule1", finding.SeverityError, "a.go", line, "issue", mustFingerprintID(t, fingerprint))
+}
+
+func judgedWithMaxOneError(t *testing.T, evidences ...casefileagg.Evidence) verdict.Ruling {
+	t.Helper()
+	strategy, err := qualitygate.NewCountBySeverity(1, 100, 100)
+	require.NoError(t, err)
+	caseF := mustNewCaseFile(t)
+	for _, held := range evidences {
+		require.NoError(t, caseF.AddEvidence(held, testTime))
+	}
+	result, _, err := caseF.Judge(mustQualityGate(t, strategy), circumstances.New(), testTime)
+	require.NoError(t, err)
+	return findRuling(t, result, evidence.SubtypeCodeQuality)
+}
+
+func TestCaseFileJudgeCountsTheSameFindingOnceWhenAnEvidenceRepeatsIt(t *testing.T) {
+	once := judgedWithMaxOneError(t, mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{findingWithFingerprint(t, "fp-1", 1)}))
+
+	repeated := judgedWithMaxOneError(t, mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{
+		findingWithFingerprint(t, "fp-1", 1), findingWithFingerprint(t, "fp-1", 1),
+	}))
+
+	assert.Equal(t, once, repeated)
+	assert.True(t, repeated.Passed())
+}
+
+func TestCaseFileJudgeCountsTheSameFindingOnceWhenTwoEvidencesCarryIt(t *testing.T) {
+	once := judgedWithMaxOneError(t, mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{findingWithFingerprint(t, "fp-1", 1)}))
+
+	twice := judgedWithMaxOneError(t,
+		mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{findingWithFingerprint(t, "fp-1", 1)}),
+		mustCodeQualityEvidenceWithFindings(t, "pmd", testTime.Add(time.Second), []finding.Finding{findingWithFingerprint(t, "fp-1", 1)}))
+
+	assert.Equal(t, once, twice)
+	assert.True(t, twice.Passed())
+}
+
+func TestCaseFileJudgeCountsTheSameViolationOnceWhenAnEvidenceRepeatsIt(t *testing.T) {
+	violation := mustViolation(t, "rule", "core/a", "core/b")
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, violation, violation), testTime))
+
+	result, _, err := caseF.Judge(architectureGate(t, 1), circumstances.New(), testTime)
+
+	require.NoError(t, err)
+	assert.True(t, rulingFor(result, evidence.SubtypeArchitecture).Passed())
+}

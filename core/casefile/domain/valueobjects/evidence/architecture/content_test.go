@@ -99,3 +99,38 @@ func TestArchitectureContentMerge(t *testing.T) {
 
 	assert.Equal(t, 3, len(mergedAC.Violations()))
 }
+
+func TestNewContentKeepsOneOfTheViolationsThatAreEqualInEverything(t *testing.T) {
+	violation := validArchViolation(t, "layer", "domain/foo", "infra/bar")
+	sameImportInAnotherFile, err := architecture.NewViolation("layer", "domain/foo", "infra/bar", "another file imports it too")
+	require.NoError(t, err)
+
+	content, err := architecture.NewContent([]architecture.Violation{violation, violation, sameImportInAnotherFile, violation})
+
+	require.NoError(t, err)
+	assert.Equal(t, []architecture.Violation{violation, sameImportInAnotherFile}, content.Violations())
+}
+
+func TestNewContentDoesNotJoinViolationsThatDifferOnlyInTheirLayers(t *testing.T) {
+	plain := validArchViolation(t, "layer", "a", "b")
+	between, err := architecture.NewViolation("layer", "a", "b", "a imports b", architecture.BetweenLayers("x", "y"))
+	require.NoError(t, err)
+
+	content, err := architecture.NewContent([]architecture.Violation{plain, between})
+
+	require.NoError(t, err)
+	assert.Len(t, content.Violations(), 2)
+}
+
+func TestContentMergeKeepsOneOfTheViolationsThatAreEqualInEverything(t *testing.T) {
+	violation := validArchViolation(t, "layer", "domain/foo", "infra/bar")
+	left, err := architecture.NewContent([]architecture.Violation{violation})
+	require.NoError(t, err)
+	right, err := architecture.NewContent([]architecture.Violation{violation})
+	require.NoError(t, err)
+
+	merged, err := left.Merge(right)
+
+	require.NoError(t, err)
+	assert.Len(t, merged.(architecture.Content).Violations(), 1)
+}

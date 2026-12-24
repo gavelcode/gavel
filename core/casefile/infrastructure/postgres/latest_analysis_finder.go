@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ latestanalyses.Finder = (*LatestAnalysisFinder)(nil)
@@ -21,16 +21,18 @@ func NewLatestAnalysisFinder(db *database.DB) *LatestAnalysisFinder {
 	return &LatestAnalysisFinder{db: db}
 }
 
-func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (analyses map[string]latestanalyses.Analysis, err error) {
-	analyses = make(map[string]latestanalyses.Analysis, len(projectIDs))
-	if len(projectIDs) == 0 {
+func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tenant.TenantID, followed []latestanalyses.ProjectBranch) (analyses map[string]latestanalyses.Analysis, err error) {
+	analyses = make(map[string]latestanalyses.Analysis, len(followed))
+	if len(followed) == 0 {
 		return analyses, nil
 	}
 
-	args := make([]any, 0, len(projectIDs)+1)
+	args := make([]any, 0, 2*len(followed)+1)
 	args = append(args, tenantID.UUID())
-	for _, projectID := range projectIDs {
-		args = append(args, projectID.String())
+	conditions := make([]string, 0, len(followed))
+	for _, pair := range followed {
+		conditions = append(conditions, "(c.project_id = ? AND c.branch = ?)")
+		args = append(args, pair.ProjectID().String(), pair.Branch().String())
 	}
 
 	rows, err := f.db.QueryContext(ctx, `
@@ -41,7 +43,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND c.project_id IN (`+placeholders(len(projectIDs))+`)
+		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (`+strings.Join(conditions, " OR ")+`)
 		)
 		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
 		FROM latest l

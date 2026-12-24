@@ -18,12 +18,12 @@ func NewHandler(finder Finder) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
-	if len(query.ProjectIDs()) == 0 {
+	if len(query.Followed()) == 0 {
 		return Result{Analyses: map[string]Analysis{}}, nil
 	}
-	analyses, err := h.finder.LatestAnalyses(ctx, tenantID, query.ProjectIDs())
+	analyses, err := h.finder.LatestAnalyses(ctx, tenantID, query.Followed())
 	if err != nil {
-		return Result{}, fmt.Errorf("latest analyses of %d projects: %w", len(query.ProjectIDs()), err)
+		return Result{}, fmt.Errorf("latest analyses of %d projects: %w", len(query.Followed()), err)
 	}
 	return Result{Analyses: analyses}, nil
 }

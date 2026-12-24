@@ -35,15 +35,15 @@ type fakeAnalyses struct {
 	err       error
 	calls     int
 	tenantID  tenant.TenantID
-	asked     []string
+	asked     []latestanalysis.Followed
 }
 
-func (f *fakeAnalyses) OfProjects(_ context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
+func (f *fakeAnalyses) OfProjects(_ context.Context, tenantID tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	f.tenantID = tenantID
-	f.asked = projectIDs
+	f.asked = followed
 	if f.err != nil {
 		return nil, f.err
 	}

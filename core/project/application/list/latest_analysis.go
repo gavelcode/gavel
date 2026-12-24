@@ -12,11 +12,11 @@ func WithLatestAnalysis(ctx context.Context, analyses latestanalysis.Finder, ten
 	if len(items) == 0 {
 		return items, nil
 	}
-	projectIDs := make([]string, 0, len(items))
+	followed := make([]latestanalysis.Followed, 0, len(items))
 	for _, item := range items {
-		projectIDs = append(projectIDs, item.ID)
+		followed = append(followed, latestanalysis.Followed{ProjectID: item.ID, Branch: item.DefaultBranch})
 	}
-	latest, err := analyses.OfProjects(ctx, tenantID, projectIDs)
+	latest, err := analyses.OfProjects(ctx, tenantID, followed)
 	if err != nil {
 		return nil, fmt.Errorf("latest analyses: %w", err)
 	}

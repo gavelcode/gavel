@@ -67,6 +67,10 @@ cannot judge the run; `--require-submit` is accepted but changes nothing.
       --token ${{ secrets.GAVEL_TOKEN }}
 ```
 
+In a checkout without a branch (a pull request in GitHub Actions, GitLab CI) git
+says `HEAD`: the run counts for the pull request but not for the state nor the
+baseline of a branch, so pass `--branch` as the [examples](ci/) do.
+
 This is the recommended approach for teams and CI, as the baseline is
 always up to date regardless of local developer runs. A token
 never does more than its owner's current role allows. A maintainer's token with

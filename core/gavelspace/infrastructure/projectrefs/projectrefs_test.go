@@ -37,7 +37,7 @@ func (f *fakeFinder) SummariesOf(_ context.Context, tenantID tenant.TenantID, pr
 
 type fakeAnalyses map[string]latestanalysis.Analysis
 
-func (f fakeAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+func (f fakeAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	return f, nil
 }
 

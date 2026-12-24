@@ -75,7 +75,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 }
 
 func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
-	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project"}
+	found := &getbykey.ProjectDetail{ID: "proj-1", Key: "my-project", DefaultBranch: "trunk"}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
 		"proj-1": {Verdict: "fail", TotalFindings: 8, SeverityCounts: map[string]int{"error": 5, "warning": 3}},
 	}}
@@ -90,7 +90,7 @@ func TestExecuteCompletesTheViewWithTheLatestAnalysis(t *testing.T) {
 	assert.Equal(t, 8, result.TotalFindings)
 	assert.Equal(t, map[string]int{"error": 5, "warning": 3}, result.SeverityCounts)
 	assert.Equal(t, 1, analyses.calls)
-	assert.Equal(t, []string{"proj-1"}, analyses.asked)
+	assert.Equal(t, []latestanalysis.Followed{{ProjectID: "proj-1", Branch: "trunk"}}, analyses.asked)
 	assert.True(t, testTenant.Equal(analyses.tenantID))
 	assert.Empty(t, found.LatestVerdict, "the finder's own result is not modified")
 }

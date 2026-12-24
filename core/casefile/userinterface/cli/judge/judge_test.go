@@ -1774,12 +1774,12 @@ func runDelegated(t *testing.T, server *judgingServer, proj projectagg.Project, 
 	return runDelegatedSeeded(t, server, proj, nil, out, errOut, args...)
 }
 
-func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
+func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Project, seed func(*deps), out, errOut *bytes.Buffer, args ...string) (deps, error) {
 	t.Helper()
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	if seed != nil {
-		seed(dependencies)
+		seed(&dependencies)
 	}
 	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
 	workspace := t.TempDir()
@@ -1918,10 +1918,50 @@ func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 }
 
+type detachedSourceContext struct{}
+
+func (detachedSourceContext) CommitSHA(context.Context) (string, error) { return "abc123", nil }
+func (detachedSourceContext) Branch(context.Context) (string, error)    { return "HEAD", nil }
+
+const detachedBranchWarning = "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"
+
+func TestRun_AServerRunFromACheckoutWithoutABranchSaysItCountsForNoBranch(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	detached := func(dependencies *deps) { dependencies.source = detachedSourceContext{} }
+	var out, errOut bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), detached, &out, &errOut, "--json")
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(errOut.String(), detachedBranchWarning))
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+}
+
+func TestRun_AServerRunWithABranchFlagDoesNotWarnAboutTheBranch(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	detached := func(dependencies *deps) { dependencies.source = detachedSourceContext{} }
+	var out bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, newProject(t, "core", "//core/..."), detached, &out, &out, "--branch", "feature/x")
+
+	require.NoError(t, err)
+	assert.NotContains(t, out.String(), "has no branch")
+}
+
+func TestRun_AServerRunOnABranchDoesNotWarnAboutTheBranch(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	buf, _, err := newDelegatedCommand(t, server, newProject(t, "core", "//core/..."))
+
+	require.NoError(t, err)
+	assert.NotContains(t, buf.String(), "has no branch")
+}
+
 func TestRun_ADelegatedRunNeverComparesAgainstTheLocalBaseline(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 	proj := newProject(t, "core", "//core/...")
-	seed := func(dependencies deps) {
+	seed := func(dependencies *deps) {
 		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	}
 	var out bytes.Buffer
@@ -1936,7 +1976,7 @@ func TestRun_ADelegatedRunNeverComparesAgainstTheLocalBaseline(t *testing.T) {
 func TestRun_ALocalRunKeepsComparingAgainstTheLocalBaselineWhenAServerIsConfigured(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 	proj := newProject(t, "core", "//core/...")
-	seed := func(dependencies deps) {
+	seed := func(dependencies *deps) {
 		casefiletest.SeedBaseline(t, dependencies.baselines, tenant.LocalTenantID, proj.ID(), "main", casefiletest.Standing([]string{"fp-local"}, nil))
 	}
 	var out bytes.Buffer

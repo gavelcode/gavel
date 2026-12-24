@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "analysis.go",
         "finder.go",
+        "followed.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/application/latestanalysis",
     visibility = ["//visibility:public"],

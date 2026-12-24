@@ -54,10 +54,10 @@ func (f *fakeGetByKeyFinder) IDOf(_ context.Context, _ tenant.TenantID, _ string
 
 type uniformAnalyses struct{}
 
-func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
-	analyses := make(map[string]latestanalysis.Analysis, len(projectIDs))
-	for _, projectID := range projectIDs {
-		analyses[projectID] = latestanalysis.Analysis{
+func (uniformAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	analyses := make(map[string]latestanalysis.Analysis, len(followed))
+	for _, pair := range followed {
+		analyses[pair.ProjectID] = latestanalysis.Analysis{
 			Verdict:        "pass",
 			TotalFindings:  42,
 			SeverityCounts: map[string]int{"error": 10, "warning": 32},

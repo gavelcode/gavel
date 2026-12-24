@@ -18,8 +18,18 @@ func TestNewQueryRefusesATenantThatIsNotAUuid(t *testing.T) {
 }
 
 func TestNewQueryRefusesAProjectThatIsNotAUuid(t *testing.T) {
-	_, err := latestanalyses.NewQuery(uuid.NewString(), []string{uuid.NewString(), "not-a-uuid"})
+	_, err := latestanalyses.NewQuery(uuid.NewString(), []latestanalyses.Request{
+		{ProjectID: uuid.NewString(), Branch: "main"},
+		{ProjectID: "not-a-uuid", Branch: "main"},
+	})
 
 	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
 	assert.Contains(t, err.Error(), "project id")
+}
+
+func TestNewQueryRefusesABlankBranch(t *testing.T) {
+	_, err := latestanalyses.NewQuery(uuid.NewString(), []latestanalyses.Request{{ProjectID: uuid.NewString(), Branch: " "}})
+
+	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
+	assert.Contains(t, err.Error(), "branch")
 }

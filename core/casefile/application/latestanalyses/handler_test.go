@@ -23,19 +23,25 @@ type fakeFinder struct {
 	calls      int
 	tenantID   tenant.TenantID
 	projectIDs []projectvo.ProjectID
+	branches   []string
 }
 
-func (f *fakeFinder) LatestAnalyses(_ context.Context, tenantID tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]latestanalyses.Analysis, error) {
+func (f *fakeFinder) LatestAnalyses(_ context.Context, tenantID tenant.TenantID, followed []latestanalyses.ProjectBranch) (map[string]latestanalyses.Analysis, error) {
 	f.calls++
-	f.tenantID, f.projectIDs = tenantID, projectIDs
+	f.tenantID = tenantID
+	f.projectIDs, f.branches = nil, nil
+	for _, pair := range followed {
+		f.projectIDs = append(f.projectIDs, pair.ProjectID())
+		f.branches = append(f.branches, pair.Branch().String())
+	}
 	return f.analyses, f.err
 }
 
 func TestNewQueryRejectsAnEmptyTenantAndAnIdThatIsNotAUUID(t *testing.T) {
-	_, err := latestanalyses.NewQuery("", []string{uuid.NewString()})
+	_, err := latestanalyses.NewQuery("", []latestanalyses.Request{{ProjectID: uuid.NewString(), Branch: "main"}})
 	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
 
-	_, err = latestanalyses.NewQuery(testTenant, []string{"nope"})
+	_, err = latestanalyses.NewQuery(testTenant, []latestanalyses.Request{{ProjectID: "nope", Branch: "main"}})
 	require.ErrorIs(t, err, latestanalyses.ErrInvalidQuery)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
@@ -49,7 +55,7 @@ func TestExecuteAsksTheFinderOnceForEveryProject(t *testing.T) {
 	finder := &fakeFinder{analyses: map[string]latestanalyses.Analysis{
 		first: {Verdict: "pass", TotalFindings: 3, SeverityCounts: map[string]int{"error": 1, "note": 2}},
 	}}
-	query, err := latestanalyses.NewQuery(testTenant, []string{first, second})
+	query, err := latestanalyses.NewQuery(testTenant, []latestanalyses.Request{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "develop"}})
 	require.NoError(t, err)
 
 	result, err := latestanalyses.NewHandler(finder).Execute(context.Background(), query)
@@ -61,6 +67,7 @@ func TestExecuteAsksTheFinderOnceForEveryProject(t *testing.T) {
 	assert.Equal(t, "pass", result.Analyses[first].Verdict)
 	assert.Equal(t, 3, result.Analyses[first].TotalFindings)
 	assert.Equal(t, map[string]int{"error": 1, "note": 2}, result.Analyses[first].SeverityCounts)
+	assert.Equal(t, []string{"main", "develop"}, finder.branches)
 	assert.NotContains(t, result.Analyses, second)
 }
 
@@ -78,7 +85,7 @@ func TestExecuteWithoutProjectsDoesNotAskTheFinder(t *testing.T) {
 
 func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 	cause := errors.New("connection lost")
-	query, err := latestanalyses.NewQuery(testTenant, []string{uuid.NewString()})
+	query, err := latestanalyses.NewQuery(testTenant, []latestanalyses.Request{{ProjectID: uuid.NewString(), Branch: "main"}})
 	require.NoError(t, err)
 
 	_, err = latestanalyses.NewHandler(&fakeFinder{err: cause}).Execute(context.Background(), query)

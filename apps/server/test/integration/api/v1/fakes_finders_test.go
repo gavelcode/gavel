@@ -394,7 +394,7 @@ func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Projec
 
 type noAnalyses struct{}
 
-func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	return map[string]latestanalysis.Analysis{}, nil
 }
 

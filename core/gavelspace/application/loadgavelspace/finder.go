@@ -1,15 +1,17 @@
 package loadgavelspace
 
 import (
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Declaration struct {
-	Gavelspace gavelspaceagg.Gavelspace
-	Projects   declaredproject.Projects
-	Workspace  workspace.Workspace
+	TenantID  tenant.TenantID
+	Name      valueobjects.GavelspaceID
+	Projects  declaredproject.Projects
+	Workspace workspace.Workspace
 }
 
 type Finder interface {

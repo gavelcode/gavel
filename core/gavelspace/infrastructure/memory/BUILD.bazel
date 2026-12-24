@@ -10,7 +10,6 @@ go_library(
         "//core/gavelspace/domain/repositories",
         "//core/gavelspace/domain/valueobjects",
         "//core/iam/domain/valueobjects/tenant",
-        "//core/shared/domain/failure",
     ],
 )
 

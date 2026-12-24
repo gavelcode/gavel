@@ -6,6 +6,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
 )
 
@@ -25,7 +26,7 @@ func New(create *create.Handler) *Registry {
 	return &Registry{create: create}
 }
 
-func (r *Registry) Register(ctx context.Context, tenantID string, declared declaredproject.Project) (registerdeclared.Registered, error) {
+func (r *Registry) Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
 	cmd, err := commandOf(tenantID, declared)
 	if err != nil {
 		return registerdeclared.Registered{}, err
@@ -37,7 +38,7 @@ func (r *Registry) Register(ctx context.Context, tenantID string, declared decla
 	return registerdeclared.Registered{ID: result.ProjectID, Key: cmd.Key()}, nil
 }
 
-func (r *Registry) Preview(tenantID string, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (r *Registry) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
 	cmd, err := commandOf(tenantID, declared)
 	if err != nil {
 		return loadgavelspace.ProjectDraft{}, err
@@ -54,7 +55,7 @@ func (r *Registry) Preview(tenantID string, declared declaredproject.Project) (l
 	}, nil
 }
 
-func commandOf(tenantID string, declared declaredproject.Project) (create.Command, error) {
+func commandOf(tenantID tenant.TenantID, declared declaredproject.Project) (create.Command, error) {
 	opts := []create.Option{
 		create.WithTargetPattern(declared.Pattern().String()),
 		create.WithGate(gateInputOf(declared.Gate())),
@@ -65,7 +66,7 @@ func commandOf(tenantID string, declared declaredproject.Project) (create.Comman
 	if languages := declared.Languages(); len(languages) > 0 {
 		opts = append(opts, create.WithLanguages(languages))
 	}
-	cmd, err := create.NewCommand(tenantID, declared.Key(), declared.Name(), opts...)
+	cmd, err := create.NewCommand(tenantID.String(), declared.Key(), declared.Name(), opts...)
 	if err != nil {
 		return create.Command{}, translate(err, declared)
 	}

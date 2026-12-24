@@ -12,10 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
-
-var errGavelspaceNotFound = failure.New("gavelspace not found", failure.NotFound)
 
 type Repository struct {
 	db *database.DB
@@ -77,7 +74,7 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 		name.String(), tenantID.UUID()).Scan(&nameStr, &tenantIDVal)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return gavelspaceagg.Gavelspace{}, fmt.Errorf("%w: %s", errGavelspaceNotFound, name)
+			return gavelspaceagg.Gavelspace{}, fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, name)
 		}
 		return gavelspaceagg.Gavelspace{}, fmt.Errorf("query gavelspace: %w", err)
 	}

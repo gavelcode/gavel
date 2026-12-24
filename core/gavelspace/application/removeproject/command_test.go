@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 )
 
@@ -15,9 +16,9 @@ func TestNewCommand(t *testing.T) {
 		projectID      string
 		wantErr        bool
 	}{
-		{name: "valid", gavelspaceName: "monorepo", projectID: "proj-1"},
-		{name: "empty gavelspace name rejected", gavelspaceName: "", projectID: "proj-1", wantErr: true},
-		{name: "blank gavelspace name rejected", gavelspaceName: "   ", projectID: "proj-1", wantErr: true},
+		{name: "valid", gavelspaceName: "monorepo", projectID: testProject},
+		{name: "empty gavelspace name rejected", gavelspaceName: "", projectID: testProject, wantErr: true},
+		{name: "blank gavelspace name rejected", gavelspaceName: "   ", projectID: testProject, wantErr: true},
 		{name: "empty project id rejected", gavelspaceName: "monorepo", projectID: "", wantErr: true},
 		{name: "blank project id rejected", gavelspaceName: "monorepo", projectID: "   ", wantErr: true},
 	}
@@ -32,14 +33,30 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.gavelspaceName, cmd.GavelspaceID())
-			assert.Equal(t, testCase.projectID, cmd.ProjectID())
+			assert.Equal(t, testCase.gavelspaceName, cmd.GavelspaceID().String())
+			assert.Equal(t, testCase.projectID, cmd.ProjectID().String())
 		})
 	}
 }
 
+func TestNewCommandNamesTheProjectWhenItIsNotAnId(t *testing.T) {
+	_, err := removeproject.NewCommand(testTenant, "monorepo", "not-a-uuid")
+
+	require.ErrorIs(t, err, removeproject.ErrInvalidCommand)
+	assert.ErrorContains(t, err, "project id")
+}
+
+func TestNewCommandNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := removeproject.NewCommand("not-a-uuid", "monorepo", testProject)
+
+	require.ErrorIs(t, err, removeproject.ErrInvalidCommand)
+	assert.ErrorContains(t, err, "tenant id")
+}
+
 func TestNewCommandRejectsEmptyTenant(t *testing.T) {
-	_, err := removeproject.NewCommand("", "monorepo", "proj-1")
+	_, err := removeproject.NewCommand("", "monorepo", testProject)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, removeproject.ErrInvalidCommand)
 }
+
+const testProject = "33333333-3333-3333-3333-333333333333"

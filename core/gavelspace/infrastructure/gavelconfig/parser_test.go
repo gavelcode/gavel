@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
@@ -127,7 +129,7 @@ func TestParseShouldRejectAToolingEntryWithNoTools(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), `projects[0] "backend": tooling: language`)
 			assert.Contains(t, err.Error(), "must list at least one tool")
 		})
@@ -303,8 +305,8 @@ projects:
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
-	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	require.ErrorIs(t, err, gavelspacevo.ErrDuplicateTargetPattern)
 	assert.Contains(t, err.Error(), `projects[1] "backend-copy"`)
 }
 
@@ -320,7 +322,7 @@ projects:
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 	assert.Contains(t, err.Error(), `projects[1] "back_end"`)
 	assert.Contains(t, err.Error(), `projects[0] "Back End"`)
 	assert.Contains(t, err.Error(), "back-end")
@@ -372,7 +374,7 @@ func TestParseShouldRejectInvalidCoverageOptions(t *testing.T) {
 
 			_, err := gavelconfig.Parse(data)
 
-			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 			require.ErrorIs(t, err, analysisplan.ErrInvalidCoverageOptions)
 			assert.Contains(t, err.Error(), tcase.message)
 			assert.Contains(t, err.Error(), "backend")
@@ -388,7 +390,7 @@ func TestParseShouldRejectRemovedFindingsSource(t *testing.T) {
 			_, err := gavelconfig.Parse(data)
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 			assert.Contains(t, err.Error(), "findings_source was removed")
 			assert.Contains(t, err.Error(), "docs/configuration.md#bridges")
 		})
@@ -427,7 +429,7 @@ func TestParseFileNonexistentPathReturnsReadConfigError(t *testing.T) {
 func TestParseInvalidYAMLReturnsParseConfigError(t *testing.T) {
 	_, err := gavelconfig.Parse([]byte(`{invalid yaml`))
 	require.Error(t, err)
-	require.ErrorIs(t, err, gavelconfig.ErrParseConfig)
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 }
 
@@ -444,7 +446,7 @@ func TestParseDeclarationErrorsAreClassifiedAsParseConfig(t *testing.T) {
 			_, err := gavelconfig.Parse([]byte(data))
 
 			require.Error(t, err)
-			require.ErrorIs(t, err, gavelconfig.ErrParseConfig, "every error path out of Parse must wrap ErrParseConfig")
+			require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration, "every error path out of Parse must wrap ErrParseConfig")
 			assert.Equal(t, failure.Validation, failure.Of(err))
 		})
 	}

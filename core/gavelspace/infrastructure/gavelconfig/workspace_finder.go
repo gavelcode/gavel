@@ -13,9 +13,11 @@ func (f *WorkspaceFinder) LoadFromConfig(configPath string) (loadgavelspace.Decl
 	if err != nil {
 		return loadgavelspace.Declaration{}, err
 	}
+	gavelspace := cfg.Gavelspace()
 	return loadgavelspace.Declaration{
-		Gavelspace: cfg.Gavelspace(),
-		Projects:   cfg.Projects(),
-		Workspace:  cfg.Workspace(),
+		TenantID:  gavelspace.TenantID(),
+		Name:      gavelspace.ID(),
+		Projects:  cfg.Projects(),
+		Workspace: cfg.Workspace(),
 	}, nil
 }

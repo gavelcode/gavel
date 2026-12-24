@@ -3,8 +3,6 @@ package removeproject_test
 import (
 	"context"
 	"errors"
-	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
@@ -15,7 +13,9 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestHandlerExecuteSuccessful(t *testing.T) {
@@ -39,7 +39,7 @@ func TestHandlerExecuteGavelspaceNotFound(t *testing.T) {
 	gavelspaces := newFakeGavelspaceRepo()
 
 	handler := removeproject.NewHandler(gavelspaces)
-	cmd := mustCommand(t, "missing", "proj-1")
+	cmd := mustCommand(t, "missing", uuid.NewString())
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -71,21 +71,6 @@ func TestHandlerExecuteSaveErrorPropagated(t *testing.T) {
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-}
-
-func TestHandlerExecuteInvalidProjectIDRejected(t *testing.T) {
-	gavelspaces := newFakeGavelspaceRepo()
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "monorepo"))
-	require.NoError(t, err)
-	gavelspaces.seed(gavelspace)
-
-	handler := removeproject.NewHandler(gavelspaces)
-
-	cmd, err := removeproject.NewCommand(testTenant, "monorepo", "valid-id-format")
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err, "non-existent project rejected by domain")
 }
 
 func TestHandlerExecuteDrainsRemovedEvent(t *testing.T) {
@@ -126,15 +111,4 @@ func seededGavelspace(t *testing.T, name string, projectID projectvo.ProjectID, 
 	require.NoError(t, err)
 	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
 	return gavelspace
-}
-
-func TestHandlerExecuteInvalidTenant(t *testing.T) {
-	gavelspaces := newFakeGavelspaceRepo()
-	handler := removeproject.NewHandler(gavelspaces)
-	cmd, err := removeproject.NewCommand("not-a-uuid", "monorepo", uuid.NewString())
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
 }

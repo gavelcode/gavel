@@ -1,6 +1,9 @@
 package loadgavelspace
 
-import "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+import (
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+)
 
 type ProjectDraft struct {
 	Key           string
@@ -10,5 +13,5 @@ type ProjectDraft struct {
 }
 
 type ProjectRules interface {
-	Preview(tenantID string, declared declaredproject.Project) (ProjectDraft, error)
+	Preview(tenantID tenant.TenantID, declared declaredproject.Project) (ProjectDraft, error)
 }

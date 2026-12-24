@@ -55,21 +55,6 @@ func TestNewHandlerPanicsOnNilRepo(t *testing.T) {
 	assert.Panics(t, func() { registerproject.NewHandler(nil) })
 }
 
-func TestHandlerExecuteInvalidProjectID(t *testing.T) {
-	repo := newFakeGavelspaceRepo()
-	gs, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "alpha"))
-	require.NoError(t, err)
-	repo.seed(gs)
-
-	handler := registerproject.NewHandler(repo)
-	cmd, err := registerproject.NewCommand(testTenant, "alpha", "not-a-uuid", "//svc/...")
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "project id")
-}
-
 func TestHandlerExecuteSaveError(t *testing.T) {
 	repo := newFakeGavelspaceRepo()
 	gs, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "alpha"))
@@ -86,16 +71,4 @@ func TestHandlerExecuteSaveError(t *testing.T) {
 	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save gavelspace")
-}
-
-func TestHandlerExecuteInvalidTenant(t *testing.T) {
-	repo := newFakeGavelspaceRepo()
-	handler := registerproject.NewHandler(repo)
-	id := projectvo.NewProjectID(uuid.New())
-	cmd, err := registerproject.NewCommand("not-a-uuid", "alpha", id.String(), "//svc/...")
-	require.NoError(t, err)
-
-	_, err = handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
 }

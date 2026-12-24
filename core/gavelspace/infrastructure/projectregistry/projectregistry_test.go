@@ -70,7 +70,7 @@ func TestRegisterBornsTheProjectThroughTheProjectContext(t *testing.T) {
 		declaredproject.CoverageRule(80, &minDelta),
 	)
 
-	registered, err := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, project)
 
 	require.NoError(t, err)
 	assert.Equal(t, "web-app", registered.Key)
@@ -89,7 +89,7 @@ func TestRegisterBornsTheProjectThroughTheProjectContext(t *testing.T) {
 func TestRegisterWithoutDefaultBranchKeepsWhatTheProjectContextDecides(t *testing.T) {
 	registry, repository := newRegistry()
 
-	registered, err := registry.Register(context.Background(), tenant.LocalTenantID.String(), declare(t, "core", "//core/...", "", nil))
+	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 
 	require.NoError(t, err)
 	assert.Equal(t, "main", stored(t, repository, registered.ID).DefaultBranch())
@@ -104,8 +104,8 @@ func TestRegisterAndPreviewRefuseABlankDeclaredBranch(t *testing.T) {
 	project, err := declaredproject.New("core", projecttest.TargetPattern(t, "//core/..."), nil, nil, plan, declaredproject.FollowingBranch("  "))
 	require.NoError(t, err)
 
-	_, previewErr := registry.Preview(tenant.LocalTenantID.String(), project)
-	_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+	_, previewErr := registry.Preview(tenant.LocalTenantID, project)
+	_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID, project)
 
 	require.Error(t, previewErr)
 	require.Error(t, registerErr)
@@ -113,10 +113,10 @@ func TestRegisterAndPreviewRefuseABlankDeclaredBranch(t *testing.T) {
 
 func TestRegisterRefusesAKeyThatAnotherProjectAlreadyHas(t *testing.T) {
 	registry, _ := newRegistry()
-	_, err := registry.Register(context.Background(), tenant.LocalTenantID.String(), declare(t, "Web App", "//web/...", "", nil))
+	_, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "Web App", "//web/...", "", nil))
 	require.NoError(t, err)
 
-	_, err = registry.Register(context.Background(), tenant.LocalTenantID.String(), declare(t, "web-app", "//other/...", "", nil))
+	_, err = registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "web-app", "//other/...", "", nil))
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, aggregates.ErrDuplicateProjectKey)
@@ -125,7 +125,7 @@ func TestRegisterRefusesAKeyThatAnotherProjectAlreadyHas(t *testing.T) {
 func TestRegisterRefusesWhatTheProjectContextRefuses(t *testing.T) {
 	registry, _ := newRegistry()
 
-	_, err := registry.Register(context.Background(), tenant.LocalTenantID.String(), declare(t, "core", "//core/...", "bad..name", nil))
+	_, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "core", "//core/...", "bad..name", nil))
 
 	require.Error(t, err)
 }
@@ -141,7 +141,7 @@ func TestPreviewTranslatesEveryKindOfRuleToWhatTheProjectWouldHold(t *testing.T)
 		declaredproject.LicenseRule([]string{"GPL-3.0"}),
 	)
 
-	draft, err := registry.Preview(tenant.LocalTenantID.String(), project)
+	draft, err := registry.Preview(tenant.LocalTenantID, project)
 
 	require.NoError(t, err)
 	require.Len(t, draft.GateRules, 5)
@@ -170,7 +170,7 @@ func TestPreviewOfFindingsWithoutThresholdsIsZeroTolerance(t *testing.T) {
 	registry, _ := newRegistry()
 	project := declare(t, "core", "//core/...", "", nil, declaredproject.FindingsRule(nil, nil, nil, nil))
 
-	draft, err := registry.Preview(tenant.LocalTenantID.String(), project)
+	draft, err := registry.Preview(tenant.LocalTenantID, project)
 
 	require.NoError(t, err)
 	require.Len(t, draft.GateRules, 1)
@@ -182,7 +182,7 @@ func TestPreviewOfFindingsWithoutThresholdsIsZeroTolerance(t *testing.T) {
 func TestPreviewDescribesKeyBranchAndLanguages(t *testing.T) {
 	registry, _ := newRegistry()
 
-	draft, err := registry.Preview(tenant.LocalTenantID.String(), declare(t, "Web App", "//web/...", "", []string{"Go", "go", "Java"}))
+	draft, err := registry.Preview(tenant.LocalTenantID, declare(t, "Web App", "//web/...", "", []string{"Go", "go", "Java"}))
 
 	require.NoError(t, err)
 	assert.Equal(t, "web-app", draft.Key)
@@ -194,7 +194,7 @@ func TestPreviewDescribesKeyBranchAndLanguages(t *testing.T) {
 func TestPreviewWithoutLanguagesDescribesAnEmptyList(t *testing.T) {
 	registry, _ := newRegistry()
 
-	draft, err := registry.Preview(tenant.LocalTenantID.String(), declare(t, "core", "//core/...", "", nil))
+	draft, err := registry.Preview(tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 
 	require.NoError(t, err)
 	assert.NotNil(t, draft.Languages)
@@ -204,10 +204,10 @@ func TestPreviewWithoutLanguagesDescribesAnEmptyList(t *testing.T) {
 func TestPreviewDoesNotSaveAnything(t *testing.T) {
 	registry, repository := newRegistry()
 
-	_, err := registry.Preview(tenant.LocalTenantID.String(), declare(t, "core", "//core/...", "", nil))
+	_, err := registry.Preview(tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 	require.NoError(t, err)
 
-	registered, err := registry.Register(context.Background(), tenant.LocalTenantID.String(), declare(t, "core", "//core/...", "", nil))
+	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 	require.NoError(t, err)
 	assert.Equal(t, "core", stored(t, repository, registered.ID).Key())
 }
@@ -254,7 +254,7 @@ func TestPreviewRefusesWhatTheProjectContextRefuses(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			registry, _ := newRegistry()
 
-			_, err := registry.Preview(tenant.LocalTenantID.String(), testCase.project(t))
+			_, err := registry.Preview(tenant.LocalTenantID, testCase.project(t))
 
 			require.Error(t, err)
 		})
@@ -318,8 +318,8 @@ func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
 			registry, _ := newRegistry()
 			project := testCase.project(t)
 
-			_, previewErr := registry.Preview(tenant.LocalTenantID.String(), project)
-			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+			_, previewErr := registry.Preview(tenant.LocalTenantID, project)
+			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID, project)
 
 			require.Error(t, previewErr)
 			assert.Equal(t, testCase.want, previewErr.Error())
@@ -344,8 +344,8 @@ func TestARefusedBranchIsAFaultOfTheFileNotOfTheProject(t *testing.T) {
 			registry, _ := newRegistry()
 			project := declare(t, "core", "//core/...", testCase.branch, nil)
 
-			_, previewErr := registry.Preview(tenant.LocalTenantID.String(), project)
-			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+			_, previewErr := registry.Preview(tenant.LocalTenantID, project)
+			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID, project)
 
 			for _, err := range []error{previewErr, registerErr} {
 				var fault *loadgavelspace.FileError

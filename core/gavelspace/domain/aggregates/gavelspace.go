@@ -37,7 +37,7 @@ func ReconstituteGavelspace(gavelspaceID gavelspacevo.GavelspaceID, tenantID ten
 	seen := make(map[string]bool, len(projects))
 	for _, p := range projects {
 		if seen[p.TargetPattern()] {
-			return Gavelspace{}, fmt.Errorf("%w: %s", ErrDuplicateTargetPattern, p.TargetPattern())
+			return Gavelspace{}, fmt.Errorf("%w: %s", gavelspacevo.ErrDuplicateTargetPattern, p.TargetPattern())
 		}
 		seen[p.TargetPattern()] = true
 	}
@@ -58,7 +58,7 @@ func (g *Gavelspace) Projects() []gavelspacevo.ProjectRef {
 func (g *Gavelspace) AddProject(ref gavelspacevo.ProjectRef, occurredAt time.Time) error {
 	for _, p := range g.projects {
 		if p.TargetPattern() == ref.TargetPattern() {
-			return fmt.Errorf("%w: %s", ErrDuplicateTargetPattern, ref.TargetPattern())
+			return fmt.Errorf("%w: %s", gavelspacevo.ErrDuplicateTargetPattern, ref.TargetPattern())
 		}
 	}
 	g.projects = append(g.projects, ref)

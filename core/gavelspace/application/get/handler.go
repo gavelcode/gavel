@@ -3,8 +3,6 @@ package get
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -23,10 +21,7 @@ func NewHandler(getter Finder, projects ProjectRefs) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (*GavelspaceDetail, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return nil, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := query.TenantID()
 	record, err := h.getter.GetByName(ctx, tenantID, query.Name())
 	if err != nil {
 		return nil, fmt.Errorf("find gavelspace %s: %w", query.Name(), err)

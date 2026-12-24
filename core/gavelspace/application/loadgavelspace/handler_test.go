@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
@@ -39,8 +38,8 @@ type fakeRules struct {
 	tenants []string
 }
 
-func (f *fakeRules) Preview(tenantID string, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
-	f.tenants = append(f.tenants, tenantID)
+func (f *fakeRules) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+	f.tenants = append(f.tenants, tenantID.String())
 	if err, refused := f.refused[declared.Name()]; refused {
 		return loadgavelspace.ProjectDraft{}, err
 	}
@@ -96,12 +95,10 @@ func declared(t *testing.T, name, pattern string, opts ...declaredOption) declar
 
 func declaration(t *testing.T, name string, projects ...declaredproject.Project) loadgavelspace.Declaration {
 	t.Helper()
-	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name))
-	require.NoError(t, err)
 	listed := gavelspacetest.Projects(t, projects...)
 	declared, err := workspace.New(gavelspacevo.ServerConfig{}, nil)
 	require.NoError(t, err)
-	return loadgavelspace.Declaration{Gavelspace: gavelspace, Projects: listed, Workspace: declared}
+	return loadgavelspace.Declaration{TenantID: tenant.LocalTenantID, Name: gavelspacetest.ID(t, name), Projects: listed, Workspace: declared}
 }
 
 func withWorkspace(t *testing.T, d loadgavelspace.Declaration, server gavelspacevo.ServerConfig, bazelConfigs []string) loadgavelspace.Declaration {

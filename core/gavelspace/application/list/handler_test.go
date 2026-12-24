@@ -9,9 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	"github.com/usegavel/gavel/core/gavelspace/application/list"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestNewQuery(t *testing.T) {
@@ -91,12 +90,10 @@ func TestNewQueryRejectsEmptyTenant(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestExecuteInvalidTenant(t *testing.T) {
-	h := list.NewHandler(&fakeGavelspaceLister{})
-	query, err := list.NewQuery("not-a-uuid", 10, 0)
-	require.NoError(t, err)
+func TestNewQueryNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := list.NewQuery("not-a-uuid", 10, 0)
 
-	_, err = h.Execute(context.Background(), query)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
+	require.ErrorIs(t, err, list.ErrInvalidQuery)
+	assert.Equal(t, failure.Validation, failure.Of(err))
+	assert.ErrorContains(t, err, "tenant id")
 }

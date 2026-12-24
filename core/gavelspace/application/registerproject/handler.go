@@ -7,7 +7,6 @@ import (
 
 	gavelspacerepo "github.com/usegavel/gavel/core/gavelspace/domain/repositories"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
@@ -24,22 +23,7 @@ func NewHandler(gavelspaces gavelspacerepo.GavelspaceRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	name, err := gavelspacevo.NewGavelspaceID(cmd.GavelspaceID())
-	if err != nil {
-		return Result{}, fmt.Errorf("gavelspace name: %w", err)
-	}
-
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-
-	projectID, err := projectvo.ParseProjectID(cmd.ProjectID())
-	if err != nil {
-		return Result{}, fmt.Errorf("project id: %w", err)
-	}
-
-	gavelspace, err := h.gavelspaces.FindByName(ctx, tenantID, name)
+	gavelspace, err := h.gavelspaces.FindByName(ctx, cmd.TenantID(), cmd.GavelspaceID())
 	if err != nil {
 		return Result{}, fmt.Errorf("load gavelspace: %w", err)
 	}
@@ -49,7 +33,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("new project ref: %w", err)
 	}
 
-	ref, err := gavelspacevo.NewProjectRef(projectID, targetPattern)
+	ref, err := gavelspacevo.NewProjectRef(cmd.ProjectID(), targetPattern)
 	if err != nil {
 		return Result{}, fmt.Errorf("new project ref: %w", err)
 	}

@@ -6,8 +6,6 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -23,17 +21,7 @@ func NewHandler(gavelspaces repositories.GavelspaceRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-
-	gavelspaceID, err := valueobjects.NewGavelspaceID(cmd.Name())
-	if err != nil {
-		return Result{}, fmt.Errorf("new gavelspace: %w", err)
-	}
-
-	gavelspace, err := aggregates.NewGavelspace(tenantID, gavelspaceID)
+	gavelspace, err := aggregates.NewGavelspace(cmd.TenantID(), cmd.Name())
 	if err != nil {
 		return Result{}, fmt.Errorf("new gavelspace: %w", err)
 	}

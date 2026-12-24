@@ -31,6 +31,13 @@ func TestNewQueryRejectsAnEmptyTenantAndAnEmptyGavelspace(t *testing.T) {
 	require.ErrorIs(t, err, getprojectids.ErrInvalidQuery)
 }
 
+func TestNewQueryNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := getprojectids.NewQuery("not-a-uuid", "gavel")
+
+	require.ErrorIs(t, err, getprojectids.ErrInvalidQuery)
+	assert.ErrorContains(t, err, "tenant id")
+}
+
 func TestNewHandlerPanicsOnNil(t *testing.T) {
 	assert.Panics(t, func() { getprojectids.NewHandler(nil) })
 }

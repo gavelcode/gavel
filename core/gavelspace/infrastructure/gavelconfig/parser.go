@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
@@ -32,19 +33,19 @@ func Parse(data []byte) (WorkspaceConfig, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&dto); err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
 	cfg, err := mapToDomain(dto)
 	if err != nil {
 
-		return WorkspaceConfig{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
+		return WorkspaceConfig{}, fmt.Errorf("%w: %w", loadgavelspace.ErrInvalidDeclaration, err)
 	}
 	return cfg, nil
 }
 
 func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	if len(dto.Projects) == 0 {
-		return WorkspaceConfig{}, fmt.Errorf("%w: must define at least one project", ErrParseConfig)
+		return WorkspaceConfig{}, fmt.Errorf("%w: must define at least one project", loadgavelspace.ErrInvalidDeclaration)
 	}
 
 	gavelspaceID, err := gavelspacevo.NewGavelspaceID(dto.Name)

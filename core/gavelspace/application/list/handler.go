@@ -2,9 +2,6 @@ package list
 
 import (
 	"context"
-	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -19,10 +16,7 @@ func NewHandler(lister Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := q.TenantID()
 	items, total, err := h.lister.List(ctx, tenantID, q.Limit(), q.Offset())
 	if err != nil {
 		return Result{}, err

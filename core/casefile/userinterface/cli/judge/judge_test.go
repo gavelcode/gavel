@@ -305,7 +305,7 @@ func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error)
 			return loadgavelspace.Declaration{}, fmt.Errorf("fake declared projects: %w", err)
 		}
 	}
-	return loadgavelspace.Declaration{Gavelspace: f.gavelspace, Projects: projects, Workspace: declared}, f.err
+	return loadgavelspace.Declaration{TenantID: f.gavelspace.TenantID(), Name: f.gavelspace.ID(), Projects: projects, Workspace: declared}, f.err
 }
 
 type fixtureProjects struct {
@@ -326,7 +326,7 @@ func newFixtureProjects(repository *projectmemory.ProjectRepository, fixtures []
 	}
 }
 
-func (f fixtureProjects) Preview(tenantID string, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
+func (f fixtureProjects) Preview(tenantID tenant.TenantID, declared declaredproject.Project) (loadgavelspace.ProjectDraft, error) {
 	fixture, known := f.byName[declared.Name()]
 	if !known {
 		draft, err := f.fallback.Preview(tenantID, declared)
@@ -349,7 +349,7 @@ func (f fixtureProjects) Preview(tenantID string, declared declaredproject.Proje
 	return loadgavelspace.ProjectDraft{Key: fixture.Key(), DefaultBranch: fixture.DefaultBranch(), Languages: languages, GateRules: rules}, nil
 }
 
-func (f fixtureProjects) Register(ctx context.Context, tenantID string, declared declaredproject.Project) (registerdeclared.Registered, error) {
+func (f fixtureProjects) Register(ctx context.Context, tenantID tenant.TenantID, declared declaredproject.Project) (registerdeclared.Registered, error) {
 	fixture, known := f.byName[declared.Name()]
 	if !known {
 		registered, err := f.fallback.Register(ctx, tenantID, declared)
@@ -457,7 +457,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 
 type refusingRegistry struct{ err error }
 
-func (r refusingRegistry) Register(context.Context, string, declaredproject.Project) (registerdeclared.Registered, error) {
+func (r refusingRegistry) Register(context.Context, tenant.TenantID, declaredproject.Project) (registerdeclared.Registered, error) {
 	return registerdeclared.Registered{}, r.err
 }
 

@@ -181,7 +181,10 @@ func installLintConfigFilegroup(root string) (bool, error) {
 	builder.WriteString(lintConfigFilegroup)
 	builder.WriteString("\n")
 
-	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
+		return false, fmt.Errorf("write %s: %w", path, err)
+	}
+	return true, nil
 }
 
 const (
@@ -219,7 +222,10 @@ func ensureRegistryLines(root string) (bool, error) {
 		builder.WriteString("\n")
 	}
 
-	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
+		return false, fmt.Errorf("write %s: %w", path, err)
+	}
+	return true, nil
 }
 
 func ensureGavelToolsDep(root string) (bool, error) {
@@ -270,5 +276,8 @@ func ensureIncludeLine(root, filename, line string) (bool, error) {
 	builder.WriteString(line)
 	builder.WriteString("\n")
 
-	return true, os.WriteFile(path, []byte(builder.String()), filePermission)
+	if err := os.WriteFile(path, []byte(builder.String()), filePermission); err != nil {
+		return false, fmt.Errorf("write %s: %w", path, err)
+	}
+	return true, nil
 }

@@ -45,7 +45,7 @@
   lint does not collect (`coverage`, `new_code_coverage`) shows
   `NOT EVALUATED` instead of `PASS`, takes no part in the verdict, and has
   `"evaluated": false` in the JSON (`passed` stays `true` for older readers).
-- **`gavel_tools` 0.7.0.** Two layers of `.gavel/architecture.yml` that claim
+- **`gavel_tools` 0.8.0.** Two layers of `.gavel/architecture.yml` that claim
   a package equally make the run fail; the first name won, and the rules of the
   other layer were not checked. `dddcheck` has eight more rules, about the
   application layer, SQL and the borders between contexts. Three of them need
@@ -57,11 +57,12 @@
   the name of the gavelspace comes from `gavel.yaml`.
 - **A violation is known by its packages, not by its layers.** A new violation
   between two layers that already had one was reported as existing; now it is
-  new. It needs `gavel_tools` 0.8.0, which names the packages and the layers of
-  each violation. Update the CLI and the server together: the ingest evidence
-  accepts the optional `source_layer` and `target_layer`. A baseline written
-  before keeps working: its entry `rule:sourceLayer:targetLayer` stands until the
-  first complete run of the branch replaces it.
+  new. `gavel_tools` 0.8.0 names the packages and the layers of each violation;
+  with an older one the layers are all Gavel knows. Update the CLI and the
+  server together: the ingest evidence accepts the optional `source_layer` and
+  `target_layer`. A baseline written before keeps working: its entry
+  `rule:sourceLayer:targetLayer` stands until the first complete run of the
+  branch replaces it.
 
 ### CLI
 

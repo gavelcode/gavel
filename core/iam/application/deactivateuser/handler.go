@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -25,10 +24,7 @@ func NewHandler(users repositories.UserRepository, sessions repositories.Session
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	userID, err := user.ParseUserID(cmd.UserID())
-	if err != nil {
-		return Result{}, err
-	}
+	userID := cmd.UserID()
 	foundUser, err := h.users.ByID(ctx, userID)
 	if err != nil {
 		return Result{}, fmt.Errorf("find user: %w", err)

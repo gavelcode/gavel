@@ -112,19 +112,19 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 			return createuser.NewCommand("", "a@b.com", "A", "admin", "hunter22", false, testTime)
 		}},
 		{name: "empty email", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("t-1", "", "A", "admin", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "", "A", "admin", "hunter22", false, testTime)
 		}},
 		{name: "empty name", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("t-1", "a@b.com", "", "admin", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "", "admin", "hunter22", false, testTime)
 		}},
 		{name: "empty role", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("t-1", "a@b.com", "A", "", "hunter22", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "", "hunter22", false, testTime)
 		}},
 		{name: "short password", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("t-1", "a@b.com", "A", "admin", "short", false, testTime)
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "short", false, testTime)
 		}},
 		{name: "zero time", fn: func() (createuser.Command, error) {
-			return createuser.NewCommand("t-1", "a@b.com", "A", "admin", "hunter22", false, time.Time{})
+			return createuser.NewCommand(uuid.NewString(), "a@b.com", "A", "admin", "hunter22", false, time.Time{})
 		}},
 	}
 	for _, tc := range tests {

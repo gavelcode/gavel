@@ -26,6 +26,7 @@ import (
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/iam/iamtest"
 	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -70,7 +71,7 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	require.NoError(t, err)
 
 	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}
-	middleware := auth.NewMiddleware(iamresolveprincipal.NewHandler(users, sessions, tokens), cookie, func() time.Time { return guardNow })
+	middleware := auth.NewMiddleware(iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens)), cookie, func() time.Time { return guardNow })
 	return middleware, &http.Cookie{Name: guardCookie, Value: session.SessionToken}
 }
 

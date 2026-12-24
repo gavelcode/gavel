@@ -138,7 +138,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	limits := &limitRecorder{}
 	listTokensH := iamlistmytokens.NewHandler(newLimitedTokenFinder(memiam.NewAPITokenFinder(tokens), limits))
 	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
-	resolveH := iamresolveprincipal.NewHandler(users, sessions, tokens)
+	resolveH := iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 	gsStore := newGavelspaceStore(clock)

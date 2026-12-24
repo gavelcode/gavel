@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 type Command struct {
-	userID     string
+	userID     user.UserID
 	name       string
 	scopes     []string
 	occurredAt time.Time
@@ -17,6 +19,10 @@ type Command struct {
 func NewCommand(userID, name string, scopes []string, occurredAt, expiresAt time.Time) (Command, error) {
 	if strings.TrimSpace(userID) == "" {
 		return Command{}, fmt.Errorf("%w: userID must not be empty", ErrInvalidCommand)
+	}
+	parsedID, err := user.ParseUserID(userID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: user id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(name) == "" {
 		return Command{}, fmt.Errorf("%w: name must not be empty", ErrInvalidCommand)
@@ -30,7 +36,7 @@ func NewCommand(userID, name string, scopes []string, occurredAt, expiresAt time
 	scopeCopy := make([]string, len(scopes))
 	copy(scopeCopy, scopes)
 	return Command{
-		userID:     userID,
+		userID:     parsedID,
 		name:       name,
 		scopes:     scopeCopy,
 		occurredAt: occurredAt,
@@ -38,7 +44,7 @@ func NewCommand(userID, name string, scopes []string, occurredAt, expiresAt time
 	}, nil
 }
 
-func (c Command) UserID() string        { return c.userID }
+func (c Command) UserID() user.UserID   { return c.userID }
 func (c Command) Name() string          { return c.name }
 func (c Command) OccurredAt() time.Time { return c.occurredAt }
 func (c Command) ExpiresAt() time.Time  { return c.expiresAt }

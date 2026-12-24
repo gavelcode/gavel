@@ -25,10 +25,12 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":listmytokens",
         "//core/iam/domain/valueobjects/user",
+        "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

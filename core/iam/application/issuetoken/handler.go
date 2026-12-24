@@ -8,7 +8,6 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
 	"github.com/usegavel/gavel/core/iam/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -32,10 +31,7 @@ func NewHandler(users repositories.UserRepository, tokens repositories.APITokenR
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	userID, err := user.ParseUserID(cmd.UserID())
-	if err != nil {
-		return Result{}, err
-	}
+	userID := cmd.UserID()
 	scopes, err := parseScopes(cmd.Scopes())
 	if err != nil {
 		return Result{}, err

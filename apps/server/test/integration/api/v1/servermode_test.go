@@ -181,7 +181,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	revokeTokenH := iamrevoketoken.NewHandler(tokens)
 	listTokensH := iamlistmytokens.NewHandler(memiam.NewAPITokenFinder(tokens))
 	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
-	resolveH := iamresolveprincipal.NewHandler(users, sessions, tokens)
+	resolveH := iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 

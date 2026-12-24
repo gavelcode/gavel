@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -21,10 +20,7 @@ func NewHandler(tenants repositories.TenantRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, err
-	}
+	tenantID := cmd.TenantID()
 	foundTenant, err := h.tenants.ByID(ctx, tenantID)
 	if err != nil {
 		return Result{}, fmt.Errorf("find tenant: %w", err)

@@ -22,20 +22,12 @@ func TestNewHandlerPanicsOnNilTenants(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidTenantID(t *testing.T) {
-	handler := NewHandler(&stubTenantRepo{})
-	cmd := Command{tenantID: "not-a-uuid", occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
-}
-
 func TestExecuteReturnsErrorOnTenantSaveFailure(t *testing.T) {
 	tn := seedInternalSuspendedTenant(t)
 	repo := &stubTenantRepo{tenant: tn, saveErr: errors.New("save broken")}
 	handler := NewHandler(repo)
 
-	cmd := Command{tenantID: tn.ID().String(), occurredAt: internalTestTime.Add(2 * time.Hour)}
+	cmd := Command{tenantID: tn.ID(), occurredAt: internalTestTime.Add(2 * time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save tenant")

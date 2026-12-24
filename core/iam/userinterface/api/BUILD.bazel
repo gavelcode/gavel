@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "auth.go",
         "mappers.go",
+        "principals.go",
         "sessions.go",
         "tokens.go",
         "users.go",
@@ -18,6 +19,7 @@ go_library(
         "//core/iam/application/listmytokens",
         "//core/iam/application/login",
         "//core/iam/application/logout",
+        "//core/iam/application/resolveprincipal",
         "//core/iam/application/revoketoken",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
@@ -29,7 +31,10 @@ go_library(
 
 go_test(
     name = "api_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "principals_test.go",
+    ],
     deps = [
         ":api",
         "//core/iam/application/changepassword",
@@ -38,9 +43,14 @@ go_test(
         "//core/iam/application/listmytokens",
         "//core/iam/application/login",
         "//core/iam/application/logout",
+        "//core/iam/application/resolveprincipal",
         "//core/iam/application/revoketoken",
+        "//core/iam/domain/aggregates/apitoken",
+        "//core/iam/domain/aggregates/session",
         "//core/iam/domain/aggregates/tenant",
         "//core/iam/domain/aggregates/user",
+        "//core/iam/domain/valueobjects/apitoken",
+        "//core/iam/domain/valueobjects/session",
         "//core/iam/domain/valueobjects/tenant",
         "//core/iam/domain/valueobjects/user",
         "//core/iam/iamtest",

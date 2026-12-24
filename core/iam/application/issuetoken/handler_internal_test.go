@@ -39,18 +39,10 @@ func TestNewHandlerPanicsOnNilSecrets(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidUserID(t *testing.T) {
-	handler := NewHandler(&stubUserRepo{}, &stubTokenRepo{}, &stubSecrets{})
-	cmd := Command{userID: "not-a-uuid", name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
-}
-
 func TestExecuteReturnsErrorOnInvalidScope(t *testing.T) {
 	foundUser := seedInternalUser(t)
 	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, &stubSecrets{})
-	cmd := Command{userID: foundUser.ID().String(), name: "ci", scopes: []string{"nuke"}, occurredAt: internalTestTime}
+	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"nuke"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
@@ -61,7 +53,7 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 	secrets := &stubSecrets{err: errors.New("entropy depleted")}
 	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, secrets)
 
-	cmd := Command{userID: foundUser.ID().String(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime}
+	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "generate api token secret")
@@ -73,7 +65,7 @@ func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 	secrets := &stubSecrets{secret: secret}
 	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, secrets)
 
-	cmd := Command{userID: foundUser.ID().String(), name: "", scopes: []string{"read"}, occurredAt: internalTestTime}
+	cmd := Command{userID: foundUser.ID(), name: "", scopes: []string{"read"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "new api token")
@@ -86,7 +78,7 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	tokenRepo := &stubTokenRepo{saveErr: errors.New("save broken")}
 	handler := NewHandler(&stubUserRepo{user: foundUser}, tokenRepo, secrets)
 
-	cmd := Command{userID: foundUser.ID().String(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, expiresAt: internalTestTime.Add(time.Hour)}
+	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, expiresAt: internalTestTime.Add(time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save api token")

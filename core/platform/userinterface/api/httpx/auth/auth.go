@@ -1,25 +1,29 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
 
+type PrincipalResolver interface {
+	Resolve(ctx context.Context, sessionCookie, bearerToken string, at time.Time) (Principal, error)
+}
+
 type Middleware struct {
-	Resolve *resolveprincipal.Handler
+	Resolve PrincipalResolver
 	Cookie  SessionCookie
 	Now     Clock
 }
 
-func NewMiddleware(resolve *resolveprincipal.Handler, cookie SessionCookie, now Clock) *Middleware {
+func NewMiddleware(resolve PrincipalResolver, cookie SessionCookie, now Clock) *Middleware {
 	if resolve == nil {
-		panic("middleware/auth: resolveprincipal handler must not be nil")
+		panic("middleware/auth: principal resolver must not be nil")
 	}
 	if now == nil {
 		now = time.Now
@@ -112,25 +116,11 @@ func (m *Middleware) resolve(request *http.Request) (*Principal, error) {
 		return nil, errors.New("no credentials")
 	}
 
-	q, err := resolveprincipal.NewQuery(cookie, bearer, m.Now())
+	principal, err := m.Resolve.Resolve(request.Context(), cookie, bearer, m.Now())
 	if err != nil {
 		return nil, err
 	}
-	res, err := m.Resolve.Execute(request.Context(), q)
-	if err != nil {
-		return nil, err
-	}
-	return &Principal{
-		UserID:             res.UserID,
-		TenantID:           res.TenantID,
-		Email:              res.Email,
-		DisplayName:        res.DisplayName,
-		Role:               res.Role,
-		MustChangePassword: res.MustChangePassword,
-		ViaAPIToken:        res.ViaAPIToken,
-		APITokenID:         res.APITokenID,
-		Scopes:             res.Scopes,
-	}, nil
+	return &principal, nil
 }
 
 func extractBearer(authz string) string {

@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 const minPasswordLength = 8
 
 type Command struct {
-	userID          string
+	userID          user.UserID
 	currentPassword string
 	newPassword     string
 	occurredAt      time.Time
@@ -18,6 +20,10 @@ type Command struct {
 func NewCommand(userID, currentPassword, newPassword string, occurredAt time.Time) (Command, error) {
 	if strings.TrimSpace(userID) == "" {
 		return Command{}, fmt.Errorf("%w: userID must not be empty", ErrInvalidCommand)
+	}
+	parsedID, err := user.ParseUserID(userID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: user id: %w", ErrInvalidCommand, err)
 	}
 	if currentPassword == "" {
 		return Command{}, fmt.Errorf("%w: currentPassword must not be empty", ErrInvalidCommand)
@@ -32,14 +38,14 @@ func NewCommand(userID, currentPassword, newPassword string, occurredAt time.Tim
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
 	return Command{
-		userID:          userID,
+		userID:          parsedID,
 		currentPassword: currentPassword,
 		newPassword:     newPassword,
 		occurredAt:      occurredAt,
 	}, nil
 }
 
-func (c Command) UserID() string          { return c.userID }
+func (c Command) UserID() user.UserID     { return c.userID }
 func (c Command) CurrentPassword() string { return c.currentPassword }
 func (c Command) NewPassword() string     { return c.newPassword }
 func (c Command) OccurredAt() time.Time   { return c.occurredAt }

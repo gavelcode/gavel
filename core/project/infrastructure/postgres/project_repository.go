@@ -53,14 +53,14 @@ func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx,
 			INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
 			VALUES (?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (id) DO NOTHING
-		`, project.ID().UUID(), project.Key(), project.Name(),
-			project.Pattern().String(), project.DefaultBranch(), project.TenantID().UUID())
+		`, project.ID().UUID(), project.Key().String(), project.Name().String(),
+			project.Pattern().String(), project.DefaultBranch().String(), project.TenantID().UUID())
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE projects
 			SET name = ?, target_pattern = ?, default_branch = ?, updated_at = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, project.Name(), project.Pattern().String(), project.DefaultBranch(), database.Now(),
+		`, project.Name().String(), project.Pattern().String(), project.DefaultBranch().String(), database.Now(),
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {

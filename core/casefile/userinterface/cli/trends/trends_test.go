@@ -77,16 +77,23 @@ type caseFileItem struct {
 }
 
 type fakeFinder struct {
-	runs    []listserverruns.RunView
-	err     error
-	project string
-	limit   int
+	runs          []listserverruns.RunView
+	err           error
+	project       string
+	branch        string
+	limit         int
+	defaultBranch string
 }
 
-func (f *fakeFinder) ListRuns(_ context.Context, project string, limit int) ([]listserverruns.RunView, error) {
+func (f *fakeFinder) ListRuns(_ context.Context, project, branch string, limit int) ([]listserverruns.RunView, error) {
 	f.project = project
+	f.branch = branch
 	f.limit = limit
 	return f.runs, f.err
+}
+
+func (f *fakeFinder) DefaultBranch(context.Context, string) (string, error) {
+	return f.defaultBranch, nil
 }
 
 const serverURL = "http://gavel.test"
@@ -103,7 +110,7 @@ func connectorFor(t *testing.T, items []caseFileItem) (trends.RunsConnector, *fa
 			VerdictOutcome: item.VerdictOutcome, CreatedAt: createdAt,
 		})
 	}
-	finder := &fakeFinder{runs: runs}
+	finder := &fakeFinder{runs: runs, defaultBranch: "main"}
 	return connectorOver(finder), finder
 }
 
@@ -144,7 +151,7 @@ func sampleItems() []caseFileItem {
 }
 
 func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
-	finder := &fakeFinder{err: fmt.Errorf("list project casefiles: %w", &url.Error{Op: "Get", URL: serverURL, Err: errors.New("connection refused")})}
+	finder := &fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: %w", &url.Error{Op: "Get", URL: serverURL, Err: errors.New("connection refused")})}
 	connect := connectorOver(finder)
 
 	cmd := trends.NewCommand(connect)
@@ -162,7 +169,7 @@ func TestTrends_ServerUnreachableGivesActionableError(t *testing.T) {
 }
 
 func TestTrends_AForbiddenAnswerSaysTheTokenNeedsTheReadScope(t *testing.T) {
-	connect := connectorOver(&fakeFinder{err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: fmt.Errorf("list project casefiles: status 403: %w", listserverruns.ErrForbidden)})
 	cmd := trends.NewCommand(connect)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -232,63 +239,148 @@ func TestTrends_EmptyHistory(t *testing.T) {
 	assert.Contains(t, buf.String(), "No analysis history")
 }
 
-func TestTrends_BranchFilter(t *testing.T) {
-	cov := 85.0
-	now := time.Now()
-	items := []caseFileItem{
-		{
-			ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222",
-			CommitSHA: "aaa1111", Branch: "main", CoveragePercent: &cov,
-			TotalFindings: 0, VerdictOutcome: "pass",
-			CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
-		},
-		{
-			ID: "33333333-3333-3333-3333-333333333333", ProjectID: "22222222-2222-2222-2222-222222222222",
-			CommitSHA: "bbb2222", Branch: "feat/x", CoveragePercent: &cov,
-			TotalFindings: 3, VerdictOutcome: "fail",
-			CreatedAt: now.Add(-time.Hour).Format(time.RFC3339), StartedAt: now.Add(-time.Hour).Format(time.RFC3339),
-		},
-	}
-	connect, _ := connectorFor(t, items)
-
+func runTrends(t *testing.T, connect trends.RunsConnector, args ...string) (string, error) {
+	t.Helper()
 	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--branch", "main"})
-
+	cmd.SetArgs(append([]string{"--server", serverURL, "--project", "core", "--token", "tok"}, args...))
 	err := cmd.Execute()
-
-	require.NoError(t, err)
-	output := buf.String()
-	assert.Contains(t, output, "aaa1111")
-	assert.NotContains(t, output, "bbb2222")
-	assert.Contains(t, output, "branch: main")
+	return buf.String(), err
 }
 
-func TestTrends_EmptyAfterBranchFilter(t *testing.T) {
+func twoBranches() []caseFileItem {
 	cov := 85.0
 	now := time.Now()
-	items := []caseFileItem{
+	return []caseFileItem{
 		{
-			ID: "11111111-1111-1111-1111-111111111111", ProjectID: "22222222-2222-2222-2222-222222222222",
-			CommitSHA: "aaa", Branch: "main", CoveragePercent: &cov, VerdictOutcome: "pass",
-			CreatedAt: now.Format(time.RFC3339), StartedAt: now.Format(time.RFC3339),
+			CommitSHA: "aaa1111", Branch: "main", CoveragePercent: &cov, VerdictOutcome: "pass",
+			CreatedAt: now.Format(time.RFC3339),
+		},
+		{
+			CommitSHA: "bbb2222", Branch: "feat/x", CoveragePercent: &cov, TotalFindings: 3, VerdictOutcome: "fail",
+			CreatedAt: now.Add(-time.Hour).Format(time.RFC3339),
 		},
 	}
-	connect, _ := connectorFor(t, items)
+}
 
-	cmd := trends.NewCommand(connect)
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetErr(&buf)
-	cmd.SetArgs([]string{"--server", serverURL, "--project", "core", "--token", "tok", "--branch", "nonexistent"})
+func TestTrends_FollowsTheDefaultBranchOfTheServerWithoutFlags(t *testing.T) {
+	connect, finder := connectorFor(t, twoBranches())
+	finder.defaultBranch = "trunk"
 
-	err := cmd.Execute()
+	output, err := runTrends(t, connect)
 
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "No analysis history")
-	assert.Contains(t, buf.String(), "nonexistent")
+	assert.Equal(t, "trunk", finder.branch)
+	assert.Contains(t, output, "branch: trunk")
+	assert.NotContains(t, output, "all branches")
+}
+
+func TestTrends_BranchAsksTheServerForThatBranch(t *testing.T) {
+	connect, finder := connectorFor(t, twoBranches())
+
+	output, err := runTrends(t, connect, "--branch", "feat/x", "--limit", "20")
+
+	require.NoError(t, err)
+	assert.Equal(t, "feat/x", finder.branch)
+	assert.Equal(t, 20, finder.limit)
+	assert.Contains(t, output, "branch: feat/x")
+}
+
+func TestTrends_ShowsEveryRunTheServerGivesWithoutFilteringAgain(t *testing.T) {
+	connect, _ := connectorFor(t, twoBranches())
+
+	output, err := runTrends(t, connect, "--branch", "main")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "aaa1111")
+	assert.Contains(t, output, "bbb2222")
+}
+
+func TestTrends_AllBranchesAsksForEveryBranchAndAddsABranchColumn(t *testing.T) {
+	connect, finder := connectorFor(t, twoBranches())
+
+	output, err := runTrends(t, connect, "--all-branches")
+
+	require.NoError(t, err)
+	assert.Empty(t, finder.branch)
+	assert.Contains(t, output, "all branches")
+	assert.Contains(t, output, "Branch")
+	assert.Contains(t, output, "feat/x")
+	assert.Contains(t, output, "main")
+}
+
+func TestTrends_ABranchTableHasNoBranchColumn(t *testing.T) {
+	connect, _ := connectorFor(t, twoBranches())
+
+	output, err := runTrends(t, connect)
+
+	require.NoError(t, err)
+	assert.NotContains(t, output, "Branch")
+}
+
+func TestTrends_RefusesABranchTogetherWithAllBranchesWithoutContactingTheServer(t *testing.T) {
+	_, err := runTrends(t, unusedConnector, "--branch", "main", "--all-branches")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--branch")
+	assert.Contains(t, err.Error(), "--all-branches")
+}
+
+func TestTrends_JSONKeepsItsShapeWhateverTheBranchChoice(t *testing.T) {
+	for _, args := range [][]string{{"--json"}, {"--json", "--all-branches"}, {"--json", "--branch", "main"}} {
+		connect, _ := connectorFor(t, twoBranches())
+
+		output, err := runTrends(t, connect, args...)
+
+		require.NoError(t, err)
+		var entries []map[string]any
+		require.NoError(t, json.Unmarshal([]byte(output), &entries))
+		require.Len(t, entries, 2)
+		assert.Equal(t, "main", entries[0]["branch"])
+		assert.Contains(t, entries[0], "commit_sha")
+	}
+}
+
+func TestTrends_EmptyHistoryNamesTheBranch(t *testing.T) {
+	connect, _ := connectorFor(t, nil)
+
+	output, err := runTrends(t, connect, "--branch", "nonexistent")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "No analysis history")
+	assert.Contains(t, output, "branch: nonexistent")
+}
+
+func TestTrends_EmptyHistoryOfABranchPointsToTheOtherBranches(t *testing.T) {
+	connect, _ := connectorFor(t, nil)
+
+	output, err := runTrends(t, connect)
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "(branch: main)")
+	assert.Contains(t, output, "Use --all-branches to see the runs of other branches, or run `gavel judge --server` on this one.")
+}
+
+func TestTrends_EmptyHistoryOfEveryBranchKeepsTheRunHint(t *testing.T) {
+	connect, _ := connectorFor(t, nil)
+
+	output, err := runTrends(t, connect, "--all-branches")
+
+	require.NoError(t, err)
+	assert.NotContains(t, output, "Use --all-branches")
+	assert.Contains(t, output, "Run `gavel judge --server` to start collecting data.")
+}
+
+func TestTrends_EmptyHistoryOfEveryBranchSaysSo(t *testing.T) {
+	connect, _ := connectorFor(t, nil)
+
+	output, err := runTrends(t, connect, "--all-branches")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "No analysis history")
+	assert.Contains(t, output, "all branches")
 }
 
 func TestTrends_CoverageDirectionArrows(t *testing.T) {
@@ -352,7 +444,7 @@ func TestTrends_NoCoverage(t *testing.T) {
 }
 
 func TestTrends_ServerError(t *testing.T) {
-	connect := connectorOver(&fakeFinder{err: errors.New("list project casefiles: status 500")})
+	connect := connectorOver(&fakeFinder{defaultBranch: "main", err: errors.New("list project casefiles: status 500")})
 
 	cmd := trends.NewCommand(connect)
 	var buf bytes.Buffer

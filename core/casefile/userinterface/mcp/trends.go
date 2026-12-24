@@ -21,10 +21,16 @@ const (
 )
 
 type TrendsInput struct {
-	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
-	Project    string `json:"project"              jsonschema:"Project name (required)"`
-	Limit      int    `json:"limit,omitempty"       jsonschema:"Number of recent runs to show (default 10)"`
-	Branch     string `json:"branch,omitempty"      jsonschema:"Filter to a specific branch"`
+	Gavelspace  string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
+	Project     string `json:"project"              jsonschema:"Project name (required)"`
+	Limit       int    `json:"limit,omitempty"       jsonschema:"Number of recent runs to show (default 10)"`
+	Branch      string `json:"branch,omitempty"      jsonschema:"Branch to show (default: the default branch of the project on the server)"`
+	AllBranches bool   `json:"all_branches,omitempty" jsonschema:"Show the runs of every branch (not together with branch)"`
+}
+
+type trendScope struct {
+	Branch      string
+	AllBranches bool
 }
 
 var openWorld = true
@@ -53,13 +59,16 @@ func runTrends(ctx context.Context, cli *executor.CLI, input TrendsInput) (strin
 	if input.Branch != "" {
 		args = append(args, "--branch", input.Branch)
 	}
+	if input.AllBranches {
+		args = append(args, "--all-branches")
+	}
 
 	output, _, err := cli.RunInJSON(ctx, input.Gavelspace, args...)
 	if err != nil {
 		return "", fmt.Errorf("execute gavel trends: %w", err)
 	}
 
-	return formatTrendsOutput(output, input.Project)
+	return formatTrendsOutput(output, input.Project, trendScope{Branch: input.Branch, AllBranches: input.AllBranches})
 }
 
 type trendEntry struct {
@@ -73,20 +82,47 @@ type trendEntry struct {
 	CreatedAt        string   `json:"created_at"`
 }
 
-func formatTrendsOutput(data []byte, project string) (string, error) {
+func (scope trendScope) heading(entries []trendEntry) string {
+	switch {
+	case scope.AllBranches:
+		return "all branches"
+	case scope.Branch != "":
+		return "branch: " + scope.Branch
+	case len(entries) > 0:
+		return "branch: " + entries[0].Branch
+	default:
+		return "branch: the default branch"
+	}
+}
+
+func formatTrendsOutput(data []byte, project string, scope trendScope) (string, error) {
 	var entries []trendEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return "", fmt.Errorf("parse trends output: %w", err)
 	}
 
 	if len(entries) == 0 {
-		return fmt.Sprintf("No analysis history found for project %s. Run `gavel judge --server` to start collecting data.", project), nil
+		hint := "Run `gavel judge --server` to start collecting data."
+		if !scope.AllBranches {
+			hint = "Use all_branches to see the runs of other branches, or run `gavel judge --server` on this one."
+		}
+		return fmt.Sprintf("No analysis history found for project %s (%s). %s", project, scope.heading(entries), hint), nil
+	}
+
+	branchWidth := len("Branch")
+	for _, entry := range entries {
+		branchWidth = max(branchWidth, len(entry.Branch))
 	}
 
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "# Trends — %s (last %d runs)\n\n", project, len(entries))
-	builder.WriteString("Commit   | Coverage | Findings | New | Fixed | Verdict | When\n")
-	builder.WriteString("---------|----------|----------|-----|-------|---------|-----\n")
+	fmt.Fprintf(&builder, "# Trends — %s (last %d runs, %s)\n\n", project, len(entries), scope.heading(entries))
+	if scope.AllBranches {
+		fmt.Fprintf(&builder, "Commit   | %-*s | Coverage | Findings | New | Fixed | Verdict | When\n", branchWidth, "Branch")
+		builder.WriteString("---------|-" + strings.Repeat("-", branchWidth) + "-|----------|----------|-----|-------|---------|-----\n")
+	} else {
+		builder.WriteString("Commit   | Coverage | Findings | New | Fixed | Verdict | When\n")
+		builder.WriteString("---------|----------|----------|-----|-------|---------|-----\n")
+	}
 
 	for _, entry := range entries {
 		cov := "  —"
@@ -97,8 +133,13 @@ func formatTrendsOutput(data []byte, project string) (string, error) {
 		if len(sha) > shortSHALength {
 			sha = sha[:shortSHALength]
 		}
-		fmt.Fprintf(&builder, "%-8s | %8s | %8d | %3d | %5d | %-7s | %s\n",
-			sha, cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings,
+		if scope.AllBranches {
+			fmt.Fprintf(&builder, "%-8s | %-*s | ", sha, branchWidth, entry.Branch)
+		} else {
+			fmt.Fprintf(&builder, "%-8s | ", sha)
+		}
+		fmt.Fprintf(&builder, "%8s | %8d | %3d | %5d | %-7s | %s\n",
+			cov, entry.TotalFindings, entry.NewFindings, entry.ResolvedFindings,
 			entry.VerdictOutcome, trendTimeAgo(entry.CreatedAt))
 	}
 

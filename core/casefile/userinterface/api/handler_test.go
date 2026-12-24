@@ -326,6 +326,36 @@ func TestListProjectCaseFiles_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "abc123", jsonResp.Items[0].CommitSha)
 }
 
+func TestListProjectCaseFiles_AsksTheFinderForTheBranch(t *testing.T) {
+	finder := &fakeListFinder{}
+	handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{id: "11111111-1111-1111-1111-111111111111"})
+	branch := "feature/x"
+
+	resp, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{
+		Key: "core", Params: gen.ListProjectCaseFilesParams{Branch: &branch},
+	})
+
+	require.NoError(t, err)
+	_, ok := resp.(gen.ListProjectCaseFiles200JSONResponse)
+	require.True(t, ok, "expected 200 JSON response, got %T", resp)
+	assert.Equal(t, "feature/x", finder.filters.Branch.String())
+}
+
+func TestListProjectCaseFiles_ABlankOrMissingBranchListsEveryBranch(t *testing.T) {
+	blank := " "
+	for name, params := range map[string]gen.ListProjectCaseFilesParams{"blank": {Branch: &blank}, "missing": {}} {
+		t.Run(name, func(t *testing.T) {
+			finder := &fakeListFinder{}
+			handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{id: "11111111-1111-1111-1111-111111111111"})
+
+			_, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{Key: "core", Params: params})
+
+			require.NoError(t, err)
+			assert.True(t, finder.filters.Branch.IsZero())
+		})
+	}
+}
+
 func TestListProjectCaseFiles_ProjectNotFoundReturns404(t *testing.T) {
 	handler := newQueryHandler(
 		&fakeListFinder{},

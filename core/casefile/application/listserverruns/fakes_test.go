@@ -22,14 +22,24 @@ func (f *fakeKeys) KeyOf(_ context.Context, name string) (string, bool, error) {
 }
 
 type fakeFinder struct {
-	runs    []listserverruns.RunView
-	err     error
-	project string
-	limit   int
+	runs          []listserverruns.RunView
+	err           error
+	project       string
+	branch        string
+	limit         int
+	defaultBranch string
+	defaultErr    error
+	defaultAsked  []string
 }
 
-func (f *fakeFinder) ListRuns(_ context.Context, project string, limit int) ([]listserverruns.RunView, error) {
+func (f *fakeFinder) ListRuns(_ context.Context, project, branch string, limit int) ([]listserverruns.RunView, error) {
 	f.project = project
+	f.branch = branch
 	f.limit = limit
 	return f.runs, f.err
+}
+
+func (f *fakeFinder) DefaultBranch(_ context.Context, project string) (string, error) {
+	f.defaultAsked = append(f.defaultAsked, project)
+	return f.defaultBranch, f.defaultErr
 }

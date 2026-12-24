@@ -546,8 +546,10 @@ commands:
     examples:
       - command: gavel trends --project=core
         description: Show last 10 analysis runs for the core project
-      - command: gavel trends --project=core --limit=20 --branch=main
-        description: Show last 20 runs filtered to main branch
+      - command: gavel trends --project=core --limit=20 --branch=release
+        description: Show last 20 runs of the release branch
+      - command: gavel trends --project=core --all-branches
+        description: Show last 10 runs of every branch
 
     flags:
       project:
@@ -559,7 +561,12 @@ commands:
         description: Number of recent analysis runs to show. Defaults to 10.
       branch:
         type: string
-        description: Filter trends to a specific branch.
+        description: Branch to show. Defaults to the default branch of the project on the server.
+      all-branches:
+        type: bool
+        field: AllBranches
+        default: false
+        description: Show the runs of every branch. Not together with --branch.
       json:
         type: bool
         field: JSONOutput

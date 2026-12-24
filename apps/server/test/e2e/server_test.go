@@ -305,7 +305,7 @@ func TestServer_TrendsAfterJudge(t *testing.T) {
 	workspace := filepath.Join(root, "examples", "go-repo")
 
 	_, _, exitCode := runGavel(t, workspace,
-		"judge", "--project=api-gateway",
+		"judge", "--project=api-gateway", "--branch=main",
 		"--server="+srv.URL, "--token="+token)
 	require.True(t, exitCode == 0 || exitCode == 1)
 
@@ -336,12 +336,12 @@ func TestServer_BaselineTracking(t *testing.T) {
 	workspace := filepath.Join(root, "examples", "go-repo")
 
 	_, _, exit1 := runGavel(t, workspace,
-		"judge", "--project=api-gateway", "--commit=aaa111",
+		"judge", "--project=api-gateway", "--branch=main", "--commit=aaa111",
 		"--server="+srv.URL, "--token="+token)
 	require.True(t, exit1 == 0 || exit1 == 1)
 
 	_, _, exit2 := runGavel(t, workspace,
-		"judge", "--project=api-gateway", "--commit=bbb222",
+		"judge", "--project=api-gateway", "--branch=main", "--commit=bbb222",
 		"--server="+srv.URL, "--token="+token)
 	require.True(t, exit2 == 0 || exit2 == 1)
 
@@ -390,12 +390,43 @@ func TestServer_TrendsNeedsTheReadScope(t *testing.T) {
 
 	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
 
+	_, _, judgeExit := runGavel(t, workspace,
+		"judge", "--project=api-gateway", "--branch=main",
+		"--server="+srv.URL, "--token="+token)
+	require.True(t, judgeExit == 0 || judgeExit == 1)
+
 	_, stderr, exitCode := runGavel(t, workspace,
-		"trends", "--project=nonexistent",
+		"trends", "--project=api-gateway",
 		"--server="+srv.URL, "--token="+token)
 
 	assert.NotEqual(t, 0, exitCode)
 	assert.Contains(t, stderr, "read scope")
+}
+
+func TestServer_TrendsShowsOtherBranchesOnlyWhenAsked(t *testing.T) {
+	srv := startRealServer(t)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
+
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	_, _, judgeExit := runGavel(t, workspace,
+		"judge", "--project=api-gateway", "--branch=HEAD",
+		"--server="+srv.URL, "--token="+token)
+	require.True(t, judgeExit == 0 || judgeExit == 1)
+
+	onDefault, _, defaultExit := runGavel(t, workspace,
+		"trends", "--project=api-gateway",
+		"--server="+srv.URL, "--token="+readToken)
+	require.Equal(t, 0, defaultExit)
+	assert.Contains(t, onDefault, "No analysis history")
+	assert.Contains(t, onDefault, "--all-branches")
+
+	onAll, _, allExit := runGavel(t, workspace,
+		"trends", "--project=api-gateway", "--all-branches",
+		"--server="+srv.URL, "--token="+readToken)
+	require.Equal(t, 0, allExit)
+	assert.Contains(t, onAll, "all branches")
+	assert.Contains(t, onAll, "HEAD")
 }
 
 func TestServer_TrendsFailsForUnknownProject(t *testing.T) {

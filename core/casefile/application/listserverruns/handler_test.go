@@ -30,7 +30,7 @@ func TestNewQuery_KeepsTheProjectAndTheLimit(t *testing.T) {
 
 func TestHandler_ListsTheRunsInTheOrderTheFinderGivesThem(t *testing.T) {
 	coverage := 91.5
-	finder := &fakeFinder{runs: []listserverruns.RunView{
+	finder := &fakeFinder{defaultBranch: "main", runs: []listserverruns.RunView{
 		{CommitSHA: "newer", Branch: "main", CoveragePercent: &coverage, TotalFindings: 3, NewFindings: 1, ResolvedFindings: 2, VerdictOutcome: "pass", CreatedAt: time.Unix(20, 0)},
 		{CommitSHA: "older", Branch: "feat", VerdictOutcome: "fail", CreatedAt: time.Unix(10, 0)},
 	}}
@@ -50,7 +50,7 @@ func TestHandler_ReturnsTheFinderError(t *testing.T) {
 	query, err := listserverruns.NewQuery("core", 7)
 	require.NoError(t, err)
 
-	_, err = listserverruns.NewHandler(&fakeFinder{err: failure}, &fakeKeys{}).Execute(context.Background(), query)
+	_, err = listserverruns.NewHandler(&fakeFinder{defaultBranch: "main", err: failure}, &fakeKeys{}).Execute(context.Background(), query)
 
 	require.ErrorIs(t, err, failure)
 }
@@ -64,7 +64,7 @@ func TestNewHandler_RejectsMissingKeys(t *testing.T) {
 }
 
 func TestHandler_AsksTheServerForTheKeyOfTheProjectThatGavelYamlDeclaresWithThatName(t *testing.T) {
-	finder := &fakeFinder{}
+	finder := &fakeFinder{defaultBranch: "main"}
 	keys := &fakeKeys{keys: map[string]string{"My Project": "my-project"}}
 	query, err := listserverruns.NewQuery("My Project", 7)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestHandler_AsksTheServerForTheKeyOfTheProjectThatGavelYamlDeclaresWithThat
 }
 
 func TestHandler_AsksTheServerForTheTextAsGivenWhenGavelYamlDeclaresNoProjectWithThatName(t *testing.T) {
-	finder := &fakeFinder{}
+	finder := &fakeFinder{defaultBranch: "main"}
 	query, err := listserverruns.NewQuery("created-in-the-web", 7)
 	require.NoError(t, err)
 
@@ -87,7 +87,7 @@ func TestHandler_AsksTheServerForTheTextAsGivenWhenGavelYamlDeclaresNoProjectWit
 }
 
 func TestHandler_AnUnreadableGavelYamlIsNotAnError(t *testing.T) {
-	finder := &fakeFinder{}
+	finder := &fakeFinder{defaultBranch: "main"}
 	logs := &bytes.Buffer{}
 	query, err := listserverruns.NewQuery("core", 7)
 	require.NoError(t, err)
@@ -100,4 +100,97 @@ func TestHandler_AnUnreadableGavelYamlIsNotAnError(t *testing.T) {
 	assert.Equal(t, "core", finder.project)
 	assert.Contains(t, logs.String(), "level=DEBUG")
 	assert.NotContains(t, logs.String(), "level=WARN")
+}
+
+func TestNewQuery_RejectsABranchTogetherWithAllBranches(t *testing.T) {
+	_, err := listserverruns.NewQuery("core", 5, listserverruns.WithBranch("main"), listserverruns.WithAllBranches())
+
+	require.ErrorIs(t, err, listserverruns.ErrInvalidQuery)
+}
+
+func TestNewQuery_KeepsTheBranchAndTheChoiceOfEveryBranch(t *testing.T) {
+	onBranch, err := listserverruns.NewQuery("core", 5, listserverruns.WithBranch("release"))
+	require.NoError(t, err)
+	onAll, err := listserverruns.NewQuery("core", 5, listserverruns.WithAllBranches())
+	require.NoError(t, err)
+
+	assert.Equal(t, "release", onBranch.Branch())
+	assert.False(t, onBranch.AllBranches())
+	assert.Empty(t, onAll.Branch())
+	assert.True(t, onAll.AllBranches())
+}
+
+func TestHandler_ListsTheRunsOfTheDefaultBranchOfTheServerWhenNoBranchIsAsked(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "trunk"}
+	query, err := listserverruns.NewQuery("core", 7)
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", finder.branch)
+	assert.Equal(t, 7, finder.limit)
+	assert.Equal(t, "trunk", result.Branch)
+	assert.False(t, result.AllBranches)
+}
+
+func TestHandler_AsksForTheDefaultBranchOfTheProjectByItsKey(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "trunk"}
+	keys := &fakeKeys{keys: map[string]string{"My Project": "my-project"}}
+	query, err := listserverruns.NewQuery("My Project", 7)
+	require.NoError(t, err)
+
+	_, err = listserverruns.NewHandler(finder, keys).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"my-project"}, finder.defaultAsked)
+}
+
+func TestHandler_ListsTheRunsOfTheBranchAskedWithoutAskingForTheDefaultOne(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "trunk"}
+	query, err := listserverruns.NewQuery("core", 7, listserverruns.WithBranch("release"))
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "release", finder.branch)
+	assert.Equal(t, "release", result.Branch)
+	assert.Empty(t, finder.defaultAsked)
+}
+
+func TestHandler_ListsTheRunsOfEveryBranchWithoutAskingForTheDefaultOne(t *testing.T) {
+	finder := &fakeFinder{defaultBranch: "trunk"}
+	query, err := listserverruns.NewQuery("core", 7, listserverruns.WithAllBranches())
+	require.NoError(t, err)
+
+	result, err := listserverruns.NewHandler(finder, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Empty(t, finder.branch)
+	assert.Empty(t, result.Branch)
+	assert.True(t, result.AllBranches)
+	assert.Empty(t, finder.defaultAsked)
+}
+
+func TestHandler_FailsWhenTheDefaultBranchCannotBeKnown(t *testing.T) {
+	cause := errors.New("status 503")
+	query, err := listserverruns.NewQuery("core", 7)
+	require.NoError(t, err)
+
+	_, err = listserverruns.NewHandler(&fakeFinder{defaultErr: cause}, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "default branch")
+	assert.Contains(t, err.Error(), "core")
+}
+
+func TestHandler_FailsWhenTheServerHasNoDefaultBranchForTheProject(t *testing.T) {
+	query, err := listserverruns.NewQuery("core", 7)
+	require.NoError(t, err)
+
+	_, err = listserverruns.NewHandler(&fakeFinder{}, &fakeKeys{}).Execute(context.Background(), query)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no default branch")
 }

@@ -157,7 +157,7 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 		return nil, err
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID}, limit, offset)
+	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Branch: httpx.Deref(req.Params.Branch)}, limit, offset)
 	if err != nil {
 		return nil, err
 	}

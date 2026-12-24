@@ -96,6 +96,13 @@
   the project**, not only its key: `"My Project"` is looked up as
   `my-project`. A text that no project of `gavel.yaml` has as name is still
   taken as the key, also outside a workspace.
+- **`gavel trends` follows the default branch of the project.** It showed the
+  runs of every branch and `--branch` filtered after `--limit`, so
+  `--limit=20 --branch=main` could show fewer than 20. Now the server
+  filters: without flags the default branch of the project on the server,
+  `--branch X` that branch, and the new `--all-branches` every branch, with
+  a Branch column. The heading always names the branch. For the previous
+  output, pass `--all-branches`.
 
 ### Server
 
@@ -320,6 +327,8 @@
 - **Fixed: ordering.** Paging findings returned some twice and skipped others;
   case files are listed by `started_at`, newest first, and a case file with
   several coverage evidences is listed once, with their merged coverage.
+- **New: `GET /projects/{key}/casefiles` takes an optional `branch`**, with
+  the meaning it has in `GET /casefiles`.
 - **Fixed: `POST /casefiles` and `POST /casefiles/{id}/evidence` answer 409** for
   a conflict, where evidence after the verdict answered 500; finalize reports
   the actual cause.
@@ -341,6 +350,8 @@
   `gavel lint` (and every MCP tool built on it) overwrote
   `.gavel/results/<project>/verdict.json` with a partial result, which
   `gavel report` then delivered as the verdict. Only a full run stores it.
+- **`gavel_trends` takes `all_branches`** and, like `gavel trends`, shows the
+  default branch of the project when no `branch` is given.
 
 ### Performance
 

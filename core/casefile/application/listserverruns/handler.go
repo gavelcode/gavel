@@ -34,11 +34,23 @@ func NewHandler(finder Finder, keys ProjectKeys, opts ...HandlerOption) *Handler
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	runs, err := h.finder.ListRuns(ctx, h.keyOf(ctx, query.Project()), query.Limit())
+	project := h.keyOf(ctx, query.Project())
+	branch := query.Branch()
+	if branch == "" && !query.AllBranches() {
+		defaultBranch, err := h.finder.DefaultBranch(ctx, project)
+		if err != nil {
+			return Result{}, fmt.Errorf("find the default branch of project %s: %w", project, err)
+		}
+		if defaultBranch == "" {
+			return Result{}, fmt.Errorf("the server has no default branch for project %s: ask for a branch with --branch or for every branch with --all-branches", project)
+		}
+		branch = defaultBranch
+	}
+	runs, err := h.finder.ListRuns(ctx, project, branch, query.Limit())
 	if err != nil {
 		return Result{}, fmt.Errorf("list runs: %w", err)
 	}
-	return Result{Runs: runs}, nil
+	return Result{Branch: branch, AllBranches: query.AllBranches(), Runs: runs}, nil
 }
 
 func (h *Handler) keyOf(ctx context.Context, project string) string {

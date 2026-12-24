@@ -960,6 +960,8 @@ type GetProjectBaselineParams struct {
 }
 
 type ListProjectCaseFilesParams struct {
+	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -2301,6 +2303,17 @@ func (siw *ServerInterfaceWrapper) ListProjectCaseFiles(w http.ResponseWriter, r
 	r = r.WithContext(ctx)
 
 	var params ListProjectCaseFilesParams
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "branch", r.URL.Query(), &params.Branch, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
+		}
+		return
+	}
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {

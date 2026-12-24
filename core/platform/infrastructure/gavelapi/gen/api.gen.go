@@ -960,6 +960,8 @@ type GetProjectBaselineParams struct {
 }
 
 type ListProjectCaseFilesParams struct {
+	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3195,6 +3197,18 @@ func NewListProjectCaseFilesRequest(server string, key ProjectKey, params *ListP
 	if params != nil {
 		queryValues := queryURL.Query()
 		var rawQueryFragments []string
+
+		if params.Branch != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Limit != nil {
 

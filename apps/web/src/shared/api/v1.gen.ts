@@ -1556,6 +1556,7 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 cursor?: components["parameters"]["Cursor"];
+                branch?: string;
             };
             header?: never;
             path: {

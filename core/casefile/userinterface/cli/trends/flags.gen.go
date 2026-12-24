@@ -8,6 +8,7 @@ import (
 )
 
 type Options struct {
+	AllBranches bool
 	Branch string
 	JSONOutput bool
 	Limit int
@@ -17,7 +18,8 @@ type Options struct {
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
-	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Filter trends to a specific branch.")
+	cmd.Flags().BoolVar(&opts.AllBranches, "all-branches", false, "Show the runs of every branch. Not together with --branch.")
+	cmd.Flags().StringVar(&opts.Branch, "branch", "", "Branch to show. Defaults to the default branch of the project on the server.")
 	cmd.Flags().BoolVar(&opts.JSONOutput, "json", false, "Output results as JSON.")
 	cmd.Flags().IntVar(&opts.Limit, "limit", 10, "Number of recent analysis runs to show. Defaults to 10.")
 	cmd.Flags().StringVar(&opts.Project, "project", "", "Project name as gavel.yaml declares it, or its key (required).")

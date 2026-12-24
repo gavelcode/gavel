@@ -57,3 +57,17 @@ func copyNames(source map[string]string) map[string]string {
 	}
 	return copied
 }
+
+func (violations Violations) joinedTo(previous Violations) Violations {
+	if !violations.known {
+		return previous
+	}
+	if !previous.known {
+		return violations
+	}
+	return Violations{
+		ids:      sortedUnique(append(copyStrings(violations.ids), previous.ids...)),
+		known:    true,
+		formerly: violations.formerly,
+	}
+}

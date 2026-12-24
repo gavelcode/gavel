@@ -71,8 +71,11 @@ server either.
 A run whose analysis did not complete never changes the baseline, whatever
 the verdict: a tool failed to run or some targets failed to build (a failed
 `tool_execution` ruling), so findings that were not analyzed would otherwise
-read as resolved. Failed tests do not count; "incomplete analysis" passes
-(degraded tools) still update it.
+read as resolved. Failed tests do not count.
+
+A run in which a tool analysed only part of the project (a degraded tool) adds
+to the baseline what it saw and accepted, and removes nothing: what it did not
+see is unknown, not fixed. The next complete run is the one that removes.
 
 A run that submitted no findings evidence (for instance one that only
 evaluated the architecture) never empties the findings of the baseline, and a

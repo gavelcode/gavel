@@ -183,7 +183,7 @@ func TestBetweenOverPartOfTheProjectCountsNothingResolved(t *testing.T) {
 func TestBetweenOfAnIncompleteAnalysisCountsNothingResolvedButStillJudgesIt(t *testing.T) {
 	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
 
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OfAnIncompleteAnalysis())
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis(), findings)
 
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
@@ -203,7 +203,7 @@ func TestBetweenWithoutAReasonToDoubtCountsEverythingResolved(t *testing.T) {
 func TestBetweenKeepsWhatIsNewWhateverTheReasonToDoubt(t *testing.T) {
 	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
 
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OverPartOfTheProject(), comparison.OfAnIncompleteAnalysis())
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis(), findings, comparison.OverPartOfTheProject())
 
 	assert.Len(t, compared.Findings().NewFindings(), 1)
 	assert.Len(t, compared.Findings().ExistingFindings(), 1)
@@ -271,4 +271,13 @@ func TestBetweenDoesNotReadAPackagePairNamedLikeLayersAsTheFormerName(t *testing
 	compared := comparison.Between(reference, current, nil)
 
 	assert.True(t, compared.ViolationIsNew("r:domain/order->infrastructure/db"))
+}
+
+func TestBetweenOfAnIncompleteAnalysisStillReadsTheFormerNames(t *testing.T) {
+	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
+	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}, "r:ui/a->infra/x").OfAnIncompleteAnalysis()
+
+	compared := comparison.Between(reference, current, nil)
+
+	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
 }

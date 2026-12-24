@@ -125,6 +125,11 @@
 
 ### Server
 
+- **Fixed: a run that analysed only part of the project no longer makes the
+  baseline forget the rest.** With a degraded tool, a passing run replaced the
+  baseline by what it saw and the next complete run reported the rest as new.
+  Now it adds what it saw and removes nothing, and a failing one removes
+  nothing.
 - **Fixed: analysing an old commit again keeps its place.** The latest
   analysis of a branch was the run that started last, so running again the
   job of an old commit of `main` made it the latest: the project showed its

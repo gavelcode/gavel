@@ -200,3 +200,13 @@ func TestStandingRemembersTheFormerNameOfTheViolationsBetweenLayers(t *testing.T
 
 	assert.Equal(t, []string{"r:db:infra", "r:ui/a->infra/x"}, renamed.ViolationIDs())
 }
+
+func TestStandingIsOfAnIncompleteAnalysisOnlyWhenAToolFailed(t *testing.T) {
+	complete, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a")).Standing()
+	require.NoError(t, err)
+	incomplete, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a"), failureEvidence(t, "pmd")).Standing()
+	require.NoError(t, err)
+
+	assert.True(t, complete.IsComplete())
+	assert.False(t, incomplete.IsComplete())
+}

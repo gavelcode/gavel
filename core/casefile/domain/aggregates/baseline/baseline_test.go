@@ -445,3 +445,70 @@ func TestApplyVerdictPassWithoutViolationsBetweenTheLayersForgetsTheFormerName(t
 	assert.Empty(t, current.Standing().ViolationIDs())
 	assert.True(t, current.Standing().Violations().IsKnown())
 }
+
+func degraded(seen standing.Standing) standing.Standing { return seen.OfAnIncompleteAnalysis() }
+
+func TestApplyVerdictPassOfAnIncompleteAnalysisKeepsWhatItDidNotSee(t *testing.T) {
+	current := seeded(t, snap([]string{"old1", "old2"}, []string{"v1", "v2"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), degraded(snap([]string{"old1"}, []string{"v1"}, standing.Unmeasured())), evaluatedAt)
+
+	assert.Equal(t, []string{"old1", "old2"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"v1", "v2"}, current.Standing().ViolationIDs())
+	assert.True(t, current.Standing().IsComplete())
+}
+
+func TestApplyVerdictPassOfAnIncompleteAnalysisAddsWhatItSawThatWasAccepted(t *testing.T) {
+	current := seeded(t, snap([]string{"old1", "old2"}, []string{"v1"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "pass"), degraded(snap([]string{"old1", "added"}, []string{"v1", "v-added"}, standing.Unmeasured())), evaluatedAt)
+
+	assert.Equal(t, []string{"added", "old1", "old2"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"v-added", "v1"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailOfAnIncompleteAnalysisRemovesNothing(t *testing.T) {
+	current := seeded(t, snap([]string{"old1", "old2"}, []string{"v1", "v2"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), degraded(snap([]string{"old1"}, []string{"v1"}, standing.Unmeasured())), evaluatedAt)
+
+	assert.Equal(t, []string{"old1", "old2"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"v1", "v2"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailOfACompleteAnalysisStillRemovesWhatWasResolved(t *testing.T) {
+	current := seeded(t, snap([]string{"old1", "old2"}, []string{"v1", "v2"}, standing.Unmeasured()))
+
+	current.ApplyVerdict(outcome(t, "fail"), snap([]string{"old1"}, []string{"v1"}, standing.Unmeasured()), evaluatedAt)
+
+	assert.Equal(t, []string{"old1"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"v1"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictFailOfAnIncompleteAnalysisKeepsTheFormerName(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+	run := degraded(seenBetweenLayers(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}, "r:ui/a->infra/x"))
+
+	current.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
+
+	assert.Equal(t, []string{"r:ui:infra"}, current.Standing().ViolationIDs())
+}
+
+func TestApplyVerdictPassOfAnIncompleteAnalysisKeepsTheFormerNameBesideTheExactOne(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+	run := degraded(seenBetweenLayers(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}, "r:ui/a->infra/x"))
+
+	current.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
+
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui:infra"}, current.Standing().ViolationIDs())
+}
+
+func TestTheCompleteRunThatFollowsADegradedOneFindsNothingNewUnderAFormerName(t *testing.T) {
+	current := seeded(t, snap(nil, []string{"r:ui:infra"}, standing.Unmeasured()))
+	former := map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}
+	current.ApplyVerdict(outcome(t, "pass"), degraded(seenBetweenLayers(former, "r:ui/a->infra/x")), evaluatedAt)
+
+	current.ApplyVerdict(outcome(t, "pass"), seenBetweenLayers(former, "r:ui/a->infra/x", "r:ui/b->infra/y"), evaluatedAt.Add(time.Minute))
+
+	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, current.Standing().ViolationIDs())
+}

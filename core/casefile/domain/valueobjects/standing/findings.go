@@ -21,3 +21,13 @@ func (findings Findings) retainingOnly(current Findings) Findings {
 	}
 	return Findings{fingerprints: intersection(findings.fingerprints, current.fingerprints), known: true}
 }
+
+func (findings Findings) joinedTo(previous Findings) Findings {
+	if !findings.known {
+		return previous
+	}
+	if !previous.known {
+		return findings
+	}
+	return Findings{fingerprints: sortedUnique(append(copyStrings(findings.fingerprints), previous.fingerprints...)), known: true}
+}

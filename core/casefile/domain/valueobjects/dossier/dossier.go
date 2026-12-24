@@ -87,7 +87,11 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	return standing.New(d.observedFindings(), violations, observed), nil
+	seen := standing.New(d.observedFindings(), violations, observed)
+	if len(d.ToolFailures()) > 0 {
+		seen = seen.OfAnIncompleteAnalysis()
+	}
+	return seen, nil
 }
 
 func (d Dossier) observedFindings() standing.Findings {

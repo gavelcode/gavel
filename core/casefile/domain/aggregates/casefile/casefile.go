@@ -211,9 +211,6 @@ func (cf *CaseFile) comparedWith(held dossier.Dossier, reference standing.Standi
 	if circumstance.PartOfTheProject() {
 		doubts = append(doubts, comparison.OverPartOfTheProject())
 	}
-	if len(held.ToolFailures()) > 0 {
-		doubts = append(doubts, comparison.OfAnIncompleteAnalysis())
-	}
 	return comparison.Between(reference, observed, held.Findings(), doubts...), nil
 }
 

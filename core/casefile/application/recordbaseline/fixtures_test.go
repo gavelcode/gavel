@@ -118,6 +118,7 @@ type run struct {
 	outcome    string
 	fresh      bool
 	unjudged   bool
+	degraded   bool
 }
 
 func percent(value float64) *float64 { return &value }
@@ -148,6 +149,15 @@ func (world *world) judged(t *testing.T, spec run) string {
 	addViolationValues(t, &caseFile, spec.between)
 	addCoverage(t, &caseFile, spec.coverage)
 	circumstance := circumstances.New()
+	if spec.degraded {
+		failed, err := toolexecution.NewDegradedFailure("linter", "analysed part")
+		require.NoError(t, err)
+		content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
+		require.NoError(t, err)
+		collected, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "linter"), content, spec.startedAt)
+		require.NoError(t, err)
+		require.NoError(t, caseFile.AddEvidence(collected, spec.startedAt))
+	}
 	switch spec.outcome {
 	case fails:
 		circumstance = circumstance.WithTests(casefilevo.TestsFailed)

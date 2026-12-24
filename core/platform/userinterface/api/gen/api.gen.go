@@ -580,10 +580,11 @@ type IngestArchitecture struct {
 }
 
 type IngestCoverage struct {
-	ByFile       *[]IngestFileCoverage  `json:"by_file,omitempty"`
-	ByLanguage   *[]IngestLanguageStats `json:"by_language,omitempty"`
-	CoveredLines int32                  `json:"covered_lines"`
-	TotalLines   int32                  `json:"total_lines"`
+	ByFile        *[]IngestFileCoverage  `json:"by_file,omitempty"`
+	ByLanguage    *[]IngestLanguageStats `json:"by_language,omitempty"`
+	CoveredLines  int32                  `json:"covered_lines"`
+	TotalLines    int32                  `json:"total_lines"`
+	UntestedFiles *[]string              `json:"untested_files,omitempty"`
 }
 
 type IngestDependency struct {

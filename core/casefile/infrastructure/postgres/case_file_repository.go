@@ -282,11 +282,15 @@ func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx,
 }
 
 func (r *Repository) saveCoverage(ctx context.Context, transaction *database.Tx, evidenceID uuid.UUID, covContent coverage.Content) error {
-	_, err := transaction.ExecContext(ctx, `
-		INSERT INTO coverage_data (evidence_id, total_lines, covered_lines)
-		VALUES (?, ?, ?)
+	untested, err := fileListColumn(covContent.UntestedFiles())
+	if err != nil {
+		return err
+	}
+	_, err = transaction.ExecContext(ctx, `
+		INSERT INTO coverage_data (evidence_id, total_lines, covered_lines, untested_files)
+		VALUES (?, ?, ?, ?)
 		ON CONFLICT(evidence_id) DO NOTHING
-	`, evidenceID, covContent.TotalLines(), covContent.CoveredLines())
+	`, evidenceID, covContent.TotalLines(), covContent.CoveredLines(), untested)
 	if err != nil {
 		return err
 	}
@@ -307,7 +311,7 @@ func (r *Repository) saveCoverage(ctx context.Context, transaction *database.Tx,
 }
 
 func (r *Repository) saveNewCodeCoverage(ctx context.Context, transaction *database.Tx, evidenceID uuid.UUID, ncc coverage.PatchContent) error {
-	unmeasured, err := unmeasuredFilesColumn(ncc.UnmeasuredFiles())
+	unmeasured, err := fileListColumn(ncc.UnmeasuredFiles())
 	if err != nil {
 		return err
 	}
@@ -628,13 +632,18 @@ func (r reading) loadFindingsContent(ctx context.Context, evidenceID uuid.UUID, 
 
 func (r reading) loadCoverageContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
 	var totalLines, coveredLines int
+	var untestedColumn *string
 	err := r.transaction.QueryRowContext(ctx, `
-		SELECT total_lines, covered_lines FROM coverage_data WHERE evidence_id = ?
-	`, evidenceID).Scan(&totalLines, &coveredLines)
+		SELECT total_lines, covered_lines, untested_files FROM coverage_data WHERE evidence_id = ?
+	`, evidenceID).Scan(&totalLines, &coveredLines, &untestedColumn)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
+		return nil, err
+	}
+	untested, err := fileListFrom(untestedColumn)
+	if err != nil {
 		return nil, err
 	}
 
@@ -669,7 +678,11 @@ func (r reading) loadCoverageContent(ctx context.Context, evidenceID uuid.UUID) 
 		return nil, err
 	}
 
-	return coverage.NewContent(totalLines, coveredLines, byLanguage)
+	content, err := coverage.NewContent(totalLines, coveredLines, byLanguage, coverage.Untested(untested...))
+	if err != nil {
+		return nil, fmt.Errorf("coverage content: %w", err)
+	}
+	return content, nil
 }
 
 func (r reading) loadNewCodeCoverageContent(ctx context.Context, evidenceID uuid.UUID) (evidence.Content, error) {
@@ -684,7 +697,7 @@ func (r reading) loadNewCodeCoverageContent(ctx context.Context, evidenceID uuid
 		}
 		return nil, fmt.Errorf("load new code coverage: %w", err)
 	}
-	files, err := unmeasuredFilesFrom(unmeasured)
+	files, err := fileListFrom(unmeasured)
 	if err != nil {
 		return nil, err
 	}

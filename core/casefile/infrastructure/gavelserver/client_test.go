@@ -390,6 +390,35 @@ func TestEvidenceToWire_ArchitectureEvidence(t *testing.T) {
 	assert.Equal(t, "domain/a", wire.Architecture.Violations[0].SourcePkg)
 }
 
+func TestEvidenceToWire_CoverageCarriesTheFilesWithoutAnyTest(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "bazel",
+		CollectedAt: time.Now().UTC(),
+		Coverage:    &evidencedto.Coverage{TotalLines: 10, CoveredLines: 5, UntestedFiles: []string{"cmd/main.go", "b.go"}},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.Coverage)
+	require.NotNil(t, wire.Coverage.UntestedFiles)
+	assert.Equal(t, []string{"cmd/main.go", "b.go"}, *wire.Coverage.UntestedFiles)
+}
+
+func TestEvidenceToWire_CoverageWithEveryFileTestedOmitsTheFileList(t *testing.T) {
+	input := evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "bazel",
+		CollectedAt: time.Now().UTC(),
+		Coverage:    &evidencedto.Coverage{TotalLines: 10, CoveredLines: 5},
+	}
+
+	wire := gavelserver.EvidenceToWire(input)
+
+	require.NotNil(t, wire.Coverage)
+	assert.Nil(t, wire.Coverage.UntestedFiles)
+}
+
 func TestEvidenceToWire_NewCodeCoverage(t *testing.T) {
 	input := evidencedto.Evidence{
 		Subtype:     "coverage",

@@ -217,6 +217,45 @@ func TestCaseFileRepoSaveWithNewCodeCoverageEvidence(t *testing.T) {
 	assert.Equal(t, 50, ncc.CoverableLines())
 }
 
+func TestCaseFileRepoKeepsTheFilesThatNoTestRuns(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	content, err := coverage.NewContent(40, 10, nil, coverage.Untested("cmd/main.go", "b.go"))
+	require.NoError(t, err)
+	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "bazel", content, time.Now().UTC())
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+
+	require.NoError(t, err)
+	loaded, ok := found.Evidences()[0].Content().(coverage.Content)
+	require.True(t, ok)
+	assert.Equal(t, []string{"b.go", "cmd/main.go"}, loaded.UntestedFiles())
+	assert.Equal(t, 40, loaded.TotalLines())
+}
+
+func TestCaseFileRepoLoadsCoverageStoredWithoutAFileList(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	repo := casefilepostgres.NewRepository(db)
+	ctx := context.Background()
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	require.NoError(t, caseFile.AddEvidence(newCoverageEvidence(t), time.Now().UTC()))
+	require.NoError(t, repo.Save(ctx, caseFile))
+
+	found, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
+
+	require.NoError(t, err)
+	loaded, ok := found.Evidences()[0].Content().(coverage.Content)
+	require.True(t, ok)
+	assert.Empty(t, loaded.UntestedFiles())
+}
+
 func TestCaseFileRepoKeepsTheFilesThatNewCodeCoverageDidNotMeasure(t *testing.T) {
 	db := setupDB(t)
 	project := insertTestProject(t, db)

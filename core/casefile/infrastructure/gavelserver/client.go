@@ -354,6 +354,10 @@ func EvidenceToWire(input evidencedto.Evidence) gavelapi.IngestEvidenceRequest {
 			}
 			cov.ByFile = &byFile
 		}
+		if len(input.Coverage.UntestedFiles) > 0 {
+			files := append([]string(nil), input.Coverage.UntestedFiles...)
+			cov.UntestedFiles = &files
+		}
 		out.Coverage = &cov
 	}
 	if input.NewCodeCoverage != nil {

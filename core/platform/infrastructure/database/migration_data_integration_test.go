@@ -26,25 +26,29 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-const baselineMigrationDatabase = "test_baseline_migration"
+const (
+	baselineMigrationDatabase = "test_baseline_migration"
+	coverageMigrationDatabase = "test_coverage_migration"
+)
 
-func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
+func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
+	t.Helper()
 	ctx := context.Background()
 	dsn := testkit.TestDSN(t)
 
 	admin, err := database.Open(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, admin.Close()) })
-	_, err = admin.DB.ExecContext(ctx, "DROP DATABASE IF EXISTS "+baselineMigrationDatabase)
+	_, err = admin.DB.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
 	require.NoError(t, err)
-	_, err = admin.DB.ExecContext(ctx, "CREATE DATABASE "+baselineMigrationDatabase)
+	_, err = admin.DB.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, dropErr := admin.DB.ExecContext(context.Background(), "DROP DATABASE "+baselineMigrationDatabase)
+		_, dropErr := admin.DB.ExecContext(context.Background(), "DROP DATABASE "+name)
 		require.NoError(t, dropErr)
 	})
 
-	migrated, err := database.Open(ctx, strings.Replace(dsn, "/gaveltest?", "/"+baselineMigrationDatabase+"?", 1))
+	migrated, err := database.Open(ctx, strings.Replace(dsn, "/gaveltest?", "/"+name+"?", 1))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, migrated.Close()) })
 
@@ -52,8 +56,42 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	require.NoError(t, err)
 	provider, err := goose.NewProvider(goose.DialectPostgres, migrated.DB, files)
 	require.NoError(t, err)
+	return migrated, provider
+}
 
-	_, err = provider.UpTo(ctx, 6)
+func TestCoverageOfBaselinesFromBeforeUntestedFilesCountedIsClearedAndTheRestKept(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, coverageMigrationDatabase)
+	_, err := provider.UpTo(ctx, 15)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("cccccccc-0000-0000-0000-000000000001")
+	projectID := uuid.MustParse("cccccccc-0000-0000-0000-0000000000c1")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "c")
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file)
+		 VALUES ($1, 'main', $2, '["fp-1"]', '["arch-1"]', 93.1, '[{"file_path":"a.go","covered":[1],"uncovered":[2]}]')`, projectID, tenantID)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 16)
+	require.NoError(t, err)
+
+	var fingerprints, archIDs string
+	var percent sql.NullFloat64
+	var byFile sql.NullString
+	require.NoError(t, migrated.DB.QueryRowContext(ctx,
+		`SELECT fingerprints::text, arch_ids::text, coverage_percent, coverage_by_file::text FROM project_baselines WHERE project_id = $1`, projectID).
+		Scan(&fingerprints, &archIDs, &percent, &byFile))
+	assert.False(t, percent.Valid)
+	assert.False(t, byFile.Valid)
+	assert.JSONEq(t, `["fp-1"]`, fingerprints)
+	assert.JSONEq(t, `["arch-1"]`, archIDs)
+}
+
+func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, baselineMigrationDatabase)
+
+	_, err := provider.UpTo(ctx, 6)
 	require.NoError(t, err)
 
 	tenantA := uuid.MustParse("aaaaaaaa-0000-0000-0000-000000000001")
@@ -109,7 +147,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
-	_, err = provider.Up(ctx)
+	_, err = provider.UpTo(ctx, 15)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewBaselineRepository(migrated)

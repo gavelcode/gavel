@@ -863,6 +863,7 @@ export interface components {
             covered_lines: number;
             by_language?: components["schemas"]["IngestLanguageStats"][];
             by_file?: components["schemas"]["IngestFileCoverage"][] | null;
+            untested_files?: string[];
         };
         IngestLanguageStats: {
             language: string;

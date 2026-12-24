@@ -589,6 +589,63 @@ func TestIngestCaseFileEvidence_CoverageWithByFileAndByLanguage(t *testing.T) {
 	assert.True(t, ok, "expected 201 response, got %T", resp)
 }
 
+func TestIngestCaseFileEvidence_CoverageKeepsTheFilesWithoutAnyTest(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	untested := []string{"cmd/main.go", "cmd/serve.go"}
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.Coverage,
+			Source:      "bazel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5, UntestedFiles: &untested},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	content, ok := stored.Evidences()[0].Content().(coverage.Content)
+	require.True(t, ok)
+	assert.Equal(t, untested, content.UntestedFiles())
+}
+
+func TestIngestCaseFileEvidence_CoverageFromAnOlderClientHasNoUntestedFiles(t *testing.T) {
+	handler, cfRepo, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype:     gen.Coverage,
+			Source:      "bazel",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Coverage:    &gen.IngestCoverage{TotalLines: 10, CoveredLines: 5},
+		},
+	})
+
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	caseFileID, err := casefilevo.ParseCaseFileID(cfID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), tenantID, caseFileID)
+	require.NoError(t, err)
+	content, ok := stored.Evidences()[0].Content().(coverage.Content)
+	require.True(t, ok)
+	assert.Empty(t, content.UntestedFiles())
+}
+
 func TestIngestCaseFileEvidence_ArchitectureViolations(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)

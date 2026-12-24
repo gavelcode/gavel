@@ -134,7 +134,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
+	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,

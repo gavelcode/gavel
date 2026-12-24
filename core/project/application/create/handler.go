@@ -24,38 +24,9 @@ func NewHandler(projects repositories.ProjectRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
+	project, err := born(cmd)
 	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-
-	key, err := valueobjects.NewKey(cmd.Key())
-	if err != nil {
-		return Result{}, fmt.Errorf("new project: %w", err)
-	}
-	name, err := valueobjects.NewName(cmd.Name())
-	if err != nil {
-		return Result{}, fmt.Errorf("new project: %w", err)
-	}
-	targetPattern := valueobjects.WholeRepository()
-	if requested := cmd.TargetPattern(); requested != "" {
-		targetPattern, err = valueobjects.NewTargetPattern(requested)
-		if err != nil {
-			return Result{}, fmt.Errorf("new project: %w", err)
-		}
-	}
-
-	var opts []aggregates.Option
-	if requested := cmd.DefaultBranch(); requested != "" {
-		branch, err := valueobjects.NewBranch(requested)
-		if err != nil {
-			return Result{}, fmt.Errorf("new project: %w", err)
-		}
-		opts = append(opts, aggregates.FollowingBranch(branch))
-	}
-	project, err := aggregates.NewProject(tenantID, key, name, targetPattern, time.Now().UTC(), opts...)
-	if err != nil {
-		return Result{}, fmt.Errorf("new project: %w", err)
+		return Result{}, err
 	}
 
 	events := project.Events()
@@ -69,4 +40,49 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		ProjectID: project.ID().String(),
 		Events:    event.EventsFromDomain(events),
 	}, nil
+}
+
+func born(cmd Command) (aggregates.Project, error) {
+	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("tenant id: %w", err)
+	}
+
+	key, err := valueobjects.NewKey(cmd.Key())
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+	}
+	name, err := valueobjects.NewName(cmd.Name())
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+	}
+	targetPattern := valueobjects.WholeRepository()
+	if requested := cmd.TargetPattern(); requested != "" {
+		targetPattern, err = valueobjects.NewTargetPattern(requested)
+		if err != nil {
+			return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+		}
+	}
+
+	var opts []aggregates.Option
+	if requested := cmd.DefaultBranch(); requested != "" {
+		branch, err := valueobjects.NewBranch(requested)
+		if err != nil {
+			return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+		}
+		opts = append(opts, aggregates.FollowingBranch(branch))
+	}
+	now := time.Now().UTC()
+	project, err := aggregates.NewProject(tenantID, key, name, targetPattern, now, opts...)
+	if err != nil {
+		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
+	}
+
+	if languages := cmd.Languages(); len(languages) > 0 {
+		if _, err := project.AdoptLanguages(languages, now); err != nil {
+			return aggregates.Project{}, fmt.Errorf("adopt languages: %w", err)
+		}
+	}
+	project.EnforceGate(cmd.Gate(), now)
+	return project, nil
 }

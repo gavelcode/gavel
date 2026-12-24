@@ -27,8 +27,6 @@ func (p Path) ContentType() string {
 	switch strings.ToLower(filepath.Ext(p.value)) {
 	case ".json":
 		return "application/json; charset=utf-8"
-	case ".html", ".htm":
-		return "text/html; charset=utf-8"
 	default:
 		return "text/plain; charset=utf-8"
 	}

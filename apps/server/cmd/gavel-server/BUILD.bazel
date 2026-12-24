@@ -72,6 +72,7 @@ go_library(
         "//core/iam/userinterface/api",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/sourceblob",
+        "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/platform/userinterface/api/ops",
         "//core/pleading/application/file",

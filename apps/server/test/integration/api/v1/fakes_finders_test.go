@@ -334,14 +334,20 @@ func (r *pleadingMemRepo) FindByID(_ context.Context, _ tenant.TenantID, id valu
 
 type blobStore struct {
 	byKey map[string][]byte
+	types map[string]string
 }
 
 func newBlobStore() *blobStore {
-	return &blobStore{byKey: make(map[string][]byte)}
+	return &blobStore{byKey: make(map[string][]byte), types: make(map[string]string)}
 }
 
 func (b *blobStore) put(projectID, commit, path string, content []byte) {
 	b.byKey[projectID+":"+commit+":"+path] = content
+}
+
+func (b *blobStore) putTyped(projectID, commit, path string, content []byte, contentType string) {
+	b.put(projectID, commit, path, content)
+	b.types[projectID+":"+commit+":"+path] = contentType
 }
 
 func (b *blobStore) Save(_ context.Context, projectID, commit, path string, content []byte, _ string) error {
@@ -357,7 +363,7 @@ func (b *blobStore) Fetch(_ context.Context, projectID, commit, path string) ([]
 	if !ok {
 		return nil, "", fmt.Errorf("%w: %s@%s/%s", failure.New("blob not found", failure.NotFound), projectID, commit, path)
 	}
-	return content, "", nil
+	return content, b.types[projectID+":"+commit+":"+path], nil
 }
 
 type keyIndexedProjects struct {

@@ -73,6 +73,10 @@
 
 ### Server
 
+- **Fixed: the source of a repository is always served as text.**
+  `GET /projects/{key}/source` answers `application/json` for `.json` files
+  and `text/plain` for the rest, also for files stored before. Every answer
+  of the server carries `X-Content-Type-Options: nosniff`.
 - **Fixed: `POST /projects` with a blank `default_branch` is refused** with
   `400` instead of ignored. Leave the field out to get the default.
 - **Fixed: `GET /me/tokens` answers pages.** It ignored `limit` and `cursor`

@@ -131,16 +131,25 @@ func TestNewQueryRefusesWhatCannotBeAsked(t *testing.T) {
 
 func TestExecuteWithoutCaseFileReturnsTheBlobAndNothingElse(t *testing.T) {
 	world := newRig()
-	world.blobs.contentType = "text/x-go"
 
 	view, err := world.handler().Execute(context.Background(), query(t, ""))
 
 	require.NoError(t, err)
 	assert.Equal(t, []byte("package main\n"), view.Content)
-	assert.Equal(t, "text/x-go", view.ContentType)
+	assert.Equal(t, "text/plain; charset=utf-8", view.ContentType)
 	assert.False(t, view.WithContext)
 	assert.Equal(t, []string{"p-1", "abc123", "main.go"}, world.blobs.asked)
 	assert.Equal(t, "core", world.projects.got)
+}
+
+func TestExecuteNeverHandsOutTheStoredType(t *testing.T) {
+	world := newRig()
+	world.blobs.contentType = "text/html; charset=utf-8"
+
+	view, err := world.handler().Execute(context.Background(), query(t, ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, "text/plain; charset=utf-8", view.ContentType)
 }
 
 func TestExecuteFallsBackToTheContentTypeOfThePath(t *testing.T) {

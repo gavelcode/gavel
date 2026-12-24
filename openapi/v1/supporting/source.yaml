@@ -35,7 +35,9 @@ paths:
       responses:
         "200":
           description: |
-            Without `casefile`: raw file contents (any MIME type).
+            Without `casefile`: raw file contents, always as text: `application/json`
+            for `.json` files and `text/plain` for the rest, with
+            `X-Content-Type-Options: nosniff`.
             With `casefile`: JSON envelope with source, coverage, and findings.
           content:
             "*/*":

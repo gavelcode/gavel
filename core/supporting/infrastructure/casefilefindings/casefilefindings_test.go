@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/supporting/application/filefindings"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilefindings"
 )
@@ -37,7 +38,7 @@ func (f *fakeFinder) ListByFile(_ context.Context, tenantID tenant.TenantID, cas
 
 type fakeKeys struct{}
 
-func (fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []string) (map[string]string, error) {
+func (fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) (map[string]string, error) {
 	return map[string]string{}, nil
 }
 

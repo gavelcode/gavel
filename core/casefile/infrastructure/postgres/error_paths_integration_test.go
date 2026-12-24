@@ -375,7 +375,7 @@ func TestFindingFinderListReturnsErrorOnDataQueryFailure(t *testing.T) {
 			"ALTER TABLE findings RENAME COLUMN severity_corrupted TO severity")
 	})
 
-	filters := findinglist.Filters{ProjectID: project.ID().String()}
+	filters := findinglist.Filters{ProjectID: project.ID()}
 	_, _, err = finder.List(ctx, testTenantID, filters, 10, 0)
 	assert.Error(t, err)
 }

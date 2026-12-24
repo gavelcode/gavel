@@ -40,7 +40,7 @@ func TestKeysOfAsksTheProjectContextOnceForEveryId(t *testing.T) {
 	finder := &fakeFinder{keys: map[string]string{first: "core", second: "web"}}
 	resolver := projectkeys.New(getkeys.NewHandler(finder))
 
-	keys, err := resolver.KeysOf(context.Background(), testTenant, []string{first, second})
+	keys, err := resolver.KeysOf(context.Background(), testTenant, []valueobjects.ProjectID{valueobjects.NewProjectID(uuid.MustParse(first)), valueobjects.NewProjectID(uuid.MustParse(second))})
 
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{first: "core", second: "web"}, keys)
@@ -51,15 +51,7 @@ func TestKeysOfReportsAFailure(t *testing.T) {
 	boom := errors.New("down")
 	resolver := projectkeys.New(getkeys.NewHandler(&fakeFinder{err: boom}))
 
-	_, err := resolver.KeysOf(context.Background(), testTenant, []string{uuid.NewString()})
+	_, err := resolver.KeysOf(context.Background(), testTenant, []valueobjects.ProjectID{valueobjects.NewProjectID(uuid.New())})
 
 	require.ErrorIs(t, err, boom)
-}
-
-func TestKeysOfRejectsAnIdThatIsNotAUUID(t *testing.T) {
-	resolver := projectkeys.New(getkeys.NewHandler(&fakeFinder{}))
-
-	_, err := resolver.KeysOf(context.Background(), testTenant, []string{"nope"})
-
-	require.ErrorIs(t, err, getkeys.ErrInvalidQuery)
 }

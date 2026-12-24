@@ -9,6 +9,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ latestverdicts.Finder = (*LatestVerdictFinder)(nil)
@@ -58,7 +59,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 	pairs := make([]string, 0, len(commits))
 	for _, commit := range commits {
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ?)")
-		args = append(args, commit.ProjectID, commit.CommitSHA)
+		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA)
 	}
 	statement := fmt.Sprintf(latestCaseFilesOfCommits, strings.Join(pairs, " OR "))
 	if withRulings {
@@ -85,7 +86,11 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		if err := rows.Scan(&projectID, &commitSHA, &outcome, &subtype, &passed, &detail, &conditionsJSON); err != nil {
 			return nil, fmt.Errorf("scan latest verdict: %w", err)
 		}
-		key := latestverdicts.ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA}
+		parsed, err := projectvo.ParseProjectID(projectID)
+		if err != nil {
+			return nil, fmt.Errorf("read the project of a latest verdict: %w", err)
+		}
+		key := latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA}
 		verdict := verdicts[key]
 		verdict.Outcome = outcome.String
 		if subtype.Valid {

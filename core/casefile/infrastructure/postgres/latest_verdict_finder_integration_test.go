@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func saveJudged(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, codeQualityPassed bool) string {
@@ -35,7 +36,7 @@ func saveJudged(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha 
 }
 
 func commitOf(project projectagg.Project, sha string) latestverdicts.ProjectCommit {
-	return latestverdicts.ProjectCommit{ProjectID: project.ID().String(), CommitSHA: sha}
+	return latestverdicts.ProjectCommit{ProjectID: project.ID(), CommitSHA: sha}
 }
 
 func TestLatestVerdictFinderKeepsApartTheProjectsAnalysedOnTheSameCommit(t *testing.T) {
@@ -122,7 +123,7 @@ func TestLatestVerdictFinderOmitsACommitWithoutCaseFile(t *testing.T) {
 	saveJudged(t, testDB, project, "sha-1", analysisEpoch, true)
 
 	verdicts, err := finder.LatestVerdicts(context.Background(), testTenantID,
-		[]latestverdicts.ProjectCommit{commitOf(project, "sha-2"), {ProjectID: uuid.NewString(), CommitSHA: "sha-1"}}, false)
+		[]latestverdicts.ProjectCommit{commitOf(project, "sha-2"), {ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha-1"}}, false)
 
 	require.NoError(t, err)
 	assert.Empty(t, verdicts)
@@ -176,7 +177,7 @@ func TestLatestVerdictFinderReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.LatestVerdicts(ctx, testTenantID, []latestverdicts.ProjectCommit{{ProjectID: uuid.NewString(), CommitSHA: "sha"}}, true)
+	_, err := finder.LatestVerdicts(ctx, testTenantID, []latestverdicts.ProjectCommit{{ProjectID: projectvo.NewProjectID(uuid.New()), CommitSHA: "sha"}}, true)
 
 	assert.Error(t, err)
 }

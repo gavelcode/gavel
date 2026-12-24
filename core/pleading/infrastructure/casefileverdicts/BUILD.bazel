@@ -10,6 +10,7 @@ go_library(
         "//core/iam/domain/valueobjects/tenant",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
+        "//core/project/domain/valueobjects",
     ],
 )
 
@@ -43,6 +44,7 @@ go_test(
         "//core/pleading/infrastructure/gavelspaceprojects",
         "//core/pleading/infrastructure/postgres",
         "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
         "//core/project/infrastructure/postgres",
         "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",

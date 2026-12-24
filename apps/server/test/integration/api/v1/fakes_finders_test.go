@@ -150,7 +150,7 @@ func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, caseFileID
 	return d, nil
 }
 
-func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectUUID projectvo.ProjectID, _ []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectUUID projectvo.ProjectID, _ []projectvo.ProjectID, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	projectID := projectUUID.String()
 	s.limits.record(limit)
 	s.mu.Lock()
@@ -414,7 +414,7 @@ func (r *keyIndexedProjects) FindByKey(ctx context.Context, tenantID tenant.Tena
 
 type noGavelspaceProjects struct{}
 
-func (noGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]string, error) {
+func (noGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantID, string) ([]projectvo.ProjectID, error) {
 	return nil, nil
 }
 
@@ -426,7 +426,7 @@ func (noPleadingGavelspaceProjects) ProjectIDsOf(context.Context, tenant.TenantI
 
 type noProjectKeys struct{}
 
-func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []string) (map[string]string, error) {
+func (noProjectKeys) KeysOf(context.Context, tenant.TenantID, []projectvo.ProjectID) (map[string]string, error) {
 	return map[string]string{}, nil
 }
 

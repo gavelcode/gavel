@@ -109,7 +109,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 

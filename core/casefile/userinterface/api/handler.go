@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -106,7 +107,7 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
 
-	filters := findinglist.Filters{
+	criteria := findinglist.Criteria{
 		Tool:        httpx.Deref(req.Params.Tool),
 		Severity:    httpx.Deref(req.Params.Severity),
 		Status:      httpx.Deref(req.Params.Status),
@@ -115,17 +116,20 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 		Gavelspace:  httpx.Deref(req.Params.Gavelspace),
 	}
 	if req.Params.ProjectId != nil {
-		filters.ProjectID = req.Params.ProjectId.String()
+		criteria.ProjectID = req.Params.ProjectId.String()
 	}
 	if req.Params.CasefileId != nil {
-		filters.CaseFileID = req.Params.CasefileId.String()
+		criteria.CaseFileID = req.Params.CasefileId.String()
 	}
 
-	q, err := findinglist.NewQuery(principal.TenantID, filters, limit, offset)
+	query, err := findinglist.NewQuery(principal.TenantID, criteria, limit, offset)
+	if errors.Is(err, findinglist.ErrInvalidQuery) {
+		return gen.ListFindings400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.deps.ListFindings.Execute(ctx, q)
+	res, err := h.deps.ListFindings.Execute(ctx, query)
 	if err != nil {
 		return nil, err
 	}

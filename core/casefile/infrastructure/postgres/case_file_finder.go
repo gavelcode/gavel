@@ -30,7 +30,7 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 	return &CaseFileFinder{db: db}
 }
 
-func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	where, args := buildCaseFileFilter(tenantID, projectID, inProjects)
 
 	var total int
@@ -68,13 +68,13 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, rows.Err()
 }
 
-func buildCaseFileFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []string) (where string, args []any) {
+func buildCaseFileFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID) (where string, args []any) {
 	conditions := []string{"c.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
 	if len(inProjects) > 0 {
 		conditions = append(conditions, "c.project_id IN ("+placeholders(len(inProjects))+")")
 		for _, id := range inProjects {
-			args = append(args, id)
+			args = append(args, id.String())
 		}
 	}
 	if !projectID.IsZero() {

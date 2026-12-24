@@ -3,6 +3,8 @@ package list
 import (
 	"context"
 	"fmt"
+
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -22,7 +24,7 @@ func NewHandler(lister Finder, gavelspaces GavelspaceProjects) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
-	var inProjects []string
+	var inProjects []projectvo.ProjectID
 	if query.Gavelspace() != "" {
 		var err error
 		inProjects, err = h.gavelspaces.ProjectIDsOf(ctx, tenantID, query.Gavelspace())

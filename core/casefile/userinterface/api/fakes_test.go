@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
@@ -25,7 +27,7 @@ type fakeListFinder struct {
 	err   error
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return f.items, f.total, f.err
 }
 
@@ -120,12 +122,12 @@ func testFindingView() findinglist.FindingView {
 
 type fakeGavelspaceProjects struct{}
 
-func (fakeGavelspaceProjects) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]string, error) {
-	return []string{"11111111-1111-1111-1111-111111111111"}, nil
+func (fakeGavelspaceProjects) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]projectvo.ProjectID, error) {
+	return []projectvo.ProjectID{projectvo.NewProjectID(uuid.MustParse("11111111-1111-1111-1111-111111111111"))}, nil
 }
 
 type fakeProjectKeys struct{}
 
-func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []string) (map[string]string, error) {
+func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) (map[string]string, error) {
 	return map[string]string{}, nil
 }

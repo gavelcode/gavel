@@ -87,6 +87,7 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 	}
 	cmd, err := preparebaseline.NewCommand(tenantID, inputs)
 	if err != nil {
+		deps.log.WarnContext(ctx, "baseline preparation refused", "error", err)
 		return preparebaseline.Result{}
 	}
 

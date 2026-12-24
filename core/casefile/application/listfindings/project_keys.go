@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func NameProjects(ctx context.Context, keys ProjectKeys, tenantID tenant.TenantID, views []FindingView) ([]FindingView, error) {
@@ -12,7 +13,7 @@ func NameProjects(ctx context.Context, keys ProjectKeys, tenantID tenant.TenantI
 		return views, nil
 	}
 	seen := make(map[string]struct{}, len(views))
-	projectIDs := make([]string, 0, len(views))
+	projectIDs := make([]projectvo.ProjectID, 0, len(views))
 	for _, view := range views {
 		if view.ProjectID == "" {
 			continue
@@ -21,7 +22,11 @@ func NameProjects(ctx context.Context, keys ProjectKeys, tenantID tenant.TenantI
 			continue
 		}
 		seen[view.ProjectID] = struct{}{}
-		projectIDs = append(projectIDs, view.ProjectID)
+		projectID, err := projectvo.ParseProjectID(view.ProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("project of a finding: %w", err)
+		}
+		projectIDs = append(projectIDs, projectID)
 	}
 	if len(projectIDs) == 0 {
 		return views, nil

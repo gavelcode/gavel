@@ -10,6 +10,7 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -31,9 +32,9 @@ func New(verdicts *latestverdicts.Handler) *Resolver {
 }
 
 func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, commits []list.ProjectCommit) (map[list.ProjectCommit]list.GateResult, error) {
-	asked := make([]latestverdicts.ProjectCommit, 0, len(commits))
+	asked := make([]latestverdicts.AskedCommit, 0, len(commits))
 	for _, commit := range commits {
-		asked = append(asked, latestverdicts.ProjectCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA})
+		asked = append(asked, latestverdicts.AskedCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA})
 	}
 	result, err := r.latest(ctx, tenantID, asked, false)
 	if err != nil {
@@ -44,18 +45,21 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 		if verdict.Outcome == "" {
 			continue
 		}
-		gates[list.ProjectCommit{ProjectID: commit.ProjectID, CommitSHA: commit.CommitSHA}] = list.GateResult{Passed: verdict.Outcome == outcomePass}
+		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA}] = list.GateResult{Passed: verdict.Outcome == outcomePass}
 	}
 	return gates, nil
 }
 
 func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA string) (*get.GateResult, error) {
-	commit := latestverdicts.ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA}
-	result, err := r.latest(ctx, tenantID, []latestverdicts.ProjectCommit{commit}, true)
+	result, err := r.latest(ctx, tenantID, []latestverdicts.AskedCommit{{ProjectID: projectID, CommitSHA: commitSHA}}, true)
 	if err != nil {
 		return nil, err
 	}
-	verdict, found := result.Verdicts[commit]
+	parsed, err := projectvo.ParseProjectID(projectID)
+	if err != nil {
+		return nil, fmt.Errorf("project of the verdict: %w", err)
+	}
+	verdict, found := result.Verdicts[latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA}]
 	if !found || verdict.Outcome == "" {
 		return nil, nil
 	}
@@ -66,7 +70,7 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	return gate, nil
 }
 
-func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits []latestverdicts.ProjectCommit, withRulings bool) (latestverdicts.Result, error) {
+func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits []latestverdicts.AskedCommit, withRulings bool) (latestverdicts.Result, error) {
 	query, err := latestverdicts.NewQuery(tenantID.String(), commits, withRulings)
 	if err != nil {
 		return latestverdicts.Result{}, fmt.Errorf("latest verdicts query: %w", err)

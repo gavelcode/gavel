@@ -1,6 +1,11 @@
 package listfindings
 
-type Filters struct {
+import (
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+type Criteria struct {
 	ProjectID   string
 	CaseFileID  string
 	Tool        string
@@ -9,5 +14,16 @@ type Filters struct {
 	FilePath    string
 	Fingerprint string
 	Gavelspace  string
-	ProjectIDs  []string
+}
+
+type Filters struct {
+	ProjectID   projectvo.ProjectID
+	CaseFileID  casefilevo.CaseFileID
+	Tool        string
+	Severity    string
+	Status      string
+	FilePath    string
+	Fingerprint string
+	Gavelspace  string
+	ProjectIDs  []projectvo.ProjectID
 }

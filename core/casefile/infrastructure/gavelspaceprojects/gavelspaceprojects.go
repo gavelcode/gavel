@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var (
@@ -26,7 +27,7 @@ func New(projectIDs *getprojectids.Handler) *Resolver {
 	return &Resolver{projectIDs: projectIDs}
 }
 
-func (r *Resolver) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspace string) ([]string, error) {
+func (r *Resolver) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error) {
 	query, err := getprojectids.NewQuery(tenantID.String(), gavelspace)
 	if err != nil {
 		return nil, fmt.Errorf("gavelspace projects query: %w", err)
@@ -35,5 +36,13 @@ func (r *Resolver) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, g
 	if err != nil {
 		return nil, fmt.Errorf("project ids of gavelspace: %w", err)
 	}
-	return result.ProjectIDs, nil
+	ids := make([]projectvo.ProjectID, 0, len(result.ProjectIDs))
+	for _, raw := range result.ProjectIDs {
+		parsed, err := projectvo.ParseProjectID(raw)
+		if err != nil {
+			return nil, fmt.Errorf("project id %q of gavelspace %s: %w", raw, gavelspace, err)
+		}
+		ids = append(ids, parsed)
+	}
+	return ids, nil
 }

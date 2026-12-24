@@ -57,12 +57,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{Baselines: baselines}, nil
 }
 
-func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, input ProjectInput) ProjectBaseline {
-	projectID, err := projectvo.ParseProjectID(input.ID)
-	if err != nil {
-		h.log.WarnContext(ctx, "invalid project id for baseline", "project", input.Name, "error", err)
-		return ProjectBaseline{ProjectName: input.Name}
-	}
+func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, input Project) ProjectBaseline {
+	projectID := input.ID
 	branch, err := casefilevo.NewBranch(input.DefaultBranch)
 	if err != nil {
 		h.log.WarnContext(ctx, "invalid default branch for baseline", "project", input.Name, "error", err)
@@ -86,7 +82,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 	return h.useLocal(ctx, tenantID, projectID, branch, input)
 }
 
-func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input ProjectInput, remote *RemoteBaseline) ProjectBaseline {
+func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project, remote *RemoteBaseline) ProjectBaseline {
 	published := standing.New(standing.KnownFindings(remote.Fingerprints), remote.archViolations(), standing.Unmeasured())
 	adopted, err := h.adopt(ctx, tenantID, projectID, branch, published)
 	if err != nil {
@@ -138,7 +134,7 @@ func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID
 	return own.Standing(), nil
 }
 
-func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input ProjectInput) ProjectBaseline {
+func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project) ProjectBaseline {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
 	if err != nil {
 		if errors.Is(err, baseline.ErrBaselineNotFound) {

@@ -16,10 +16,10 @@ type fakeCaseFileLister struct {
 	err        error
 	calls      int
 	projectID  projectvo.ProjectID
-	inProjects []string
+	inProjects []projectvo.ProjectID
 }
 
-func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, inProjects []string, _, _ int) ([]list.CaseFileSummary, int, error) {
+func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, _, _ int) ([]list.CaseFileSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -32,12 +32,12 @@ func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID,
 }
 
 type fakeGavelspaces struct {
-	ids   map[string][]string
+	ids   map[string][]projectvo.ProjectID
 	err   error
 	asked []string
 }
 
-func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]string, error) {
+func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error) {
 	f.asked = append(f.asked, gavelspace)
 	return f.ids[gavelspace], f.err
 }

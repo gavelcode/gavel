@@ -3388,6 +3388,20 @@ func (response ListFindings200JSONResponse) VisitListFindingsResponse(w http.Res
 	return err
 }
 
+type ListFindings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListFindings400JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFindings401JSONResponse struct{ UnauthorizedJSONResponse }
 
 func (response ListFindings401JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {

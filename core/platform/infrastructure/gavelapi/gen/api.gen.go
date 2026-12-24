@@ -4048,6 +4048,7 @@ type ListFindingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *FindingList
+	JSON400      *BadRequest
 	JSON401      *Unauthorized
 }
 
@@ -5708,6 +5709,13 @@ func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized

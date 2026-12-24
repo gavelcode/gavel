@@ -227,6 +227,20 @@ func TestListFindings_ReturnsItems(t *testing.T) {
 	assert.Equal(t, "core", jsonResp.Items[0].ProjectKey)
 }
 
+func TestListFindings_AnIdThatIsNotOneAnswers400(t *testing.T) {
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+	nothing := httpx.ParseUUIDOrZero("00000000-0000-0000-0000-000000000000")
+
+	resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{
+		Params: gen.ListFindingsParams{ProjectId: &nothing},
+	})
+
+	require.NoError(t, err)
+	bad, ok := resp.(gen.ListFindings400JSONResponse)
+	require.True(t, ok, "expected 400 response, got %T", resp)
+	assert.Contains(t, bad.Title, "project id")
+}
+
 func TestListFindings_EmptyResults(t *testing.T) {
 	handler := newQueryHandler(
 		&fakeListFinder{},

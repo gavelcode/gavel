@@ -6,6 +6,7 @@ import (
 
 	list "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type fakeFindingLister struct {
@@ -29,12 +30,12 @@ func (f *fakeFindingLister) List(_ context.Context, _ tenant.TenantID, filters l
 }
 
 type fakeGavelspaces struct {
-	ids   map[string][]string
+	ids   map[string][]projectvo.ProjectID
 	err   error
 	asked []string
 }
 
-func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]string, error) {
+func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gavelspace string) ([]projectvo.ProjectID, error) {
 	f.asked = append(f.asked, gavelspace)
 	return f.ids[gavelspace], f.err
 }
@@ -42,10 +43,10 @@ func (f *fakeGavelspaces) ProjectIDsOf(_ context.Context, _ tenant.TenantID, gav
 type fakeKeys struct {
 	keys  map[string]string
 	err   error
-	calls [][]string
+	calls [][]projectvo.ProjectID
 }
 
-func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]string, error) {
+func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
 	f.calls = append(f.calls, projectIDs)
 	return f.keys, f.err
 }

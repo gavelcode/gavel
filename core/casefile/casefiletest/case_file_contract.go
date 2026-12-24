@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -263,5 +264,65 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.True(t, Stored(t, subject, otherCommit))
 		assert.True(t, Stored(t, subject, otherBranch))
 		assert.True(t, Stored(t, subject, otherProject))
+	})
+
+	t.Run("a run that never finished and was opened before the moment is deleted", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		abandoned := RunWithFindings(t, subject, project, "abc", "fp-1")
+
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+
+		assert.False(t, Stored(t, subject, abandoned))
+	})
+
+	t.Run("a run that never finished and was opened after the moment is kept", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		recent := OpenRun(t, subject, project, "abc", "main", Epoch)
+
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(-time.Hour)))
+
+		assert.True(t, Stored(t, subject, recent))
+	})
+
+	t.Run("a judged run is kept whatever its age", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		judged := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(casefileagg.AbandonedAfter)))
+
+		assert.True(t, Stored(t, subject, judged))
+	})
+
+	t.Run("deleting the abandoned runs of a project leaves the runs of other projects", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		other := OpenRun(t, subject, subject.NewProjectID(), "abc", "main", Epoch)
+		abandoned := OpenRun(t, subject, project, "abc", "main", Epoch)
+
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+
+		assert.False(t, Stored(t, subject, abandoned))
+		assert.True(t, Stored(t, subject, other))
+	})
+
+	t.Run("deleting the abandoned runs for another tenant leaves the runs of this one", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		run := OpenRun(t, subject, project, "abc", "main", Epoch)
+
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), tenant.NewTenantID(uuid.New()), project, time.Now().Add(time.Hour)))
+
+		assert.True(t, Stored(t, subject, run))
+	})
+
+	t.Run("deleting the abandoned runs of a project without any is not an error", func(t *testing.T) {
+		subject := newSubject(t)
+
+		err := subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, subject.NewProjectID(), time.Now().Add(time.Hour))
+
+		require.NoError(t, err)
 	})
 }

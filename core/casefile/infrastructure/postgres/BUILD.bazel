@@ -53,6 +53,7 @@ go_library(
 go_test(
     name = "postgres_test",
     srcs = [
+        "abandoned_runs_integration_test.go",
         "baseline_repository_integration_test.go",
         "case_file_repository_integration_test.go",
         "cross_context_integration_test.go",
@@ -71,6 +72,7 @@ go_test(
     ],
     deps = [
         ":postgres",
+        "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",

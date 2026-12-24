@@ -3,6 +3,8 @@ package createcasefile
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"time"
 
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
@@ -15,16 +17,27 @@ import (
 type Handler struct {
 	caseFiles casefilerepo.CaseFileRepository
 	policies  services.JudgingPolicies
+	log       *slog.Logger
 }
 
-func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies) *Handler {
+type HandlerOption func(*Handler)
+
+func WithLogger(log *slog.Logger) HandlerOption {
+	return func(h *Handler) { h.log = log }
+}
+
+func NewHandler(caseFiles casefilerepo.CaseFileRepository, policies services.JudgingPolicies, opts ...HandlerOption) *Handler {
 	if caseFiles == nil {
 		panic("createcasefile: caseFiles repository must not be nil")
 	}
 	if policies == nil {
 		panic("createcasefile: judging policies must not be nil")
 	}
-	return &Handler{caseFiles: caseFiles, policies: policies}
+	handler := &Handler{caseFiles: caseFiles, policies: policies, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, opt := range opts {
+		opt(handler)
+	}
+	return handler
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -48,7 +61,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Absolute() {
 		opened = append(opened, casefileagg.Absolute())
 	}
-	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, commitSHA, branch, cmd.StartedAt(), time.Now().UTC(), opened...)
+	now := time.Now().UTC()
+	caseFile, err := casefileagg.NewCaseFile(tenantID, projectID, commitSHA, branch, cmd.StartedAt(), now, opened...)
 	if err != nil {
 		return Result{}, fmt.Errorf("new case file: %w", err)
 	}
@@ -58,6 +72,11 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	if err := h.caseFiles.Save(ctx, caseFile); err != nil {
 		return Result{}, fmt.Errorf("save case file: %w", err)
+	}
+
+	if err := h.caseFiles.DeleteAbandonedRuns(ctx, tenantID, projectID, caseFile.AbandonmentCutoff(now)); err != nil {
+		h.log.WarnContext(ctx, "could not delete the abandoned runs of the project",
+			"project_id", projectID.String(), "error", err)
 	}
 
 	return Result{

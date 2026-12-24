@@ -331,7 +331,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 
 	baselineRepo := casefilepostgres.NewBaselineRepository(dbConn)
 	judgingPolicies := projectpolicy.NewTranslator(getpolicy.NewHandler(coreProjectRepo))
-	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies)
+	createCFH := createcasefile.NewHandler(caseFileRepo, judgingPolicies, createcasefile.WithLogger(logger))
 	ingestEvH := ingestevidence.NewHandler(caseFileRepo, fileCoverageStore)
 	recordBaselineH := recordbaseline.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordbaseline.WithLogger(logger))
 	finalizeH := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineH, finalize.WithLogger(logger))

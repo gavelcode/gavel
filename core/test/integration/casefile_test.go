@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -308,6 +309,10 @@ func (r *fakeCaseFileRepo) Save(_ context.Context, cf casefileagg.CaseFile) erro
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.store[cf.ID().String()] = cf
+	return nil
+}
+
+func (r *fakeCaseFileRepo) DeleteAbandonedRuns(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ time.Time) error {
 	return nil
 }
 

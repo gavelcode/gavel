@@ -16,6 +16,7 @@ type Command struct {
 	targetPattern    string
 	targetPatternSet bool
 	defaultBranch    string
+	defaultBranchSet bool
 	languageNames    []string
 	languages        []language.Language
 	gateInput        *gateinput.Input
@@ -25,7 +26,10 @@ type Command struct {
 type Option func(*Command)
 
 func WithDefaultBranch(branch string) Option {
-	return func(c *Command) { c.defaultBranch = branch }
+	return func(c *Command) {
+		c.defaultBranch = branch
+		c.defaultBranchSet = true
+	}
 }
 
 func WithLanguages(names []string) Option {
@@ -59,6 +63,9 @@ func NewCommand(tenantID, key, name string, opts ...Option) (Command, error) {
 	}
 	if cmd.targetPatternSet && strings.TrimSpace(cmd.targetPattern) == "" {
 		return Command{}, fmt.Errorf("%w: targetPattern must not be empty", ErrInvalidCommand)
+	}
+	if cmd.defaultBranchSet && strings.TrimSpace(cmd.defaultBranch) == "" {
+		return Command{}, fmt.Errorf("%w: defaultBranch must not be empty", ErrInvalidCommand)
 	}
 	for i, name := range cmd.languageNames {
 		parsed, err := language.NewLanguage(name)

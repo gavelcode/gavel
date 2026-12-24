@@ -61,7 +61,7 @@ func TestNewCommandRejectsALanguageTheProjectCannotHold(t *testing.T) {
 	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithLanguages([]string{"go", "  "}))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, create.ErrInvalidCommand)
+	require.ErrorIs(t, err, create.ErrInvalidCommand)
 	assert.Contains(t, err.Error(), "languages[1]")
 }
 
@@ -73,7 +73,7 @@ func TestNewCommandRejectsAGateTheProjectCannotHold(t *testing.T) {
 	_, err := create.NewCommand(testTenant.String(), "backend", "Backend Service", create.WithGate(gate))
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, create.ErrInvalidCommand)
+	require.ErrorIs(t, err, create.ErrInvalidCommand)
 	assert.Contains(t, err.Error(), "quality gate")
 }
 

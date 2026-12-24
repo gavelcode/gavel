@@ -148,7 +148,19 @@ func (r *Repository) FindByID(ctx context.Context, tenantID tenant.TenantID, pro
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("target pattern: %w", err))
 	}
-	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, key, name, branch, pattern, languages, gatePolicy, version)
+	keyValue, err := valueobjects.NewKey(key)
+	if err != nil {
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("key: %w", err))
+	}
+	nameValue, err := valueobjects.NewName(name)
+	if err != nil {
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("name: %w", err))
+	}
+	branchValue, err := valueobjects.NewBranch(branch)
+	if err != nil {
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("default branch: %w", err))
+	}
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, version)
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}

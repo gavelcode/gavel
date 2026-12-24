@@ -98,8 +98,8 @@ func TestAdoptingTheServerBaselineDoesNotTouchTheFilesWhenTheBaselineIsNotUpdate
 	proj := mustSeedProject(t, fix.projRepo, "staged")
 	fix.writeOwn(t, "fp-local\n", "arch-local\n")
 
-	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name())
-	fix.run(t, proj.ID().String(), proj.Name(), "main", pipeline.Options{NoBaselineUpdate: true})
+	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
+	fix.run(t, proj.ID().String(), proj.Name().String(), "main", pipeline.Options{NoBaselineUpdate: true})
 
 	assert.Equal(t, "fp-local\n", fix.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))
@@ -110,8 +110,8 @@ func TestAPassingVerdictOnTheDefaultBranchUpdatesTheFilesAfterAdoptingTheServerB
 	proj := mustSeedProject(t, fix.projRepo, "staged")
 	fix.writeOwn(t, "fp-local\n", "arch-local\n")
 
-	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name())
-	fix.run(t, proj.ID().String(), proj.Name(), "main", pipeline.Options{})
+	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
+	fix.run(t, proj.ID().String(), proj.Name().String(), "main", pipeline.Options{})
 
 	assert.Equal(t, "fp-current\n", fix.read(t, "findings"))
 }
@@ -121,8 +121,8 @@ func TestAdoptingTheServerBaselineDoesNotTouchTheFilesOnAFeatureBranch(t *testin
 	proj := mustSeedProject(t, fix.projRepo, "staged")
 	fix.writeOwn(t, "fp-local\n", "arch-local\n")
 
-	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name())
-	fix.run(t, proj.ID().String(), proj.Name(), "feature", pipeline.Options{})
+	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
+	fix.run(t, proj.ID().String(), proj.Name().String(), "feature", pipeline.Options{})
 
 	assert.Equal(t, "fp-local\n", fix.read(t, "findings"))
 	assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))

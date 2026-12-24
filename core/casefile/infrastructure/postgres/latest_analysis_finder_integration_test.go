@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
@@ -47,10 +49,24 @@ func severityEvidence(t *testing.T, severities ...finding.Severity) evidence.Evi
 	return collected
 }
 
+func following(t *testing.T, branch string, ids ...projectvo.ProjectID) []latestanalyses.ProjectBranch {
+	t.Helper()
+	followed := make([]latestanalyses.ProjectBranch, 0, len(ids))
+	for _, id := range ids {
+		followed = append(followed, latestanalyses.NewProjectBranch(id, casefiletest.Branch(t, branch)))
+	}
+	return followed
+}
+
 func saveAnalysis(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha string, startedAt time.Time, judged bool, severities ...finding.Severity) string {
 	t.Helper()
+	return saveAnalysisOn(t, testDB, project, "main", sha, startedAt, judged, severities...)
+}
+
+func saveAnalysisOn(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, branch, sha string, startedAt time.Time, judged bool, severities ...finding.Severity) string {
+	t.Helper()
 	repo := casefilepostgres.NewRepository(testDB)
-	caseFile := newCaseFileAt(t, project.ID(), sha, "main", startedAt)
+	caseFile := newCaseFileAt(t, project.ID(), sha, branch, startedAt)
 	if len(severities) > 0 {
 		require.NoError(t, caseFile.AddEvidence(severityEvidence(t, severities...), time.Now().UTC()))
 	}
@@ -77,7 +93,7 @@ func TestLatestAnalysisFinderAnswersEveryProjectWithItsLatestCaseFile(t *testing
 	saveAnalysis(t, testDB, beta, "b-old", analysisEpoch.Add(2*time.Hour), true, finding.SeverityWarning)
 	saveAnalysis(t, testDB, beta, "b-new", analysisEpoch.Add(3*time.Hour), true, finding.SeverityNote, finding.SeverityNote)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{alpha.ID(), beta.ID(), gamma.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", alpha.ID(), beta.ID(), gamma.ID()))
 
 	require.NoError(t, err)
 	require.Len(t, analyses, 2, "a project without case files has no entry")
@@ -96,7 +112,7 @@ func TestLatestAnalysisFinderIgnoresANewerRunThatIsNotJudgedYet(t *testing.T) {
 	saveAnalysis(t, testDB, project, "judged", analysisEpoch, true, finding.SeverityError)
 	saveAnalysis(t, testDB, project, "pending", analysisEpoch.Add(time.Hour), false)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 
 	require.NoError(t, err)
 	analysis, found := analyses[project.ID().String()]
@@ -112,7 +128,7 @@ func TestLatestAnalysisFinderAnswersNothingForAProjectWithoutAJudgedRun(t *testi
 	project := insertProjectNamed(t, testDB, testTenantID, "open")
 	saveAnalysis(t, testDB, project, "pending", analysisEpoch, false)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 
 	require.NoError(t, err)
 	assert.NotContains(t, analyses, project.ID().String())
@@ -127,7 +143,7 @@ func TestLatestAnalysisFinderCountsAFindingReportedTwiceOnce(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "checkstyle", "fp-same"), time.Now().UTC()))
 	saveJudgedRun(t, testDB, caseFile)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 
 	require.NoError(t, err)
 	analysis := analyses[project.ID().String()]
@@ -150,14 +166,14 @@ func TestLatestAnalysisFinderBreaksATieOnStartedAtByCreationThenId(t *testing.T)
 	wantedFindings := map[string]int{first: 1, second: 2}[winner]
 
 	for range 3 {
-		analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+		analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 		require.NoError(t, err)
 		assert.Equal(t, wantedFindings, analyses[project.ID().String()].TotalFindings, "the lowest id wins a full tie, every time")
 	}
 
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET created_at = '2026-03-01T11:00:00Z' WHERE id = ?", second)
 	require.NoError(t, err)
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
 	assert.Equal(t, 2, analyses[project.ID().String()].TotalFindings, "the later created wins before the id is looked at")
 }
@@ -178,7 +194,7 @@ func TestLatestAnalysisFinderNeverAnswersForAnotherTenant(t *testing.T) {
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), otherCaseFile.ID().UUID())
 	require.NoError(t, err)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{mine.ID(), theirs.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", mine.ID(), theirs.ID()))
 
 	require.NoError(t, err)
 	assert.Contains(t, analyses, mine.ID().String())
@@ -198,7 +214,7 @@ func TestLatestAnalysisFinderIgnoresACaseFileOfTheProjectThatBelongsToAnotherTen
 	_, err = testDB.ExecContext(context.Background(), "UPDATE casefiles SET tenant_id = ? WHERE id = ?", otherTenant.UUID(), id)
 	require.NoError(t, err)
 
-	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, []projectvo.ProjectID{project.ID()})
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 
 	require.NoError(t, err)
 	assert.Empty(t, analyses)
@@ -220,7 +236,55 @@ func TestLatestAnalysisFinderReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := finder.LatestAnalyses(ctx, testTenantID, []projectvo.ProjectID{projectvo.NewProjectID(uuid.New())})
+	_, err := finder.LatestAnalyses(ctx, testTenantID, following(t, "main", projectvo.NewProjectID(uuid.New())))
 
 	assert.Error(t, err)
+}
+
+func TestLatestAnalysisFinderAnswersOnlyForTheBranchItWasAskedFor(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "branches")
+	saveAnalysisOn(t, testDB, project, "main", "on-main", analysisEpoch, true, finding.SeverityNote)
+	saveAnalysisOn(t, testDB, project, "feature/x", "on-pull-request", analysisEpoch.Add(time.Hour), true, finding.SeverityError, finding.SeverityError)
+
+	onMain, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
+	require.NoError(t, err)
+	onFeature, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "feature/x", project.ID()))
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, onMain[project.ID().String()].TotalFindings)
+	assert.Equal(t, 2, onFeature[project.ID().String()].TotalFindings)
+}
+
+func TestLatestAnalysisFinderAnswersNothingForABranchThatWasNeverAnalysed(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "other-branch")
+	saveAnalysisOn(t, testDB, project, "feature/x", "only-pull-request", analysisEpoch, true, finding.SeverityError)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
+
+	require.NoError(t, err)
+	assert.NotContains(t, analyses, project.ID().String())
+}
+
+func TestLatestAnalysisFinderFollowsADifferentBranchForEachProject(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewLatestAnalysisFinder(testDB)
+	alpha := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	beta := insertProjectNamed(t, testDB, testTenantID, "beta")
+	saveAnalysisOn(t, testDB, alpha, "main", "a-main", analysisEpoch, true, finding.SeverityNote)
+	saveAnalysisOn(t, testDB, alpha, "trunk", "a-trunk", analysisEpoch.Add(time.Hour), true, finding.SeverityError)
+	saveAnalysisOn(t, testDB, beta, "main", "b-main", analysisEpoch, true, finding.SeverityError)
+	saveAnalysisOn(t, testDB, beta, "trunk", "b-trunk", analysisEpoch.Add(time.Hour), true, finding.SeverityNote)
+	followed := append(following(t, "main", alpha.ID()), following(t, "trunk", beta.ID())...)
+
+	analyses, err := finder.LatestAnalyses(context.Background(), testTenantID, followed)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, analyses[alpha.ID().String()].TotalFindings)
+	assert.Equal(t, 1, analyses[beta.ID().String()].TotalFindings)
+	assert.Equal(t, map[string]int{"note": 1}, analyses[alpha.ID().String()].SeverityCounts)
+	assert.Equal(t, map[string]int{"note": 1}, analyses[beta.ID().String()].SeverityCounts)
 }

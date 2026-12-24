@@ -75,10 +75,10 @@ func TestRegisterBornsTheProjectThroughTheProjectContext(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "web-app", registered.Key)
 	born := stored(t, repository, registered.ID)
-	assert.Equal(t, "web-app", born.Key())
-	assert.Equal(t, "Web App", born.Name())
+	assert.Equal(t, "web-app", born.Key().String())
+	assert.Equal(t, "Web App", born.Name().String())
 	assert.Equal(t, "//web/...", born.Pattern().String())
-	assert.Equal(t, "develop", born.DefaultBranch())
+	assert.Equal(t, "develop", born.DefaultBranch().String())
 	require.Len(t, born.Languages(), 2)
 	assert.Equal(t, "go", born.Languages()[0].String())
 	require.Len(t, born.GatePolicy().Rules(), 2)
@@ -92,7 +92,7 @@ func TestRegisterWithoutDefaultBranchKeepsWhatTheProjectContextDecides(t *testin
 	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 
 	require.NoError(t, err)
-	assert.Equal(t, "main", stored(t, repository, registered.ID).DefaultBranch())
+	assert.Equal(t, "main", stored(t, repository, registered.ID).DefaultBranch().String())
 }
 
 func TestRegisterAndPreviewRefuseABlankDeclaredBranch(t *testing.T) {
@@ -209,7 +209,7 @@ func TestPreviewDoesNotSaveAnything(t *testing.T) {
 
 	registered, err := registry.Register(context.Background(), tenant.LocalTenantID, declare(t, "core", "//core/...", "", nil))
 	require.NoError(t, err)
-	assert.Equal(t, "core", stored(t, repository, registered.ID).Key())
+	assert.Equal(t, "core", stored(t, repository, registered.ID).Key().String())
 }
 
 func TestPreviewRefusesWhatTheProjectContextRefuses(t *testing.T) {

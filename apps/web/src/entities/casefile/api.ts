@@ -7,16 +7,17 @@ import { type CaseFileDTO, toCaseFile } from "./mappers";
 export interface CaseFileFilters extends ListOptions {
   projectId?: string;
   gavelspace?: string;
+  branch?: string;
 }
 
 export async function listCaseFiles(
   filters: CaseFileFilters = {},
 ): Promise<PaginatedResponse<CaseFile>> {
-  const { projectId, gavelspace, ...page } = filters;
+  const { projectId, gavelspace, branch, ...page } = filters;
   return listResource<CaseFileDTO, CaseFile>(
     {
       subpath: "/casefiles",
-      extraQuery: { project_id: projectId, gavelspace },
+      extraQuery: { project_id: projectId, gavelspace, branch },
     },
     toCaseFile,
     page,

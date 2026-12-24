@@ -60,7 +60,6 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -109,7 +108,9 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+type emptyCaseFileSummaries struct{}
+
+func (emptyCaseFileSummaries) List(context.Context, tenantvo.TenantID, casefilelist.Filters, int, int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 
@@ -140,9 +141,9 @@ func (finder *repoBackedProjectFinder) GetByKey(ctx context.Context, tenantID te
 	}
 	return &projectgetbykey.ProjectDetail{
 		ID:               project.ID().String(),
-		Key:              project.Key(),
-		Name:             project.Name(),
-		DefaultBranch:    project.DefaultBranch(),
+		Key:              project.Key().String(),
+		Name:             project.Name().String(),
+		DefaultBranch:    project.DefaultBranch().String(),
 		TargetPattern:    project.Pattern().String(),
 		QualityGateRules: rules,
 		CreatedAt:        testNow,
@@ -200,8 +201,8 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	cfCreateH := createcasefile.NewHandler(cfRepo, judgingPolicies(projRepo))
 	cfIngestH := ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{})
 	cfGetH := casefileget.NewHandler(cfFinder)
-	cfListH := casefilelist.NewHandler(cfFinder, noGavelspaceProjects{})
-	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{})
+	cfListH := casefilelist.NewHandler(emptyCaseFileSummaries{}, noGavelspaceProjects{})
+	findListH := findinglist.NewHandler(cfFinder, noGavelspaceProjects{}, noProjectKeys{}, everyProjectOnMain{})
 	baselineRepo := memcasefile.NewBaselineRepository()
 	cfFinalizeH := finalize.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo, recordbaseline.NewHandler(cfRepo, judgingPolicies(projRepo), baselineRepo))
 

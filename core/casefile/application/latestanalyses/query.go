@@ -4,16 +4,22 @@ import (
 	"fmt"
 	"strings"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-type Query struct {
-	tenantID   tenant.TenantID
-	projectIDs []projectvo.ProjectID
+type Request struct {
+	ProjectID string
+	Branch    string
 }
 
-func NewQuery(rawTenantID string, rawProjectIDs []string) (Query, error) {
+type Query struct {
+	tenantID tenant.TenantID
+	followed []ProjectBranch
+}
+
+func NewQuery(rawTenantID string, requests []Request) (Query, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
 	}
@@ -21,19 +27,23 @@ func NewQuery(rawTenantID string, rawProjectIDs []string) (Query, error) {
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	projectIDs := make([]projectvo.ProjectID, 0, len(rawProjectIDs))
-	for _, raw := range rawProjectIDs {
-		projectID, err := projectvo.ParseProjectID(raw)
+	followed := make([]ProjectBranch, 0, len(requests))
+	for _, request := range requests {
+		projectID, err := projectvo.ParseProjectID(request.ProjectID)
 		if err != nil {
 			return Query{}, fmt.Errorf("%w: project id: %w", ErrInvalidQuery, err)
 		}
-		projectIDs = append(projectIDs, projectID)
+		branch, err := casefilevo.NewBranch(request.Branch)
+		if err != nil {
+			return Query{}, fmt.Errorf("%w: branch of project %s: %w", ErrInvalidQuery, projectID, err)
+		}
+		followed = append(followed, NewProjectBranch(projectID, branch))
 	}
-	return Query{tenantID: tenantID, projectIDs: projectIDs}, nil
+	return Query{tenantID: tenantID, followed: followed}, nil
 }
 
 func (q Query) TenantID() tenant.TenantID { return q.tenantID }
 
-func (q Query) ProjectIDs() []projectvo.ProjectID {
-	return append([]projectvo.ProjectID(nil), q.projectIDs...)
+func (q Query) Followed() []ProjectBranch {
+	return append([]ProjectBranch(nil), q.followed...)
 }

@@ -32,10 +32,10 @@ func TestCoreProjectRepoSaveAndFindByID(t *testing.T) {
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
 	assert.Equal(t, project.ID(), found.ID())
-	assert.Equal(t, "backend", found.Key())
-	assert.Equal(t, "Backend Service", found.Name())
+	assert.Equal(t, "backend", found.Key().String())
+	assert.Equal(t, "Backend Service", found.Name().String())
 	assert.Equal(t, "//backend/...", found.Pattern().String())
-	assert.Equal(t, "main", found.DefaultBranch())
+	assert.Equal(t, "main", found.DefaultBranch().String())
 }
 
 func TestCoreProjectRepoFindByIDNotFound(t *testing.T) {
@@ -67,6 +67,42 @@ func TestCoreProjectRepoFindByIDOfAStoredProjectThatCannotBeBuiltIsAFaultOfTheDa
 	assert.Equal(t, failure.Internal, failure.Of(err))
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 	assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
+}
+
+func TestCoreProjectRepoFindByIDOfAStoredValueThatBreaksARuleIsAFaultOfTheData(t *testing.T) {
+	stored := []struct {
+		name   string
+		key    string
+		pname  string
+		branch string
+	}{
+		{name: "key", key: "Bad Key", pname: "Name", branch: "main"},
+		{name: "name", key: "good-key", pname: "   ", branch: "main"},
+		{name: "default branch", key: "good-key", pname: "Name", branch: "HEAD"},
+	}
+	for _, scenario := range stored {
+		t.Run(scenario.name, func(t *testing.T) {
+			testDB := setupDB(t)
+			repo := projectpostgres.NewRepository(testDB)
+			ctx := context.Background()
+			storedID := uuid.New()
+			_, err := testDB.ExecContext(ctx, `
+				INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
+				VALUES (?, ?, ?, '//...', ?, ?, 1)
+			`, storedID, scenario.key, scenario.pname, scenario.branch, testTenantID.UUID())
+			require.NoError(t, err)
+			projectID, err := valueobjects.ParseProjectID(storedID.String())
+			require.NoError(t, err)
+
+			_, err = repo.FindByID(ctx, testTenantID, projectID)
+
+			require.Error(t, err)
+			assert.Equal(t, failure.Internal, failure.Of(err))
+			require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+			assert.Contains(t, err.Error(), "stored project "+storedID.String()+" cannot be read: ")
+			assert.Contains(t, err.Error(), scenario.name)
+		})
+	}
 }
 
 func TestCoreProjectRepoFindByIDOfAStoredRuleThatIsNoLongerValidIsAFaultOfTheData(t *testing.T) {
@@ -182,10 +218,10 @@ func TestCoreProjectRepoReadsBackTheWholeAggregateItStored(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, project.ID().Equal(found.ID()))
 	assert.True(t, testTenantID.Equal(found.TenantID()))
-	assert.Equal(t, "whole", found.Key())
-	assert.Equal(t, "Whole", found.Name())
+	assert.Equal(t, "whole", found.Key().String())
+	assert.Equal(t, "Whole", found.Name().String())
 	assert.Equal(t, "//whole/...", found.Pattern().String())
-	assert.Equal(t, "trunk", found.DefaultBranch())
+	assert.Equal(t, "trunk", found.DefaultBranch().String())
 	assert.ElementsMatch(t, project.Languages(), found.Languages())
 	assert.True(t, gate.Equal(found.GatePolicy()))
 	assert.Equal(t, 1, found.Version())
@@ -210,8 +246,8 @@ func TestCoreProjectRepoSaveUpdatesExisting(t *testing.T) {
 
 	found, err := repo.FindByID(ctx, testTenantID, project.ID())
 	require.NoError(t, err)
-	assert.Equal(t, "Service V1", found.Name())
-	assert.Equal(t, "develop", found.DefaultBranch())
+	assert.Equal(t, "Service V1", found.Name().String())
+	assert.Equal(t, "develop", found.DefaultBranch().String())
 	assert.Equal(t, 2, found.Version())
 }
 

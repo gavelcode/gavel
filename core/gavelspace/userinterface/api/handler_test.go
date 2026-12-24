@@ -82,6 +82,7 @@ func TestGetGavelspace_ReturnsDetail(t *testing.T) {
 	assert.Equal(t, "core", jsonResp.Projects[0].Key)
 	assert.Equal(t, "Core", jsonResp.Projects[0].Name)
 	assert.Equal(t, "pass", jsonResp.Projects[0].LatestVerdict)
+	assert.Equal(t, "trunk", jsonResp.Projects[0].DefaultBranch)
 }
 
 func TestGetGavelspace_NotFoundReturns404(t *testing.T) {

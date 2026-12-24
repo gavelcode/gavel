@@ -43,8 +43,8 @@ export function ProjectDetailPage() {
   });
 
   const { data: trendData } = useQuery({
-    queryKey: ["casefiles-trend", { projectId: key }],
-    queryFn: () => casefileApi.listCaseFiles({ limit: 20, projectId: project!.id }),
+    queryKey: ["casefiles-trend", { projectId: key, branch: project?.defaultBranch }],
+    queryFn: () => casefileApi.listCaseFiles({ limit: 20, projectId: project!.id, branch: project!.defaultBranch }),
     enabled: !!project,
   });
 

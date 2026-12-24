@@ -26,4 +26,10 @@ type Filters struct {
 	Fingerprint string
 	Gavelspace  string
 	ProjectIDs  []projectvo.ProjectID
+	Followed    []ProjectBranch
+}
+
+type ProjectBranch struct {
+	ProjectID projectvo.ProjectID
+	Branch    casefilevo.Branch
 }

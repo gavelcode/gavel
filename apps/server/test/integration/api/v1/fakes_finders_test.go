@@ -150,8 +150,8 @@ func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, caseFileID
 	return d, nil
 }
 
-func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectUUID projectvo.ProjectID, _ []projectvo.ProjectID, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
-	projectID := projectUUID.String()
+func (s *casefileStore) listSummaries(filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	projectID := filters.ProjectID.String()
 	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -388,13 +388,13 @@ func (r *keyIndexedProjects) Save(ctx context.Context, project projectagg.Projec
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.idsByKey[project.Key()] = project.ID()
+	r.idsByKey[project.Key().String()] = project.ID()
 	return nil
 }
 
 type noAnalyses struct{}
 
-func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []string) (map[string]latestanalysis.Analysis, error) {
+func (noAnalyses) OfProjects(context.Context, tenant.TenantID, []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	return map[string]latestanalysis.Analysis{}, nil
 }
 
@@ -481,4 +481,20 @@ type noFileFindings struct{}
 
 func (noFileFindings) Fetch(context.Context, tenant.TenantID, uuid.UUID, string) ([]filefindings.Finding, error) {
 	return nil, nil
+}
+
+type everyProjectOnMain struct{}
+
+func (everyProjectOnMain) FollowedBranchesOf(context.Context, tenant.TenantID, []projectvo.ProjectID) ([]findinglist.ProjectBranch, error) {
+	branch, err := casefilevo.NewBranch("main")
+	if err != nil {
+		return nil, fmt.Errorf("main branch: %w", err)
+	}
+	return []findinglist.ProjectBranch{{ProjectID: projectvo.NewProjectID(uuid.New()), Branch: branch}}, nil
+}
+
+type casefileSummaries struct{ store *casefileStore }
+
+func (summaries casefileSummaries) List(_ context.Context, _ tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	return summaries.store.listSummaries(filters, limit, offset)
 }

@@ -2,6 +2,7 @@ export interface ProjectRef {
   id: string;
   key: string;
   name: string;
+  defaultBranch: string;
   latestVerdict: string;
 }
 

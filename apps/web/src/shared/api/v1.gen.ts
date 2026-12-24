@@ -583,6 +583,7 @@ export interface components {
             id: string;
             key: string;
             name: string;
+            default_branch: string;
             latest_verdict: string;
         };
         GavelspaceList: {
@@ -1720,6 +1721,7 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 project_id?: string;
                 gavelspace?: string;
+                branch?: string;
             };
             header?: never;
             path?: never;

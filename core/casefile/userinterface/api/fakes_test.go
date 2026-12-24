@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,12 +23,14 @@ var (
 )
 
 type fakeListFinder struct {
-	items []casefilelist.CaseFileSummary
-	total int
-	err   error
+	items   []casefilelist.CaseFileSummary
+	total   int
+	err     error
+	filters casefilelist.Filters
 }
 
-func (f *fakeListFinder) ListByProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, _ []projectvo.ProjectID, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (f *fakeListFinder) List(_ context.Context, _ tenant.TenantID, filters casefilelist.Filters, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+	f.filters = filters
 	return f.items, f.total, f.err
 }
 
@@ -130,4 +133,14 @@ type fakeProjectKeys struct{}
 
 func (fakeProjectKeys) KeysOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) (map[string]string, error) {
 	return map[string]string{}, nil
+}
+
+type fakeFollowedBranches struct{}
+
+func (fakeFollowedBranches) FollowedBranchesOf(_ context.Context, _ tenant.TenantID, _ []projectvo.ProjectID) ([]findinglist.ProjectBranch, error) {
+	branch, err := casefilevo.NewBranch("main")
+	if err != nil {
+		return nil, fmt.Errorf("main branch: %w", err)
+	}
+	return []findinglist.ProjectBranch{{ProjectID: projectvo.NewProjectID(uuid.MustParse("11111111-1111-1111-1111-111111111111")), Branch: branch}}, nil
 }

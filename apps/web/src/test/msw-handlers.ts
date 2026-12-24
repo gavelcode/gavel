@@ -174,8 +174,8 @@ export const handlers = [
     HttpResponse.json({
       name: params.name,
       projects: [
-        { id: "proj-aaa-111", key: "//services/payment/...", name: "Payment", latest_verdict: "pass" },
-        { id: "proj-bbb-222", key: "//services/auth/...", name: "Auth", latest_verdict: "fail" },
+        { id: "proj-aaa-111", key: "//services/payment/...", name: "Payment", default_branch: "main", latest_verdict: "pass" },
+        { id: "proj-bbb-222", key: "//services/auth/...", name: "Auth", default_branch: "main", latest_verdict: "fail" },
       ],
       created_at: "2025-01-15T10:00:00Z",
     }),

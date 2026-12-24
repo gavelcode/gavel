@@ -10,6 +10,7 @@ function toProjectRef(dto: ProjectRefDTO): ProjectRef {
     id: dto.id,
     key: dto.key,
     name: dto.name,
+    defaultBranch: dto.default_branch,
     latestVerdict: dto.latest_verdict,
   };
 }

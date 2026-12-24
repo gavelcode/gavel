@@ -31,5 +31,5 @@ func TestRegisteredEvent(t *testing.T) {
 	assert.Equal(t, testTime, evt.OccurredAt())
 	assert.True(t, projectID.Equal(evt.ProjectID()))
 	assert.True(t, testTenant.Equal(evt.TenantID()))
-	assert.Equal(t, "core", evt.Key())
+	assert.Equal(t, "core", evt.Key().String())
 }

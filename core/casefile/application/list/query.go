@@ -4,19 +4,20 @@ import (
 	"fmt"
 	"strings"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Query struct {
 	tenantID   tenant.TenantID
-	projectID  projectvo.ProjectID
+	filters    Filters
 	gavelspace string
 	limit      int
 	offset     int
 }
 
-func NewQuery(rawTenantID, rawProjectID, gavelspace string, limit, offset int) (Query, error) {
+func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, error) {
 	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
 	}
@@ -24,14 +25,20 @@ func NewQuery(rawTenantID, rawProjectID, gavelspace string, limit, offset int) (
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	if strings.TrimSpace(rawProjectID) == "" && strings.TrimSpace(gavelspace) == "" {
+	if strings.TrimSpace(criteria.ProjectID) == "" && strings.TrimSpace(criteria.Gavelspace) == "" {
 		return Query{}, fmt.Errorf("%w: projectID or gavelspace must be set", ErrInvalidQuery)
 	}
-	var projectID projectvo.ProjectID
-	if strings.TrimSpace(rawProjectID) != "" {
-		projectID, err = projectvo.ParseProjectID(rawProjectID)
+	var filters Filters
+	if strings.TrimSpace(criteria.ProjectID) != "" {
+		filters.ProjectID, err = projectvo.ParseProjectID(criteria.ProjectID)
 		if err != nil {
 			return Query{}, fmt.Errorf("%w: project id: %w", ErrInvalidQuery, err)
+		}
+	}
+	if strings.TrimSpace(criteria.Branch) != "" {
+		filters.Branch, err = casefilevo.NewBranch(criteria.Branch)
+		if err != nil {
+			return Query{}, fmt.Errorf("%w: branch: %w", ErrInvalidQuery, err)
 		}
 	}
 	if limit <= 0 {
@@ -40,11 +47,11 @@ func NewQuery(rawTenantID, rawProjectID, gavelspace string, limit, offset int) (
 	if offset < 0 {
 		return Query{}, fmt.Errorf("%w: offset must not be negative", ErrInvalidQuery)
 	}
-	return Query{tenantID: tenantID, projectID: projectID, gavelspace: gavelspace, limit: limit, offset: offset}, nil
+	return Query{tenantID: tenantID, filters: filters, gavelspace: criteria.Gavelspace, limit: limit, offset: offset}, nil
 }
 
-func (q Query) TenantID() tenant.TenantID      { return q.tenantID }
-func (q Query) ProjectID() projectvo.ProjectID { return q.projectID }
-func (q Query) Gavelspace() string             { return q.gavelspace }
-func (q Query) Limit() int                     { return q.limit }
-func (q Query) Offset() int                    { return q.offset }
+func (q Query) TenantID() tenant.TenantID { return q.tenantID }
+func (q Query) Filters() Filters          { return q.filters }
+func (q Query) Gavelspace() string        { return q.gavelspace }
+func (q Query) Limit() int                { return q.limit }
+func (q Query) Offset() int               { return q.offset }

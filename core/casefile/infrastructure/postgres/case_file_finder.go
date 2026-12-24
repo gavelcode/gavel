@@ -12,7 +12,6 @@ import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const coverageJoin = `LEFT JOIN LATERAL (
@@ -30,8 +29,8 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 	return &CaseFileFinder{db: db}
 }
 
-func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
-	where, args := buildCaseFileFilter(tenantID, projectID, inProjects)
+func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	where, args := buildCaseFileFilter(tenantID, filters)
 
 	var total int
 	if err := q.db.QueryRowContext(ctx,
@@ -68,18 +67,22 @@ func (q *CaseFileFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	return items, total, rows.Err()
 }
 
-func buildCaseFileFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID) (where string, args []any) {
+func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters) (where string, args []any) {
 	conditions := []string{"c.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
-	if len(inProjects) > 0 {
-		conditions = append(conditions, "c.project_id IN ("+placeholders(len(inProjects))+")")
-		for _, id := range inProjects {
+	if len(filters.InProjects) > 0 {
+		conditions = append(conditions, "c.project_id IN ("+placeholders(len(filters.InProjects))+")")
+		for _, id := range filters.InProjects {
 			args = append(args, id.String())
 		}
 	}
-	if !projectID.IsZero() {
+	if !filters.ProjectID.IsZero() {
 		conditions = append(conditions, "c.project_id = ?")
-		args = append(args, projectID.String())
+		args = append(args, filters.ProjectID.String())
+	}
+	if !filters.Branch.IsZero() {
+		conditions = append(conditions, "c.branch = ?")
+		args = append(args, filters.Branch.String())
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }

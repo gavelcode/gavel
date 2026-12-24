@@ -79,7 +79,8 @@ func NewProject(tenantID tenant.TenantID, key valueobjects.Key, name valueobject
 }
 
 func ReconstituteProject(
-	projectID valueobjects.ProjectID, tenantID tenant.TenantID, key, name, branch string,
+	projectID valueobjects.ProjectID, tenantID tenant.TenantID,
+	key valueobjects.Key, name valueobjects.Name, branch valueobjects.Branch,
 	targetPattern valueobjects.TargetPattern, languages []language.Language,
 	gatePolicy gatepolicy.Policy,
 	version int,
@@ -90,20 +91,17 @@ func ReconstituteProject(
 	if tenantID.IsZero() {
 		return Project{}, fmt.Errorf("%w: a stored project must belong to a tenant", valueobjects.ErrInvalidProject)
 	}
-	keyVO, err := valueobjects.NewKey(key)
-	if err != nil {
-		return Project{}, err
+	if key.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must have a key", valueobjects.ErrInvalidProject)
 	}
-	nameVO, err := valueobjects.NewName(name)
-	if err != nil {
-		return Project{}, err
+	if name.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must have a name", valueobjects.ErrInvalidProject)
 	}
 	if targetPattern.IsZero() {
 		return Project{}, fmt.Errorf("%w: a stored project must have a target pattern", valueobjects.ErrInvalidProject)
 	}
-	branchVO, err := valueobjects.NewBranch(branch)
-	if err != nil {
-		return Project{}, fmt.Errorf("default branch: %w", err)
+	if branch.IsZero() {
+		return Project{}, fmt.Errorf("%w: a stored project must have a default branch", valueobjects.ErrInvalidProject)
 	}
 	if version < 1 {
 		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
@@ -111,10 +109,10 @@ func ReconstituteProject(
 	return Project{
 		id:            projectID,
 		tenantID:      tenantID,
-		key:           keyVO,
-		name:          nameVO,
+		key:           key,
+		name:          name,
 		targetPattern: targetPattern,
-		defaultBranch: branchVO,
+		defaultBranch: branch,
 		languages:     distinctLanguages(languages),
 		gatePolicy:    gatePolicy,
 		version:       version,
@@ -184,16 +182,16 @@ func (p Project) TenantID() tenant.TenantID {
 	return p.tenantID
 }
 
-func (p Project) Key() string {
-	return p.key.String()
+func (p Project) Key() valueobjects.Key {
+	return p.key
 }
 
-func (p Project) Name() string {
-	return p.name.String()
+func (p Project) Name() valueobjects.Name {
+	return p.name
 }
 
-func (p Project) DefaultBranch() string {
-	return p.defaultBranch.String()
+func (p Project) DefaultBranch() valueobjects.Branch {
+	return p.defaultBranch
 }
 
 func (p Project) GatePolicy() gatepolicy.Policy {

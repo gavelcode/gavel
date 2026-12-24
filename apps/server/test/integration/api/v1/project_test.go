@@ -297,7 +297,7 @@ func TestCreateProject_StoresTheRequestedDefaultBranch(t *testing.T) {
 
 	createProjectViaAPI(t, fixture, cookie, map[string]any{"default_branch": "master"})
 
-	require.Equal(t, "master", storedProject(t, fixture).DefaultBranch())
+	require.Equal(t, "master", storedProject(t, fixture).DefaultBranch().String())
 }
 
 func TestCreateProject_RejectsAnInvalidDefaultBranch(t *testing.T) {
@@ -319,7 +319,7 @@ func TestUpdateProjectDefaultBranch_AdminChangesIt(t *testing.T) {
 	res := fixture.do(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "master"}, cookie)
 
 	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
-	require.Equal(t, "master", storedProject(t, fixture).DefaultBranch())
+	require.Equal(t, "master", storedProject(t, fixture).DefaultBranch().String())
 }
 
 func TestUpdateProjectDefaultBranch_RejectsAnInvalidBranch(t *testing.T) {
@@ -330,7 +330,7 @@ func TestUpdateProjectDefaultBranch_RejectsAnInvalidBranch(t *testing.T) {
 	res := fixture.do(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "bad..name"}, cookie)
 
 	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
-	require.Equal(t, "main", storedProject(t, fixture).DefaultBranch())
+	require.Equal(t, "main", storedProject(t, fixture).DefaultBranch().String())
 }
 
 func TestUpdateProjectDefaultBranch_IsRefusedToAProjectSyncToken(t *testing.T) {
@@ -342,7 +342,7 @@ func TestUpdateProjectDefaultBranch_IsRefusedToAProjectSyncToken(t *testing.T) {
 	res := fixture.doBearer(t, http.MethodPut, "/projects/core/default-branch", map[string]string{"default_branch": "attacker"}, syncToken)
 
 	require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
-	require.Equal(t, "main", storedProject(t, fixture).DefaultBranch())
+	require.Equal(t, "main", storedProject(t, fixture).DefaultBranch().String())
 }
 
 func TestUpdateProjectDefaultBranch_IsRefusedToAViewer(t *testing.T) {

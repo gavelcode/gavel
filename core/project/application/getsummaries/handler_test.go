@@ -37,10 +37,12 @@ type fakeAnalyses struct {
 	byProject map[string]latestanalysis.Analysis
 	err       error
 	calls     int
+	asked     []latestanalysis.Followed
 }
 
-func (f *fakeAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, _ []string) (map[string]latestanalysis.Analysis, error) {
+func (f *fakeAnalyses) OfProjects(_ context.Context, _ tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
 	f.calls++
+	f.asked = followed
 	return f.byProject, f.err
 }
 
@@ -60,8 +62,8 @@ func TestNewHandlerPanicsOnNil(t *testing.T) {
 func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T) {
 	first, second := uuid.NewString(), uuid.NewString()
 	finder := &fakeFinder{summaries: []list.ProjectSummary{
-		{ID: first, Key: "core", Name: "Core"},
-		{ID: second, Key: "web", Name: "Web"},
+		{ID: first, Key: "core", Name: "Core", DefaultBranch: "main"},
+		{ID: second, Key: "web", Name: "Web", DefaultBranch: "trunk"},
 	}}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
 		first: {Verdict: "pass", TotalFindings: 2},
@@ -78,6 +80,7 @@ func TestExecuteCompletesEverySummaryWithItsLatestAnalysisInOneCall(t *testing.T
 	assert.Empty(t, result.Summaries[1].LatestVerdict)
 	assert.Equal(t, [][]string{{first, second}}, finder.calls)
 	assert.Equal(t, 1, analyses.calls)
+	assert.Equal(t, []latestanalysis.Followed{{ProjectID: first, Branch: "main"}, {ProjectID: second, Branch: "trunk"}}, analyses.asked)
 }
 
 func TestExecuteDoesNotAskWhenThereAreNoIds(t *testing.T) {

@@ -130,6 +130,8 @@ Exit code 0 means all projects passed. Exit code 1 means one or more failed.`,
 	return cmd
 }
 
+const detachedHead = "HEAD"
+
 func storesVerdict(opts RunOptions) bool {
 	return !opts.Quick
 }
@@ -163,6 +165,10 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 	deps.log.Debug("resolved git info", "commit", commitSHA, "branch", branch)
+	sent := pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil)
+	if err := warnDetachedBranch(cmd.ErrOrStderr(), sent, opts.Branch, branch); err != nil {
+		return err
+	}
 
 	if !opts.Absolute {
 		blResult := prepareBaselines(ctx, deps, view.TenantID, view.Projects, pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil))
@@ -295,6 +301,16 @@ func executeProjects(
 		return nil, fmt.Errorf("%w: %s", errTargetFileNotCovered, opts.TargetFile)
 	}
 	return results, nil
+}
+
+func warnDetachedBranch(stderr io.Writer, sent bool, requested, resolved string) error {
+	if !sent || requested != "" || resolved != detachedHead {
+		return nil
+	}
+	if _, err := fmt.Fprintln(stderr, "warning: the checkout has no branch, so the run counts for the pull request but not for the state nor the baseline of a branch; pass --branch"); err != nil {
+		return fmt.Errorf("write warning: %w", err)
+	}
+	return nil
 }
 
 func warnGateAdopted(stderr io.Writer, results []pipeline.Result) error {

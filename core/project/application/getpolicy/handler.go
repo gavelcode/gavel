@@ -25,8 +25,8 @@ func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
 	}
 	return Result{
 		ProjectID:     project.ID().String(),
-		Name:          project.Name(),
-		DefaultBranch: project.DefaultBranch(),
+		Name:          project.Name().String(),
+		DefaultBranch: project.DefaultBranch().String(),
 		GateRules:     gateRulesOf(project.GatePolicy()),
 	}, nil
 }

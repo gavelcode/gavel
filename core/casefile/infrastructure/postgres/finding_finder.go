@@ -22,6 +22,9 @@ func NewFindingFinder(db *database.DB) *FindingFinder {
 }
 
 func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filters findinglist.Filters, limit, offset int) ([]findinglist.FindingView, int, error) {
+	if filters.CaseFileID.IsZero() && len(filters.Followed) == 0 {
+		return nil, 0, nil
+	}
 	where, args := buildFindingWhere(tenantID, filters)
 	var total int
 	countQuery := "SELECT COUNT(*) FROM findings f" + where
@@ -95,18 +98,13 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID tenant.TenantID
 	return items, rows.Err()
 }
 
-func latestRunsOf(tenantID tenant.TenantID, filters findinglist.Filters) (string, []any) {
-	conditions := []string{"c.tenant_id = ?", "c.verdict_outcome IS NOT NULL", "c.verdict_outcome <> ''"}
-	args := []any{tenantID.UUID()}
-	if !filters.ProjectID.IsZero() {
-		conditions = append(conditions, "c.project_id = ?")
-		args = append(args, filters.ProjectID.String())
-	}
-	if len(filters.ProjectIDs) > 0 {
-		conditions = append(conditions, "c.project_id IN ("+placeholders(len(filters.ProjectIDs))+")")
-		for _, id := range filters.ProjectIDs {
-			args = append(args, id.String())
-		}
+func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch) (string, []any) {
+	args := make([]any, 0, 1+2*len(followed))
+	args = append(args, tenantID.UUID())
+	pairs := make([]string, 0, len(followed))
+	for _, pair := range followed {
+		pairs = append(pairs, "(c.project_id = ? AND c.branch = ?)")
+		args = append(args, pair.ProjectID.String(), pair.Branch.String())
 	}
 	query := `SELECT latest.id FROM (
 		SELECT c.id, ROW_NUMBER() OVER (
@@ -114,7 +112,7 @@ func latestRunsOf(tenantID tenant.TenantID, filters findinglist.Filters) (string
 		           ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		       ) AS recency
 		FROM casefiles c
-		WHERE ` + strings.Join(conditions, " AND ") + `
+		WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (` + strings.Join(pairs, " OR ") + `)
 	) latest WHERE latest.recency = 1`
 	return query, args
 }
@@ -137,7 +135,7 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 		conditions = append(conditions, "f.casefile_id = ?")
 		args = append(args, filters.CaseFileID.String())
 	} else {
-		latestRuns, latestArgs := latestRunsOf(tenantID, filters)
+		latestRuns, latestArgs := latestRunsOf(tenantID, filters.Followed)
 		conditions = append(conditions, "f.casefile_id IN ("+latestRuns+")")
 		args = append(args, latestArgs...)
 	}

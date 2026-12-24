@@ -329,8 +329,8 @@ func TestGetHandlerAnswersWithTheKeyNameAndLatestVerdictOfEachProjectOrderedByNa
 	require.NoError(t, err)
 	assert.Equal(t, "verdict-test", detail.Name)
 	assert.Equal(t, []gsget.ProjectRefView{
-		{ID: judged.ID().String(), Key: "z-key", Name: "Judged", LatestVerdict: "pass"},
-		{ID: zeta.ID().String(), Key: "a-key", Name: "Zeta"},
+		{ID: judged.ID().String(), Key: "z-key", Name: "Judged", DefaultBranch: "main", LatestVerdict: "pass"},
+		{ID: zeta.ID().String(), Key: "a-key", Name: "Zeta", DefaultBranch: "main"},
 	}, detail.Projects)
 }
 

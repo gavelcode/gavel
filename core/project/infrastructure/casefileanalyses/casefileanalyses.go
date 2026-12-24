@@ -22,8 +22,12 @@ func New(analyses *latestanalyses.Handler) *Resolver {
 	return &Resolver{analyses: analyses}
 }
 
-func (r *Resolver) OfProjects(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (map[string]latestanalysis.Analysis, error) {
-	query, err := latestanalyses.NewQuery(tenantID.String(), projectIDs)
+func (r *Resolver) OfProjects(ctx context.Context, tenantID tenant.TenantID, followed []latestanalysis.Followed) (map[string]latestanalysis.Analysis, error) {
+	requests := make([]latestanalyses.Request, 0, len(followed))
+	for _, pair := range followed {
+		requests = append(requests, latestanalyses.Request{ProjectID: pair.ProjectID, Branch: pair.Branch})
+	}
+	query, err := latestanalyses.NewQuery(tenantID.String(), requests)
 	if err != nil {
 		return nil, fmt.Errorf("latest analyses query: %w", err)
 	}

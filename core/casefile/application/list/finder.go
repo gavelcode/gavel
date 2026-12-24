@@ -8,7 +8,7 @@ import (
 )
 
 type Finder interface {
-	ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, limit, offset int) ([]CaseFileSummary, int, error)
+	List(ctx context.Context, tenantID tenant.TenantID, filters Filters, limit, offset int) ([]CaseFileSummary, int, error)
 }
 
 type GavelspaceProjects interface {

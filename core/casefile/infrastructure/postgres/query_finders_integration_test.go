@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -34,12 +35,12 @@ func TestCaseFileQueryListByProject(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 2, 0)
+	items, total, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 2, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total)
 	assert.Len(t, items, 2)
 
-	items2, total2, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 2, 2)
+	items2, total2, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 2, 2)
 	require.NoError(t, err)
 	assert.Equal(t, 3, total2)
 	assert.Len(t, items2, 1)
@@ -244,13 +245,16 @@ func TestFindingQueryListFilterByProjectID(t *testing.T) {
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
 		ProjectID: project.ID(),
+		Followed:  onMain(t, project.ID()),
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
 	assert.Len(t, items, 2)
 
+	unknown := mustGenerateProjectID(t)
 	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
-		ProjectID: mustGenerateProjectID(t),
+		ProjectID: unknown,
+		Followed:  onMain(t, unknown),
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 0, total)
@@ -272,6 +276,7 @@ func TestFindingQueryListFilterByProjectIDs(t *testing.T) {
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
 		ProjectIDs: []projectvo.ProjectID{project.ID()},
+		Followed:   onMain(t, project.ID()),
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
@@ -282,6 +287,7 @@ func TestFindingQueryListFilterByProjectIDs(t *testing.T) {
 
 	_, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
 		ProjectIDs: []projectvo.ProjectID{project.ID(), other.ID()},
+		Followed:   onMain(t, project.ID(), other.ID()),
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 4, total)
@@ -299,13 +305,13 @@ func TestCaseFileQueryListByProjectIDs(t *testing.T) {
 	require.NoError(t, cfRepo.Save(ctx, inside))
 	require.NoError(t, cfRepo.Save(ctx, newTestCaseFile(t, other.ID(), "def456", "main")))
 
-	items, total, err := cfFinder.ListByProject(ctx, testTenantID, projectvo.ProjectID{}, []projectvo.ProjectID{project.ID()}, 10, 0)
+	items, total, err := cfFinder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: projectvo.ProjectID{}, InProjects: []projectvo.ProjectID{project.ID()}}, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	require.Len(t, items, 1)
 	assert.Equal(t, inside.ID().String(), items[0].ID)
 
-	_, total, err = cfFinder.ListByProject(ctx, testTenantID, other.ID(), []projectvo.ProjectID{project.ID()}, 10, 0)
+	_, total, err = cfFinder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: other.ID(), InProjects: []projectvo.ProjectID{project.ID()}}, 10, 0)
 	require.NoError(t, err)
 	assert.Zero(t, total, "the project filter and the project list both apply")
 }
@@ -348,7 +354,7 @@ func TestCaseFileFinderSumsEveryCoverageEvidenceIntoOneRow(t *testing.T) {
 	require.NoError(t, caseFile.AddEvidence(coverageEvidenceOf(t, 100, 0), time.Now().UTC()))
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, total, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	items, total, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	require.NoError(t, err)
 	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
@@ -370,7 +376,7 @@ func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
 	caseFile := newTestCaseFile(t, project.ID(), "no-coverage", "main")
 	require.NoError(t, cfRepo.Save(ctx, caseFile))
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 	require.NoError(t, err)
 	detail, err := query.GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
@@ -408,7 +414,7 @@ func TestFindingFinderPagesEveryFindingExactlyOnce(t *testing.T) {
 
 	seen := map[string]int{}
 	for offset := 0; offset < 500; offset += 50 {
-		items, total, err := query.List(ctx, testTenantID, findinglist.Filters{}, 50, offset)
+		items, total, err := query.List(ctx, testTenantID, findinglist.Filters{Followed: onMain(t, project.ID())}, 50, offset)
 		require.NoError(t, err)
 		require.Equal(t, 500, total)
 		for _, item := range items {
@@ -432,7 +438,7 @@ func TestCaseFileFinderListsTheNewestStartedFirst(t *testing.T) {
 		require.NoError(t, cfRepo.Save(ctx, caseFile))
 	}
 
-	items, _, err := query.ListByProject(ctx, testTenantID, project.ID(), nil, 10, 0)
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
 
 	require.NoError(t, err)
 	require.Len(t, items, 3)
@@ -581,7 +587,7 @@ func TestFindingFinderWithoutACaseFileListsOnlyTheLatestRunOfEachProject(t *test
 	saveRunWithFindings(t, database, other.ID(), "beta0", start, newFindingsEvidence(t))
 	saveRunWithFindings(t, database, other.ID(), "beta1", start.Add(time.Hour), newFindingsEvidence(t))
 
-	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Followed: onMain(t, project.ID(), other.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, total)
@@ -616,7 +622,7 @@ func TestFindingFinderPicksTheLatestRunBeforeApplyingTheMetadataFilters(t *testi
 	saveRunWithFindings(t, database, project.ID(), "older", start, newFindingsEvidence(t))
 	saveRunWithFindings(t, database, project.ID(), "newer", start.Add(time.Hour), repeatedFindingEvidence(t, "eslint", "fp-eslint"))
 
-	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Tool: "pmd"}, 100, 0)
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Tool: "pmd", Followed: onMain(t, project.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	assert.Zero(t, total)
@@ -631,7 +637,7 @@ func TestFindingFinderLatestRunRespectsTheScopeOfTheProjects(t *testing.T) {
 	saveRunWithFindings(t, database, project.ID(), "alpha", start, newFindingsEvidence(t))
 	saveRunWithFindings(t, database, other.ID(), "beta", start.Add(time.Hour), newFindingsEvidence(t))
 
-	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{ProjectIDs: []projectvo.ProjectID{project.ID()}}, 100, 0)
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{ProjectIDs: []projectvo.ProjectID{project.ID()}, Followed: onMain(t, project.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
@@ -645,7 +651,7 @@ func TestFindingFinderFiltersByFingerprint(t *testing.T) {
 	project := insertTestProject(t, db)
 	caseFile := saveRunWithFindings(t, db, project.ID(), "only", time.Now().UTC(), newFindingsEvidence(t))
 
-	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{Fingerprint: "fp-bbb"}, 100, 0)
+	items, total, err := casefilepostgres.NewFindingFinder(db).List(context.Background(), testTenantID, findinglist.Filters{Fingerprint: "fp-bbb", Followed: onMain(t, project.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
@@ -662,7 +668,7 @@ func TestFindingFinderIgnoresARunThatWasNeverJudged(t *testing.T) {
 	open := newCaseFileAt(t, project.ID(), "open", "main", start.Add(time.Hour))
 	require.NoError(t, casefilepostgres.NewRepository(database).Save(context.Background(), open))
 
-	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+	items, total, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Followed: onMain(t, project.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
@@ -685,7 +691,7 @@ func TestAStartInTheFutureDoesNotHideTheFindingsOfTheNextRun(t *testing.T) {
 	saveJudgedRun(t, database, opened)
 	saveRunWithFindings(t, database, project.ID(), "next", now, newFindingsEvidence(t))
 
-	items, _, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{}, 100, 0)
+	items, _, err := casefilepostgres.NewFindingFinder(database).List(context.Background(), testTenantID, findinglist.Filters{Followed: onMain(t, project.ID())}, 100, 0)
 
 	require.NoError(t, err)
 	require.Len(t, items, 2)

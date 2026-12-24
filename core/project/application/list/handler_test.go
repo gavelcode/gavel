@@ -93,7 +93,7 @@ func TestErrInvalidQueryIsClassifiedAsValidation(t *testing.T) {
 }
 
 func TestExecuteCompletesEveryProjectWithOneQueryForTheWholePage(t *testing.T) {
-	fake := &fakeProjectLister{items: []list.ProjectSummary{{ID: "proj-1"}, {ID: "proj-2"}, {ID: "proj-3"}}, total: 3}
+	fake := &fakeProjectLister{items: []list.ProjectSummary{{ID: "proj-1", DefaultBranch: "main"}, {ID: "proj-2", DefaultBranch: "trunk"}, {ID: "proj-3", DefaultBranch: "main"}}, total: 3}
 	analyses := &fakeAnalyses{byProject: map[string]latestanalysis.Analysis{
 		"proj-1": {Verdict: "pass", TotalFindings: 10},
 		"proj-3": {Verdict: "fail", TotalFindings: 2},
@@ -112,7 +112,7 @@ func TestExecuteCompletesEveryProjectWithOneQueryForTheWholePage(t *testing.T) {
 	assert.Zero(t, result.Items[1].TotalFindings)
 	assert.Equal(t, "fail", result.Items[2].LatestVerdict)
 	assert.Equal(t, 1, analyses.calls)
-	assert.Equal(t, []string{"proj-1", "proj-2", "proj-3"}, analyses.asked)
+	assert.Equal(t, []latestanalysis.Followed{{ProjectID: "proj-1", Branch: "main"}, {ProjectID: "proj-2", Branch: "trunk"}, {ProjectID: "proj-3", Branch: "main"}}, analyses.asked)
 	assert.True(t, testTenant.Equal(analyses.tenantID))
 }
 

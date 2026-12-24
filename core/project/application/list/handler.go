@@ -2,9 +2,7 @@ package list
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 )
 
@@ -24,15 +22,11 @@ func NewHandler(lister Finder, analyses latestanalysis.Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	items, total, err := h.lister.List(ctx, tenantID, q.Limit(), q.Offset())
+	items, total, err := h.lister.List(ctx, q.TenantID(), q.Limit(), q.Offset())
 	if err != nil {
 		return Result{}, err
 	}
-	completed, err := WithLatestAnalysis(ctx, h.analyses, tenantID, items)
+	completed, err := WithLatestAnalysis(ctx, h.analyses, q.TenantID(), items)
 	if err != nil {
 		return Result{}, err
 	}

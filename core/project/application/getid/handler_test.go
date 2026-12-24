@@ -77,12 +77,3 @@ func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "project id")
 }
-
-func TestExecuteRejectsATenantThatIsNotAUUID(t *testing.T) {
-	query, err := getid.NewQuery("nope", "core")
-	require.NoError(t, err)
-
-	_, err = getid.NewHandler(&fakeFinder{}).Execute(context.Background(), query)
-
-	require.Error(t, err)
-}

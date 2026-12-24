@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -107,4 +108,15 @@ func TestPreviewSaysWhichFieldTheProjectRefuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNewCommandSaysTheTenantIsNotAUuid(t *testing.T) {
+	_, err := create.NewCommand("not-a-uuid", "svc", "svc")
+
+	wrong := fieldErrorOf(t, err)
+	assert.Equal(t, create.FieldTenantID, wrong.Field())
+	require.ErrorIs(t, wrong.Cause(), tenant.ErrInvalidTenant)
+	require.ErrorIs(t, err, create.ErrInvalidCommand)
+	assert.Contains(t, err.Error(), "tenant id")
+	assert.Equal(t, failure.Validation, failure.Of(err))
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -43,11 +42,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func born(cmd Command) (aggregates.Project, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return aggregates.Project{}, fieldError(FieldTenantID, -1, err, fmt.Sprintf("tenant id: %s", err))
-	}
-
 	key, err := valueobjects.NewKey(cmd.Key())
 	if err != nil {
 		return aggregates.Project{}, refused(FieldKey, err)
@@ -73,7 +67,7 @@ func born(cmd Command) (aggregates.Project, error) {
 		opts = append(opts, aggregates.FollowingBranch(branch))
 	}
 	now := time.Now().UTC()
-	project, err := aggregates.NewProject(tenantID, key, name, targetPattern, now, opts...)
+	project, err := aggregates.NewProject(cmd.TenantID(), key, name, targetPattern, now, opts...)
 	if err != nil {
 		return aggregates.Project{}, fmt.Errorf("new project: %w", err)
 	}

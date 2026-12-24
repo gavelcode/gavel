@@ -3,8 +3,6 @@ package getkeys
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -19,15 +17,11 @@ func NewHandler(finder Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
 	projectIDs := q.ProjectIDs()
 	if len(projectIDs) == 0 {
 		return Result{Keys: map[string]string{}}, nil
 	}
-	keys, err := h.finder.KeysOf(ctx, tenantID, projectIDs)
+	keys, err := h.finder.KeysOf(ctx, q.TenantID(), projectIDs)
 	if err != nil {
 		return Result{}, fmt.Errorf("project keys: %w", err)
 	}

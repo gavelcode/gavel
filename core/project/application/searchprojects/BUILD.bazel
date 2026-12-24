@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_test(
     name = "searchprojects_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "ids_test.go",
+    ],
     deps = [
         ":searchprojects",
         "//core/iam/domain/valueobjects/tenant",

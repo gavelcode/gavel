@@ -3,12 +3,15 @@ package updatequalitygate_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 )
+
+var projectID = uuid.NewString()
 
 func TestNewCommand(t *testing.T) {
 	tests := []struct {
@@ -17,10 +20,10 @@ func TestNewCommand(t *testing.T) {
 		input     gateinput.Input
 		wantErr   bool
 	}{
-		{name: "valid empty gate", projectID: "proj-1", input: gateinput.Input{}},
+		{name: "valid empty gate", projectID: projectID, input: gateinput.Input{}},
 		{
 			name:      "valid with rule",
-			projectID: "proj-1",
+			projectID: projectID,
 			input: gateinput.Input{Rules: []gateinput.RuleInput{{
 				Subtype:  "code_quality",
 				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance},
@@ -30,7 +33,7 @@ func TestNewCommand(t *testing.T) {
 		{name: "blank project id rejected", projectID: "   ", wantErr: true},
 		{
 			name:      "a gate the input cannot build is rejected",
-			projectID: "proj-1",
+			projectID: projectID,
 			input: gateinput.Input{Rules: []gateinput.RuleInput{{
 				Subtype:  "coverage",
 				Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage},
@@ -49,7 +52,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.projectID, cmd.ProjectID())
+			assert.Equal(t, testCase.projectID, cmd.ProjectID().String())
 			assert.Equal(t, len(testCase.input.Rules), len(cmd.GatePolicy().Rules()))
 		})
 	}

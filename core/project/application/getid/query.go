@@ -3,16 +3,22 @@ package getid
 import (
 	"fmt"
 	"strings"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Query struct {
-	tenantID string
+	tenantID tenant.TenantID
 	key      string
 }
 
-func NewQuery(tenantID, key string) (Query, error) {
-	if strings.TrimSpace(tenantID) == "" {
+func NewQuery(rawTenantID, key string) (Query, error) {
+	if strings.TrimSpace(rawTenantID) == "" {
 		return Query{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidQuery)
+	}
+	tenantID, err := tenant.ParseTenantID(rawTenantID)
+	if err != nil {
+		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
 	if strings.TrimSpace(key) == "" {
 		return Query{}, fmt.Errorf("%w: key must not be empty", ErrInvalidQuery)
@@ -20,5 +26,5 @@ func NewQuery(tenantID, key string) (Query, error) {
 	return Query{tenantID: tenantID, key: key}, nil
 }
 
-func (q Query) TenantID() string { return q.tenantID }
-func (q Query) Key() string      { return q.key }
+func (q Query) TenantID() tenant.TenantID { return q.tenantID }
+func (q Query) Key() string               { return q.key }

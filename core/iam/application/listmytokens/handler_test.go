@@ -124,13 +124,6 @@ func TestExecuteSaysWhatItWasDoingWhenTheFinderFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "list the tokens of the user")
 }
 
-func TestExecuteKeepsTheKindOfAnInvalidUserID(t *testing.T) {
-	_, err := execute(t, &fakeFinder{}, "not-a-uuid", 50, 0)
-
-	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidUser)
-}
-
 func TestNewQueryRejectsInvalidInputs(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -140,10 +133,10 @@ func TestNewQueryRejectsInvalidInputs(t *testing.T) {
 		offset int
 	}{
 		{name: "empty user", userID: "", now: testTime, limit: 50},
-		{name: "zero now", userID: "u-1", now: time.Time{}, limit: 50},
-		{name: "zero limit", userID: "u-1", now: testTime, limit: 0},
-		{name: "negative limit", userID: "u-1", now: testTime, limit: -1},
-		{name: "negative offset", userID: "u-1", now: testTime, limit: 50, offset: -1},
+		{name: "zero now", userID: uuid.NewString(), now: time.Time{}, limit: 50},
+		{name: "zero limit", userID: uuid.NewString(), now: testTime, limit: 0},
+		{name: "negative limit", userID: uuid.NewString(), now: testTime, limit: -1},
+		{name: "negative offset", userID: uuid.NewString(), now: testTime, limit: 50, offset: -1},
 	}
 
 	for _, tcase := range tests {

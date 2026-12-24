@@ -5,8 +5,6 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -22,15 +20,8 @@ func NewHandler(tokens repositories.APITokenRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tokenID, err := apitoken.ParseAPITokenID(cmd.TokenID())
-	if err != nil {
-		return Result{}, err
-	}
-	callerID, err := user.ParseUserID(cmd.CallerUserID())
-	if err != nil {
-		return Result{}, err
-	}
-	token, err := h.tokens.ByID(ctx, tokenID)
+	callerID := cmd.CallerUserID()
+	token, err := h.tokens.ByID(ctx, cmd.TokenID())
 	if err != nil {
 		return Result{}, fmt.Errorf("find token: %w", err)
 	}

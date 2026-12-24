@@ -32,20 +32,12 @@ func TestNewHandlerPanicsOnNilSessions(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidUserID(t *testing.T) {
-	handler := NewHandler(&stubUserRepo{}, &stubSessionRepo{})
-	cmd := Command{userID: "not-a-uuid", occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
-}
-
 func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
 	u := seedInternalUser(t)
 	users := &stubUserRepo{user: u, saveErr: errors.New("save broken")}
 	handler := NewHandler(users, &stubSessionRepo{})
 
-	cmd := Command{userID: u.ID().String(), occurredAt: internalTestTime.Add(time.Hour)}
+	cmd := Command{userID: u.ID(), occurredAt: internalTestTime.Add(time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save user")
@@ -57,7 +49,7 @@ func TestExecuteReturnsErrorOnSessionDeleteFailure(t *testing.T) {
 	sessions := &stubSessionRepo{deleteErr: errors.New("delete broken")}
 	handler := NewHandler(users, sessions)
 
-	cmd := Command{userID: u.ID().String(), occurredAt: internalTestTime.Add(time.Hour)}
+	cmd := Command{userID: u.ID(), occurredAt: internalTestTime.Add(time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "delete sessions")

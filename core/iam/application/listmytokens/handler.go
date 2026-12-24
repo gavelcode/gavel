@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 )
 
 type Handler struct {
@@ -20,11 +19,7 @@ func NewHandler(finder Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	userID, err := user.ParseUserID(query.UserID())
-	if err != nil {
-		return Result{}, fmt.Errorf("user id of the query: %w", err)
-	}
-	records, total, err := h.finder.ListOfUser(ctx, userID, query.Limit(), query.Offset())
+	records, total, err := h.finder.ListOfUser(ctx, query.UserID(), query.Limit(), query.Offset())
 	if err != nil {
 		return Result{}, fmt.Errorf("list the tokens of the user: %w", err)
 	}

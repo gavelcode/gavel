@@ -38,21 +38,13 @@ func TestNewHandlerPanicsOnNilHasher(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidUserID(t *testing.T) {
-	handler := NewHandler(&stubUserRepo{}, &stubSessionRepo{}, &stubHasher{})
-	cmd := Command{userID: "not-a-uuid", currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
-}
-
 func TestExecuteReturnsErrorOnHasherVerifyFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
 	users := &stubUserRepo{user: foundUser}
 	hasher := &stubHasher{verifyErr: errors.New("hasher broken")}
 	handler := NewHandler(users, &stubSessionRepo{}, hasher)
 
-	cmd := Command{userID: foundUser.ID().String(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
+	cmd := Command{userID: foundUser.ID(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "verify password")
@@ -64,7 +56,7 @@ func TestExecuteReturnsErrorOnHasherHashFailure(t *testing.T) {
 	hasher := &stubHasher{verifyOK: true, hashErr: errors.New("hash broken")}
 	handler := NewHandler(users, &stubSessionRepo{}, hasher)
 
-	cmd := Command{userID: foundUser.ID().String(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
+	cmd := Command{userID: foundUser.ID(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "hash password")
@@ -76,7 +68,7 @@ func TestExecuteReturnsErrorOnChangePasswordDomainFailure(t *testing.T) {
 	hasher := &stubHasher{verifyOK: true, hashResult: foundUser.PasswordHash()}
 	handler := NewHandler(users, &stubSessionRepo{}, hasher)
 
-	cmd := Command{userID: foundUser.ID().String(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: time.Time{}}
+	cmd := Command{userID: foundUser.ID(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: time.Time{}}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "change password")
@@ -88,7 +80,7 @@ func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
 	hasher := &stubHasher{verifyOK: true, hashResult: foundUser.PasswordHash()}
 	handler := NewHandler(users, &stubSessionRepo{}, hasher)
 
-	cmd := Command{userID: foundUser.ID().String(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
+	cmd := Command{userID: foundUser.ID(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save user")
@@ -101,7 +93,7 @@ func TestExecuteReturnsErrorOnSessionDeleteFailure(t *testing.T) {
 	hasher := &stubHasher{verifyOK: true, hashResult: foundUser.PasswordHash()}
 	handler := NewHandler(users, sessions, hasher)
 
-	cmd := Command{userID: foundUser.ID().String(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
+	cmd := Command{userID: foundUser.ID(), currentPassword: "old12345", newPassword: "new12345!", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "delete sessions")

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 const DefaultRole = "viewer"
@@ -11,7 +13,7 @@ const DefaultRole = "viewer"
 const minPasswordLength = 8
 
 type Command struct {
-	tenantID           string
+	tenantID           tenant.TenantID
 	email              string
 	displayName        string
 	role               string
@@ -23,6 +25,10 @@ type Command struct {
 func NewCommand(tenantID, email, displayName, role, plainPassword string, mustChangePassword bool, occurredAt time.Time) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
+	}
+	parsedID, err := tenant.ParseTenantID(tenantID)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
 	}
 	if strings.TrimSpace(email) == "" {
 		return Command{}, fmt.Errorf("%w: email must not be empty", ErrInvalidCommand)
@@ -40,7 +46,7 @@ func NewCommand(tenantID, email, displayName, role, plainPassword string, mustCh
 		return Command{}, fmt.Errorf("%w: occurredAt must not be zero", ErrInvalidCommand)
 	}
 	return Command{
-		tenantID:           tenantID,
+		tenantID:           parsedID,
 		email:              email,
 		displayName:        displayName,
 		role:               role,
@@ -50,10 +56,10 @@ func NewCommand(tenantID, email, displayName, role, plainPassword string, mustCh
 	}, nil
 }
 
-func (c Command) TenantID() string         { return c.tenantID }
-func (c Command) Email() string            { return c.email }
-func (c Command) DisplayName() string      { return c.displayName }
-func (c Command) Role() string             { return c.role }
-func (c Command) PlainPassword() string    { return c.plainPassword }
-func (c Command) MustChangePassword() bool { return c.mustChangePassword }
-func (c Command) OccurredAt() time.Time    { return c.occurredAt }
+func (c Command) TenantID() tenant.TenantID { return c.tenantID }
+func (c Command) Email() string             { return c.email }
+func (c Command) DisplayName() string       { return c.displayName }
+func (c Command) Role() string              { return c.role }
+func (c Command) PlainPassword() string     { return c.plainPassword }
+func (c Command) MustChangePassword() bool  { return c.mustChangePassword }
+func (c Command) OccurredAt() time.Time     { return c.occurredAt }

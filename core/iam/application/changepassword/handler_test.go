@@ -106,10 +106,10 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		at          time.Time
 	}{
 		{name: "empty user", userID: "", current: "old", newPassword: "newPassword!", at: testTime},
-		{name: "empty current", userID: "u-1", current: "", newPassword: "newPassword!", at: testTime},
-		{name: "short new", userID: "u-1", current: "old", newPassword: "short", at: testTime},
-		{name: "same as current", userID: "u-1", current: "samepass", newPassword: "samepass", at: testTime},
-		{name: "zero time", userID: "u-1", current: "old", newPassword: "newPassword!", at: time.Time{}},
+		{name: "empty current", userID: uuid.NewString(), current: "", newPassword: "newPassword!", at: testTime},
+		{name: "short new", userID: uuid.NewString(), current: "old", newPassword: "short", at: testTime},
+		{name: "same as current", userID: uuid.NewString(), current: "samepass", newPassword: "samepass", at: testTime},
+		{name: "zero time", userID: uuid.NewString(), current: "old", newPassword: "newPassword!", at: time.Time{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

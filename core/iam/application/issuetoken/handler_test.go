@@ -116,13 +116,13 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 			return issuetoken.NewCommand("", "n", []string{"read"}, testTime, time.Time{})
 		}},
 		{name: "empty name", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand("u-1", "", []string{"read"}, testTime, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "", []string{"read"}, testTime, time.Time{})
 		}},
 		{name: "empty scopes", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand("u-1", "n", nil, testTime, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "n", nil, testTime, time.Time{})
 		}},
 		{name: "zero time", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand("u-1", "n", []string{"read"}, time.Time{}, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "n", []string{"read"}, time.Time{}, time.Time{})
 		}},
 	}
 	for _, tc := range tests {

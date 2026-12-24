@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,56 +11,48 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
 var fixedNow = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
+type fakeResolver struct {
+	cookies map[string]auth.Principal
+	bearers map[string]auth.Principal
+	seenAt  time.Time
+}
+
+func (f *fakeResolver) Resolve(_ context.Context, sessionCookie, bearerToken string, at time.Time) (auth.Principal, error) {
+	f.seenAt = at
+	if bearerToken != "" {
+		if principal, ok := f.bearers[bearerToken]; ok {
+			return principal, nil
+		}
+		return auth.Principal{}, errUnauthenticated
+	}
+	if principal, ok := f.cookies[sessionCookie]; ok {
+		return principal, nil
+	}
+	return auth.Principal{}, errUnauthenticated
+}
+
+var errUnauthenticated = errors.New("unauthenticated")
+
 func newAuthFixture(t *testing.T) (*auth.Middleware, string) {
 	t.Helper()
 
-	tenantRepo := memiam.NewTenantRepository()
-	userRepo := memiam.NewUserRepository()
-	sessionRepo := memiam.NewSessionRepository()
-	tokenRepo := memiam.NewAPITokenRepository()
-	hasher := memiam.NewFakeHasher()
-	secretGen := memiam.NewFakeSecretGenerator()
-
-	slug, err := tenantvo.NewSlug("test")
-	require.NoError(t, err)
-	testTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Test Tenant"), fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, tenantRepo.Save(context.Background(), testTenant))
-
-	email, err := uservo.NewEmail("auth@example.com")
-	require.NoError(t, err)
-	role, err := uservo.NewRole("admin")
-	require.NoError(t, err)
-	hash, err := hasher.Hash("password123")
-	require.NoError(t, err)
-	testUser, err := user.NewUser(testTenant.ID(), email, iamtest.UserDisplayName(t, "Auth User"), role, hash, iamtest.PasswordChange(false), fixedNow)
-	require.NoError(t, err)
-	require.NoError(t, userRepo.Save(context.Background(), testUser))
-
-	loginHandler := login.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secretGen)
-	cmd, err := login.NewCommand("test", "auth@example.com", "password123", "TestBot/1.0", "127.0.0.1", fixedNow, 24*time.Hour)
-	require.NoError(t, err)
-	loginResult, err := loginHandler.Execute(context.Background(), cmd)
-	require.NoError(t, err)
-
-	resolveHandler := resolveprincipal.NewHandler(userRepo, sessionRepo, tokenRepo)
+	resolver := &fakeResolver{
+		cookies: map[string]auth.Principal{
+			"valid-session": {UserID: "u-1", TenantID: "t-1", Email: "auth@example.com", Role: "admin"},
+		},
+		bearers: map[string]auth.Principal{
+			"valid-token": {UserID: "u-1", TenantID: "t-1", Role: "admin", ViaAPIToken: true, Scopes: []string{"ingest"}, APITokenID: "k-1"},
+		},
+	}
 	cookie := auth.SessionCookie{Name: "session", TTL: 24 * time.Hour}
-	middleware := auth.NewMiddleware(resolveHandler, cookie, func() time.Time { return fixedNow })
+	middleware := auth.NewMiddleware(resolver, cookie, func() time.Time { return fixedNow })
 
-	return middleware, loginResult.SessionToken
+	return middleware, "valid-session"
 }
 
 func TestRequireRoleAllowsMatchingRole(t *testing.T) {
@@ -356,12 +349,7 @@ func TestNewMiddlewarePanicsOnNilResolver(t *testing.T) {
 }
 
 func TestNewMiddlewareDefaultsClock(t *testing.T) {
-	userRepo := memiam.NewUserRepository()
-	sessionRepo := memiam.NewSessionRepository()
-	tokenRepo := memiam.NewAPITokenRepository()
-	resolveHandler := resolveprincipal.NewHandler(userRepo, sessionRepo, tokenRepo)
-
-	mw := auth.NewMiddleware(resolveHandler, auth.SessionCookie{Name: "s"}, nil)
+	mw := auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{Name: "s"}, nil)
 
 	assert.NotNil(t, mw)
 }
@@ -409,4 +397,33 @@ func TestRequireAnyScopeNamesTheScopesInTheRefusal(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 
 	assert.Contains(t, rec.Body.String(), "missing scope: read or ingest")
+}
+
+func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
+	mw, _ := newAuthFixture(t)
+	var captured *auth.Principal
+	handler := mw.Authenticate(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		captured, _ = auth.PrincipalFromContext(req.Context())
+	}))
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	require.NotNil(t, captured)
+	assert.True(t, captured.ViaAPIToken)
+	assert.Equal(t, []string{"ingest"}, captured.Scopes)
+}
+
+func TestAuthenticateAsksTheResolverWithTheClockOfTheMiddleware(t *testing.T) {
+	resolver := &fakeResolver{cookies: map[string]auth.Principal{"c": {Role: "admin"}}}
+	mw := auth.NewMiddleware(resolver, auth.SessionCookie{Name: "session"}, func() time.Time { return fixedNow })
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+	req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
+
+	mw.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(httptest.NewRecorder(), req)
+
+	assert.Equal(t, fixedNow, resolver.seenAt)
 }

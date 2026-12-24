@@ -89,7 +89,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
 
-	_, err = deactivateuser.NewCommand("foundUser-1", time.Time{})
+	_, err = deactivateuser.NewCommand(uuid.NewString(), time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
 }

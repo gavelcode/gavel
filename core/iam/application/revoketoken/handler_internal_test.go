@@ -25,29 +25,13 @@ func TestNewHandlerPanicsOnNilTokens(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidTokenID(t *testing.T) {
-	handler := NewHandler(&stubTokenRepo{})
-	cmd := Command{tokenID: "not-a-uuid", callerUserID: uuid.NewString(), occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
-}
-
-func TestExecuteReturnsErrorOnInvalidCallerUserID(t *testing.T) {
-	handler := NewHandler(&stubTokenRepo{})
-	cmd := Command{tokenID: uuid.NewString(), callerUserID: "not-a-uuid", occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrInvalidUser)
-}
-
 func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	userID := user.NewUserID(uuid.New())
 	tok := seedInternalToken(t, userID)
 	repo := &stubTokenRepo{token: tok, saveErr: errors.New("save broken")}
 	handler := NewHandler(repo)
 
-	cmd := Command{tokenID: tok.ID().String(), callerUserID: userID.String(), occurredAt: internalTestTime.Add(time.Minute)}
+	cmd := Command{tokenID: tok.ID(), callerUserID: userID, occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save token")

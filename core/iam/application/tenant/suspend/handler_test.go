@@ -74,7 +74,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, suspend.ErrInvalidCommand)
 
-	_, err = suspend.NewCommand("t-1", time.Time{})
+	_, err = suspend.NewCommand(uuid.NewString(), time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, suspend.ErrInvalidCommand)
 }

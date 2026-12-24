@@ -36,19 +36,10 @@ func TestNewHandlerPanicsOnNilHasher(t *testing.T) {
 	})
 }
 
-func TestExecuteReturnsErrorOnInvalidTenantID(t *testing.T) {
-	tn := seedInternalTenant(t)
-	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, &stubHasher{})
-	cmd := Command{tenantID: "not-a-uuid", email: "a@b.com", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
-}
-
 func TestExecuteReturnsErrorOnInvalidEmail(t *testing.T) {
 	tn := seedInternalTenant(t)
 	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, &stubHasher{})
-	cmd := Command{tenantID: tn.ID().String(), email: "not-an-email", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
+	cmd := Command{tenantID: tn.ID(), email: "not-an-email", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidEmail)
@@ -57,7 +48,7 @@ func TestExecuteReturnsErrorOnInvalidEmail(t *testing.T) {
 func TestExecuteReturnsErrorOnInvalidRole(t *testing.T) {
 	tn := seedInternalTenant(t)
 	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, &stubHasher{})
-	cmd := Command{tenantID: tn.ID().String(), email: "a@b.com", displayName: "Alice", role: "emperor", plainPassword: "hunter22", occurredAt: internalTestTime}
+	cmd := Command{tenantID: tn.ID(), email: "a@b.com", displayName: "Alice", role: "emperor", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
@@ -67,7 +58,7 @@ func TestExecuteReturnsErrorOnHashFailure(t *testing.T) {
 	tn := seedInternalTenant(t)
 	hasher := &stubHasher{hashErr: errors.New("hash broken")}
 	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, hasher)
-	cmd := Command{tenantID: tn.ID().String(), email: "a@b.com", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
+	cmd := Command{tenantID: tn.ID(), email: "a@b.com", displayName: "Alice", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "hash password")
@@ -78,7 +69,7 @@ func TestExecuteReturnsErrorOnNewUserDomainFailure(t *testing.T) {
 	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	hasher := &stubHasher{hashResult: hash}
 	handler := NewHandler(&stubTenantRepo{tenant: tn}, &stubUserRepo{}, hasher)
-	cmd := Command{tenantID: tn.ID().String(), email: "a@b.com", displayName: "", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
+	cmd := Command{tenantID: tn.ID(), email: "a@b.com", displayName: "", role: "admin", plainPassword: "hunter22", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "new user")

@@ -7,7 +7,6 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/iam/domain/repositories"
 	"github.com/usegavel/gavel/core/iam/domain/services"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
@@ -32,10 +31,7 @@ func NewHandler(tenants repositories.TenantRepository, users repositories.UserRe
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, err
-	}
+	tenantID := cmd.TenantID()
 	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
 		return Result{}, err

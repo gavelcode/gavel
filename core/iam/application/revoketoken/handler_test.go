@@ -91,11 +91,11 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 
-	_, err = revoketoken.NewCommand("at-1", "", testTime)
+	_, err = revoketoken.NewCommand(uuid.NewString(), "", testTime)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 
-	_, err = revoketoken.NewCommand("at-1", userA.String(), time.Time{})
+	_, err = revoketoken.NewCommand(uuid.NewString(), userA.String(), time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 }

@@ -1,12 +1,14 @@
 package gateinput
 
+import "github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
+
 const (
-	StrategyTypeCountBySeverity    = "count_by_severity"
-	StrategyTypeZeroTolerance      = "zero_tolerance"
-	StrategyTypeMinPercentage      = "min_percentage"
-	StrategyTypeForbiddenList      = "forbidden_list"
-	StrategyTypeMaxViolations      = "max_violations"
-	StrategyTypeMinNewCodeCoverage = "min_new_code_coverage"
+	StrategyTypeCountBySeverity    = gatepolicy.StrategyCountBySeverity
+	StrategyTypeZeroTolerance      = gatepolicy.StrategyZeroTolerance
+	StrategyTypeMinPercentage      = gatepolicy.StrategyMinPercentage
+	StrategyTypeForbiddenList      = gatepolicy.StrategyForbiddenList
+	StrategyTypeMaxViolations      = gatepolicy.StrategyMaxViolations
+	StrategyTypeMinNewCodeCoverage = gatepolicy.StrategyMinNewCodeCoverage
 )
 
 type StrategyInput struct {

@@ -95,8 +95,11 @@ import (
 	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
+	"github.com/usegavel/gavel/core/supporting/application/getsource"
+	"github.com/usegavel/gavel/core/supporting/application/savesource"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilefindings"
 	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
@@ -358,6 +361,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	gsListH := gslist.NewHandler(sqlGavelspaceQuery)
 	gsGetH := gsget.NewHandler(sqlGavelspaceQuery, projectrefs.New(projectgetsummaries.NewHandler(sqlProjectQuery, sqlLatestAnalysisQuery)))
 
+	sourceProjectIDs := supportingprojectids.New(projectIDH)
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
 			ListCaseFiles:    caseFileListH,
@@ -411,10 +415,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: searchH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
-			Blobs:        sourceBlobRepo,
-			ProjectIDs:   supportingprojectids.New(projectIDH),
-			FileCoverage: casefilecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
-			Findings:     findingsbyfile.NewHandler(sqlFindingQuery, projectKeys),
+			GetSource: getsource.NewHandler(sourceProjectIDs, sourceBlobRepo,
+				casefilecoverage.New(getfilecoverage.NewHandler(fileCoverageStore)),
+				casefilefindings.New(findingsbyfile.NewHandler(sqlFindingQuery, projectKeys))),
+			SaveSource: savesource.NewHandler(sourceProjectIDs, sourceBlobRepo),
 		}),
 	}
 	return server, authMw, sessionRepo

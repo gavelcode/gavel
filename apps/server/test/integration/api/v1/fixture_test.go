@@ -66,6 +66,8 @@ import (
 	updatequalitygate "github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
+	"github.com/usegavel/gavel/core/supporting/application/getsource"
+	"github.com/usegavel/gavel/core/supporting/application/savesource"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
 	supportingprojectids "github.com/usegavel/gavel/core/supporting/infrastructure/projectids"
 	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
@@ -238,8 +240,8 @@ func newTestFixture(t *testing.T) *testFixture {
 		}),
 		SearchHandler: searchv1.New(searchv1.Deps{Search: srH}),
 		SourceHandler: sourcev1.New(sourcev1.Deps{
-			Blobs:      blobs,
-			ProjectIDs: supportingprojectids.New(projIDH),
+			GetSource:  getsource.NewHandler(supportingprojectids.New(projIDH), blobs, noFileCoverage{}, noFileFindings{}),
+			SaveSource: savesource.NewHandler(supportingprojectids.New(projIDH), blobs),
 		}),
 	}
 	mux := apiv1.NewMux(server, authMw, slog.New(slog.NewTextHandler(io.Discard, nil)))

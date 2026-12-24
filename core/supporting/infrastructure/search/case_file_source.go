@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 
@@ -23,8 +24,8 @@ func NewCaseFileSource(caseFiles *searchcasefiles.Handler) *CaseFileSource {
 	return &CaseFileSource{caseFiles: caseFiles}
 }
 
-func (s *CaseFileSource) Find(ctx context.Context, tenantID, text string, limit int) ([]search.SearchResult, error) {
-	query, err := searchcasefiles.NewQuery(tenantID, text, limit)
+func (s *CaseFileSource) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) ([]search.SearchResult, error) {
+	query, err := searchcasefiles.NewQuery(tenantID.String(), text, limit)
 	if err != nil {
 		return nil, fmt.Errorf("case file search query: %w", err)
 	}

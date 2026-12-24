@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
@@ -31,8 +32,8 @@ type fakeSource struct {
 	asks  []asked
 }
 
-func (f *fakeSource) Find(_ context.Context, tenantID, text string, limit int) ([]searchquery.SearchResult, error) {
-	f.asks = append(f.asks, asked{tenantID: tenantID, text: text, limit: limit})
+func (f *fakeSource) Find(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]searchquery.SearchResult, error) {
+	f.asks = append(f.asks, asked{tenantID: tenantID.String(), text: text, limit: limit})
 	return f.items, f.err
 }
 

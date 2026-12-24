@@ -3,6 +3,7 @@ package search_test
 import (
 	"context"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 
@@ -18,8 +19,8 @@ type fakeSource struct {
 	asks    []asked
 }
 
-func (f *fakeSource) Find(_ context.Context, tenantID, text string, limit int) ([]search.SearchResult, error) {
-	f.asks = append(f.asks, asked{tenantID: tenantID, text: text, limit: limit})
+func (f *fakeSource) Find(_ context.Context, tenantID tenant.TenantID, text string, limit int) ([]search.SearchResult, error) {
+	f.asks = append(f.asks, asked{tenantID: tenantID.String(), text: text, limit: limit})
 	if f.err != nil {
 		return nil, f.err
 	}

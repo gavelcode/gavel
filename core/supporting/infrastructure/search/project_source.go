@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
@@ -21,8 +22,8 @@ func NewProjectSource(projects *searchprojects.Handler) *ProjectSource {
 	return &ProjectSource{projects: projects}
 }
 
-func (s *ProjectSource) Find(ctx context.Context, tenantID, text string, limit int) ([]search.SearchResult, error) {
-	query, err := searchprojects.NewQuery(tenantID, text, limit)
+func (s *ProjectSource) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) ([]search.SearchResult, error) {
+	query, err := searchprojects.NewQuery(tenantID.String(), text, limit)
 	if err != nil {
 		return nil, fmt.Errorf("project search query: %w", err)
 	}

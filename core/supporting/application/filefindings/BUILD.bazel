@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "filefindings",
+    srcs = ["filefindings.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/application/filefindings",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/iam/domain/valueobjects/tenant",
+        "@com_github_google_uuid//:uuid",
+    ],
+)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getid"
 	"github.com/usegavel/gavel/core/supporting/application/projectids"
 )
@@ -21,8 +22,8 @@ func New(ids *getid.Handler) *Resolver {
 	return &Resolver{ids: ids}
 }
 
-func (r *Resolver) IDOf(ctx context.Context, tenantID, key string) (string, error) {
-	query, err := getid.NewQuery(tenantID, key)
+func (r *Resolver) IDOf(ctx context.Context, tenantID tenant.TenantID, key string) (string, error) {
+	query, err := getid.NewQuery(tenantID.String(), key)
 	if err != nil {
 		return "", fmt.Errorf("project id query: %w", err)
 	}

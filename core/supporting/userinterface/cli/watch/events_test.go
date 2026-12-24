@@ -1,20 +1,23 @@
-package watch
+package watch_test
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
 
 func TestEmitterProducesLineDelimitedJSON(t *testing.T) {
 	var buf bytes.Buffer
-	emit := NewEmitter(&buf)
-	emit.now = fixedClock("2026-01-01T00:00:00Z")
+	emit := watch.NewEmitter(&buf)
+	before := time.Now().UTC().Add(-time.Second)
 
 	require.NoError(t, emit.Started("/ws", "7.2.0"))
 	require.NoError(t, emit.Changed([]string{"pkg/foo.go"}))
@@ -32,7 +35,11 @@ func TestEmitterProducesLineDelimitedJSON(t *testing.T) {
 	assert.Equal(t, "started", got["event"])
 	assert.Equal(t, "/ws", got["workspace"])
 	assert.Equal(t, "7.2.0", got["bazel_version"])
-	assert.Equal(t, "2026-01-01T00:00:00Z", got["ts"])
+	ts, isText := got["ts"].(string)
+	require.True(t, isText)
+	stamp, err := time.Parse(time.RFC3339Nano, ts)
+	require.NoError(t, err)
+	assert.True(t, stamp.After(before))
 
 	got = decode(t, lines[1])
 	assert.Equal(t, "changed", got["event"])
@@ -70,14 +77,14 @@ func TestEmitterProducesLineDelimitedJSON(t *testing.T) {
 
 func TestEmitterIsConcurrencySafe(t *testing.T) {
 	var buf bytes.Buffer
-	emit := NewEmitter(&buf)
+	emit := watch.NewEmitter(&buf)
 
 	done := make(chan struct{}, 4)
 	for i := 0; i < 4; i++ {
 		go func() {
 			defer func() { done <- struct{}{} }()
 			for j := 0; j < 50; j++ {
-				_ = emit.AnalysisStarted("//x")
+				assert.NoError(t, emit.AnalysisStarted("//x"))
 			}
 		}()
 	}
@@ -93,14 +100,19 @@ func TestEmitterIsConcurrencySafe(t *testing.T) {
 	}
 }
 
-func fixedClock(rfc3339 string) func() time.Time {
-	t, _ := time.Parse(time.RFC3339, rfc3339)
-	return func() time.Time { return t }
-}
-
 func decode(t *testing.T, line string) map[string]any {
 	t.Helper()
 	var m map[string]any
 	require.NoError(t, json.Unmarshal([]byte(line), &m))
 	return m
+}
+
+func TestEmitterSaysWhichEventCouldNotBeWritten(t *testing.T) {
+	cause := errors.New("pipe closed")
+	emit := watch.NewEmitter(failingWriter{err: cause})
+
+	err := emit.Changed([]string{"a.go"})
+
+	require.ErrorIs(t, err, cause)
+	assert.ErrorContains(t, err, "changed event")
 }

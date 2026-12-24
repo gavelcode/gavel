@@ -30,6 +30,7 @@ func TestNewQueryRejectsWhatCannotBeSearched(t *testing.T) {
 		limit    int
 	}{
 		{name: "blankTenant", tenantID: " ", text: "findbugs", limit: 10},
+		{name: "tenantThatIsNotAnId", tenantID: "not-a-uuid", text: "findbugs", limit: 10},
 		{name: "emptyText", tenantID: testTenant, text: "", limit: 10},
 		{name: "whitespaceText", tenantID: testTenant, text: "  ", limit: 10},
 		{name: "zeroLimit", tenantID: testTenant, text: "findbugs", limit: 0},
@@ -44,11 +45,18 @@ func TestNewQueryRejectsWhatCannotBeSearched(t *testing.T) {
 	}
 }
 
+func TestNewQueryNamesTheTenantWhenItIsNotAnId(t *testing.T) {
+	_, err := search.NewQuery("not-a-uuid", "findbugs", 10)
+
+	require.ErrorIs(t, err, search.ErrInvalidQuery)
+	assert.ErrorContains(t, err, "tenant id")
+}
+
 func TestNewQueryKeepsWhatItWasGiven(t *testing.T) {
 	query, err := search.NewQuery(testTenant, "findbugs", 10)
 
 	require.NoError(t, err)
-	assert.Equal(t, testTenant, query.TenantID())
+	assert.Equal(t, testTenant, query.TenantID().String())
 	assert.Equal(t, "findbugs", query.Text())
 	assert.Equal(t, 10, query.Limit())
 }

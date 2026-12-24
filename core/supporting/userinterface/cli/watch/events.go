@@ -2,6 +2,7 @@ package watch
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -41,7 +42,10 @@ func (e *Emitter) emit(ev Event) error {
 	ev.Timestamp = e.now().UTC().Format(time.RFC3339Nano)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.enc.Encode(ev)
+	if err := e.enc.Encode(ev); err != nil {
+		return fmt.Errorf("write %s event: %w", ev.Event, err)
+	}
+	return nil
 }
 
 func (e *Emitter) Started(workspace, bazelVersion string) error {

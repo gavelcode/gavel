@@ -23,6 +23,7 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":search",
+        "//core/iam/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/supporting/application/search",

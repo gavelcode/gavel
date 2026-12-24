@@ -1,17 +1,19 @@
-package watch
+package watch_test
 
 import (
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
 
 func TestRegisterFlagsBindsAllFlags(t *testing.T) {
 	cmd := &cobra.Command{}
-	opts := &Options{}
+	opts := &watch.Options{}
 
-	RegisterFlags(cmd, opts)
+	watch.RegisterFlags(cmd, opts)
 
 	assert.NotNil(t, cmd.Flags().Lookup("debounce"))
 	assert.NotNil(t, cmd.Flags().Lookup("languages"))

@@ -17,7 +17,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
@@ -25,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
+	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
 
 type Deps struct {

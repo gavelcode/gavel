@@ -1,8 +1,8 @@
-package watch
+package watch_test
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,99 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
+	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
-
-func TestAnalyzeAndEmitSuccess(t *testing.T) {
-	analyzer := &fakeTargetAnalyzer{
-		findings: []analyzetarget.Finding{
-			{Tool: "golangci-lint", RuleID: "errcheck", Severity: "error", FilePath: "main.go", Line: 42, Message: "unchecked", Fingerprint: "fp1"},
-		},
-	}
-	handler := analyzetarget.NewHandler(analyzer)
-	var buf bytes.Buffer
-	emit := NewEmitter(&buf)
-
-	analyzeAndEmit(context.Background(), handler, "/ws", "//pkg:lib", []string{"go"}, emit)
-
-	output := buf.String()
-	assert.Contains(t, output, `"event":"analysis_started"`)
-	assert.Contains(t, output, `"event":"finding"`)
-	assert.Contains(t, output, `"tool":"golangci-lint"`)
-	assert.Contains(t, output, `"event":"analysis_done"`)
-	assert.Contains(t, output, `"findings":1`)
-}
-
-func TestAnalyzeAndEmitInvalidCommand(t *testing.T) {
-	analyzer := &fakeTargetAnalyzer{}
-	handler := analyzetarget.NewHandler(analyzer)
-	var buf bytes.Buffer
-	emit := NewEmitter(&buf)
-
-	analyzeAndEmit(context.Background(), handler, "", "//pkg:lib", nil, emit)
-
-	output := buf.String()
-	assert.Contains(t, output, `"event":"analysis_started"`)
-	assert.Contains(t, output, `"event":"analysis_failed"`)
-	assert.Contains(t, output, "invalid command")
-}
-
-func TestAnalyzeAndEmitHandlerError(t *testing.T) {
-	analyzer := &fakeTargetAnalyzer{err: assert.AnError}
-	handler := analyzetarget.NewHandler(analyzer)
-	var buf bytes.Buffer
-	emit := NewEmitter(&buf)
-
-	analyzeAndEmit(context.Background(), handler, "/ws", "//pkg:lib", nil, emit)
-
-	output := buf.String()
-	assert.Contains(t, output, `"event":"analysis_started"`)
-	assert.Contains(t, output, `"event":"analysis_failed"`)
-	assert.Contains(t, output, "analysis failed")
-}
-
-func TestDetectWorkspaceSuccess(t *testing.T) {
-	setupFakeBazel(t, `echo "/fake/workspace"`)
-
-	workspace, err := detectWorkspace(context.Background())
-
-	require.NoError(t, err)
-	assert.Equal(t, "/fake/workspace", workspace)
-}
-
-func TestDetectWorkspaceError(t *testing.T) {
-	setupFakeBazel(t, "exit 1")
-
-	_, err := detectWorkspace(context.Background())
-	require.Error(t, err)
-}
-
-func TestDetectBazelVersionSuccess(t *testing.T) {
-	dir := setupFakeBazel(t, `echo "Build label: 7.2.0"`)
-
-	version := detectBazelVersion(context.Background(), dir)
-	assert.Equal(t, "7.2.0", version)
-}
-
-func TestDetectBazelVersionErrorReturnsUnknown(t *testing.T) {
-	dir := setupFakeBazel(t, "exit 1")
-
-	version := detectBazelVersion(context.Background(), dir)
-	assert.Equal(t, "unknown", version)
-}
-
-func TestDetectBazelVersionNoBuildLabelReturnsUnknown(t *testing.T) {
-	dir := setupFakeBazel(t, `echo "some other output"`)
-
-	version := detectBazelVersion(context.Background(), dir)
-	assert.Equal(t, "unknown", version)
-}
 
 func TestNewCommandMetadata(t *testing.T) {
 	analyzer := &fakeTargetAnalyzer{}
 	handler := analyzetarget.NewHandler(analyzer)
 	resolver := &fakeTargetResolver{}
 
-	cmd := NewCommand(handler, resolver)
+	cmd := watch.NewCommand(handler, resolver)
 
 	assert.Equal(t, "watch", cmd.Use)
 	assert.NotEmpty(t, cmd.Short)
@@ -123,10 +39,10 @@ func TestRunEmitsStartedAndStopped(t *testing.T) {
 	analyzer := &fakeTargetAnalyzer{}
 	handler := analyzetarget.NewHandler(analyzer)
 	resolver := &fakeTargetResolver{}
-	opts := Options{Workspace: dir, Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -153,10 +69,10 @@ esac`)
 	analyzer := &fakeTargetAnalyzer{}
 	handler := analyzetarget.NewHandler(analyzer)
 	resolver := &fakeTargetResolver{}
-	opts := Options{Workspace: "", Debounce: 50 * time.Millisecond}
+	opts := watch.Options{Workspace: "", Debounce: 50 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -184,10 +100,10 @@ func TestRunOnChangeAnalyzesTargets(t *testing.T) {
 	var buf syncBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	opts := Options{Workspace: dir, Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -219,10 +135,10 @@ func TestRunOnChangeHandlesResolverError(t *testing.T) {
 	var buf syncBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	opts := Options{Workspace: dir, Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -249,9 +165,9 @@ func TestRunAutoDetectWorkspaceErrorReturnsError(t *testing.T) {
 	analyzer := &fakeTargetAnalyzer{}
 	handler := analyzetarget.NewHandler(analyzer)
 	resolver := &fakeTargetResolver{}
-	opts := Options{Workspace: "", Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: "", Debounce: 10 * time.Millisecond}
 
-	err := Run(context.Background(), &buf, opts, handler, resolver)
+	err := watch.Run(context.Background(), &buf, opts, handler, resolver)
 	require.Error(t, err)
 }
 
@@ -271,10 +187,10 @@ func TestRunContextCancelledDuringAnalysis(t *testing.T) {
 	resolver := &fakeTargetResolver{targets: []string{"//a:lib", "//b:lib", "//c:lib"}}
 
 	var buf syncBuffer
-	opts := Options{Workspace: dir, Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -298,7 +214,7 @@ func TestNewCommandRunEDelegatesToRun(t *testing.T) {
 	handler := analyzetarget.NewHandler(analyzer)
 	resolver := &fakeTargetResolver{}
 
-	cmd := NewCommand(handler, resolver)
+	cmd := watch.NewCommand(handler, resolver)
 	require.NoError(t, cmd.Flags().Set("workspace", dir))
 	require.NoError(t, cmd.Flags().Set("debounce", "10ms"))
 	cmd.SetOut(&syncBuffer{})
@@ -322,10 +238,10 @@ func TestRunOnChangeHandlesNoTargets(t *testing.T) {
 	var buf syncBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	opts := Options{Workspace: dir, Debounce: 10 * time.Millisecond}
+	opts := watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- Run(ctx, &buf, opts, handler, resolver) }()
+	go func() { errCh <- watch.Run(ctx, &buf, opts, handler, resolver) }()
 
 	require.Eventually(t, func() bool {
 		return strings.Contains(buf.String(), `"event":"started"`)
@@ -341,4 +257,83 @@ func TestRunOnChangeHandlesNoTargets(t *testing.T) {
 	<-errCh
 
 	assert.False(t, analyzer.called.Load())
+}
+
+func startRun(t *testing.T, workspace string, analyzer *fakeTargetAnalyzer, resolver *fakeTargetResolver) (*syncBuffer, context.CancelFunc, <-chan error) {
+	t.Helper()
+	var buf syncBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	opts := watch.Options{Workspace: workspace, Debounce: 10 * time.Millisecond}
+	errCh := make(chan error, 1)
+	go func() { errCh <- watch.Run(ctx, &buf, opts, analyzetarget.NewHandler(analyzer), resolver) }()
+	require.Eventually(t, func() bool {
+		return strings.Contains(buf.String(), `"event":"started"`)
+	}, 5*time.Second, 10*time.Millisecond)
+	return &buf, cancel, errCh
+}
+
+func TestRunReportsTheBazelVersion(t *testing.T) {
+	cases := map[string]struct{ script, want string }{
+		"label":         {`echo "Build label: 7.2.0"`, `"bazel_version":"7.2.0"`},
+		"failure":       {"exit 1", `"bazel_version":"unknown"`},
+		"without label": {`echo "some other output"`, `"bazel_version":"unknown"`},
+	}
+	for name, tcase := range cases {
+		t.Run(name, func(t *testing.T) {
+			setupFakeBazel(t, tcase.script)
+			buf, cancel, errCh := startRun(t, t.TempDir(), &fakeTargetAnalyzer{}, &fakeTargetResolver{})
+			cancel()
+			require.NoError(t, <-errCh)
+			assert.Contains(t, buf.String(), tcase.want)
+		})
+	}
+}
+
+func TestRunSaysWhichAnalysisFailed(t *testing.T) {
+	dir := t.TempDir()
+	setupFakeBazel(t, `echo "Build label: 7.0.0"`)
+	analyzer := &fakeTargetAnalyzer{err: assert.AnError}
+	buf, cancel, errCh := startRun(t, dir, analyzer, &fakeTargetResolver{targets: []string{"//pkg:lib"}})
+	defer cancel()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trigger.go"), []byte("package x"), 0o644))
+	require.Eventually(t, func() bool { return strings.Contains(buf.String(), `"event":"analysis_failed"`) }, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	<-errCh
+
+	assert.Contains(t, buf.String(), `"event":"analysis_started"`)
+	assert.Contains(t, buf.String(), "analysis failed")
+}
+
+func TestRunFailsWhenTheOutputCannotBeWritten(t *testing.T) {
+	dir := t.TempDir()
+	setupFakeBazel(t, `echo "Build label: 7.0.0"`)
+	cause := errors.New("broken pipe")
+
+	err := watch.Run(context.Background(), failingWriter{err: cause}, watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}, analyzetarget.NewHandler(&fakeTargetAnalyzer{}), &fakeTargetResolver{})
+
+	require.ErrorIs(t, err, cause)
+	require.ErrorContains(t, err, "started event")
+}
+
+func TestRunStopsWhenAChangeCannotBeWritten(t *testing.T) {
+	dir := t.TempDir()
+	setupFakeBazel(t, `echo "Build label: 7.0.0"`)
+	cause := errors.New("broken pipe")
+	out := &failAfterStarted{err: cause}
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- watch.Run(context.Background(), out, watch.Options{Workspace: dir, Debounce: 10 * time.Millisecond}, analyzetarget.NewHandler(&fakeTargetAnalyzer{}), &fakeTargetResolver{})
+	}()
+	require.Eventually(t, out.started.Load, 5*time.Second, 10*time.Millisecond)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trigger.go"), []byte("package x"), 0o644))
+
+	select {
+	case err := <-errCh:
+		require.ErrorIs(t, err, cause)
+		require.ErrorContains(t, err, "changed event")
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not stop after the output failed")
+	}
 }

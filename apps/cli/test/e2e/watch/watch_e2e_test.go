@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
+	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
 
 type fakeAnalyzer struct {

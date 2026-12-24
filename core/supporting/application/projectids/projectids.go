@@ -1,7 +1,11 @@
 package projectids
 
-import "context"
+import (
+	"context"
+
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+)
 
 type ProjectIDs interface {
-	IDOf(ctx context.Context, tenantID, key string) (string, error)
+	IDOf(ctx context.Context, tenantID tenant.TenantID, key string) (string, error)
 }

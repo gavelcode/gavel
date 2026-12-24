@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 
@@ -22,8 +23,8 @@ func NewFindingSource(findings *searchfindings.Handler) *FindingSource {
 	return &FindingSource{findings: findings}
 }
 
-func (s *FindingSource) Find(ctx context.Context, tenantID, text string, limit int) ([]search.SearchResult, error) {
-	query, err := searchfindings.NewQuery(tenantID, text, limit)
+func (s *FindingSource) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit int) ([]search.SearchResult, error) {
+	query, err := searchfindings.NewQuery(tenantID.String(), text, limit)
 	if err != nil {
 		return nil, fmt.Errorf("finding search query: %w", err)
 	}

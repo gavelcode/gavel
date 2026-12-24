@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "casefilefindings",
+    srcs = ["casefilefindings.go"],
+    importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/casefilefindings",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/listfindingsbyfile",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/supporting/application/filefindings",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "casefilefindings_test",
+    srcs = ["casefilefindings_test.go"],
+    deps = [
+        ":casefilefindings",
+        "//core/casefile/application/listfindings",
+        "//core/casefile/application/listfindingsbyfile",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/supporting/application/filefindings",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

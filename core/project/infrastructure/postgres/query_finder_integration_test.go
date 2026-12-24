@@ -12,6 +12,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -269,7 +270,7 @@ func TestProjectFinderKeysOfReturnsTheKeyOfEveryAskedProject(t *testing.T) {
 		require.NoError(t, projRepo.Save(ctx, project))
 	}
 
-	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, testTenantID, []string{alpha.ID().String(), beta.ID().String(), mustGenerateProjectID(t).String()})
+	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, testTenantID, []valueobjects.ProjectID{alpha.ID(), beta.ID(), mustGenerateProjectID(t)})
 
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{alpha.ID().String(): "alpha", beta.ID().String(): "beta"}, keys)
@@ -282,7 +283,7 @@ func TestProjectFinderKeysOfIgnoresTheProjectsOfAnotherTenant(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
 
-	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
+	keys, err := projectpostgres.NewProjectFinder(database).KeysOf(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
 
 	require.NoError(t, err)
 	assert.Empty(t, keys)
@@ -293,7 +294,7 @@ func TestProjectFinderKeysOfReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, testTenantID, []string{mustGenerateProjectID(t).String()})
+	_, err := projectpostgres.NewProjectFinder(db).KeysOf(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
 
 	require.Error(t, err)
 }
@@ -312,7 +313,7 @@ func TestProjectFinderSummariesOfReturnsTheAskedProjectsOrderedByName(t *testing
 		require.NoError(t, projRepo.Save(ctx, project))
 	}
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, testTenantID, []string{zeta.ID().String(), alpha.ID().String(), mustGenerateProjectID(t).String()})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{zeta.ID(), alpha.ID(), mustGenerateProjectID(t)})
 
 	require.NoError(t, err)
 	require.Len(t, summaries, 2)
@@ -330,7 +331,7 @@ func TestProjectFinderSummariesOfIgnoresTheProjectsOfAnotherTenant(t *testing.T)
 	require.NoError(t, err)
 	require.NoError(t, projectpostgres.NewRepository(database).Save(ctx, project))
 
-	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, tenant.NewTenantID(uuid.New()), []string{project.ID().String()})
+	summaries, err := projectpostgres.NewProjectFinder(database).SummariesOf(ctx, tenant.NewTenantID(uuid.New()), []valueobjects.ProjectID{project.ID()})
 
 	require.NoError(t, err)
 	assert.Empty(t, summaries)
@@ -341,7 +342,7 @@ func TestProjectFinderSummariesOfReturnsErrorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, []string{mustGenerateProjectID(t).String()})
+	_, err := projectpostgres.NewProjectFinder(db).SummariesOf(ctx, testTenantID, []valueobjects.ProjectID{mustGenerateProjectID(t)})
 
 	require.Error(t, err)
 }

@@ -3,8 +3,6 @@ package getid
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -19,11 +17,7 @@ func NewHandler(finder Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	id, err := h.finder.IDOf(ctx, tenantID, query.Key())
+	id, err := h.finder.IDOf(ctx, query.TenantID(), query.Key())
 	if err != nil {
 		return Result{}, fmt.Errorf("project id of key %q: %w", query.Key(), err)
 	}

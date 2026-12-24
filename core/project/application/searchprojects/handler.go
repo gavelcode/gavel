@@ -3,8 +3,6 @@ package searchprojects
 import (
 	"context"
 	"fmt"
-
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Handler struct {
@@ -19,11 +17,7 @@ func NewHandler(finder Finder) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	matches, err := h.finder.Find(ctx, tenantID, query.Text(), query.Limit())
+	matches, err := h.finder.Find(ctx, query.TenantID(), query.Text(), query.Limit())
 	if err != nil {
 		return Result{}, fmt.Errorf("search projects: %w", err)
 	}

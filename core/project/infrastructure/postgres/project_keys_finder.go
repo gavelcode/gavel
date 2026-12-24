@@ -6,14 +6,15 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func (q *ProjectFinder) KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (keys map[string]string, err error) {
+func (q *ProjectFinder) KeysOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) (keys map[string]string, err error) {
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
 	args := make([]any, 0, len(projectIDs)+1)
 	args = append(args, tenantID.UUID())
 	for _, projectID := range projectIDs {
-		args = append(args, projectID)
+		args = append(args, projectID.String())
 	}
 
 	rows, err := q.db.QueryContext(ctx,

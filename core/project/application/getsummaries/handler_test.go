@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getsummaries"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"
@@ -23,8 +24,12 @@ type fakeFinder struct {
 	calls     [][]string
 }
 
-func (f *fakeFinder) SummariesOf(_ context.Context, _ tenant.TenantID, projectIDs []string) ([]list.ProjectSummary, error) {
-	f.calls = append(f.calls, projectIDs)
+func (f *fakeFinder) SummariesOf(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
+	asked := make([]string, 0, len(projectIDs))
+	for _, projectID := range projectIDs {
+		asked = append(asked, projectID.String())
+	}
+	f.calls = append(f.calls, asked)
 	return f.summaries, f.err
 }
 
@@ -102,14 +107,4 @@ func TestExecuteSaysWhichStepFailed(t *testing.T) {
 	_, err = getsummaries.NewHandler(&fakeFinder{summaries: []list.ProjectSummary{{ID: projectID}}}, &fakeAnalyses{err: boom}).Execute(context.Background(), query)
 	require.ErrorIs(t, err, boom)
 	assert.Contains(t, err.Error(), "latest analyses")
-}
-
-func TestExecuteRejectsAnInvalidTenant(t *testing.T) {
-	query, err := getsummaries.NewQuery("not-a-uuid", nil)
-	require.NoError(t, err)
-
-	_, err = getsummaries.NewHandler(&fakeFinder{}, &fakeAnalyses{}).Execute(context.Background(), query)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
 }

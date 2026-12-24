@@ -28,6 +28,7 @@ go_test(
         "command_test.go",
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":updatelanguages",

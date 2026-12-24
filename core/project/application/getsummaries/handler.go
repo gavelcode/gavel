@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"
 )
@@ -24,20 +23,16 @@ func NewHandler(finder Finder, analyses latestanalysis.Finder) *Handler {
 	return &Handler{finder: finder, analyses: analyses}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	projectIDs := q.ProjectIDs()
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+	projectIDs := query.ProjectIDs()
 	if len(projectIDs) == 0 {
 		return Result{}, nil
 	}
-	summaries, err := h.finder.SummariesOf(ctx, tenantID, projectIDs)
+	summaries, err := h.finder.SummariesOf(ctx, query.TenantID(), projectIDs)
 	if err != nil {
 		return Result{}, fmt.Errorf("project summaries: %w", err)
 	}
-	completed, err := list.WithLatestAnalysis(ctx, h.analyses, tenantID, summaries)
+	completed, err := list.WithLatestAnalysis(ctx, h.analyses, query.TenantID(), summaries)
 	if err != nil {
 		return Result{}, fmt.Errorf("complete project summaries: %w", err)
 	}

@@ -3,10 +3,14 @@ package updatelanguages_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/usegavel/gavel/core/project/application/updatelanguages"
 )
+
+var projectID = uuid.NewString()
 
 func TestNewCommand(t *testing.T) {
 	tests := []struct {
@@ -15,11 +19,11 @@ func TestNewCommand(t *testing.T) {
 		languages []string
 		wantErr   bool
 	}{
-		{name: "valid with languages", projectID: "proj-1", languages: []string{"java", "go"}},
-		{name: "valid empty list", projectID: "proj-1", languages: nil},
+		{name: "valid with languages", projectID: projectID, languages: []string{"java", "go"}},
+		{name: "valid empty list", projectID: projectID, languages: nil},
 		{name: "empty project id rejected", projectID: "", languages: []string{"java"}, wantErr: true},
 		{name: "blank project id rejected", projectID: "   ", languages: []string{"java"}, wantErr: true},
-		{name: "invalid language rejected", projectID: "proj-1", languages: []string{""}, wantErr: true},
+		{name: "invalid language rejected", projectID: projectID, languages: []string{""}, wantErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -32,7 +36,7 @@ func TestNewCommand(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.projectID, cmd.ProjectID())
+			assert.Equal(t, testCase.projectID, cmd.ProjectID().String())
 			assert.Equal(t, len(testCase.languages), len(cmd.Languages()))
 		})
 	}
@@ -40,7 +44,7 @@ func TestNewCommand(t *testing.T) {
 
 func TestNewCommandDefensiveCopy(t *testing.T) {
 	input := []string{"java"}
-	cmd, err := updatelanguages.NewCommand(testTenant.String(), "proj-1", input)
+	cmd, err := updatelanguages.NewCommand(testTenant.String(), projectID, input)
 	require.NoError(t, err)
 
 	input[0] = "go"

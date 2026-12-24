@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -49,10 +50,10 @@ func TestHandlerExecuteEmptyLanguagesAccepted(t *testing.T) {
 	assert.Empty(t, persisted.Languages())
 }
 
-func TestHandlerExecuteInvalidProjectID(t *testing.T) {
+func TestHandlerExecuteProjectThatDoesNotExist(t *testing.T) {
 	projects := newFakeProjectRepo()
 	handler := updatelanguages.NewHandler(projects)
-	cmd := mustCommand(t, "missing", nil, testTenant.String())
+	cmd := mustCommand(t, uuid.NewString(), nil, testTenant.String())
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)

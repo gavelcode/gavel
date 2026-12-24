@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -22,8 +23,11 @@ type fakeFinder struct {
 	asked []string
 }
 
-func (f *fakeFinder) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]string, error) {
-	f.asked = projectIDs
+func (f *fakeFinder) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []valueobjects.ProjectID) (map[string]string, error) {
+	f.asked = nil
+	for _, projectID := range projectIDs {
+		f.asked = append(f.asked, projectID.String())
+	}
 	return f.keys, f.err
 }
 

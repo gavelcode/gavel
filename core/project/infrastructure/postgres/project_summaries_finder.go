@@ -8,14 +8,15 @@ import (
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func (q *ProjectFinder) SummariesOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []string) (summaries []projectlist.ProjectSummary, err error) {
+func (q *ProjectFinder) SummariesOf(ctx context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) (summaries []projectlist.ProjectSummary, err error) {
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
 	args := make([]any, 0, len(projectIDs)+1)
 	args = append(args, tenantID.UUID())
 	for _, projectID := range projectIDs {
-		args = append(args, projectID)
+		args = append(args, projectID.String())
 	}
 
 	rows, err := q.db.QueryContext(ctx, `

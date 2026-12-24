@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getsummaries"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -26,8 +27,11 @@ type fakeFinder struct {
 	asked     []string
 }
 
-func (f *fakeFinder) SummariesOf(_ context.Context, tenantID tenant.TenantID, projectIDs []string) ([]list.ProjectSummary, error) {
-	f.tenantID, f.asked = tenantID, projectIDs
+func (f *fakeFinder) SummariesOf(_ context.Context, tenantID tenant.TenantID, projectIDs []valueobjects.ProjectID) ([]list.ProjectSummary, error) {
+	f.tenantID, f.asked = tenantID, nil
+	for _, projectID := range projectIDs {
+		f.asked = append(f.asked, projectID.String())
+	}
 	return f.summaries, f.err
 }
 

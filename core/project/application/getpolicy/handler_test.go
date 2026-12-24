@@ -34,16 +34,17 @@ func TestNewQueryRejectsBlankInputs(t *testing.T) {
 	_, err := getpolicy.NewQuery("", "p")
 	require.ErrorIs(t, err, getpolicy.ErrInvalidQuery)
 
-	_, err = getpolicy.NewQuery("t", "  ")
+	_, err = getpolicy.NewQuery(testTenant.String(), "  ")
 	require.ErrorIs(t, err, getpolicy.ErrInvalidQuery)
 }
 
 func TestNewQueryExposesIDs(t *testing.T) {
-	query, err := getpolicy.NewQuery("t", "p")
+	projectID := uuid.NewString()
+	query, err := getpolicy.NewQuery(testTenant.String(), projectID)
 
 	require.NoError(t, err)
-	assert.Equal(t, "t", query.TenantID())
-	assert.Equal(t, "p", query.ProjectID())
+	assert.Equal(t, testTenant, query.TenantID())
+	assert.Equal(t, projectID, query.ProjectID().String())
 }
 
 func TestNewHandlerPanicsOnNil(t *testing.T) {
@@ -129,20 +130,4 @@ func TestExecuteProjectOfAnotherTenantIsNotFound(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))
-}
-
-func TestExecuteRejectsMalformedIDs(t *testing.T) {
-	handler := getpolicy.NewHandler(projectmemory.NewProjectRepository())
-
-	badTenant, err := getpolicy.NewQuery("not-a-uuid", uuid.NewString())
-	require.NoError(t, err)
-	_, err = handler.Execute(context.Background(), badTenant)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tenant id")
-
-	badProject, err := getpolicy.NewQuery(testTenant.String(), "not-a-uuid")
-	require.NoError(t, err)
-	_, err = handler.Execute(context.Background(), badProject)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "project id")
 }

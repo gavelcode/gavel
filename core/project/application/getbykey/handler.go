@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 )
 
@@ -23,18 +22,14 @@ func NewHandler(getter Finder, analyses latestanalysis.Finder) *Handler {
 	return &Handler{getter: getter, analyses: analyses}
 }
 
-func (h *Handler) Execute(ctx context.Context, q Query) (*ProjectDetail, error) {
-	tenantID, err := tenant.ParseTenantID(q.TenantID())
-	if err != nil {
-		return nil, fmt.Errorf("tenant id: %w", err)
-	}
-	found, err := h.getter.GetByKey(ctx, tenantID, q.Key())
+func (h *Handler) Execute(ctx context.Context, query Query) (*ProjectDetail, error) {
+	found, err := h.getter.GetByKey(ctx, query.TenantID(), query.Key())
 	if err != nil {
 		return nil, fmt.Errorf("find project: %w", err)
 	}
 	detail := *found
 	detail.SeverityCounts = map[string]int{}
-	analyses, err := h.analyses.OfProjects(ctx, tenantID, []string{detail.ID})
+	analyses, err := h.analyses.OfProjects(ctx, query.TenantID(), []string{detail.ID})
 	if err != nil {
 		return nil, fmt.Errorf("latest analysis: %w", err)
 	}

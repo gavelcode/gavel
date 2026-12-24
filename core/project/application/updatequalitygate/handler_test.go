@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -31,11 +32,11 @@ func TestHandlerExecuteSuccessful(t *testing.T) {
 	assert.Equal(t, 1, len(persisted.GatePolicy().Rules()), "quality gate updated and saved")
 }
 
-func TestHandlerExecuteInvalidProjectID(t *testing.T) {
+func TestHandlerExecuteProjectThatDoesNotExist(t *testing.T) {
 	projects := newFakeProjectRepo()
 
 	handler := updatequalitygate.NewHandler(projects)
-	cmd := mustCommand(t, "missing", gateinput.Input{})
+	cmd := mustCommand(t, uuid.NewString(), gateinput.Input{})
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)

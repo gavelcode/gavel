@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/reviseproject"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/repositories"
-	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
@@ -24,17 +22,7 @@ func NewHandler(projects repositories.ProjectRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-
-	projectID, err := valueobjects.ParseProjectID(cmd.ProjectID())
-	if err != nil {
-		return Result{}, fmt.Errorf("project id: %w", err)
-	}
-
-	revision, err := h.reviser.Revise(ctx, tenantID, projectID, func(project *aggregates.Project, now time.Time) (bool, error) {
+	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.ProjectID(), func(project *aggregates.Project, now time.Time) (bool, error) {
 		return project.EnforceGate(cmd.GatePolicy(), now), nil
 	})
 	if err != nil {

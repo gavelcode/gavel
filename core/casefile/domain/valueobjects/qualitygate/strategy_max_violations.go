@@ -21,14 +21,6 @@ func NewMaxViolations(max int) (MaxViolations, error) {
 
 func (m MaxViolations) Max() int { return m.max }
 
-func (m MaxViolations) Equal(other Strategy) bool {
-	o, ok := other.(MaxViolations)
-	if !ok {
-		return false
-	}
-	return m.max == o.max
-}
-
 func (m MaxViolations) Evaluate(content evidence.Content) Outcome {
 	ac, ok := content.(architecture.Content)
 	if !ok {

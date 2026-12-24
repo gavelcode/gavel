@@ -68,7 +68,6 @@ func NewHandler(
 
 type finalization struct {
 	caseFile      casefileagg.CaseFile
-	branch        casefilevo.Branch
 	defaultBranch casefilevo.Branch
 	policy        judgingpolicy.Policy
 }
@@ -189,8 +188,7 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	if err != nil {
 		return finalization{}, fmt.Errorf("load project policy: %w", err)
 	}
-	branch := caseFile.Branch()
-	return finalization{caseFile: caseFile, branch: branch, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
+	return finalization{caseFile: caseFile, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
 }
 
 func buildCounters(coveragePercent float64, findingsCount int, found changes.Changes, compared bool) Counters {

@@ -94,7 +94,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 		detail.Evidences = append(detail.Evidences, casefileget.EvidenceSummary{
 			ID:          evItem.ID().String(),
 			Subtype:     evItem.Subtype().String(),
-			Source:      evItem.Source(),
+			Source:      evItem.Source().String(),
 			CollectedAt: evItem.CollectedAt(),
 		})
 		if fc, ok := evItem.Content().(finding.Content); ok {

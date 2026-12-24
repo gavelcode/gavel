@@ -105,7 +105,7 @@ func TestNewEvidence(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tcase.subtype, evid.Subtype())
-			assert.Equal(t, tcase.source, evid.Source())
+			assert.Equal(t, tcase.source, evid.Source().String())
 			assert.Equal(t, tcase.content, evid.Content())
 			assert.Equal(t, tcase.collectedAt, evid.CollectedAt())
 			assert.Equal(t, tcase.subtype.Type(), evid.Type())
@@ -137,11 +137,17 @@ func TestReconstituteEvidence(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, existingID.Equal(evid.ID()))
 		assert.Equal(t, evidence.SubtypeCodeQuality, evid.Subtype())
-		assert.Equal(t, "pmd", evid.Source())
-		assert.Equal(t, "pmd", evid.Origin().String())
+		assert.Equal(t, evidenceSource(t, "pmd"), evid.Source())
 		assert.Equal(t, findingsContent, evid.Content())
 		assert.Equal(t, now, evid.CollectedAt())
 		assert.Equal(t, evidence.SubtypeCodeQuality.Type(), evid.Type())
+	})
+
+	t.Run("shouldRefuseAZeroID", func(t *testing.T) {
+		_, err := casefileagg.ReconstituteEvidence(casefileagg.EvidenceID{}, evidence.SubtypeCodeQuality, evidenceSource(t, "pmd"), findingsContent, now)
+
+		require.Error(t, err)
+		assert.ErrorIs(t, err, evidence.ErrInvalidEvidence)
 	})
 
 	t.Run("shouldValidateSameInvariantsAsNew", func(t *testing.T) {

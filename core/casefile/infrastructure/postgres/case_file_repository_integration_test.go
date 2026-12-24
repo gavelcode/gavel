@@ -97,7 +97,7 @@ func TestCaseFileRepoSaveWithFindingsEvidence(t *testing.T) {
 
 	loadedEv := found.Evidences()[0]
 	assert.Equal(t, evidence.SubtypeCodeQuality, loadedEv.Subtype())
-	assert.Equal(t, "pmd", loadedEv.Source())
+	assert.Equal(t, "pmd", loadedEv.Source().String())
 
 	fc, ok := loadedEv.Content().(finding.Content)
 	require.True(t, ok)

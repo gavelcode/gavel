@@ -150,7 +150,7 @@ func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 		}
 	}
 	cf.evidences = append(cf.evidences, received)
-	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Origin(), occurredAt))
+	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Source(), occurredAt))
 	return nil
 }
 

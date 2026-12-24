@@ -24,14 +24,6 @@ func NewMinNewCodeCoverage(min float64) (MinNewCodeCoverage, error) {
 
 func (m MinNewCodeCoverage) Min() float64 { return m.min }
 
-func (m MinNewCodeCoverage) Equal(other Strategy) bool {
-	o, ok := other.(MinNewCodeCoverage)
-	if !ok {
-		return false
-	}
-	return m.min == o.min
-}
-
 func (m MinNewCodeCoverage) Evaluate(content evidence.Content) Outcome {
 	ncc, ok := content.(coverage.PatchContent)
 	if !ok {

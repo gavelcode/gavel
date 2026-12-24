@@ -130,29 +130,3 @@ func (r Rule) MinDelta() *float64 {
 	v := *r.minDelta
 	return &v
 }
-
-func (r Rule) Equal(other Rule) bool {
-	if r.subtype != other.subtype {
-		return false
-	}
-	if !r.strategy.Equal(other.strategy) {
-		return false
-	}
-	if !ptrEqual(r.minResolved, other.minResolved) {
-		return false
-	}
-	if !ptrEqual(r.minDelta, other.minDelta) {
-		return false
-	}
-	return true
-}
-
-func ptrEqual[T comparable](current, other *T) bool {
-	if current == nil && other == nil {
-		return true
-	}
-	if current == nil || other == nil {
-		return false
-	}
-	return *current == *other
-}

@@ -475,7 +475,7 @@ func TestCaseFileRepoLoadsEvidencesInCollectionOrder(t *testing.T) {
 
 func evidenceCollectedAt(t *testing.T, original casefileagg.Evidence, collectedAt time.Time) casefileagg.Evidence {
 	t.Helper()
-	ev, err := casefileagg.ReconstituteEvidence(original.ID(), original.Subtype(), original.Origin(), original.Content(), collectedAt)
+	ev, err := casefileagg.ReconstituteEvidence(original.ID(), original.Subtype(), original.Source(), original.Content(), collectedAt)
 	require.NoError(t, err)
 	return ev
 }

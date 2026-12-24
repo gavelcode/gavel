@@ -21,14 +21,6 @@ func NewMinPercentage(min float64) (MinPercentage, error) {
 
 func (m MinPercentage) Min() float64 { return m.min }
 
-func (m MinPercentage) Equal(other Strategy) bool {
-	o, ok := other.(MinPercentage)
-	if !ok {
-		return false
-	}
-	return m.min == o.min
-}
-
 func (m MinPercentage) Evaluate(content evidence.Content) Outcome {
 	measured, ok := content.(coverage.Content)
 	if !ok {

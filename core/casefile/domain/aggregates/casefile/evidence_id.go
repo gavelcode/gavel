@@ -27,6 +27,8 @@ func ParseEvidenceID(s string) (EvidenceID, error) {
 	return EvidenceID{value: parsedUUID}, nil
 }
 
+func (id EvidenceID) IsZero() bool { return id.value == uuid.Nil }
+
 func (id EvidenceID) UUID() uuid.UUID { return id.value }
 
 func (id EvidenceID) String() string { return id.value.String() }

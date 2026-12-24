@@ -14,11 +14,6 @@ func NewZeroTolerance() ZeroTolerance {
 	return ZeroTolerance{}
 }
 
-func (z ZeroTolerance) Equal(other Strategy) bool {
-	_, ok := other.(ZeroTolerance)
-	return ok
-}
-
 func (z ZeroTolerance) Evaluate(content evidence.Content) Outcome {
 	fc, ok := content.(finding.Content)
 	if !ok {

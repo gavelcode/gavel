@@ -227,7 +227,7 @@ func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx,
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET id = evidences.id
 		WHERE evidences.casefile_id = excluded.casefile_id
-	`, evidenceItem.ID().UUID(), caseFileID, evidenceItem.Subtype().String(), evidenceItem.Source(),
+	`, evidenceItem.ID().UUID(), caseFileID, evidenceItem.Subtype().String(), evidenceItem.Source().String(),
 		evidenceItem.CollectedAt().UTC().Format(time.RFC3339))
 	if err != nil {
 		return err

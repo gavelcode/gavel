@@ -23,6 +23,9 @@ func NewEvidence(subtype evidence.Subtype, source evidence.Source, content evide
 }
 
 func ReconstituteEvidence(evidenceID EvidenceID, subtype evidence.Subtype, source evidence.Source, content evidence.Content, collectedAt time.Time) (Evidence, error) {
+	if evidenceID.IsZero() {
+		return Evidence{}, fmt.Errorf("%w: id must not be zero", evidence.ErrInvalidEvidence)
+	}
 	return buildEvidence(evidenceID, subtype, source, content, collectedAt)
 }
 
@@ -48,8 +51,7 @@ func buildEvidence(evidenceID EvidenceID, subtype evidence.Subtype, source evide
 
 func (e Evidence) ID() EvidenceID            { return e.id }
 func (e Evidence) Subtype() evidence.Subtype { return e.subtype }
-func (e Evidence) Source() string            { return e.source.String() }
-func (e Evidence) Origin() evidence.Source   { return e.source }
+func (e Evidence) Source() evidence.Source   { return e.source }
 func (e Evidence) Content() evidence.Content { return e.content }
 func (e Evidence) CollectedAt() time.Time    { return e.collectedAt }
 func (e Evidence) Type() evidence.Type       { return e.subtype.Type() }

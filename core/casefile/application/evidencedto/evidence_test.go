@@ -348,9 +348,9 @@ func TestEvidenceToDomainFindingSubtypeWithAnEmptyListOfFindingsIsValid(t *testi
 func TestFromContentGivesTheEvidenceAnIDOfItsOwn(t *testing.T) {
 	held := buildFindingsEvidence(t)
 
-	first, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	first, err := evidencedto.FromContent(held.Subtype(), held.Source().String(), held.Content(), held.CollectedAt())
 	require.NoError(t, err)
-	second, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	second, err := evidencedto.FromContent(held.Subtype(), held.Source().String(), held.Content(), held.CollectedAt())
 	require.NoError(t, err)
 
 	_, parseErr := casefileagg.ParseEvidenceID(first.ID)

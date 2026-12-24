@@ -8,6 +8,7 @@ go_library(
         "commit_sha.go",
         "coverage_gap.go",
         "errors.go",
+        "plain_text.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects",
     visibility = ["//visibility:public"],

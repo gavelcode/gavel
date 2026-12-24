@@ -1,17 +1,12 @@
 package valueobjects
 
-import (
-	"fmt"
-	"strings"
-)
-
 type CommitSHA struct {
 	value string
 }
 
 func NewCommitSHA(value string) (CommitSHA, error) {
-	if strings.TrimSpace(value) == "" {
-		return CommitSHA{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCaseFile)
+	if err := requirePlainText("commitSHA", value); err != nil {
+		return CommitSHA{}, err
 	}
 	return CommitSHA{value: value}, nil
 }

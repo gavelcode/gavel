@@ -46,9 +46,56 @@ detect_cycles: true
 
 ddd:
   domain: ["core/**/domain/..."]
+  application: ["core/**/application/..."]
+  infrastructure: ["core/**/infrastructure/..."]
   kernel: ["core/shared/domain/..."]
   roles:
     aggregates: [aggregates]
     valueobjects: [valueobjects]
     repositories: [repositories]
     services: [services]
+
+  contexts:
+    iam:
+      path: core/iam/...
+      tables: [iam_tenants, iam_users, iam_sessions, iam_api_tokens]
+    project:
+      path: core/project/...
+      tables: [projects, project_languages, project_quality_gate_rules]
+    casefile:
+      path: core/casefile/...
+      tables:
+        - casefiles
+        - evidences
+        - findings
+        - coverage_data
+        - coverage_by_language
+        - new_code_coverage_data
+        - architecture_violations
+        - tool_execution_failures
+        - license_dependencies
+        - rulings
+        - casefile_file_coverage
+        - project_baselines
+    pleading:
+      path: core/pleading/...
+      tables: [pleadings]
+    gavelspace:
+      path: core/gavelspace/...
+      tables: [gavelspaces, gavelspace_projects]
+    supporting:
+      path: core/supporting/...
+
+  published: ["core/iam/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
+  context_free: ["core/shared/...", "core/platform/..."]
+
+  allow:
+    - rule: D11-query-loads-aggregates
+      path: core/iam/application/resolveprincipal
+      reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them
+    - rule: D11-query-loads-aggregates
+      path: core/project/application/getpolicy
+      reason: the gate that judges is the one the project holds, and a finder would build it a second way
+    - rule: D13-context-in-shared-code
+      path: core/platform/infrastructure/database/testkit
+      reason: test code that creates the tenant and the administrator the tests of every context start from

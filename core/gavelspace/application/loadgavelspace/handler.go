@@ -2,6 +2,7 @@ package loadgavelspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -63,6 +64,10 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 	for index, project := range projects {
 		draft, err := h.rules.Preview(tenantID, project)
 		if err != nil {
+			var fault *FileError
+			if errors.As(err, &fault) {
+				return Result{}, fmt.Errorf("load workspace: %w: %w", ErrInvalidDeclaration, fault)
+			}
 			return Result{}, fmt.Errorf("load workspace: %w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)
 		}
 		drafts = append(drafts, draft)

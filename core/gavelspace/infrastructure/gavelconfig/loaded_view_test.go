@@ -153,18 +153,28 @@ func TestLoadingRefusesWhatTheProjectContextRefusesWithTheProjectItBelongsTo(t *
 	}
 }
 
-func TestLoadingRefusesABlankDefaultBranchAndANameWithoutKey(t *testing.T) {
-	for name, data := range map[string]string{
-		"blank branch":     "name: my-monorepo\ndefault_branch: \"  \"\nprojects:\n  - name: backend\n    pattern: //backend/...\n",
-		"name without key": "name: my-monorepo\nprojects:\n  - name: \"!!!\"\n    pattern: //backend/...\n",
-		"blank name":       "name: my-monorepo\nprojects:\n  - name: \"\"\n    pattern: //backend/...\n",
-		"blank language":   "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n    tooling:\n      \"  \": [x]\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := load(t, data)
+func TestLoadingRefusesWithTheWordsOfTheFile(t *testing.T) {
+	const head = "name: my-monorepo\n"
+	const prefix = "load the declared projects: load workspace: parse gavel config: "
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{name: "blank branch", data: head + "default_branch: \"  \"\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n", want: "default_branch: must not be empty"},
+		{name: "bad branch", data: head + "default_branch: \"bad branch\"\nprojects:\n  - name: backend\n    pattern: //backend/...\n", want: `default_branch: invalid project: "bad branch" is not a valid branch name`},
+		{name: "name without key", data: head + "projects:\n  - name: \"!!!\"\n    pattern: //backend/...\n", want: `projects[0] "!!!": name: needs at least one letter or digit`},
+		{name: "blank name", data: head + "projects:\n  - name: \"\"\n    pattern: //backend/...\n", want: `projects[0] "": name: must not be empty`},
+		{name: "blank language", data: head + "projects:\n  - name: backend\n    pattern: //backend/...\n    tooling:\n      \"  \": [x]\n", want: `projects[0] "backend": tooling: invalid language: must not be empty`},
+		{name: "gate of the second project", data: head + "projects:\n  - name: a\n    pattern: //a/...\n  - name: b\n    pattern: //b/...\n    quality_gate:\n      coverage:\n        min: 150\n", want: `projects[1] "b": coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
+		{name: "second rule of a gate", data: head + "projects:\n  - name: a\n    pattern: //a/...\n    quality_gate:\n      coverage:\n        min: 80\n      license:\n        forbidden: []\n", want: `projects[0] "a": license: invalid gate policy rule: forbidden list must not be empty`},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := load(t, testCase.data)
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), `projects[0] "`)
+			assert.Equal(t, prefix+testCase.want, err.Error())
 		})
 	}
 }

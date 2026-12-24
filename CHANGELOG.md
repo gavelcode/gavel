@@ -68,6 +68,8 @@
 
 ### Server
 
+- **Fixed: `POST /projects` with a blank `default_branch` is refused** with
+  `400` instead of ignored. Leave the field out to get the default.
 - **Fixed: `GET /me/tokens` answers pages.** It ignored `limit` and `cursor`
   and answered every token; now it answers 50 by default, at most 200, newest
   first, with a `next_cursor` to go on.

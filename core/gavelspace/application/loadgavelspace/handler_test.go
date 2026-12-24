@@ -359,6 +359,27 @@ func TestExecute_AProjectTheProjectRulesRefuseIsRefusedEvenWhenAnotherOneIsFilte
 	assert.Contains(t, err.Error(), `projects[1] "web"`)
 }
 
+func TestExecute_AFaultOfTheWholeFileIsSaidOnceWithoutBlamingAProject(t *testing.T) {
+	fault := loadgavelspace.NewFileError("default_branch", errors.New("branch must not be empty"))
+	rules := &fakeRules{refused: map[string]error{"core": fault, "web": fault}}
+	d := declaration(t, "test", declared(t, "core", "//core/..."), declared(t, "web", "//web/..."))
+	h := handlerOf(&fakeFinder{declaration: d}, rules)
+
+	_, err := h.Execute(context.Background(), query(t))
+
+	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
+	assert.EqualError(t, err, "load workspace: parse gavel config: default_branch: branch must not be empty")
+}
+
+func TestFileErrorKeepsItsCause(t *testing.T) {
+	cause := errors.New("boom")
+
+	fault := loadgavelspace.NewFileError("default_branch", cause)
+
+	require.ErrorIs(t, fault, cause)
+	assert.Equal(t, "default_branch", fault.Section())
+}
+
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() { loadgavelspace.NewHandler(nil, &fakeRules{}) })
 	assert.Panics(t, func() { loadgavelspace.NewHandler(&fakeFinder{}, nil) })

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "gate.go",
         "projectregistry.go",
+        "translate.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry",
     visibility = ["//visibility:public"],
@@ -14,6 +15,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/project/application/create",
         "//core/project/application/gateinput",
+        "//core/shared/domain/failure",
     ],
 )
 
@@ -32,6 +34,7 @@ go_test(
         "//core/project/domain/valueobjects",
         "//core/project/infrastructure/memory",
         "//core/project/projecttest",
+        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

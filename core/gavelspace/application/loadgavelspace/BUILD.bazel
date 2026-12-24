@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "arch_policy_loader.go",
         "errors.go",
+        "file_error.go",
         "finder.go",
         "handler.go",
         "project_rules.go",

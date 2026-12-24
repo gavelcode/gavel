@@ -2,6 +2,7 @@ package projectregistry_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (
@@ -255,6 +257,103 @@ func TestPreviewRefusesWhatTheProjectContextRefuses(t *testing.T) {
 			_, err := registry.Preview(tenant.LocalTenantID.String(), testCase.project(t))
 
 			require.Error(t, err)
+		})
+	}
+}
+
+func TestRefusalsSpeakTheWordsOfTheFile(t *testing.T) {
+	long := strings.Repeat("a", 65)
+	tests := []struct {
+		name    string
+		project func(t *testing.T) declaredproject.Project
+		want    string
+	}{
+		{name: "blank name", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "   ", "//core/...", "", nil)
+		}, want: "name: must not be empty"},
+		{name: "name without a key", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "!!!", "//core/...", "", nil)
+		}, want: "name: needs at least one letter or digit"},
+		{name: "name too long", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, long, "//core/...", "", nil)
+		}, want: "name: invalid project: key must be 1-64 characters"},
+		{name: "language", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", []string{"go", "  "})
+		}, want: "tooling: invalid language: must not be empty"},
+		{name: "findings", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.FindingsRule(intp(-3), nil, nil, nil))
+		}, want: `findings: invalid gate policy rule: threshold "maxError" must be a whole number between 0 and 2147483647`},
+		{name: "coverage", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.CoverageRule(150, nil))
+		}, want: `coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
+		{name: "new code coverage", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.NewCodeCoverageRule(-1))
+		}, want: `new_code_coverage: invalid gate policy rule: threshold "min" must be between 0 and 100`},
+		{name: "violations", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.ViolationsRule(-1, nil))
+		}, want: `architecture_violations: invalid gate policy rule: threshold "max" must be a whole number between 0 and 2147483647`},
+		{name: "license", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil, declaredproject.LicenseRule(nil))
+		}, want: "license: invalid gate policy rule: forbidden list must not be empty"},
+		{name: "the rule that is wrong among others", project: func(t *testing.T) declaredproject.Project {
+			t.Helper()
+			return declare(t, "core", "//core/...", "", nil,
+				declaredproject.FindingsRule(nil, nil, nil, nil),
+				declaredproject.CoverageRule(80, nil),
+				declaredproject.LicenseRule(nil),
+			)
+		}, want: "license: invalid gate policy rule: forbidden list must not be empty"},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			registry, _ := newRegistry()
+			project := testCase.project(t)
+
+			_, previewErr := registry.Preview(tenant.LocalTenantID.String(), project)
+			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+
+			require.Error(t, previewErr)
+			assert.Equal(t, testCase.want, previewErr.Error())
+			require.Error(t, registerErr)
+			assert.Equal(t, testCase.want, registerErr.Error())
+			assert.Equal(t, failure.Validation, failure.Of(previewErr))
+		})
+	}
+}
+
+func TestARefusedBranchIsAFaultOfTheFileNotOfTheProject(t *testing.T) {
+	tests := []struct {
+		name   string
+		branch string
+		want   string
+	}{
+		{name: "blank", branch: "  ", want: "default_branch: must not be empty"},
+		{name: "not a branch name", branch: "bad branch", want: `default_branch: invalid project: "bad branch" is not a valid branch name`},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			registry, _ := newRegistry()
+			project := declare(t, "core", "//core/...", testCase.branch, nil)
+
+			_, previewErr := registry.Preview(tenant.LocalTenantID.String(), project)
+			_, registerErr := registry.Register(context.Background(), tenant.LocalTenantID.String(), project)
+
+			for _, err := range []error{previewErr, registerErr} {
+				var fault *loadgavelspace.FileError
+				require.ErrorAs(t, err, &fault)
+				assert.Equal(t, "default_branch", fault.Section())
+				assert.Equal(t, testCase.want, err.Error())
+				assert.Equal(t, failure.Validation, failure.Of(err))
+			}
 		})
 	}
 }

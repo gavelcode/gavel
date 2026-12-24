@@ -2,7 +2,6 @@ package projectregistry
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -33,7 +32,7 @@ func (r *Registry) Register(ctx context.Context, tenantID string, declared decla
 	}
 	result, err := r.create.Execute(ctx, cmd)
 	if err != nil {
-		return registerdeclared.Registered{}, fmt.Errorf("create project: %w", err)
+		return registerdeclared.Registered{}, translate(err, declared)
 	}
 	return registerdeclared.Registered{ID: result.ProjectID, Key: cmd.Key()}, nil
 }
@@ -45,7 +44,7 @@ func (r *Registry) Preview(tenantID string, declared declaredproject.Project) (l
 	}
 	draft, err := create.Preview(cmd)
 	if err != nil {
-		return loadgavelspace.ProjectDraft{}, fmt.Errorf("preview project: %w", err)
+		return loadgavelspace.ProjectDraft{}, translate(err, declared)
 	}
 	return loadgavelspace.ProjectDraft{
 		Key:           draft.Key,
@@ -68,7 +67,7 @@ func commandOf(tenantID string, declared declaredproject.Project) (create.Comman
 	}
 	cmd, err := create.NewCommand(tenantID, declared.Key(), declared.Name(), opts...)
 	if err != nil {
-		return create.Command{}, fmt.Errorf("describe project: %w", err)
+		return create.Command{}, translate(err, declared)
 	}
 	return cmd, nil
 }

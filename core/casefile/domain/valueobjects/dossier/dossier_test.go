@@ -1,0 +1,198 @@
+package dossier_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+)
+
+var collectedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func found(t *testing.T, fingerprint string) finding.Finding {
+	t.Helper()
+	id, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	made, err := finding.NewFinding("tool", "rule", finding.SeverityWarning, "f.go", 1, "msg", id)
+	require.NoError(t, err)
+	return made
+}
+
+func findingsEvidence(t *testing.T, subtype evidence.Subtype, fingerprints ...string) evidence.Evidence {
+	t.Helper()
+	findings := make([]finding.Finding, 0, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		findings = append(findings, found(t, fingerprint))
+	}
+	content, err := finding.NewContent(subtype, findings)
+	require.NoError(t, err)
+	made, err := evidence.NewEvidence(subtype, "tool", content, collectedAt)
+	require.NoError(t, err)
+	return made
+}
+
+func coverageEvidence(t *testing.T, total, covered int) evidence.Evidence {
+	t.Helper()
+	content, err := coverage.NewContent(total, covered, nil)
+	require.NoError(t, err)
+	made, err := evidence.NewEvidence(evidence.SubtypeCoverage, "tool", content, collectedAt)
+	require.NoError(t, err)
+	return made
+}
+
+func violationsEvidence(t *testing.T, rules ...string) evidence.Evidence {
+	t.Helper()
+	violations := make([]architecture.Violation, 0, len(rules))
+	for _, rule := range rules {
+		violation, err := architecture.NewViolation(rule, "src", "dst", "message")
+		require.NoError(t, err)
+		violations = append(violations, violation)
+	}
+	content, err := architecture.NewContent(violations)
+	require.NoError(t, err)
+	made, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "tool", content, collectedAt)
+	require.NoError(t, err)
+	return made
+}
+
+func failureEvidence(t *testing.T, tool string) evidence.Evidence {
+	t.Helper()
+	failure, err := toolexecution.NewFailure(tool, "crashed")
+	require.NoError(t, err)
+	content, err := toolexecution.NewContent([]toolexecution.Failure{failure})
+	require.NoError(t, err)
+	made, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "tool", content, collectedAt)
+	require.NoError(t, err)
+	return made
+}
+
+func ofEvidences(t *testing.T, evidences ...evidence.Evidence) dossier.Dossier {
+	t.Helper()
+	made, err := dossier.Of(evidences)
+	require.NoError(t, err)
+	return made
+}
+
+func TestOfMergesTheEvidenceOfTheSameSubtype(t *testing.T) {
+	made := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "a", "b"),
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "c"),
+	)
+
+	content, present := made.Content(evidence.SubtypeCodeQuality)
+
+	require.True(t, present)
+	assert.Len(t, content.(finding.Content).Findings(), 3)
+	_, present = made.Content(evidence.SubtypeCoverage)
+	assert.False(t, present)
+}
+
+func TestOfOfNothingHasNoContentAndNoFindings(t *testing.T) {
+	made := ofEvidences(t)
+
+	_, present := made.Content(evidence.SubtypeCodeQuality)
+
+	assert.False(t, present)
+	assert.Empty(t, made.Findings())
+}
+
+func TestFindingsAreDistinctAcrossEvidenceOfAnySubtype(t *testing.T) {
+	made := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "a", "b"),
+		findingsEvidence(t, evidence.SubtypeSecrets, "b", "c"),
+	)
+
+	fingerprints := make([]string, 0, 3)
+	for _, held := range made.Findings() {
+		fingerprints = append(fingerprints, held.ID().Value())
+	}
+
+	assert.Equal(t, []string{"a", "b", "c"}, fingerprints)
+}
+
+func TestStandingKnowsTheFindingsOnlyWhenSomeEvidenceSubmittedThem(t *testing.T) {
+	without, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
+	require.NoError(t, err)
+	empty, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality)).Standing()
+	require.NoError(t, err)
+	listed, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a", "b")).Standing()
+	require.NoError(t, err)
+
+	assert.False(t, without.Findings().IsKnown())
+	assert.True(t, empty.Findings().IsKnown())
+	assert.Empty(t, empty.Fingerprints())
+	assert.Equal(t, []string{"a", "b"}, listed.Fingerprints())
+}
+
+func TestStandingKnowsTheViolationsOnlyWhenArchitectureWasEvaluated(t *testing.T) {
+	without, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
+	require.NoError(t, err)
+	clean, err := ofEvidences(t, violationsEvidence(t)).Standing()
+	require.NoError(t, err)
+	broken, err := ofEvidences(t, violationsEvidence(t, "r1", "r2")).Standing()
+	require.NoError(t, err)
+
+	assert.False(t, without.Violations().IsKnown())
+	assert.True(t, clean.Violations().IsKnown())
+	assert.Empty(t, clean.ViolationIDs())
+	assert.Len(t, broken.ViolationIDs(), 2)
+}
+
+func TestStandingMeasuresTheCoverageOnlyWhenCoverageWasSubmitted(t *testing.T) {
+	without, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a")).Standing()
+	require.NoError(t, err)
+	measured, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
+	require.NoError(t, err)
+
+	_, known := without.Coverage().Percent()
+	percent, measuredKnown := measured.Coverage().Percent()
+
+	assert.False(t, known)
+	require.True(t, measuredKnown)
+	assert.InDelta(t, 50, percent, 0.001)
+}
+
+func TestToolFailuresAreTheFailuresOfEveryExecutionEvidence(t *testing.T) {
+	none := ofEvidences(t, coverageEvidence(t, 10, 5))
+	some := ofEvidences(t, failureEvidence(t, "pmd"), failureEvidence(t, "semgrep"))
+
+	assert.Empty(t, none.ToolFailures())
+	require.Len(t, some.ToolFailures(), 2)
+	assert.Equal(t, "pmd", some.ToolFailures()[0].Tool())
+}
+
+func TestOnlyWhatIsNewKeepsTheNewFindingsAndTheNewViolations(t *testing.T) {
+	made := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "old", "new"),
+		violationsEvidence(t, "kept", "fresh"),
+		coverageEvidence(t, 10, 5),
+	)
+	current, err := made.Standing()
+	require.NoError(t, err)
+	reference := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"kept:src:dst"}), standing.Unmeasured())
+	compared := comparison.Between(reference, current, made.Findings())
+
+	narrowed, err := made.OnlyWhatIsNew(compared)
+
+	require.NoError(t, err)
+	quality, _ := narrowed.Content(evidence.SubtypeCodeQuality)
+	require.Len(t, quality.(finding.Content).Findings(), 1)
+	assert.Equal(t, "new", quality.(finding.Content).Findings()[0].ID().Value())
+	architectural, _ := narrowed.Content(evidence.SubtypeArchitecture)
+	assert.Len(t, architectural.(architecture.Content).Violations(), 1)
+	_, coverageKept := narrowed.Content(evidence.SubtypeCoverage)
+	assert.True(t, coverageKept)
+	assert.Len(t, narrowed.Findings(), 2, "what the case file found does not shrink")
+	original, _ := made.Content(evidence.SubtypeCodeQuality)
+	assert.Len(t, original.(finding.Content).Findings(), 2, "the dossier it came from is not changed")
+}

@@ -89,10 +89,13 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	}
 
 	counts := changeCountsOf(caseFile)
+	distinct, err := caseFile.Findings()
+	if err != nil {
+		return fmt.Errorf("count the findings of the case file: %w", err)
+	}
 	var result sql.Result
-	var err error
 	if caseFile.Version() == 0 {
-		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, counts)
+		result, err = r.insertCaseFile(ctx, transaction, caseFile, verdictOutcome, verdictEvaluatedAt, len(distinct), counts)
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE casefiles
@@ -100,7 +103,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
 			    is_fresh_evaluation = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, verdictOutcome, verdictEvaluatedAt, len(caseFile.Findings()),
+		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
@@ -120,7 +123,7 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 	return nil
 }
 
-func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, counts changeCounts) (sql.Result, error) {
+func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts) (sql.Result, error) {
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at,
 		                       verdict_outcome, verdict_evaluated_at,
@@ -130,7 +133,7 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
-		len(caseFile.Findings()), counts.new, counts.existing, counts.resolved, counts.compared,
+		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)

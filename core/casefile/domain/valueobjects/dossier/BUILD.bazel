@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "dossier",
+    srcs = ["dossier.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/domain/valueobjects/comparison",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
+        "//core/casefile/domain/valueobjects/standing",
+    ],
+)
+
+go_test(
+    name = "dossier_test",
+    srcs = ["dossier_test.go"],
+    deps = [
+        ":dossier",
+        "//core/casefile/domain/valueobjects/comparison",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/casefile/domain/valueobjects/evidence/finding",
+        "//core/casefile/domain/valueobjects/evidence/toolexecution",
+        "//core/casefile/domain/valueobjects/standing",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

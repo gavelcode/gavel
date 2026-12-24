@@ -10,12 +10,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -154,30 +151,28 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
-	grouped, err := cf.groupEvidenceBySubtype()
+	held, err := dossier.Of(cf.evidences)
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
-	compared, err := cf.comparisonFor(circumstance)
+	compared, err := cf.comparisonFor(held, circumstance)
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("compare with the standing: %w", err)
 	}
 	var found *changes.Changes
+	judged := held
 	if compared != nil {
 		foundByComparing, err := changes.Found(*compared)
 		if err != nil {
 			return verdict.Result{}, nil, fmt.Errorf("changes since the standing: %w", err)
 		}
 		found = &foundByComparing
+		judged, err = held.OnlyWhatIsNew(*compared)
+		if err != nil {
+			return verdict.Result{}, nil, fmt.Errorf("filter findings: %w", err)
+		}
 	}
-	if err := applyComparisonFilter(grouped, compared); err != nil {
-		return verdict.Result{}, nil, fmt.Errorf("filter findings: %w", err)
-	}
-	rulings := cf.evaluateRules(qualityGate, grouped, compared, circumstance)
-	rulings = append(rulings, cf.toolExecutionRuling(grouped))
-	if result, known := circumstance.Tests(); known {
-		rulings = append(rulings, testsRuling(result))
-	}
+	rulings := qualityGate.Evaluate(judged, compared, circumstance)
 
 	result, err := verdict.Compose(rulings, evaluatedAt)
 	if err != nil {
@@ -192,30 +187,34 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
-	observed, err := cf.Observed()
-	if err != nil {
-		return comparison.Comparison{}, err
-	}
-	grouped, err := cf.groupEvidenceBySubtype()
+	held, err := dossier.Of(cf.evidences)
 	if err != nil {
 		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
+	}
+	return cf.comparedWith(held, reference, circumstance)
+}
+
+func (cf *CaseFile) comparedWith(held dossier.Dossier, reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
+	observed, err := held.Standing()
+	if err != nil {
+		return comparison.Comparison{}, fmt.Errorf("observe the evidence: %w", err)
 	}
 	var doubts []comparison.Option
 	if circumstance.PartOfTheProject() {
 		doubts = append(doubts, comparison.OverPartOfTheProject())
 	}
-	if len(toolExecutionFailures(grouped)) > 0 {
+	if len(held.ToolFailures()) > 0 {
 		doubts = append(doubts, comparison.OfAnIncompleteAnalysis())
 	}
-	return comparison.Between(reference, observed, cf.findings(), doubts...), nil
+	return comparison.Between(reference, observed, held.Findings(), doubts...), nil
 }
 
-func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
+func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstances.Circumstances) (*comparison.Comparison, error) {
 	reference, compared := circumstance.Standing()
 	if !compared || cf.absolute {
 		return nil, nil
 	}
-	result, err := cf.ComparedWith(reference, circumstance)
+	result, err := cf.comparedWith(held, reference, circumstance)
 	if err != nil {
 		return nil, err
 	}
@@ -223,280 +222,23 @@ func (cf *CaseFile) comparisonFor(circumstance circumstances.Circumstances) (*co
 }
 
 func (cf *CaseFile) Observed() (standing.Standing, error) {
-	grouped, err := cf.groupEvidenceBySubtype()
+	held, err := dossier.Of(cf.evidences)
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
 	}
-	violations := standing.UnknownViolations()
-	if content, evaluated := grouped[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
-		ids := make([]string, 0, len(content.Violations()))
-		for _, violation := range content.Violations() {
-			ids = append(ids, violation.ID())
-		}
-		violations = standing.KnownViolations(ids)
-	}
-	observed := standing.Unmeasured()
-	if content, measured := grouped[evidence.SubtypeCoverage].(coverage.Content); measured {
-		percent, err := standing.NewCoverage(content.Percent(), nil)
-		if err != nil {
-			return standing.Standing{}, fmt.Errorf("observed coverage: %w", err)
-		}
-		observed = percent
-	}
-	return standing.New(cf.observedFindings(), violations, observed), nil
-}
-
-func (cf *CaseFile) observedFindings() standing.Findings {
-	for _, held := range cf.evidences {
-		if _, submitted := held.Content().(finding.Content); submitted {
-			return standing.KnownFindings(fingerprintsOf(cf.findings()))
-		}
-	}
-	return standing.UnknownFindings()
-}
-
-func (cf *CaseFile) Findings() []finding.Finding { return cf.findings() }
-
-func (cf *CaseFile) findings() []finding.Finding {
-	var distinct []finding.Finding
-	seen := make(map[string]struct{})
-	for _, held := range cf.evidences {
-		content, ok := held.Content().(finding.Content)
-		if !ok {
-			continue
-		}
-		for _, found := range content.Findings() {
-			fingerprint := found.ID().Value()
-			if _, duplicate := seen[fingerprint]; duplicate {
-				continue
-			}
-			seen[fingerprint] = struct{}{}
-			distinct = append(distinct, found)
-		}
-	}
-	return distinct
-}
-
-func fingerprintsOf(findings []finding.Finding) []string {
-	values := make([]string, 0, len(findings))
-	for _, found := range findings {
-		values = append(values, found.ID().Value())
-	}
-	return values
-}
-
-func testsRuling(result casefilevo.TestResult) verdict.Ruling {
-	switch result {
-	case casefilevo.TestsFailed:
-		return verdict.NewRuling(evidence.SubtypeTests, false, "tests failed")
-	case casefilevo.TestsIncomplete:
-		return verdict.NewRuling(evidence.SubtypeTests, false, "tests could not be fully run (the Bazel run did not complete)")
-	case casefilevo.TestsPassed:
-	}
-	return verdict.NewRuling(evidence.SubtypeTests, true, "")
-}
-
-func (cf *CaseFile) toolExecutionRuling(grouped map[evidence.Subtype]evidence.Content) verdict.Ruling {
-	var hard, degraded []toolexecution.Failure
-	for _, failed := range toolExecutionFailures(grouped) {
-		if failed.Degraded() {
-			degraded = append(degraded, failed)
-		} else {
-			hard = append(hard, failed)
-		}
-	}
-	if len(hard) > 0 {
-		return verdict.NewRuling(evidence.SubtypeToolExecution, false, toolExecutionReasons(hard))
-	}
-	if len(degraded) > 0 {
-		return verdict.NewRuling(evidence.SubtypeToolExecution, true, "incomplete analysis — "+toolExecutionReasons(degraded))
-	}
-	return verdict.NewRuling(evidence.SubtypeToolExecution, true, "")
-}
-
-const maxNamedFailures = 3
-
-func toolExecutionReasons(failures []toolexecution.Failure) string {
-	reasons := make([]string, 0, len(failures))
-	for _, failed := range failures {
-		tool := failed.Tool()
-		if failed.Provenance().IsBridge() {
-			tool += " (bridge)"
-		}
-		reasons = append(reasons, fmt.Sprintf("%s: %s", tool, failed.Reason()))
-	}
-	return namedlist.New(reasons).Distinct().Summary(maxNamedFailures, "; ")
-}
-
-func toolExecutionFailures(grouped map[evidence.Subtype]evidence.Content) []toolexecution.Failure {
-	content, ok := grouped[evidence.SubtypeToolExecution]
-	if !ok {
-		return nil
-	}
-	executions, ok := content.(toolexecution.Content)
-	if !ok {
-		return nil
-	}
-	return executions.Failures()
-}
-
-func (cf *CaseFile) groupEvidenceBySubtype() (map[evidence.Subtype]evidence.Content, error) {
-	grouped := make(map[evidence.Subtype]evidence.Content)
-	for _, currentEvidence := range cf.evidences {
-		sub := currentEvidence.Subtype()
-		existing, ok := grouped[sub]
-		if !ok {
-			grouped[sub] = currentEvidence.Content()
-			continue
-		}
-		merged, err := existing.Merge(currentEvidence.Content())
-		if err != nil {
-			return nil, fmt.Errorf("merge %s evidence: %w", sub, err)
-		}
-		grouped[sub] = merged
-	}
-	return grouped, nil
-}
-
-func applyComparisonFilter(grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison) error {
-	if compared == nil {
-		return nil
-	}
-	for sub, content := range grouped {
-		switch typed := content.(type) {
-		case finding.Content:
-			filtered, err := filterToNewFindings(sub, typed, compared)
-			if err != nil {
-				return err
-			}
-			grouped[sub] = filtered
-		case architecture.Content:
-			filtered, err := filterToNewViolations(typed, compared)
-			if err != nil {
-				return err
-			}
-			grouped[sub] = filtered
-		}
-	}
-	return nil
-}
-
-func filterToNewViolations(content architecture.Content, compared *comparison.Comparison) (evidence.Content, error) {
-	var filtered []architecture.Violation
-	for _, violation := range content.Violations() {
-		if compared.ViolationIsNew(violation.ID()) {
-			filtered = append(filtered, violation)
-		}
-	}
-	narrowed, err := architecture.NewContent(filtered)
+	observed, err := held.Standing()
 	if err != nil {
-		return nil, fmt.Errorf("new architecture content: %w", err)
+		return standing.Standing{}, fmt.Errorf("observe the evidence: %w", err)
 	}
-	return narrowed, nil
+	return observed, nil
 }
 
-func filterToNewFindings(sub evidence.Subtype, fc finding.Content, compared *comparison.Comparison) (evidence.Content, error) {
-	var filtered []finding.Finding
-	for _, f := range fc.Findings() {
-		if compared.FindingIsNew(f.ID()) {
-			filtered = append(filtered, f)
-		}
-	}
-	content, err := finding.NewContent(sub, filtered)
+func (cf *CaseFile) Findings() ([]finding.Finding, error) {
+	held, err := dossier.Of(cf.evidences)
 	if err != nil {
-		return nil, fmt.Errorf("new %s content: %w", sub, err)
+		return nil, fmt.Errorf("group evidence: %w", err)
 	}
-	return content, nil
-}
-
-func (cf *CaseFile) evaluateRules(gate qualitygate.Gate, grouped map[evidence.Subtype]evidence.Content, compared *comparison.Comparison, circumstance circumstances.Circumstances) []verdict.Ruling {
-	rules := gate.Rules()
-	rulings := make([]verdict.Ruling, 0, len(rules))
-
-	for _, rule := range rules {
-		if reason, unmeasured := unmeasuredReasonFor(circumstance, rule.Subtype()); unmeasured {
-			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(reason)))
-			continue
-		}
-		content, hasEvidence := grouped[rule.Subtype()]
-		if !hasEvidence && circumstance.OnlyOnTheEvidenceAtHand() {
-			rulings = append(rulings, verdict.NotEvaluated(rule.Subtype()))
-			continue
-		}
-		if !hasEvidence {
-			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
-			continue
-		}
-		outcome := rule.Strategy().Evaluate(content)
-		absolutePassed := outcome.Passed()
-		absoluteDetail := outcome.Detail()
-		conditions := outcome.Conditions()
-
-		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
-
-		passed := absolutePassed && comparedPassed
-		detail := combineDetails(absoluteDetail, comparedDetail)
-
-		rulings = append(rulings, verdict.NewRuling(rule.Subtype(), passed, detail, append(conditions, comparedConditions...)...))
-	}
-
-	return rulings
-}
-
-func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evidence.Subtype) (casefilevo.CoverageGapReason, bool) {
-	if reason, gap := circumstance.CoverageGap(); gap && (subtype == evidence.SubtypeCoverage || subtype == evidence.SubtypeNewCodeCoverage) {
-		return reason, true
-	}
-	if subtype == evidence.SubtypeNewCodeCoverage {
-		return circumstance.NewCodeGap()
-	}
-	return "", false
-}
-
-func evaluateComparison(rule qualitygate.Rule, compared *comparison.Comparison) (bool, string, []verdict.Condition) {
-	if compared == nil {
-		return true, "", nil
-	}
-
-	passed := true
-	detail := ""
-	var conditions []verdict.Condition
-
-	if minimum := rule.MinResolved(); minimum != nil && compared.JudgesResolution() {
-		resolved := compared.Resolved(rule.Subtype())
-		condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
-		conditions = append(conditions, condition)
-		if !condition.Passed() {
-			passed = false
-			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *minimum)
-		}
-	}
-
-	if minDelta := rule.MinDelta(); minDelta != nil {
-		if actual, measured := compared.CoverageChange(); measured {
-			condition := verdict.AtLeast("coverage change", actual, *minDelta, verdict.UnitPercent)
-			conditions = append(conditions, condition)
-			if !condition.Passed() {
-				passed = false
-				detail = combineDetails(detail, fmt.Sprintf("coverage delta %.1f%% (min %.1f%%)", actual, *minDelta))
-			}
-		}
-	}
-
-	return passed, detail, conditions
-}
-
-func combineDetails(absolute, delta string) string {
-	if absolute == "" && delta == "" {
-		return ""
-	}
-	if absolute == "" {
-		return delta
-	}
-	if delta == "" {
-		return absolute
-	}
-	return absolute + "; " + delta
+	return held.Findings(), nil
 }
 
 func (cf *CaseFile) emitVerdictEvents(result verdict.Result, rulings []verdict.Ruling, occurredAt time.Time) {

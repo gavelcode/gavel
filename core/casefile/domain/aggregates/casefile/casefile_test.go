@@ -1616,8 +1616,9 @@ func TestCaseFileHasOneFindingPerFingerprintWhateverTheNumberOfReports(t *testin
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{twice, other}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "spotbugs", testTime, []finding.Finding{again}), testTime))
 
-	listed := caseF.Findings()
+	listed, err := caseF.Findings()
 
+	require.NoError(t, err)
 	require.Len(t, listed, 2)
 	assert.Equal(t, "first", listed[0].Message())
 	assert.Equal(t, "fp-other", listed[1].ID().Value())

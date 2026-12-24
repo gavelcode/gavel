@@ -11,6 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 )
 
@@ -22,8 +23,11 @@ type fakeFinder struct {
 	asked    []string
 }
 
-func (f *fakeFinder) LatestAnalyses(_ context.Context, _ tenant.TenantID, projectIDs []string) (map[string]latestanalyses.Analysis, error) {
-	f.asked = projectIDs
+func (f *fakeFinder) LatestAnalyses(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]latestanalyses.Analysis, error) {
+	f.asked = nil
+	for _, projectID := range projectIDs {
+		f.asked = append(f.asked, projectID.String())
+	}
 	return f.analyses, f.err
 }
 

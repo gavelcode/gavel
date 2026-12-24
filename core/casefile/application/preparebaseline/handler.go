@@ -47,13 +47,11 @@ func WithBaselineLogger(log *slog.Logger) HandlerOption {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
+	tenantID := cmd.TenantID()
 
-	var baselines []ProjectBaseline
-	for _, input := range cmd.Projects() {
+	projects := cmd.Projects()
+	baselines := make([]ProjectBaseline, 0, len(projects))
+	for _, input := range projects {
 		baselines = append(baselines, h.prepareProject(ctx, tenantID, input))
 	}
 	return Result{Baselines: baselines}, nil

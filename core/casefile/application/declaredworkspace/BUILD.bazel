@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "declaredworkspace",
+    srcs = ["workspace.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/application/declaredworkspace",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,35 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gavelspaceworkspace",
+    srcs = [
+        "errors.go",
+        "registrar.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/declaredworkspace",
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/registerdeclared",
+    ],
+)
+
+go_test(
+    name = "gavelspaceworkspace_test",
+    srcs = ["registrar_test.go"],
+    deps = [
+        ":gavelspaceworkspace",
+        "//core/casefile/application/declaredworkspace",
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/domain/valueobjects/declaredproject",
+        "//core/gavelspace/infrastructure/gavelconfig",
+        "//core/gavelspace/infrastructure/projectregistry",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/create",
+        "//core/project/infrastructure/memory",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

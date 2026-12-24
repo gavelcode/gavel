@@ -3,10 +3,13 @@ package getfilecoverage
 import (
 	"context"
 	"fmt"
+
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 type Finder interface {
-	Find(ctx context.Context, tenantID, caseFileID, filePath string) (Result, error)
+	Find(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) (Result, error)
 }
 
 type Handler struct {

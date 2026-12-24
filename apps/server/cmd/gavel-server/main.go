@@ -34,6 +34,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
@@ -368,7 +369,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListCaseFiles:    caseFileListH,
 			GetCaseFile:      caseFileGetH,
 			ListFindings:     findingListH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselineRepo),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,

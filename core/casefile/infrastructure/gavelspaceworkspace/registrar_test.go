@@ -1,0 +1,143 @@
+package gavelspaceworkspace_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/project/application/create"
+	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
+)
+
+var _ declaredworkspace.Registrar = (*gavelspaceworkspace.Registrar)(nil)
+
+const twoProjects = `
+name: my-monorepo
+server:
+  url: https://gavel.example
+  token: secret
+bazel_config: [ci]
+projects:
+  - name: backend
+    pattern: //backend/...
+    exclude: [//backend/gen/...]
+    tooling:
+      Go: [golangci-lint]
+    quality_gate:
+      findings:
+        max_error: 1
+  - name: web
+    pattern: //web/...
+`
+
+func writeConfig(t *testing.T, data string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "gavel.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
+	return path
+}
+
+func registrar(registry registerdeclared.ProjectRegistry, rules loadgavelspace.ProjectRules) *gavelspaceworkspace.Registrar {
+	return gavelspaceworkspace.New(
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), rules),
+		registerdeclared.NewHandler(registry),
+	)
+}
+
+func realRegistrar() *gavelspaceworkspace.Registrar {
+	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
+	return registrar(registry, registry)
+}
+
+func TestNewPanicsOnNil(t *testing.T) {
+	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
+	assert.Panics(t, func() { gavelspaceworkspace.New(nil, registerdeclared.NewHandler(registry)) })
+	assert.Panics(t, func() {
+		gavelspaceworkspace.New(loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry), nil)
+	})
+}
+
+func TestRegisterDescribesTheWorkspaceWithTheProjectsRegistered(t *testing.T) {
+	declared, err := realRegistrar().Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "my-monorepo", declared.Gavelspace)
+	assert.Equal(t, "https://gavel.example", declared.ServerURL)
+	assert.Equal(t, "secret", declared.ServerToken)
+	assert.NotEmpty(t, declared.TenantID)
+	require.Len(t, declared.Projects, 2)
+	backend := declared.Projects[0]
+	assert.NotEmpty(t, backend.ID)
+	assert.Equal(t, "backend", backend.Key)
+	assert.Equal(t, "backend", backend.Name)
+	assert.Equal(t, "//backend/...", backend.TargetPattern)
+	assert.Equal(t, []string{"//backend/gen/..."}, backend.ExcludePatterns)
+	assert.Equal(t, "main", backend.DefaultBranch)
+	assert.Equal(t, []string{"go"}, backend.Languages)
+	assert.Equal(t, map[string][]string{"Go": {"golangci-lint"}}, backend.ToolSelection)
+	assert.Equal(t, []string{"ci"}, backend.BazelConfigs)
+	require.NotEmpty(t, backend.GateRules)
+	assert.Equal(t, "code_quality", backend.GateRules[0].Subtype)
+	assert.Equal(t, "web", declared.Projects[1].Name)
+}
+
+func TestRegisterKeepsOnlyTheProjectAsked(t *testing.T) {
+	declared, err := realRegistrar().Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "web")
+
+	require.NoError(t, err)
+	require.Len(t, declared.Projects, 1)
+	assert.Equal(t, "web", declared.Projects[0].Name)
+}
+
+type refusingRegistry struct{ err error }
+
+func (r refusingRegistry) Register(context.Context, tenant.TenantID, declaredproject.Project) (registerdeclared.Registered, error) {
+	return registerdeclared.Registered{}, r.err
+}
+
+func TestRegisterReportsAProjectTheRegistryRefuses(t *testing.T) {
+	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
+	refusal := errors.New("duplicate project key: backend")
+
+	_, err := registrar(refusingRegistry{err: refusal}, registry).Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "")
+
+	require.ErrorIs(t, err, refusal)
+}
+
+func TestRegisterReportsAConfigThatCannotBeRead(t *testing.T) {
+	_, err := realRegistrar().Register(context.Background(), filepath.Join(t.TempDir(), "missing.yaml"), t.TempDir(), "")
+
+	require.Error(t, err)
+}
+
+func TestRegisterSaysAFileThatCannotBeLoadedInTheWordsOfTheFile(t *testing.T) {
+	config := writeConfig(t, "name: m\nprojects:\n  - name: web\n    pattern: not-a-pattern\n")
+
+	_, err := realRegistrar().Register(context.Background(), config, t.TempDir(), "")
+
+	require.Error(t, err)
+	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
+}
+
+func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *testing.T) {
+	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
+	config := writeConfig(t, "name: m\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
+
+	_, err := registrar(refusingRegistry{err: errors.New("duplicate project key: backend")}, registry).Register(context.Background(), config, t.TempDir(), "")
+
+	require.Error(t, err)
+	assert.Equal(t, "register project backend: duplicate project key: backend", err.Error())
+}

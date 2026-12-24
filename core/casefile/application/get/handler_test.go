@@ -6,13 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	"github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
+
+var caseFileID = uuid.NewString()
 
 func TestNewQuery(t *testing.T) {
 	tests := []struct {
@@ -20,7 +22,7 @@ func TestNewQuery(t *testing.T) {
 		id      string
 		wantErr bool
 	}{
-		{name: "validQuery", id: "cf-1", wantErr: false},
+		{name: "validQuery", id: caseFileID, wantErr: false},
 		{name: "emptyID", id: "", wantErr: true},
 		{name: "whitespaceID", id: "  ", wantErr: true},
 	}
@@ -34,7 +36,7 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.id, query.ID())
+			assert.Equal(t, testCase.id, query.ID().String())
 		})
 	}
 }
@@ -78,7 +80,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	fake := &fakeCaseFileGetter{result: expected}
 	h := get.NewHandler(fake)
 
-	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "cf-1")
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", caseFileID)
 	require.NoError(t, err)
 
 	result, err := h.Execute(context.Background(), query)
@@ -98,7 +100,7 @@ func TestExecutePropagatesError(t *testing.T) {
 	fake := &fakeCaseFileGetter{err: queryErr}
 	h := get.NewHandler(fake)
 
-	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", "cf-1")
+	query, err := get.NewQuery("22222222-2222-2222-2222-222222222222", caseFileID)
 	require.NoError(t, err)
 
 	_, err = h.Execute(context.Background(), query)

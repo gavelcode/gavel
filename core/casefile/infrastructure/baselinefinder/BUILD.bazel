@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "baselinefinder",
+    srcs = ["finder.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/getbaseline",
+        "//core/casefile/domain/repositories",
+        "//core/casefile/domain/services",
+        "//core/casefile/domain/valueobjects",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "baselinefinder_test",
+    srcs = ["finder_test.go"],
+    deps = [
+        ":baselinefinder",
+        "//core/casefile/casefiletest",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/usegavel/gavel/core/casefile/application/get"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
@@ -14,7 +15,7 @@ type fakeCaseFileGetter struct {
 	err    error
 }
 
-func (f *fakeCaseFileGetter) GetByID(_ context.Context, _ tenant.TenantID, _ string) (*get.CaseFileDetail, error) {
+func (f *fakeCaseFileGetter) GetByID(_ context.Context, _ tenant.TenantID, _ casefilevo.CaseFileID) (*get.CaseFileDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

@@ -7,6 +7,7 @@ import (
 
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
@@ -40,6 +41,7 @@ type Deps struct {
 	CollectEvHandler   *collectevidence.Handler
 	LoadWsHandler      *loadgavelspace.Handler
 	RegisterDeclared   *registerdeclared.Handler
+	WorkspaceRegistrar declaredworkspace.Registrar
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
 	SourceContext      judge.SourceContext
@@ -84,7 +86,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 
 	runner := judge.NewRunner(
 		deps.SubmitHandler, deps.CollectEvHandler,
-		deps.LoadWsHandler, deps.RegisterDeclared, deps.Baselines,
+		deps.WorkspaceRegistrar, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.JudgeTargetResolver,
 		deps.ServerConnector, deps.SourceReader,

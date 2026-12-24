@@ -35,6 +35,7 @@ go_library(
         "//core/casefile/application/recordbaseline",
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
+        "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/infrastructure/gavelspaceprojects",
         "//core/casefile/infrastructure/postgres",
         "//core/casefile/infrastructure/projectids",

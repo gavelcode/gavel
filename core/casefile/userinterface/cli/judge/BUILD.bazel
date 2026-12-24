@@ -13,6 +13,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/cli/judge",
     deps = [
         "//core/casefile/application/collectevidence",
+        "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/finalize",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
@@ -22,8 +23,6 @@ go_library(
         "//core/casefile/userinterface/cli/judge/output/render",
         "//core/casefile/userinterface/cli/judge/output/sarif",
         "//core/casefile/userinterface/cli/judge/pipeline",
-        "//core/gavelspace/application/loadgavelspace",
-        "//core/gavelspace/application/registerdeclared",
         "//core/platform/userinterface/cli/ui",
         "@com_github_spf13_cobra//:cobra",
     ],
@@ -41,6 +40,7 @@ go_test(
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/createcasefile",
+        "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/ingestevidence",
@@ -54,6 +54,7 @@ go_test(
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/infrastructure/bazel/collector",
+        "//core/casefile/infrastructure/gavelspaceworkspace",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/userinterface/cli/judge/pipeline",

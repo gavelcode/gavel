@@ -40,6 +40,7 @@ go_test(
         "command_test.go",
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
         "judging_test.go",
         "resolution_test.go",
         "server_judging_test.go",

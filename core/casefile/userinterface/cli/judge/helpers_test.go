@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
 
 const localTenantID = "11111111-1111-1111-1111-111111111111"
@@ -218,7 +218,7 @@ func TestPrepareBaselines_EmptyProjectsReturnsEmpty(t *testing.T) {
 
 func TestPrepareBaselines_ReturnsBaselines(t *testing.T) {
 	dependencies := helperDeps()
-	projects := []loadgavelspace.ProjectView{
+	projects := []declaredworkspace.Project{
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
@@ -243,7 +243,7 @@ func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {
 	server := &fakeRemoteServer{}
 	dependencies := helperDeps()
 	dependencies.server = server
-	projects := []loadgavelspace.ProjectView{
+	projects := []declaredworkspace.Project{
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "my-service", Name: "My Service", DefaultBranch: "main"},
 	}
 
@@ -258,7 +258,7 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 	server := &fakeRemoteServer{}
 	dependencies := helperDeps()
 	dependencies.server = server
-	projects := []loadgavelspace.ProjectView{
+	projects := []declaredworkspace.Project{
 		{ID: "33333333-3333-3333-3333-333333333333", Key: "core", Name: "core", DefaultBranch: "main"},
 	}
 
@@ -271,7 +271,7 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 }
 
 func TestBridgeSpecsMapsProjectBridgesToCollectSpecs(t *testing.T) {
-	project := loadgavelspace.ProjectView{Bridges: []loadgavelspace.BridgeView{
+	project := declaredworkspace.Project{Bridges: []declaredworkspace.Bridge{
 		{Name: "shellcheck", Aspect: "//t:s.bzl%s", SARIFSuffix: ".shellcheck.sarif", BuildFlags: []string{"--f"}},
 	}}
 

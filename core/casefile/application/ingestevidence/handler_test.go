@@ -248,11 +248,11 @@ type fakeFileCoverage struct {
 }
 
 type savedFileCoverage struct {
-	caseFileID string
+	caseFileID casefilevo.CaseFileID
 	entries    []evidencedto.FileCoverage
 }
 
-func (f *fakeFileCoverage) Save(_ context.Context, caseFileID string, entries []evidencedto.FileCoverage) error {
+func (f *fakeFileCoverage) Save(_ context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
 	f.saved = append(f.saved, savedFileCoverage{caseFileID: caseFileID, entries: entries})
 	return f.err
 }
@@ -279,7 +279,7 @@ func TestExecuteSavesTheFileCoverageOfTheEvidence(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, store.saved, 1)
-	assert.Equal(t, cfID, store.saved[0].caseFileID)
+	assert.Equal(t, cfID, store.saved[0].caseFileID.String())
 	assert.Equal(t, []evidencedto.FileCoverage{entry}, store.saved[0].entries)
 }
 

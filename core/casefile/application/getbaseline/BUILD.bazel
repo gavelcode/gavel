@@ -4,6 +4,7 @@ go_library(
     name = "getbaseline",
     srcs = [
         "errors.go",
+        "finder.go",
         "handler.go",
         "query.go",
         "result.go",
@@ -11,7 +12,6 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/getbaseline",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/domain/repositories",
         "//core/casefile/domain/services",
         "//core/casefile/domain/valueobjects",
         "//core/iam/domain/valueobjects/tenant",
@@ -25,12 +25,14 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":getbaseline",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/infrastructure/baselinefinder",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",

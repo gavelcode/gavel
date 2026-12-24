@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
-func bridgeSpecs(project loadgavelspace.ProjectView) []collectevidence.BridgeSpec {
+func bridgeSpecs(project declaredworkspace.Project) []collectevidence.BridgeSpec {
 	specs := make([]collectevidence.BridgeSpec, 0, len(project.Bridges))
 	for _, bridge := range project.Bridges {
 		specs = append(specs, collectevidence.BridgeSpec{
@@ -80,7 +80,7 @@ func resolveConfigPath(explicit, workspace string) string {
 	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }
 
-func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []loadgavelspace.ProjectView, delegated bool) preparebaseline.Result {
+func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []declaredworkspace.Project, delegated bool) preparebaseline.Result {
 	inputs := make([]preparebaseline.ProjectInput, 0, len(projects))
 	for _, p := range projects {
 		inputs = append(inputs, preparebaseline.ProjectInput{ID: p.ID, Key: p.Key, Name: p.Name, DefaultBranch: p.DefaultBranch})

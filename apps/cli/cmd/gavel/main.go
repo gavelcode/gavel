@@ -23,9 +23,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector/composite"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
@@ -145,8 +147,9 @@ func main() {
 		CollectEvHandler:    collectEvHandler,
 		LoadWsHandler:       loadWsHandler,
 		RegisterDeclared:    registerDeclaredHandler,
+		WorkspaceRegistrar:  gavelspaceworkspace.New(loadWsHandler, registerDeclaredHandler),
 		Baselines:           baselineRepo,
-		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselineRepo),
+		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 		SourceContext:       sourceContext,
 		Verifier:            inst,
 		ConfigInstaller:     inst,

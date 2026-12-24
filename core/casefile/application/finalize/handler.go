@@ -14,7 +14,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -127,14 +126,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
-	tenantID, err := tenant.ParseTenantID(cmd.TenantID())
-	if err != nil {
-		return finalization{}, fmt.Errorf("tenant id: %w", err)
-	}
-	cfID, err := casefilevo.ParseCaseFileID(cmd.CaseFileID())
-	if err != nil {
-		return finalization{}, fmt.Errorf("case file id: %w", err)
-	}
+	tenantID := cmd.TenantID()
+	cfID := cmd.CaseFileID()
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, cfID)
 	if err != nil {
 		return finalization{}, fmt.Errorf("load case file: %w", err)

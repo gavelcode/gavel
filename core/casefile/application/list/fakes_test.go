@@ -6,6 +6,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/list"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type fakeCaseFileLister struct {
@@ -14,11 +15,11 @@ type fakeCaseFileLister struct {
 	total      int
 	err        error
 	calls      int
-	projectID  string
+	projectID  projectvo.ProjectID
 	inProjects []string
 }
 
-func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID, projectID string, inProjects []string, _, _ int) ([]list.CaseFileSummary, int, error) {
+func (f *fakeCaseFileLister) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, inProjects []string, _, _ int) ([]list.CaseFileSummary, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++

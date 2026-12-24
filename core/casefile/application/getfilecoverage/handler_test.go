@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
 const (
@@ -22,8 +24,8 @@ type fakeFinder struct {
 	asked  [3]string
 }
 
-func (f *fakeFinder) Find(_ context.Context, tenant, caseFile, path string) (getfilecoverage.Result, error) {
-	f.asked = [3]string{tenant, caseFile, path}
+func (f *fakeFinder) Find(_ context.Context, tenant tenant.TenantID, caseFile casefilevo.CaseFileID, path string) (getfilecoverage.Result, error) {
+	f.asked = [3]string{tenant.String(), caseFile.String(), path}
 	return f.result, f.err
 }
 

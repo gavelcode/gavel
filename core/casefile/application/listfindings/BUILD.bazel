@@ -25,6 +25,7 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":listfindings",

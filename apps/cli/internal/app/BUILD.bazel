@@ -11,6 +11,7 @@ go_library(
     deps = [
         "//apps/cli/mcp",
         "//core/casefile/application/collectevidence",
+        "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/getbaseline",
         "//core/casefile/application/parsecoverage",
         "//core/casefile/application/parsefindings",
@@ -41,12 +42,14 @@ go_test(
     ],
     deps = [
         ":app",
+        "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/getbaseline",
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/reportchecks",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",
+        "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/userinterface/cli/judge",
         "//core/gavelspace/application/loadgavelspace",
         "//core/iam/domain/valueobjects/tenant",

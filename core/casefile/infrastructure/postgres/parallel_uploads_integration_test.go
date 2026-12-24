@@ -46,7 +46,7 @@ func TestParallelUploadsToOneCaseFileAreAllKept(t *testing.T) {
 	stored, err := repo.FindByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	assert.Len(t, stored.Evidences(), uploads)
-	detail, err := casefilepostgres.NewCaseFileFinder(testDB).GetByID(ctx, testTenantID, caseFile.ID().String())
+	detail, err := casefilepostgres.NewCaseFileFinder(testDB).GetByID(ctx, testTenantID, caseFile.ID())
 	require.NoError(t, err)
 	assert.Equal(t, uploads, detail.TotalFindings)
 }

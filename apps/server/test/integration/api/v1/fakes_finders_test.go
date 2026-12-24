@@ -12,6 +12,7 @@ import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
@@ -138,7 +139,8 @@ func (s *casefileStore) putFinding(f findinglist.FindingView) {
 	s.findings = append(s.findings, f)
 }
 
-func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, id string) (*casefileget.CaseFileDetail, error) {
+func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
+	id := caseFileID.String()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d, ok := s.byID[id]
@@ -148,7 +150,8 @@ func (s *casefileStore) GetByID(_ context.Context, _ tenant.TenantID, id string)
 	return d, nil
 }
 
-func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID string, _ []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+func (s *casefileStore) ListByProject(_ context.Context, _ tenant.TenantID, projectUUID projectvo.ProjectID, _ []string, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	projectID := projectUUID.String()
 	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()

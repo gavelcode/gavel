@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
@@ -61,7 +62,7 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 	return items, total, rows.Err()
 }
 
-func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, filePath string) ([]findinglist.FindingView, error) {
+func (q *FindingFinder) ListByFile(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) ([]findinglist.FindingView, error) {
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT f.tool, f.rule_id, f.severity, f.file_path, f.line,
 		       f.message, f.fingerprint, f.status,
@@ -75,7 +76,7 @@ func (q *FindingFinder) ListByFile(ctx context.Context, tenantID, caseFileID, fi
 		WHERE f.casefile_id = ? AND f.file_path = ? AND cf.tenant_id = ?
 		  AND `+firstReportOfEachFingerprint+`
 		ORDER BY f.line ASC, f.id
-	`, caseFileID, filePath, tenantID)
+	`, caseFileID.String(), filePath, tenantID.String())
 	if err != nil {
 		return nil, fmt.Errorf("list findings by file: %w", err)
 	}

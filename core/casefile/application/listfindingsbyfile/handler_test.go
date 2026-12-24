@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/listfindingsbyfile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 )
 
@@ -22,8 +24,8 @@ type fakeFinder struct {
 	asked [3]string
 }
 
-func (f *fakeFinder) ListByFile(_ context.Context, tenantID, caseFileID, filePath string) ([]listfindings.FindingView, error) {
-	f.asked = [3]string{tenantID, caseFileID, filePath}
+func (f *fakeFinder) ListByFile(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) ([]listfindings.FindingView, error) {
+	f.asked = [3]string{tenantID.String(), caseFileID.String(), filePath}
 	return f.views, f.err
 }
 
@@ -38,6 +40,8 @@ func (f *fakeKeys) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []str
 	return f.keys, f.err
 }
 
+var caseFileID = uuid.NewString()
+
 func execute(t *testing.T, handler *listfindingsbyfile.Handler, tenantID, caseFileID, filePath string) (listfindingsbyfile.Result, error) {
 	t.Helper()
 	query, err := listfindingsbyfile.NewQuery(tenantID, caseFileID, filePath)
@@ -50,7 +54,7 @@ func execute(t *testing.T, handler *listfindingsbyfile.Handler, tenantID, caseFi
 }
 
 func TestNewQueryRejectsAnEmptyTenant(t *testing.T) {
-	_, err := listfindingsbyfile.NewQuery(" ", "cf-1", "f")
+	_, err := listfindingsbyfile.NewQuery(" ", caseFileID, "f")
 
 	require.ErrorIs(t, err, listfindingsbyfile.ErrInvalidQuery)
 }
@@ -67,10 +71,10 @@ func TestListByFileNamesTheProjectsWithOneQuery(t *testing.T) {
 	}}
 	keys := &fakeKeys{keys: map[string]string{"p-1": "core"}}
 
-	result, err := execute(t, listfindingsbyfile.NewHandler(finder, keys), testTenant, "cf-1", "src/a.go")
+	result, err := execute(t, listfindingsbyfile.NewHandler(finder, keys), testTenant, caseFileID, "src/a.go")
 
 	require.NoError(t, err)
-	assert.Equal(t, [3]string{testTenant, "cf-1", "src/a.go"}, finder.asked)
+	assert.Equal(t, [3]string{testTenant, caseFileID, "src/a.go"}, finder.asked)
 	assert.Equal(t, [][]string{{"p-1"}}, keys.calls)
 	require.Len(t, result.Findings, 2)
 	assert.Equal(t, "core", result.Findings[0].ProjectKey)
@@ -80,7 +84,7 @@ func TestListByFileNamesTheProjectsWithOneQuery(t *testing.T) {
 func TestListByFileDoesNotAskForKeysWithoutFindings(t *testing.T) {
 	keys := &fakeKeys{}
 
-	result, err := execute(t, listfindingsbyfile.NewHandler(&fakeFinder{}, keys), testTenant, "cf-1", "src/a.go")
+	result, err := execute(t, listfindingsbyfile.NewHandler(&fakeFinder{}, keys), testTenant, caseFileID, "src/a.go")
 
 	require.NoError(t, err)
 	assert.Empty(t, result.Findings)
@@ -90,13 +94,10 @@ func TestListByFileDoesNotAskForKeysWithoutFindings(t *testing.T) {
 func TestListByFilePropagatesFailures(t *testing.T) {
 	boom := errors.New("down")
 
-	_, err := execute(t, listfindingsbyfile.NewHandler(&fakeFinder{err: boom}, &fakeKeys{}), testTenant, "cf-1", "f")
+	_, err := execute(t, listfindingsbyfile.NewHandler(&fakeFinder{err: boom}, &fakeKeys{}), testTenant, caseFileID, "f")
 	require.ErrorIs(t, err, boom)
 
 	failing := &fakeFinder{views: []listfindings.FindingView{{ProjectID: "p-1"}}}
-	_, err = execute(t, listfindingsbyfile.NewHandler(failing, &fakeKeys{err: boom}), testTenant, "cf-1", "f")
+	_, err = execute(t, listfindingsbyfile.NewHandler(failing, &fakeKeys{err: boom}), testTenant, caseFileID, "f")
 	require.ErrorIs(t, err, boom)
-
-	_, err = execute(t, listfindingsbyfile.NewHandler(failing, &fakeKeys{}), "not-a-tenant", "cf-1", "f")
-	require.Error(t, err)
 }

@@ -6,13 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/shared/domain/failure"
-
 	"github.com/usegavel/gavel/core/casefile/application/list"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
+
+var projectID = uuid.NewString()
 
 func TestNewQuery(t *testing.T) {
 	tests := []struct {
@@ -22,13 +24,13 @@ func TestNewQuery(t *testing.T) {
 		offset    int
 		wantErr   bool
 	}{
-		{name: "validQuery", projectID: "proj-1", limit: 10, offset: 0, wantErr: false},
+		{name: "validQuery", projectID: projectID, limit: 10, offset: 0, wantErr: false},
 		{name: "emptyProjectID", projectID: "", limit: 10, offset: 0, wantErr: true},
 		{name: "whitespaceProjectID", projectID: "  ", limit: 10, offset: 0, wantErr: true},
-		{name: "zeroLimit", projectID: "proj-1", limit: 0, offset: 0, wantErr: true},
-		{name: "negativeLimit", projectID: "proj-1", limit: -1, offset: 0, wantErr: true},
-		{name: "negativeOffset", projectID: "proj-1", limit: 10, offset: -1, wantErr: true},
-		{name: "validWithOffset", projectID: "proj-1", limit: 5, offset: 20, wantErr: false},
+		{name: "zeroLimit", projectID: projectID, limit: 0, offset: 0, wantErr: true},
+		{name: "negativeLimit", projectID: projectID, limit: -1, offset: 0, wantErr: true},
+		{name: "negativeOffset", projectID: projectID, limit: 10, offset: -1, wantErr: true},
+		{name: "validWithOffset", projectID: projectID, limit: 5, offset: 20, wantErr: false},
 	}
 
 	for _, testCase := range tests {
@@ -40,7 +42,7 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.projectID, query.ProjectID())
+			assert.Equal(t, testCase.projectID, query.ProjectID().String())
 			assert.Equal(t, testCase.limit, query.Limit())
 			assert.Equal(t, testCase.offset, query.Offset())
 		})
@@ -74,7 +76,7 @@ func TestExecuteReturnsResult(t *testing.T) {
 	fake := &fakeCaseFileLister{items: expected, total: 42}
 	h := list.NewHandler(fake, &fakeGavelspaces{})
 
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", projectID, "", 10, 0)
 	require.NoError(t, err)
 
 	result, err := h.Execute(context.Background(), query)
@@ -89,7 +91,7 @@ func TestExecutePropagatesError(t *testing.T) {
 	fake := &fakeCaseFileLister{err: queryErr}
 	h := list.NewHandler(fake, &fakeGavelspaces{})
 
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", projectID, "", 10, 0)
 	require.NoError(t, err)
 
 	_, err = h.Execute(context.Background(), query)
@@ -132,14 +134,14 @@ func TestExecuteAnswersEmptyForAGavelspaceWithoutProjectsWithoutAskingTheFinder(
 func TestExecuteDoesNotAskForGavelspaceProjectsWithoutAGavelspace(t *testing.T) {
 	fake := &fakeCaseFileLister{}
 	gavelspaces := &fakeGavelspaces{}
-	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", "proj-1", "", 10, 0)
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", projectID, "", 10, 0)
 	require.NoError(t, err)
 
 	_, err = list.NewHandler(fake, gavelspaces).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Empty(t, gavelspaces.asked)
-	assert.Equal(t, "proj-1", fake.projectID)
+	assert.Equal(t, projectID, fake.projectID.String())
 	assert.Nil(t, fake.inProjects)
 }
 

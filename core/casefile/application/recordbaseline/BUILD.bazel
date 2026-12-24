@@ -29,6 +29,7 @@ go_test(
     srcs = [
         "fixtures_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":recordbaseline",

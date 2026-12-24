@@ -10,6 +10,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -23,7 +25,7 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 	return &FileCoverageStore{db: db}
 }
 
-func (s *FileCoverageStore) Save(ctx context.Context, caseFileID string, entries []evidencedto.FileCoverage) error {
+func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -40,7 +42,7 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID string, entries
 			ON CONFLICT (casefile_id, file_path) DO UPDATE SET
 				covered_lines = EXCLUDED.covered_lines,
 				uncovered_lines = EXCLUDED.uncovered_lines
-		`, caseFileID, entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
+		`, caseFileID.String(), entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
 		if err != nil {
 			return fmt.Errorf("upsert file coverage %s: %w", entry.FilePath, err)
 		}
@@ -48,14 +50,14 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID string, entries
 	return transaction.Commit()
 }
 
-func (s *FileCoverageStore) Find(ctx context.Context, tenantID, caseFileID, filePath string) (getfilecoverage.Result, error) {
+func (s *FileCoverageStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) (getfilecoverage.Result, error) {
 	var coveredStr, uncoveredStr string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT fc.covered_lines::text, fc.uncovered_lines::text
 		FROM casefile_file_coverage fc
 		JOIN casefiles cf ON cf.id = fc.casefile_id
 		WHERE fc.casefile_id = ? AND fc.file_path = ? AND cf.tenant_id = ?
-	`, caseFileID, filePath, tenantID).Scan(&coveredStr, &uncoveredStr)
+	`, caseFileID.String(), filePath, tenantID.String()).Scan(&coveredStr, &uncoveredStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return getfilecoverage.Result{}, nil
 	}

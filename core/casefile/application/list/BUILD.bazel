@@ -14,6 +14,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
 )
@@ -23,11 +24,14 @@ go_test(
     srcs = [
         "fakes_test.go",
         "handler_test.go",
+        "ids_test.go",
     ],
     deps = [
         ":list",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

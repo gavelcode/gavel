@@ -29,6 +29,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
@@ -59,6 +60,7 @@ import (
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
 )
 
@@ -66,11 +68,7 @@ type repoBackedCaseFileFinder struct {
 	repo *memcasefile.CaseFileRepository
 }
 
-func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenantvo.TenantID, id string) (*casefileget.CaseFileDetail, error) {
-	cfID, err := valueobjects.ParseCaseFileID(id)
-	if err != nil {
-		return nil, err
-	}
+func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID tenantvo.TenantID, cfID valueobjects.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	caseFile, err := finder.repo.FindByID(ctx, tenantID, cfID)
 	if err != nil {
 		return nil, err
@@ -111,7 +109,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 	return detail, nil
 }
 
-func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ string, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
+func (finder *repoBackedCaseFileFinder) ListByProject(_ context.Context, _ tenantvo.TenantID, _ projectvo.ProjectID, _ []string, _, _ int) ([]casefilelist.CaseFileSummary, int, error) {
 	return nil, 0, nil
 }
 
@@ -218,7 +216,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			ListCaseFiles:    cfListH,
 			GetCaseFile:      cfGetH,
 			ListFindings:     findListH,
-			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselineRepo),
+			GetBaseline:      getbaseline.NewHandler(judgingPolicies(projRepo), baselinefinder.New(baselineRepo)),
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,

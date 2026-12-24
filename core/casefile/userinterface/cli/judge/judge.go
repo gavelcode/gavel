@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
+	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -23,8 +24,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/render"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/sarif"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -49,8 +48,7 @@ type Runner struct {
 func NewRunner(
 	submitHandler *submit.Handler,
 	collectEvHandler *collectevidence.Handler,
-	loadWsHandler *loadgavelspace.Handler,
-	registerDeclaredHandler *registerdeclared.Handler,
+	registrar declaredworkspace.Registrar,
 	baselines preparebaseline.BaselineRepository,
 	resolveWorkspace WorkspaceResolver,
 	source SourceContext,
@@ -60,6 +58,9 @@ func NewRunner(
 	connect ServerConnector,
 	sources sendtoserver.SourceReader,
 ) Runner {
+	if registrar == nil {
+		panic("judge: Registrar must not be nil")
+	}
 	if resolveWorkspace == nil {
 		panic("judge: WorkspaceResolver must not be nil")
 	}
@@ -79,8 +80,7 @@ func NewRunner(
 	return Runner{deps: deps{
 		submitH:          submitHandler,
 		collectEvH:       collectEvHandler,
-		loadWorkspace:    loadWsHandler,
-		registerDeclared: registerDeclaredHandler,
+		registrar:        registrar,
 		baselines:        baselines,
 		resolveWorkspace: resolveWorkspace,
 		source:           source,
@@ -229,45 +229,26 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	return nil
 }
 
-func setupWorkspace(ctx context.Context, writer io.Writer, opts *Options, deps deps) (string, loadgavelspace.WorkspaceView, error) {
+func setupWorkspace(ctx context.Context, writer io.Writer, opts *Options, deps deps) (string, declaredworkspace.Workspace, error) {
 	workspace, err := deps.resolveWorkspace()
 	if err != nil {
-		return "", loadgavelspace.WorkspaceView{}, err
+		return "", declaredworkspace.Workspace{}, err
 	}
 	deps.log.Debug("resolved workspace", "path", workspace)
 
 	if err := validateStructure(writer, deps.validate, workspace); err != nil {
-		return "", loadgavelspace.WorkspaceView{}, err
+		return "", declaredworkspace.Workspace{}, err
 	}
 
 	configPath := resolveConfigPath(opts.Config, workspace)
 	deps.log.Debug("loading config", "path", configPath)
 
-	var qOpts []loadgavelspace.QueryOption
-	qOpts = append(qOpts, loadgavelspace.WithWorkspace(workspace))
-	if opts.Project != "" {
-		qOpts = append(qOpts, loadgavelspace.WithProjectFilter(opts.Project))
-	}
-	q, err := loadgavelspace.NewQuery(configPath, qOpts...)
+	view, err := deps.registrar.Register(ctx, configPath, workspace, opts.Project)
 	if err != nil {
-		return "", loadgavelspace.WorkspaceView{}, err
+		return "", declaredworkspace.Workspace{}, fmt.Errorf("load config: %w", err)
 	}
-	loaded, err := deps.loadWorkspace.Execute(ctx, q)
-	if err != nil {
-		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
-	}
-	cmd, err := registerdeclared.NewCommand(loaded)
-	if err != nil {
-		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
-	}
-	registered, err := deps.registerDeclared.Execute(ctx, cmd)
-	if err != nil {
-		return "", loadgavelspace.WorkspaceView{}, fmt.Errorf("load config: %w", err)
-	}
-
-	view := registered.View
-	if opts.Gavelspace == "" && view.GavelspaceName != "" {
-		opts.Gavelspace = view.GavelspaceName
+	if opts.Gavelspace == "" && view.Gavelspace != "" {
+		opts.Gavelspace = view.Gavelspace
 	}
 
 	deps.log.Debug("loaded projects", "count", len(view.Projects))
@@ -280,7 +261,7 @@ func executeProjects(
 	deps deps,
 	workspace string,
 	tenantID string,
-	projects []loadgavelspace.ProjectView,
+	projects []declaredworkspace.Project,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -463,7 +444,7 @@ func runProject(
 	deps deps,
 	workspace string,
 	tenantID string,
-	project loadgavelspace.ProjectView,
+	project declaredworkspace.Project,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -561,7 +542,7 @@ func withSpinner[T any](writer io.Writer, interactive bool, message string, oper
 	return result, err
 }
 
-func gateOf(project loadgavelspace.ProjectView) sendtoserver.Gate {
+func gateOf(project declaredworkspace.Project) sendtoserver.Gate {
 	rules := make([]sendtoserver.GateRule, 0, len(project.GateRules))
 	for _, rule := range project.GateRules {
 		rules = append(rules, sendtoserver.GateRule{

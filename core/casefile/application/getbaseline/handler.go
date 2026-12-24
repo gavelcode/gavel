@@ -5,38 +5,28 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Handler struct {
 	policies  services.JudgingPolicies
-	baselines repositories.BaselineRepository
+	baselines Finder
 }
 
-func NewHandler(policies services.JudgingPolicies, baselines repositories.BaselineRepository) *Handler {
+func NewHandler(policies services.JudgingPolicies, baselines Finder) *Handler {
 	if policies == nil {
 		panic("getbaseline: policies must not be nil")
 	}
 	if baselines == nil {
-		panic("getbaseline: baselines repository must not be nil")
+		panic("getbaseline: baselines finder must not be nil")
 	}
 	return &Handler{policies: policies, baselines: baselines}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
-	tenantID, err := tenant.ParseTenantID(query.TenantID())
-	if err != nil {
-		return Result{}, fmt.Errorf("tenant id: %w", err)
-	}
-	projectID, err := projectvo.ParseProjectID(query.ProjectID())
-	if err != nil {
-		return Result{}, fmt.Errorf("project id: %w", err)
-	}
-
+	tenantID := query.TenantID()
+	projectID := query.ProjectID()
 	policy, err := h.policies.ForProject(ctx, tenantID, projectID)
 	if err != nil {
 		return Result{}, fmt.Errorf("load project policy: %w", err)
@@ -50,12 +40,12 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 
-	reference, found, err := services.BaselineOf(ctx, h.baselines, tenantID, projectID, branch)
+	reference, found, err := h.baselines.Find(ctx, tenantID, projectID, branch)
 	if err != nil {
 		return Result{}, fmt.Errorf("find baseline: %w", err)
 	}
 	if !found && branch != policy.DefaultBranch() {
-		reference, found, err = services.BaselineOf(ctx, h.baselines, tenantID, projectID, policy.DefaultBranch())
+		reference, found, err = h.baselines.Find(ctx, tenantID, projectID, policy.DefaultBranch())
 		if err != nil {
 			return Result{}, fmt.Errorf("find default branch baseline: %w", err)
 		}
@@ -63,18 +53,5 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if !found {
 		return Result{Fingerprints: []string{}, ArchIDs: []string{}}, nil
 	}
-	known := reference.Standing()
-	return Result{
-		Fingerprints: nonNilStrings(known.Fingerprints()),
-		ArchIDs:      nonNilStrings(known.ViolationIDs()),
-		ArchKnown:    known.Violations().IsKnown(),
-		HasPrevious:  !known.IsEmpty(),
-	}, nil
-}
-
-func nonNilStrings(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
+	return reference, nil
 }

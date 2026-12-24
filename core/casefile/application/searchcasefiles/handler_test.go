@@ -55,7 +55,7 @@ func TestNewQueryKeepsWhatItWasGiven(t *testing.T) {
 	query, err := searchcasefiles.NewQuery(testTenant, "core", 5)
 
 	require.NoError(t, err)
-	assert.Equal(t, testTenant, query.TenantID())
+	assert.Equal(t, testTenant, query.TenantID().String())
 	assert.Equal(t, "core", query.Text())
 	assert.Equal(t, 5, query.Limit())
 }
@@ -76,17 +76,6 @@ func TestExecuteAsksTheFinderInsideTheTenant(t *testing.T) {
 	assert.Equal(t, testTenant, finder.tenantID.String())
 	assert.Equal(t, "core", finder.text)
 	assert.Equal(t, 7, finder.limit)
-}
-
-func TestExecuteRejectsATenantThatIsNotAnId(t *testing.T) {
-	finder := &fakeFinder{}
-	query, err := searchcasefiles.NewQuery("not-a-tenant", "core", 7)
-	require.NoError(t, err)
-
-	_, err = searchcasefiles.NewHandler(finder).Execute(context.Background(), query)
-
-	require.Error(t, err)
-	assert.Zero(t, finder.calls)
 }
 
 func TestExecuteSaysWhatItWasDoingWhenTheFinderFails(t *testing.T) {

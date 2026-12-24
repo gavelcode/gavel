@@ -2,6 +2,7 @@ package coverage
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -12,9 +13,18 @@ type Content struct {
 	totalLines   int
 	coveredLines int
 	byLanguage   []LanguageStats
+	untested     []string
 }
 
-func NewContent(totalLines, coveredLines int, byLanguage []LanguageStats) (Content, error) {
+type ContentOption func(*Content)
+
+func Untested(files ...string) ContentOption {
+	return func(content *Content) {
+		content.untested = distinctSorted(append(slices.Clone(content.untested), files...))
+	}
+}
+
+func NewContent(totalLines, coveredLines int, byLanguage []LanguageStats, opts ...ContentOption) (Content, error) {
 	if totalLines < 0 {
 		return Content{}, fmt.Errorf("%w: totalLines must be >= 0", ErrInvalidContent)
 	}
@@ -28,11 +38,15 @@ func NewContent(totalLines, coveredLines int, byLanguage []LanguageStats) (Conte
 	copied := make([]LanguageStats, len(byLanguage))
 	copy(copied, byLanguage)
 
-	return Content{
+	content := Content{
 		totalLines:   totalLines,
 		coveredLines: coveredLines,
 		byLanguage:   copied,
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&content)
+	}
+	return content, nil
 }
 
 func (cc Content) Type() evidence.Type {
@@ -64,6 +78,10 @@ func (cc Content) ByLanguage() []LanguageStats {
 	return copied
 }
 
+func (cc Content) UntestedFiles() []string {
+	return slices.Clone(cc.untested)
+}
+
 func (cc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	otherCoverage, ok := other.(Content)
 	if !ok {
@@ -72,5 +90,6 @@ func (cc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged := make([]LanguageStats, 0, len(cc.byLanguage)+len(otherCoverage.byLanguage))
 	merged = append(merged, cc.byLanguage...)
 	merged = append(merged, otherCoverage.byLanguage...)
-	return NewContent(cc.totalLines+otherCoverage.totalLines, cc.coveredLines+otherCoverage.coveredLines, merged)
+	return NewContent(cc.totalLines+otherCoverage.totalLines, cc.coveredLines+otherCoverage.coveredLines, merged,
+		Untested(cc.untested...), Untested(otherCoverage.untested...))
 }

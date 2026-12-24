@@ -2,8 +2,6 @@ package lcov
 
 import "path/filepath"
 
-const fallbackLanguage = "other"
-
 var extensionToLanguage = map[string]string{
 	".go":    "go",
 	".java":  "java",
@@ -26,11 +24,4 @@ var extensionToLanguage = map[string]string{
 func LanguageOf(path string) (string, bool) {
 	lang, ok := extensionToLanguage[filepath.Ext(path)]
 	return lang, ok
-}
-
-func languageFromPath(path string) string {
-	if lang, ok := LanguageOf(path); ok {
-		return lang
-	}
-	return fallbackLanguage
 }

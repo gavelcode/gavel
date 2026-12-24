@@ -12,6 +12,8 @@ type Coverage struct {
 	CoveredLines int
 	ByLanguage   []LanguageStats
 	ByFile       []FileCoverage
+
+	UntestedFiles []string
 }
 
 func fromDomainCoverage(content coverage.Content) Coverage {
@@ -28,6 +30,8 @@ func fromDomainCoverage(content coverage.Content) Coverage {
 		TotalLines:   content.TotalLines(),
 		CoveredLines: content.CoveredLines(),
 		ByLanguage:   out,
+
+		UntestedFiles: content.UntestedFiles(),
 	}
 }
 
@@ -44,5 +48,9 @@ func toDomainCoverage(input Coverage) (coverage.Content, error) {
 		}
 		langs = append(langs, lc)
 	}
-	return coverage.NewContent(input.TotalLines, input.CoveredLines, langs)
+	content, err := coverage.NewContent(input.TotalLines, input.CoveredLines, langs, coverage.Untested(input.UntestedFiles...))
+	if err != nil {
+		return coverage.Content{}, fmt.Errorf("coverage content: %w", err)
+	}
+	return content, nil
 }

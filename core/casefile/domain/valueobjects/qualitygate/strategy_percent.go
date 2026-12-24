@@ -30,14 +30,18 @@ func (m MinPercentage) Equal(other Strategy) bool {
 }
 
 func (m MinPercentage) Evaluate(content evidence.Content) Outcome {
-	cc, ok := content.(coverage.Content)
+	measured, ok := content.(coverage.Content)
 	if !ok {
 		return foreignEvidence(content)
 	}
-	pct := cc.Percent()
+	pct := measured.Percent()
 	condition := verdict.AtLeast("coverage", pct, m.min, verdict.UnitPercent)
 	if condition.Passed() {
 		return NewOutcome(true, "", condition)
 	}
-	return NewOutcome(false, fmt.Sprintf("%.1f%% coverage (min %.1f%%)", pct, m.min), condition)
+	detail := fmt.Sprintf("%.1f%% coverage (min %.1f%%)", pct, m.min)
+	if untested := measured.UntestedFiles(); len(untested) > 0 {
+		detail += "; not run by any test: " + namedFiles(untested)
+	}
+	return NewOutcome(false, detail, condition)
 }

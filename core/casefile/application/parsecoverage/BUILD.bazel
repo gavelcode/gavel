@@ -16,6 +16,7 @@ go_library(
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",
+        "//core/project/domain/valueobjects/language",
         "//core/shared/domain/failure",
     ],
 )
@@ -32,8 +33,6 @@ go_test(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/domain/valueobjects/evidence",
-        "//core/casefile/domain/valueobjects/evidence/coverage",
-        "//core/project/domain/valueobjects/language",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

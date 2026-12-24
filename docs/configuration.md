@@ -130,7 +130,13 @@ which default to `small,medium`.
   (`-integration,-manual`). No spaces or line breaks.
 - `instrumentation_filter`: a Bazel regular expression over target labels that
   selects what is instrumented for coverage (`^//payments[/:]`). Not a target
-  pattern. No spaces or line breaks.
+  pattern. No spaces or line breaks. Without it Gavel passes one made from what
+  the project analyses: its `pattern` minus its `exclude` (`//payments/...`
+  becomes `^//payments[/:]`, an excluded `//payments/gen/...` becomes
+  `-^//payments/gen[/:]`), so the files of the project that have no test are
+  in the report and count as not covered. The one you declare wins over this
+  one and over a `--instrumentation_filter` in a `.bazelrc`; use `exclude` to
+  leave something out of the project and the coverage with it.
 
 A test left out by these filters does not run, so it counts for nothing: not for
 the result of the tests and not for coverage. Files that only that test covers
@@ -240,6 +246,20 @@ coverage — tests failed, no tests were found, or no coverage data was produced
 — fails this rule (and `new_code_coverage`) with
 `coverage was not measured: <reason>`; `gavel lint` does not evaluate it
 (`NOT EVALUATED`, see above).
+
+Every source file of the project counts, and one that no test runs counts as 0:
+its executable lines are added to the total as not covered. The failing
+ruling names every file with executable lines and none covered, whether the
+report listed it without lines or with all of them at zero hits, in alphabetical
+order: `46.9% coverage (min 90.0%); not run by any test: cmd/main.go,
+b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
+files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
+never count, and neither do lines without code (types, interfaces, constants,
+imports). A language counts when the report has lines of it or the project
+declares it in `tooling`; TypeScript and JavaScript only in the first case,
+because Vitest decides what its report holds (`coverage.include` in its
+configuration), so list there the files you want counted. A report with no
+measured line at all is `coverage was not measured`, as before.
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
 since the merge base with the project's default branch. The `min` field is

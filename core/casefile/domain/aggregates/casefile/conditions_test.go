@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
@@ -56,6 +57,31 @@ func TestJudgeCarriesTheNumbersOfAFailingCoverageRuleAndItsDelta(t *testing.T) {
 		{"coverage", "at_least", 88, 90, "percent", false},
 		{"coverage change", "at_least", -1, 0, "percent", false},
 	}, numbersOf(ruling))
+}
+
+func TestJudgeDoesNotJudgeTheCoverageDeltaAgainstABaselineThatNeverMeasuredCoverage(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 47, testTime), testTime))
+	unmeasured := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
+
+	result, _, err := caseF.Judge(coverageRule(t, 40, qualitygate.WithMinDelta(0)), comparedWith(unmeasured), testTime)
+
+	require.NoError(t, err)
+	ruling := result.Rulings()[0]
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, []numbers{{"coverage", "at_least", 47, 40, "percent", true}}, numbersOf(ruling))
+}
+
+func TestJudgeTheCoverageDeltaOfTheNextRunAgainstTheBaselineThatReplacedTheOldOne(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 47, testTime), testTime))
+
+	result, _, err := caseF.Judge(coverageRule(t, 40, qualitygate.WithMinDelta(0)), comparedWith(coverageStanding(t, 48)), testTime)
+
+	require.NoError(t, err)
+	ruling := result.Rulings()[0]
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "coverage delta -1.0% (min 0.0%)", ruling.Detail())
 }
 
 func TestJudgeCarriesTheNumbersOfAPassingRuleWhosDetailIsEmpty(t *testing.T) {

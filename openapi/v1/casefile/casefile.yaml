@@ -720,6 +720,10 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/IngestFileCoverage'
+        untested_files:
+          type: array
+          items:
+            type: string
 
     IngestFileCoverage:
       type: object

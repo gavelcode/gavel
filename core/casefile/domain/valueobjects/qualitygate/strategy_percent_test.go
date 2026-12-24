@@ -100,3 +100,41 @@ func TestMinPercentageEvaluate(t *testing.T) {
 		})
 	}
 }
+
+func TestMinPercentageNamesTheFilesWithoutAnyTestWhenItFails(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{"none", nil, "46.9% coverage (min 90.0%)"},
+		{"one", []string{"cmd/main.go"}, "46.9% coverage (min 90.0%); not run by any test: cmd/main.go"},
+		{"three", []string{"cmd/main.go", "b.go", "c.go"}, "46.9% coverage (min 90.0%); not run by any test: b.go, c.go, cmd/main.go"},
+		{"more than three", []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}, "46.9% coverage (min 90.0%); not run by any test: a.go, b.go, c.go and 4 more"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			strategy, err := qualitygate.NewMinPercentage(90)
+			require.NoError(t, err)
+			content, err := coverage.NewContent(32, 15, nil, coverage.Untested(tcase.files...))
+			require.NoError(t, err)
+
+			outcome := strategy.Evaluate(content)
+
+			assert.False(t, outcome.Passed())
+			assert.Equal(t, tcase.want, outcome.Detail())
+		})
+	}
+}
+
+func TestMinPercentageSaysNothingOfUntestedFilesWhenItPasses(t *testing.T) {
+	strategy, err := qualitygate.NewMinPercentage(40)
+	require.NoError(t, err)
+	content, err := coverage.NewContent(32, 15, nil, coverage.Untested("a.go"))
+	require.NoError(t, err)
+
+	outcome := strategy.Evaluate(content)
+
+	assert.True(t, outcome.Passed())
+	assert.Empty(t, outcome.Detail())
+}

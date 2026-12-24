@@ -1,0 +1,537 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+)
+
+const (
+	waitFor      = 30 * time.Second
+	pollInterval = 50 * time.Millisecond
+)
+
+type serverEnv struct {
+	url      string
+	dsn      string
+	database *database.DB
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	address := listener.Addr().String()
+	require.NoError(t, listener.Close())
+	return address
+}
+
+func configured(t *testing.T) serverEnv {
+	t.Helper()
+	pool := testkit.TestDB(t)
+	address := freeAddress(t)
+	t.Setenv("GAVEL_DATABASE_URL", testkit.TestDSN(t))
+	t.Setenv("GAVEL_ADDR", address)
+	t.Setenv("GAVEL_DATA_DIR", t.TempDir())
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "")
+	return serverEnv{url: "http://" + address, dsn: testkit.TestDSN(t), database: pool}
+}
+
+func command(args ...string) (*cobra.Command, *bytes.Buffer) {
+	root := newRootCmd()
+	var output bytes.Buffer
+	root.SetOut(&output)
+	root.SetErr(&output)
+	root.SetArgs(args)
+	return root, &output
+}
+
+func execute(args ...string) (string, error) {
+	root, output := command(args...)
+	err := root.ExecuteContext(context.Background())
+	return output.String(), err
+}
+
+type running struct {
+	stop func()
+	done chan error
+}
+
+func (r running) shutDown(t *testing.T) error {
+	t.Helper()
+	r.stop()
+	select {
+	case err := <-r.done:
+		return err
+	case <-time.After(waitFor):
+		t.Fatal("serve did not stop after its context was cancelled")
+		return nil
+	}
+}
+
+func serving(t *testing.T) running {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	root, _ := command("serve")
+	done := make(chan error, 1)
+	go func() { done <- root.ExecuteContext(ctx) }()
+	started := running{stop: cancel, done: done}
+	t.Cleanup(cancel)
+	return started
+}
+
+type reply struct {
+	status  int
+	body    string
+	cookies []*http.Cookie
+}
+
+func send(t *testing.T, method, url string, body []byte, cookies ...*http.Cookie) (reply, error) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), method, url, bytes.NewReader(body))
+	require.NoError(t, err)
+	request.Header.Set("Content-Type", "application/json")
+	for _, cookie := range cookies {
+		request.AddCookie(cookie)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return reply{}, fmt.Errorf("send %s %s: %w", method, url, err)
+	}
+	defer func() { require.NoError(t, response.Body.Close()) }()
+	payload, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	return reply{status: response.StatusCode, body: string(payload), cookies: response.Cookies()}, nil
+}
+
+func waitHealthy(t *testing.T, env serverEnv, started running) {
+	t.Helper()
+	deadline := time.Now().Add(waitFor)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-started.done:
+			t.Fatalf("serve stopped before it was healthy: %v", err)
+		default:
+		}
+		if answer, err := send(t, http.MethodGet, env.url+"/healthz", nil); err == nil && answer.status == http.StatusOK {
+			return
+		}
+		time.Sleep(pollInterval)
+	}
+	t.Fatal("server never answered /healthz")
+}
+
+func startServer(t *testing.T, env serverEnv) running {
+	t.Helper()
+	started := serving(t)
+	waitHealthy(t, env, started)
+	return started
+}
+
+func login(t *testing.T, env serverEnv, tenant, email, password string) reply {
+	t.Helper()
+	body := map[string]string{"email": email, "password": password}
+	if tenant != "" {
+		body["tenant"] = tenant
+	}
+	encoded, err := json.Marshal(body)
+	require.NoError(t, err)
+	answer, err := send(t, http.MethodPost, env.url+"/api/v1/sessions", encoded)
+	require.NoError(t, err)
+	return answer
+}
+
+func get(t *testing.T, env serverEnv, path string, cookies ...*http.Cookie) reply {
+	t.Helper()
+	answer, err := send(t, http.MethodGet, env.url+path, nil, cookies...)
+	require.NoError(t, err)
+	return answer
+}
+
+func sessionOf(t *testing.T, answer reply) *http.Cookie {
+	t.Helper()
+	for _, cookie := range answer.cookies {
+		if cookie.Name == "gavel_session" {
+			return cookie
+		}
+	}
+	t.Fatal("login did not set the session cookie")
+	return nil
+}
+
+func TestServeAnswersHealthAndStopsWhenItsContextIsCancelled(t *testing.T) {
+	env := configured(t)
+	started := startServer(t, env)
+
+	answer := get(t, env, "/healthz")
+	assert.Equal(t, http.StatusOK, answer.status)
+	assert.Equal(t, "ok", answer.body)
+
+	require.NoError(t, started.shutDown(t))
+
+	_, err := send(t, http.MethodGet, env.url+"/healthz", nil)
+	assert.Error(t, err, "the port must be closed once the server stopped")
+}
+
+func TestServeSeedsTheFirstAdministratorWhoCanLogIn(t *testing.T) {
+	env := configured(t)
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_tenants CASCADE")
+	require.NoError(t, err)
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "first-admin-secret")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	wrong := login(t, env, "", bootstrap.DefaultAdminEmail, "not-the-password")
+	right := login(t, env, "", bootstrap.DefaultAdminEmail, "first-admin-secret")
+
+	assert.Equal(t, http.StatusUnauthorized, wrong.status)
+	require.Equal(t, http.StatusOK, right.status, right.body)
+	assert.NotNil(t, sessionOf(t, right))
+	assert.Contains(t, right.body, bootstrap.DefaultAdminEmail)
+}
+
+func TestServeKeepsTheAdministratorThatAlreadyExists(t *testing.T) {
+	env := configured(t)
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+
+	assert.Equal(t, http.StatusOK, answer.status, answer.body)
+}
+
+func TestARouteOfTheApiNeedsASession(t *testing.T) {
+	env := configured(t)
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	anonymous := get(t, env, "/api/v1/me")
+	loggedIn := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+	withSession := get(t, env, "/api/v1/me", sessionOf(t, loggedIn))
+
+	assert.Equal(t, http.StatusUnauthorized, anonymous.status)
+	assert.Equal(t, http.StatusOK, withSession.status)
+}
+
+func TestAPathOfTheApiThatDoesNotExistIsNotFound(t *testing.T) {
+	env := configured(t)
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	assert.Equal(t, http.StatusNotFound, get(t, env, "/api/v0/nothing").status)
+}
+
+func TestServeFailsWhenTheDatabaseIsNotReachable(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:gavel@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
+
+	_, err := execute("serve")
+
+	require.Error(t, err)
+}
+
+func TestServeFailsWhenItCannotListenOnItsAddress(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_ADDR", "not-an-address")
+
+	_, err := execute("serve")
+
+	require.Error(t, err)
+}
+
+func TestServeFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
+	configured(t)
+	blocker := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
+	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
+
+	_, err := execute("serve")
+
+	require.Error(t, err)
+}
+
+func scratchDatabase(t *testing.T, env serverEnv, name string) *database.DB {
+	t.Helper()
+	ctx := context.Background()
+	_, err := env.database.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name)
+	require.NoError(t, err)
+	_, err = env.database.ExecContext(ctx, "CREATE DATABASE "+name)
+	require.NoError(t, err)
+	scratchDSN := strings.Replace(env.dsn, "/gaveltest?", "/"+name+"?", 1)
+	scratch, err := database.Open(ctx, scratchDSN)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, scratch.Close())
+		_, dropErr := env.database.ExecContext(context.Background(), "DROP DATABASE "+name)
+		require.NoError(t, dropErr)
+	})
+	t.Setenv("GAVEL_DATABASE_URL", scratchDSN)
+	return scratch
+}
+
+func migratedScratchDatabase(t *testing.T, env serverEnv, name string) *database.DB {
+	t.Helper()
+	scratch := scratchDatabase(t, env, name)
+	_, err := execute("migrate")
+	require.NoError(t, err)
+	return scratch
+}
+
+func TestMigrateCreatesTheSchemaOfAnEmptyDatabaseAndCanRunAgain(t *testing.T) {
+	env := configured(t)
+	scratch := scratchDatabase(t, env, "test_serve_migrate")
+
+	_, first := execute("migrate")
+	_, second := execute("migrate")
+
+	require.NoError(t, first)
+	require.NoError(t, second)
+	var tables int
+	require.NoError(t, scratch.QueryRowContext(context.Background(),
+		"SELECT count(*) FROM information_schema.tables WHERE table_name IN ('casefiles', 'iam_tenants', 'goose_db_version')").Scan(&tables))
+	assert.Equal(t, 3, tables)
+}
+
+func TestACommandThatNeedsTheSchemaFailsWhenTheDatabaseCannotBeMigrated(t *testing.T) {
+	env := configured(t)
+	scratch := scratchDatabase(t, env, "test_serve_conflict")
+	_, err := scratch.ExecContext(context.Background(), "CREATE TABLE casefiles (id integer)")
+	require.NoError(t, err)
+
+	for _, args := range [][]string{
+		{"migrate"},
+		{"serve"},
+		{"tenant", "suspend", "--slug", "acme"},
+	} {
+		_, runErr := execute(args...)
+		require.Error(t, runErr, strings.Join(args, " "))
+	}
+}
+
+func TestServeFailsWhenItCannotTellWhetherTheDefaultTenantExists(t *testing.T) {
+	env := configured(t)
+	scratch := migratedScratchDatabase(t, env, "test_serve_no_tenants")
+	_, err := scratch.ExecContext(context.Background(), "DROP TABLE iam_tenants CASCADE")
+	require.NoError(t, err)
+
+	_, runErr := execute("serve")
+
+	require.ErrorContains(t, runErr, "iam_tenants")
+}
+
+func TestServeFailsWhenItCannotCheckTheDefaultAdministrator(t *testing.T) {
+	env := configured(t)
+	scratch := migratedScratchDatabase(t, env, "test_serve_no_users")
+	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, "someone@default.test", "someone-secret-1"))
+	_, err := scratch.ExecContext(context.Background(), "DROP TABLE iam_users CASCADE")
+	require.NoError(t, err)
+
+	_, runErr := execute("serve")
+
+	require.ErrorContains(t, runErr, "check default admin")
+}
+
+func TestServeFailsWhenTheDefaultTenantCannotBeProvisioned(t *testing.T) {
+	env := configured(t)
+	scratch := migratedScratchDatabase(t, env, "test_serve_no_provision")
+	_, err := scratch.ExecContext(context.Background(), "DROP TABLE iam_users CASCADE")
+	require.NoError(t, err)
+
+	_, runErr := execute("serve")
+
+	require.Error(t, runErr)
+}
+
+func TestServeRefusesAnAdministratorPasswordThatIsTooShort(t *testing.T) {
+	env := configured(t)
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_users CASCADE")
+	require.NoError(t, err)
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "short")
+
+	_, runErr := execute("serve")
+
+	require.Error(t, runErr)
+}
+
+func TestServeCleansTheSessionsThatExpired(t *testing.T) {
+	env := configured(t)
+	previous := cleanupInterval
+	cleanupInterval = 20 * time.Millisecond
+	t.Cleanup(func() { cleanupInterval = previous })
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	_, err := env.database.ExecContext(context.Background(), `INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, last_seen_at)
+		SELECT gen_random_uuid(), 'expired-token', id, now() - interval '2 days', now() - interval '1 day', now() - interval '2 days' FROM iam_users LIMIT 1`)
+	require.NoError(t, err)
+
+	require.Eventually(t, func() bool {
+		var sessions int
+		queryErr := env.database.QueryRowContext(context.Background(), "SELECT count(*) FROM iam_sessions WHERE token_hash = 'expired-token'").Scan(&sessions)
+		return queryErr == nil && sessions == 0
+	}, waitFor, pollInterval)
+}
+
+func TestMigrateFailsWhenTheDatabaseIsNotReachable(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:gavel@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
+
+	_, err := execute("migrate")
+
+	require.Error(t, err)
+}
+
+func provision(t *testing.T, slug, email, password string) error {
+	t.Helper()
+	_, err := execute("tenant", "provision",
+		"--slug", slug, "--display-name", "Display "+slug, "--admin-email", email, "--admin-password", password)
+	return err
+}
+
+func TestAProvisionedTenantCanLogInASuspendedOneCannotAndAnActivatedOneCanAgain(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	provisioned := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	require.Equal(t, http.StatusOK, provisioned.status, provisioned.body)
+
+	_, err := execute("tenant", "suspend", "--slug", "acme")
+	require.NoError(t, err)
+	suspended := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	assert.NotEqual(t, http.StatusOK, suspended.status)
+
+	_, err = execute("tenant", "activate", "--slug", "acme")
+	require.NoError(t, err)
+	activated := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	assert.Equal(t, http.StatusOK, activated.status, activated.body)
+}
+
+func TestProvisioningNeedsADisplayName(t *testing.T) {
+	configured(t)
+
+	_, err := execute("tenant", "provision", "--slug", "blank", "--display-name", " ", "--admin-email", "owner@blank.test")
+
+	require.Error(t, err)
+}
+
+func TestSuspendingASuspendedTenantOrActivatingAnActiveOneFails(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, activateActive := execute("tenant", "activate", "--slug", "acme")
+	_, suspend := execute("tenant", "suspend", "--slug", "acme")
+	_, suspendAgain := execute("tenant", "suspend", "--slug", "acme")
+
+	require.Error(t, activateActive)
+	require.NoError(t, suspend)
+	require.Error(t, suspendAgain)
+}
+
+func TestTenantCommandsFailWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
+	configured(t)
+	blocker := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
+	t.Setenv("GAVEL_DATA_DIR", filepath.Join(blocker, "data"))
+
+	require.Error(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+}
+
+func TestProvisioningAnExistingSlugFails(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	require.Error(t, provision(t, "acme", "other@acme.test", "acme-secret-2"))
+}
+
+func TestProvisioningWithoutAPasswordGeneratesOne(t *testing.T) {
+	configured(t)
+
+	_, err := execute("tenant", "provision",
+		"--slug", "generated", "--display-name", "Generated", "--admin-email", "owner@generated.test")
+
+	require.NoError(t, err)
+}
+
+func TestTenantCommandsNeedTheirRequiredFlags(t *testing.T) {
+	configured(t)
+	for _, args := range [][]string{
+		{"tenant", "provision", "--slug", "x"},
+		{"tenant", "suspend"},
+		{"tenant", "activate"},
+	} {
+		_, err := execute(args...)
+		require.Error(t, err, fmt.Sprint(args))
+	}
+}
+
+func TestSuspendingOrActivatingATenantThatDoesNotExistFails(t *testing.T) {
+	configured(t)
+
+	_, suspendErr := execute("tenant", "suspend", "--slug", "ghost")
+	_, activateErr := execute("tenant", "activate", "--slug", "ghost")
+
+	require.Error(t, suspendErr)
+	require.Error(t, activateErr)
+}
+
+func TestTenantCommandsRejectAnInvalidSlug(t *testing.T) {
+	configured(t)
+
+	_, suspendErr := execute("tenant", "suspend", "--slug", "Not A Slug!")
+
+	require.Error(t, suspendErr)
+}
+
+func TestTenantCommandsFailWhenTheDatabaseIsNotReachable(t *testing.T) {
+	configured(t)
+	t.Setenv("GAVEL_DATABASE_URL", "postgres://gavel:gavel@127.0.0.1:1/gavel?sslmode=disable&connect_timeout=2")
+
+	require.Error(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	_, suspendErr := execute("tenant", "suspend", "--slug", "acme")
+	_, activateErr := execute("tenant", "activate", "--slug", "acme")
+	require.Error(t, suspendErr)
+	require.Error(t, activateErr)
+}
+
+func TestServeAddsTheFirstAdministratorToATenantThatLostIt(t *testing.T) {
+	env := configured(t)
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_users CASCADE")
+	require.NoError(t, err)
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "restored-admin-secret")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "restored-admin-secret")
+
+	assert.Equal(t, http.StatusOK, answer.status, answer.body)
+}
+
+func TestServeGeneratesAnAdministratorPasswordWhenNoneIsConfigured(t *testing.T) {
+	env := configured(t)
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_tenants CASCADE")
+	require.NoError(t, err)
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
+
+	assert.Equal(t, http.StatusUnauthorized, guessed.status)
+}

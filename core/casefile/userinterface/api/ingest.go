@@ -215,6 +215,9 @@ func wireEvidenceToDTO(input gen.IngestEvidenceRequest) (evidencedto.Evidence, e
 				})
 			}
 		}
+		if input.Coverage.UntestedFiles != nil {
+			dto.Coverage.UntestedFiles = *input.Coverage.UntestedFiles
+		}
 		if input.Coverage.ByFile != nil {
 			dto.Coverage.ByFile = make([]evidencedto.FileCoverage, 0, len(*input.Coverage.ByFile))
 			for _, fc := range *input.Coverage.ByFile {

@@ -21,7 +21,6 @@ type Handler struct {
 	parseCoverage  *parsecov.Handler
 	measureNewCode *measurenewcode.Handler
 	changedLines   ChangedLinesSource
-	perLine        measurenewcode.PerLineParser
 	toolExecution  ToolExecutionParser
 	bridges        BridgeCollector
 	batcher        Batcher
@@ -31,10 +30,6 @@ type HandlerOption func(*Handler)
 
 func WithChangedLinesSource(cls ChangedLinesSource) HandlerOption {
 	return func(h *Handler) { h.changedLines = cls }
-}
-
-func WithPerLineParser(p measurenewcode.PerLineParser) HandlerOption {
-	return func(h *Handler) { h.perLine = p }
 }
 
 func WithToolExecutionParser(p ToolExecutionParser) HandlerOption {
@@ -88,7 +83,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			ToolSelection: cmd.ToolSelection(),
 			Bridges:       cmd.Bridges(),
 			BazelConfigs:  cmd.BazelConfigs(),
-			Coverage:      cmd.CoverageOptions(),
+			Coverage:      coverageOptionsOf(cmd),
 		})
 		defer end()
 	}
@@ -119,13 +114,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	evidences = h.appendToolExecutionEvidence(evidences, catalogSARIF)
 
 	var covPercent float64
+	var coverageByFile []evidencedto.FileCoverage
 	var rawLCOV []byte
 	var coverageWarning CoverageWarning
 	var tests TestOutcome
 	var architecture architectureOutcome
 
 	if !cmd.Quick() {
-		covPercent, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, targets, &evidences)
+		covPercent, coverageByFile, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, targets, &evidences)
 		if err != nil {
 			return Result{}, err
 		}
@@ -142,11 +138,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	if buildWarning != "" {
 		evidences = append(evidences, failedBuildEvidence())
-	}
-
-	coverageByFile, err := h.coverageByFile(rawLCOV)
-	if err != nil {
-		return Result{}, err
 	}
 
 	newCode, err := h.collectNewCode(ctx, cmd, rawLCOV, &evidences)
@@ -209,6 +200,12 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	return newCodeOutcome{percent: nccRes.Percent}, nil
 }
 
+func coverageOptionsOf(cmd Command) CoverageOptions {
+	options := cmd.CoverageOptions()
+	options.InstrumentationFilter = newCodeScope(cmd).InstrumentationFilter()
+	return options
+}
+
 func newCodeScope(cmd Command) targetscope.Scope {
 	opts := []targetscope.Option{targetscope.WithInstrumentationFilter(cmd.CoverageOptions().InstrumentationFilter)}
 	if scoped := cmd.ScopedTargets(); len(scoped) > 0 {
@@ -263,41 +260,30 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 	return h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 }
 
-func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (float64, []byte, CoverageWarning, TestOutcome, error) {
+func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (float64, []evidencedto.FileCoverage, []byte, CoverageWarning, TestOutcome, error) {
 	if h.coverage == nil {
-		return 0, nil, CoverageWarningNone, TestsNotRun, nil
+		return 0, nil, nil, CoverageWarningNone, TestsNotRun, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs(), cmd.CoverageOptions())
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs(), coverageOptionsOf(cmd))
 	if err != nil {
-		return 0, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
+		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
 	}
 	data := collected.Data
 	if data == nil {
-		return 0, nil, collected.Warning, collected.Tests, nil
+		return 0, nil, nil, collected.Warning, collected.Tests, nil
 	}
 
-	covCmd, err := parsecov.NewQuery(data, "lcov", "bazel")
+	covCmd, err := parsecov.NewQuery(data, "lcov", "bazel", parsecov.WithSources(cmd.Workspace(), cmd.Languages()))
 	if err != nil {
-		return 0, nil, CoverageWarningNone, TestsNotRun, err
+		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("build coverage query: %w", err)
 	}
 	covRes, err := h.parseCoverage.Execute(ctx, covCmd)
 	if err != nil {
-		return 0, nil, CoverageWarningNone, TestsNotRun, err
+		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("parse coverage: %w", err)
 	}
 
 	*evidences = append(*evidences, covRes.Evidence)
-	return covRes.Percent, data, collected.Warning, collected.Tests, nil
-}
-
-func (h *Handler) coverageByFile(rawLCOV []byte) ([]evidencedto.FileCoverage, error) {
-	if h.perLine == nil || rawLCOV == nil {
-		return nil, nil
-	}
-	perLine, err := h.perLine.ParsePerLine(rawLCOV)
-	if err != nil {
-		return nil, fmt.Errorf("coverage by file: %w", err)
-	}
-	return evidencedto.FileCoverageFromPerLine(perLine), nil
+	return covRes.Percent, covRes.Evidence.Coverage.ByFile, data, collected.Warning, collected.Tests, nil
 }
 
 func failedBuildEvidence() evidencedto.Evidence {

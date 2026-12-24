@@ -86,3 +86,22 @@ func TestNewQueryDefensiveCopyData(t *testing.T) {
 	assert.Equal(t, []byte("TN:\n"), query.Data(),
 		"command copies data on each get; mutating returned slice does not change command")
 }
+
+func TestQueryWithoutSourcesHasNoWorkspaceNorLanguages(t *testing.T) {
+	query, err := parsecoverage.NewQuery([]byte("TN:\n"), "lcov", "bazel")
+	require.NoError(t, err)
+
+	assert.Empty(t, query.Workspace())
+	assert.Empty(t, query.DeclaredLanguages())
+}
+
+func TestQueryKeepsTheWorkspaceAndACopyOfTheDeclaredLanguages(t *testing.T) {
+	languages := []string{"go", "java"}
+	query, err := parsecoverage.NewQuery([]byte("TN:\n"), "lcov", "bazel", parsecoverage.WithSources("/ws", languages))
+	require.NoError(t, err)
+
+	languages[0] = "changed"
+
+	assert.Equal(t, "/ws", query.Workspace())
+	assert.Equal(t, []string{"go", "java"}, query.DeclaredLanguages())
+}

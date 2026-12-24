@@ -72,3 +72,11 @@ func markSimple(statement ast.Stmt, lineOf func(token.Pos) int, mark func(from, 
 		}
 	}
 }
+
+func goGenerated(file string, content []byte) bool {
+	parsed, err := parser.ParseFile(token.NewFileSet(), file, content, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil {
+		return false
+	}
+	return ast.IsGenerated(parsed)
+}

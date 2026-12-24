@@ -1,0 +1,69 @@
+package declaredproject
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+type Project struct {
+	name          string
+	pattern       projectvo.TargetPattern
+	defaultBranch *string
+	languages     []string
+	gate          []GateRule
+	plan          analysisplan.Plan
+}
+
+type Option func(*Project)
+
+func FollowingBranch(branch string) Option {
+	return func(p *Project) { p.defaultBranch = &branch }
+}
+
+func New(name string, pattern projectvo.TargetPattern, languages []string, gate []GateRule, plan analysisplan.Plan, opts ...Option) (Project, error) {
+	if pattern.IsZero() {
+		return Project{}, fmt.Errorf("%w: pattern must not be empty", ErrInvalidDeclaration)
+	}
+	project := Project{
+		name:      name,
+		pattern:   pattern,
+		languages: slices.Clone(languages),
+		gate:      slices.Clone(gate),
+		plan:      plan,
+	}
+	for _, opt := range opts {
+		opt(&project)
+	}
+	return project, nil
+}
+
+func (p Project) Name() string                     { return p.name }
+func (p Project) Pattern() projectvo.TargetPattern { return p.pattern }
+
+func (p Project) DefaultBranch() (string, bool) {
+	if p.defaultBranch == nil {
+		return "", false
+	}
+	return *p.defaultBranch, true
+}
+
+func (p Project) Languages() []string     { return slices.Clone(p.languages) }
+func (p Project) Gate() []GateRule        { return slices.Clone(p.gate) }
+func (p Project) Plan() analysisplan.Plan { return p.plan }
+
+func (p Project) Key() string {
+	slug := strings.ToLower(strings.TrimSpace(p.name))
+	slug = strings.ReplaceAll(slug, " ", "-")
+	slug = strings.ReplaceAll(slug, "_", "-")
+	var builder strings.Builder
+	for _, c := range slug {
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+			builder.WriteRune(c)
+		}
+	}
+	return strings.Trim(builder.String(), "-")
+}

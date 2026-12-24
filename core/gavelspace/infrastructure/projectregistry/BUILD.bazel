@@ -1,0 +1,41 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectregistry",
+    srcs = [
+        "gate.go",
+        "projectregistry.go",
+        "translate.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/domain/valueobjects/declaredproject",
+        "//core/project/application/create",
+        "//core/project/application/gateinput",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "projectregistry_test",
+    srcs = ["projectregistry_test.go"],
+    deps = [
+        ":projectregistry",
+        "//core/gavelspace/application/loadgavelspace",
+        "//core/gavelspace/application/registerdeclared",
+        "//core/gavelspace/domain/valueobjects/analysisplan",
+        "//core/gavelspace/domain/valueobjects/declaredproject",
+        "//core/iam/domain/valueobjects/tenant",
+        "//core/project/application/create",
+        "//core/project/domain/aggregates",
+        "//core/project/domain/valueobjects",
+        "//core/project/infrastructure/memory",
+        "//core/project/projecttest",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

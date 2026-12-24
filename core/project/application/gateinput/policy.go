@@ -17,9 +17,9 @@ func (input Input) Policy() (gatepolicy.Policy, error) {
 func (input Input) toPolicy() (gatepolicy.Policy, error) {
 	rules := make([]gatepolicy.Rule, 0, len(input.Rules))
 	for i, r := range input.Rules {
-		rule, err := toPolicyRule(r)
+		rule, err := toPolicyRule(i, r)
 		if err != nil {
-			return gatepolicy.Policy{}, fmt.Errorf("rules[%d]: %w", i, err)
+			return gatepolicy.Policy{}, err
 		}
 		rules = append(rules, rule)
 	}
@@ -30,10 +30,10 @@ func (input Input) toPolicy() (gatepolicy.Policy, error) {
 	return policy, nil
 }
 
-func toPolicyRule(input RuleInput) (gatepolicy.Rule, error) {
+func toPolicyRule(index int, input RuleInput) (gatepolicy.Rule, error) {
 	opts, err := strategyOptions(input.Strategy)
 	if err != nil {
-		return gatepolicy.Rule{}, fmt.Errorf("strategy: %w", err)
+		return gatepolicy.Rule{}, &RuleError{index: index, subtype: input.Subtype, cause: fmt.Errorf("strategy: %w", err)}
 	}
 	if input.MinResolved != nil {
 		opts = append(opts, gatepolicy.WithMinResolved(*input.MinResolved))
@@ -43,7 +43,7 @@ func toPolicyRule(input RuleInput) (gatepolicy.Rule, error) {
 	}
 	rule, err := gatepolicy.NewRule(input.Subtype, input.Strategy.Type, opts...)
 	if err != nil {
-		return gatepolicy.Rule{}, fmt.Errorf("rule %q: %w", input.Subtype, err)
+		return gatepolicy.Rule{}, &RuleError{index: index, subtype: input.Subtype, cause: err}
 	}
 	return rule, nil
 }

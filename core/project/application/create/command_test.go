@@ -49,3 +49,12 @@ func TestNewCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestNewCommandRejectsABlankDefaultBranch(t *testing.T) {
+	for _, branch := range []string{"", "   "} {
+		_, err := create.NewCommand(testTenant.String(), "svc", "svc", create.WithDefaultBranch(branch))
+
+		require.Error(t, err, "%q", branch)
+		assert.ErrorIs(t, err, create.ErrInvalidCommand)
+	}
+}

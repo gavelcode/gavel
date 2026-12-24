@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
@@ -38,6 +39,7 @@ type Deps struct {
 	SubmitHandler      *submit.Handler
 	CollectEvHandler   *collectevidence.Handler
 	LoadWsHandler      *loadgavelspace.Handler
+	RegisterDeclared   *registerdeclared.Handler
 	Baselines          preparebaseline.BaselineRepository
 	GetBaselineHandler *getbaseline.Handler
 	SourceContext      judge.SourceContext
@@ -82,7 +84,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 
 	runner := judge.NewRunner(
 		deps.SubmitHandler, deps.CollectEvHandler,
-		deps.LoadWsHandler, deps.Baselines,
+		deps.LoadWsHandler, deps.RegisterDeclared, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.JudgeTargetResolver,
 		deps.ServerConnector, deps.SourceReader,
@@ -93,7 +95,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier))
 	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
-	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, NewBaselineSummary(deps.GetBaselineHandler)))
+	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
 	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))
 	root.AddCommand(trends.NewCommand(deps.RunsConnector))
 	root.AddCommand(gavelmcp.NewCommand(deps.Version))

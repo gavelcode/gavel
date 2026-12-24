@@ -2,25 +2,29 @@ package loadgavelspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 
-	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 )
 
 type Handler struct {
-	finder       Finder
-	archLoader   ArchPolicyLoader
-	projectSaver ProjectSaver
-	log          *slog.Logger
+	finder     Finder
+	rules      ProjectRules
+	archLoader ArchPolicyLoader
+	log        *slog.Logger
 }
 
-func NewHandler(finder Finder, opts ...HandlerOption) *Handler {
+func NewHandler(finder Finder, rules ProjectRules, opts ...HandlerOption) *Handler {
 	if finder == nil {
 		panic("loadgavelspace: finder must not be nil")
 	}
-	h := &Handler{finder: finder, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if rules == nil {
+		panic("loadgavelspace: project rules must not be nil")
+	}
+	h := &Handler{finder: finder, rules: rules, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -33,20 +37,15 @@ func WithArchPolicyLoader(loader ArchPolicyLoader) HandlerOption {
 	return func(h *Handler) { h.archLoader = loader }
 }
 
-func WithProjectSaver(saver ProjectSaver) HandlerOption {
-	return func(h *Handler) { h.projectSaver = saver }
-}
-
 func WithLogger(log *slog.Logger) HandlerOption {
 	return func(h *Handler) { h.log = log }
 }
 
-func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
+func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 	declaration, err := h.finder.LoadFromConfig(query.ConfigPath())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
 	}
-	projects := declaration.Projects
 	declared := declaration.Workspace
 
 	if h.archLoader != nil && query.Workspace() != "" {
@@ -59,30 +58,40 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 
+	tenantID := declaration.Gavelspace.TenantID().String()
+	projects := declaration.Projects.List()
+	drafts := make([]ProjectDraft, 0, len(projects))
+	for index, project := range projects {
+		draft, err := h.rules.Preview(tenantID, project)
+		if err != nil {
+			var fault *FileError
+			if errors.As(err, &fault) {
+				return Result{}, fmt.Errorf("load workspace: %w: %w", ErrInvalidDeclaration, fault)
+			}
+			return Result{}, fmt.Errorf("load workspace: %w: projects[%d] %q: %w", ErrInvalidDeclaration, index, project.Name(), err)
+		}
+		drafts = append(drafts, draft)
+	}
+
 	if query.ProjectFilter() != "" {
-		filtered := filterByName(projects, query.ProjectFilter())
-		if len(filtered) == 0 {
+		index := indexByName(projects, query.ProjectFilter())
+		if index < 0 {
 			return Result{}, fmt.Errorf("%w: project %q not found in config", ErrInvalidQuery, query.ProjectFilter())
 		}
-		projects = filtered
+		projects, drafts = projects[index:index+1], drafts[index:index+1]
 	}
 
-	if h.projectSaver != nil {
-		for _, project := range projects {
-			if err := h.projectSaver.Save(ctx, project); err != nil {
-				return Result{}, fmt.Errorf("save project %s: %w", project.Name(), err)
-			}
-		}
-	}
-
-	return Result{View: buildView(declaration.Gavelspace, declared, projects)}, nil
+	return Result{
+		View:     buildView(declaration.Gavelspace, declared, projects, drafts),
+		Declared: projects,
+	}, nil
 }
 
-func filterByName(projects []aggregates.Project, name string) []aggregates.Project {
-	for _, p := range projects {
-		if p.Name() == name {
-			return []aggregates.Project{p}
+func indexByName(projects []declaredproject.Project, name string) int {
+	for index, project := range projects {
+		if project.Name() == name {
+			return index
 		}
 	}
-	return nil
+	return -1
 }

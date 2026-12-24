@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/project/application/gateinput"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 func ruleOf(subtype string, strategy gateinput.StrategyInput) gateinput.RuleInput {
@@ -78,4 +79,26 @@ func TestPolicyRejectsWhatTheGateCannotHold(t *testing.T) {
 			assert.ErrorIs(t, err, gateinput.ErrInvalidInput)
 		})
 	}
+}
+
+func TestPolicyNamesTheRuleThatCannotBeHeld(t *testing.T) {
+	min := 150.0
+	input := gateinput.Input{Rules: []gateinput.RuleInput{
+		ruleOf("code_quality", gateinput.StrategyInput{Type: gateinput.StrategyTypeZeroTolerance}),
+		{
+			Subtype:  "coverage",
+			Strategy: gateinput.StrategyInput{Type: gateinput.StrategyTypeMinPercentage, MinPercentage: &gateinput.MinPercentage{Min: min}},
+		},
+	}}
+
+	_, err := input.Policy()
+
+	var broken *gateinput.RuleError
+	require.ErrorAs(t, err, &broken)
+	assert.Equal(t, 1, broken.Index())
+	assert.Equal(t, "coverage", broken.Subtype())
+	require.ErrorIs(t, broken.Cause(), gatepolicy.ErrInvalidRule)
+	assert.Equal(t, `invalid gate policy rule: threshold "min" must be between 0 and 100`, broken.Cause().Error())
+	require.ErrorIs(t, err, gateinput.ErrInvalidInput)
+	assert.Equal(t, `invalid quality gate input: rules[1]: rule "coverage": `+broken.Cause().Error(), err.Error())
 }

@@ -1,0 +1,194 @@
+package declaredproject_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/project/projecttest"
+)
+
+func planOf(t *testing.T, pattern string) analysisplan.Plan {
+	t.Helper()
+	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	require.NoError(t, err)
+	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
+	require.NoError(t, err)
+	return plan
+}
+
+func declare(t *testing.T, name, pattern string) declaredproject.Project {
+	t.Helper()
+	project, err := declaredproject.New(name, projecttest.TargetPattern(t, pattern), nil, nil, planOf(t, pattern))
+	require.NoError(t, err)
+	return project
+}
+
+func TestNewKeepsWhatWasDeclared(t *testing.T) {
+	rule := declaredproject.CoverageRule(80, nil)
+	plan := planOf(t, "//web/...")
+
+	project, err := declaredproject.New("Web App", projecttest.TargetPattern(t, "//web/..."), []string{"go", "typescript"}, []declaredproject.GateRule{rule}, plan, declaredproject.FollowingBranch("develop"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "Web App", project.Name())
+	assert.Equal(t, "//web/...", project.Pattern().String())
+	branch, declared := project.DefaultBranch()
+	assert.True(t, declared)
+	assert.Equal(t, "develop", branch)
+	assert.Equal(t, []string{"go", "typescript"}, project.Languages())
+	require.Len(t, project.Gate(), 1)
+	assert.Equal(t, declaredproject.KindCoverage, project.Gate()[0].Kind())
+	assert.Equal(t, "//web/...", project.Plan().Scope().Pattern().String())
+}
+
+func TestAProjectThatDeclaresNoBranchSaysSo(t *testing.T) {
+	project := declare(t, "web", "//web/...")
+
+	branch, declared := project.DefaultBranch()
+
+	assert.False(t, declared)
+	assert.Empty(t, branch)
+}
+
+func TestABlankBranchIsStillADeclaredBranch(t *testing.T) {
+	project, err := declaredproject.New("web", projecttest.TargetPattern(t, "//web/..."), nil, nil, planOf(t, "//web/..."), declaredproject.FollowingBranch(""))
+	require.NoError(t, err)
+
+	branch, declared := project.DefaultBranch()
+
+	assert.True(t, declared)
+	assert.Empty(t, branch)
+}
+
+func TestNewRejectsAProjectWithoutPattern(t *testing.T) {
+	_, err := declaredproject.New("web", projecttestZeroPattern(), nil, nil, analysisplan.Plan{})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, declaredproject.ErrInvalidDeclaration)
+}
+
+func TestKeyIsTheNameInLowercaseWithHyphens(t *testing.T) {
+	tests := map[string]string{
+		"web":          "web",
+		"Web App":      "web-app",
+		"my_service":   "my-service",
+		"  Edge  ":     "edge",
+		"API v2!":      "api-v2",
+		"--dashes--":   "dashes",
+		"!!!":          "",
+		"Ünïcode Name": "ncode-name",
+	}
+	for name, want := range tests {
+		t.Run(name, func(t *testing.T) {
+			project := declare(t, name, "//x/...")
+
+			assert.Equal(t, want, project.Key())
+		})
+	}
+}
+
+func TestLanguagesAndGateAreCopies(t *testing.T) {
+	languages := []string{"go"}
+	project, err := declaredproject.New("web", projecttest.TargetPattern(t, "//web/..."), languages, nil, planOf(t, "//web/..."))
+	require.NoError(t, err)
+
+	languages[0] = "java"
+	project.Languages()[0] = "rust"
+
+	assert.Equal(t, []string{"go"}, project.Languages())
+}
+
+func TestGateRulesCarryWhatTheirKindDeclares(t *testing.T) {
+	maxError, minResolved := 1, 3
+	minDelta := -1.5
+
+	findings := declaredproject.FindingsRule(&maxError, nil, nil, &minResolved)
+	coverage := declaredproject.CoverageRule(80, &minDelta)
+	newCode := declaredproject.NewCodeCoverageRule(70)
+	violations := declaredproject.ViolationsRule(4, &minResolved)
+	license := declaredproject.LicenseRule([]string{"GPL-3.0"})
+
+	assert.Equal(t, declaredproject.KindFindings, findings.Kind())
+	require.NotNil(t, findings.MaxError())
+	assert.Equal(t, 1, *findings.MaxError())
+	assert.Nil(t, findings.MaxWarning())
+	assert.Nil(t, findings.MaxNote())
+	require.NotNil(t, findings.MinResolved())
+	assert.Equal(t, 3, *findings.MinResolved())
+	assert.Equal(t, declaredproject.KindCoverage, coverage.Kind())
+	assert.InDelta(t, 80.0, coverage.Min(), 0)
+	require.NotNil(t, coverage.MinDelta())
+	assert.InDelta(t, -1.5, *coverage.MinDelta(), 0)
+	assert.Equal(t, declaredproject.KindNewCodeCoverage, newCode.Kind())
+	assert.InDelta(t, 70.0, newCode.Min(), 0)
+	assert.Equal(t, declaredproject.KindArchitectureViolations, violations.Kind())
+	assert.Equal(t, 4, violations.Max())
+	assert.Equal(t, declaredproject.KindLicense, license.Kind())
+	assert.Equal(t, []string{"GPL-3.0"}, license.Forbidden())
+}
+
+func TestProjectsKeepTheOrderOfTheDeclaration(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "core", "//core/..."))
+	require.NoError(t, err)
+	declared, err = declared.Add(declare(t, "cli", "//cli/..."))
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(declared.List()))
+	for _, project := range declared.List() {
+		names = append(names, project.Name())
+	}
+	assert.Equal(t, []string{"core", "cli"}, names)
+}
+
+func TestProjectsRefuseTwoProjectsWithOneKey(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "Web App", "//web/..."))
+	require.NoError(t, err)
+
+	_, err = declared.Add(declare(t, "web-app", "//other/..."))
+
+	require.Error(t, err)
+	assert.Equal(t, `gives the key "web-app" already given by projects[0] "Web App"`, err.Error())
+}
+
+func TestProjectsRefuseTwoProjectsWithOnePattern(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "web", "//web/..."))
+	require.NoError(t, err)
+
+	_, err = declared.Add(declare(t, "api", "//web/..."))
+
+	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
+	assert.Equal(t, "duplicate target pattern: //web/...", err.Error())
+}
+
+func TestProjectsLeaveTheNamesWithoutAKeyToTheProjectRules(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "!!!", "//a/..."))
+	require.NoError(t, err)
+
+	declared, err = declared.Add(declare(t, "???", "//b/..."))
+
+	require.NoError(t, err)
+	assert.Len(t, declared.List(), 2)
+}
+
+func TestAddLeavesTheProjectsItWasCalledOnAsTheyWere(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "core", "//core/..."))
+	require.NoError(t, err)
+
+	_, err = declared.Add(declare(t, "cli", "//cli/..."))
+	require.NoError(t, err)
+
+	assert.Len(t, declared.List(), 1)
+}
+
+func TestProjectsListIsACopy(t *testing.T) {
+	declared, err := declaredproject.Projects{}.Add(declare(t, "core", "//core/..."))
+	require.NoError(t, err)
+
+	declared.List()[0] = declare(t, "other", "//other/...")
+
+	assert.Equal(t, "core", declared.List()[0].Name())
+}

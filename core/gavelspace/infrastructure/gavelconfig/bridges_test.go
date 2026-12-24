@@ -33,7 +33,7 @@ func TestParseShouldProduceProjectWithBridges(t *testing.T) {
 `))
 
 	require.NoError(t, err)
-	bridges := planOf(t, config, config.Projects()[0]).Bridges()
+	bridges := only(t, config).Plan().Bridges()
 	require.Len(t, bridges, 2)
 	assert.Equal(t, "shellcheck", bridges[0].Name())
 	assert.Equal(t, "//tools/lint:shellcheck.bzl%shellcheck_gavel", bridges[0].Aspect())

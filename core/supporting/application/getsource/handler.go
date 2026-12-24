@@ -50,17 +50,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (View, error) {
 		}
 		return View{}, fmt.Errorf("id of project %s: %w", query.ProjectKey(), err)
 	}
-	content, contentType, err := h.blobs.Fetch(ctx, projectID, query.Commit(), query.Path().String())
+	content, _, err := h.blobs.Fetch(ctx, projectID, query.Commit(), query.Path().String())
 	if err != nil {
 		if apperr.Of(err) == apperr.NotFound {
 			return View{}, fmt.Errorf("%w: %s: %w", sourcefile.ErrSourceNotFound, query.Path(), err)
 		}
 		return View{}, fmt.Errorf("fetch source %s: %w", query.Path(), err)
 	}
-	if contentType == "" {
-		contentType = query.Path().ContentType()
-	}
-	view := View{Content: content, ContentType: contentType}
+	view := View{Content: content, ContentType: query.Path().ContentType()}
 	if !query.WithCaseFile() {
 		return view, nil
 	}

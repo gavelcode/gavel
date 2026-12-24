@@ -69,6 +69,7 @@ import (
 	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/sourceblob"
+	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -437,10 +438,10 @@ func mountRootRouter(v1Mux http.Handler, logger *slog.Logger) http.Handler {
 	frontendFS, err := frontend.Load()
 	if err != nil {
 		logger.Warn("frontend assets not found, serving API only", "err", err)
-		return router
+		return httpx.NoSniff(router)
 	}
 	router.Mount("/", spa.Handler(frontendFS))
-	return router
+	return httpx.NoSniff(router)
 }
 
 func serveHTTP(cfg *config.Config, router http.Handler, sessions *pgiam.SessionRepo, logger *slog.Logger) error {

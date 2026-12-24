@@ -101,6 +101,19 @@ func TestGetProjectSource_Success(t *testing.T) {
 	require.Equal(t, "package main\n", res.Body.String())
 }
 
+func TestGetProjectSource_StoredHTMLIsServedAsText(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	id := seedProject(f, "core", "Core")
+	f.blobs.putTyped(id, "abc123", "page.html", []byte("<h1>x</h1>"), "text/html; charset=utf-8")
+
+	res := f.do(t, http.MethodGet, "/projects/core/source?commit=abc123&path=page.html", nil, cookie)
+
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Equal(t, "text/plain; charset=utf-8", res.Header().Get("Content-Type"))
+	require.Equal(t, "<h1>x</h1>", res.Body.String())
+}
+
 const contractMaxLimit = 200
 
 type contractOperation struct {

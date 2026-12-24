@@ -31,8 +31,9 @@ func TestNewPathRefusesWhatLeavesTheRepository(t *testing.T) {
 func TestPathKnowsItsContentType(t *testing.T) {
 	cases := map[string]string{
 		"a.json":  "application/json; charset=utf-8",
-		"a.HTML":  "text/html; charset=utf-8",
-		"a.htm":   "text/html; charset=utf-8",
+		"a.HTML":  "text/plain; charset=utf-8",
+		"a.htm":   "text/plain; charset=utf-8",
+		"a.svg":   "text/plain; charset=utf-8",
 		"main.go": "text/plain; charset=utf-8",
 		"noext":   "text/plain; charset=utf-8",
 	}

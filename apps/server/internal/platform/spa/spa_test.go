@@ -1,6 +1,7 @@
 package spa_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,7 +19,7 @@ func TestHandlerServesExistingFile(t *testing.T) {
 	}
 	handler := spa.Handler(frontend)
 
-	req := httptest.NewRequest(http.MethodGet, "/assets/style.css", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/assets/style.css", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -32,7 +33,7 @@ func TestHandlerFallsBackToIndex(t *testing.T) {
 	}
 	handler := spa.Handler(frontend)
 
-	req := httptest.NewRequest(http.MethodGet, "/some/deep/route", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/some/deep/route", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -46,10 +47,50 @@ func TestHandlerServesRootAsIndex(t *testing.T) {
 	}
 	handler := spa.Handler(frontend)
 
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "<html>root</html>")
+}
+
+func TestHandlerFixesTheTypeOfEachAssetTheBuildProduces(t *testing.T) {
+	types := map[string]string{
+		"assets/app.js":     "text/javascript; charset=utf-8",
+		"assets/app.mjs":    "text/javascript; charset=utf-8",
+		"assets/app.css":    "text/css; charset=utf-8",
+		"assets/app.js.map": "application/json",
+		"icons.svg":         "image/svg+xml",
+		"favicon.ico":       "image/x-icon",
+		"logo.png":          "image/png",
+		"logo.webp":         "image/webp",
+		"fonts/a.woff":      "font/woff",
+		"fonts/a.woff2":     "font/woff2",
+		"fonts/a.ttf":       "font/ttf",
+		"site.webmanifest":  "application/manifest+json",
+		"data.json":         "application/json",
+	}
+	frontend := fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}
+	for name := range types {
+		frontend[name] = &fstest.MapFile{Data: []byte("x")}
+	}
+	handler := spa.Handler(frontend)
+
+	for name, want := range types {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/"+name, nil))
+
+		assert.Equal(t, http.StatusOK, rec.Code, name)
+		assert.Equal(t, want, rec.Header().Get("Content-Type"), name)
+	}
+}
+
+func TestHandlerFallbackIsHTML(t *testing.T) {
+	handler := spa.Handler(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}})
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/some/route", nil))
+
+	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
 }

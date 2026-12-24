@@ -406,7 +406,9 @@ ddd: <map>                                   # dddcheck settings, Go only (optio
 **`layers`** (map, required)
 Maps layer names to lists of package patterns. Patterns use `...` suffix for
 recursive matching (e.g., `internal/domain/...` matches all packages under
-`internal/domain/`).
+`internal/domain/`). A package belongs to one layer, the one with the most
+specific pattern. Two layers that claim it equally make the run fail, because
+the rules of one of them would not be checked.
 
 **`rules`** (list, optional)
 Deny rules that specify which layers a source layer may not import from. Each

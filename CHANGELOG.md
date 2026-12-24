@@ -33,6 +33,13 @@
   lint does not collect (`coverage`, `new_code_coverage`) shows
   `NOT EVALUATED` instead of `PASS`, takes no part in the verdict, and has
   `"evaluated": false` in the JSON (`passed` stays `true` for older readers).
+- **`gavel_tools` 0.6.0.** Two layers of `.gavel/architecture.yml` that claim
+  a package equally make the run fail; the first name won, and the rules of the
+  other layer were not checked. `dddcheck` has eight more rules, about the
+  application layer, SQL and the borders between contexts. Three of them need
+  no new setting, so a project that already declares its `ddd.roles` can get
+  new findings. The settings are in the
+  [catalog](https://github.com/gavelcode/gavel-tools/blob/main/docs/catalog.md).
 
 ### CLI
 

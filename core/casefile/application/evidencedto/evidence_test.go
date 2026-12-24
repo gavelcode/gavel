@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -20,7 +22,7 @@ import (
 func TestFindingsEvidenceRoundTrip(t *testing.T) {
 	original := buildFindingsEvidence(t)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	assert.Equal(t, original.ID().String(), dto.ID)
 	assert.Equal(t, original.Subtype().String(), dto.Subtype)
 	require.Len(t, dto.Findings, 1)
@@ -37,7 +39,7 @@ func TestFindingsEvidenceRoundTrip(t *testing.T) {
 func TestCoverageEvidenceRoundTrip(t *testing.T) {
 	original := buildCoverageEvidence(t)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.NotNil(t, dto.Coverage)
 	assert.Equal(t, 100, dto.Coverage.TotalLines)
 	assert.Equal(t, 80, dto.Coverage.CoveredLines)
@@ -54,10 +56,10 @@ func TestCoverageEvidenceRoundTrip(t *testing.T) {
 func TestCoverageEvidenceKeepsTheFilesWithoutAnyTestOnTheRoundTrip(t *testing.T) {
 	content, err := coverage.NewContent(10, 4, nil, coverage.Untested("b.go", "a.go"))
 	require.NoError(t, err)
-	original, err := evidence.NewEvidence(evidence.SubtypeCoverage, "bazel", content, time.Now().UTC())
+	original, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "bazel"), content, time.Now().UTC())
 	require.NoError(t, err)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.NotNil(t, dto.Coverage)
 	assert.Equal(t, []string{"a.go", "b.go"}, dto.Coverage.UntestedFiles)
 
@@ -71,7 +73,7 @@ func TestCoverageEvidenceKeepsTheFilesWithoutAnyTestOnTheRoundTrip(t *testing.T)
 func TestLicenseEvidenceRoundTrip(t *testing.T) {
 	original := buildLicenseEvidence(t)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.NotNil(t, dto.License)
 	require.Len(t, dto.License.Dependencies, 1)
 	assert.Equal(t, "lib", dto.License.Dependencies[0].Name)
@@ -86,7 +88,7 @@ func TestLicenseEvidenceRoundTrip(t *testing.T) {
 func TestArchitectureEvidenceRoundTrip(t *testing.T) {
 	original := buildArchitectureEvidence(t)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.NotNil(t, dto.Architecture)
 	require.Len(t, dto.Architecture.Violations, 1)
 	assert.Equal(t, "layer-dependency", dto.Architecture.Violations[0].Rule)
@@ -103,7 +105,7 @@ func TestArchitectureEvidenceRoundTrip(t *testing.T) {
 func TestToolExecutionEvidenceRoundTrip(t *testing.T) {
 	original := buildToolExecutionEvidence(t)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.NotNil(t, dto.ToolExecution)
 	require.Len(t, dto.ToolExecution.Failures, 2)
 	assert.Equal(t, "pmd", dto.ToolExecution.Failures[0].Tool)
@@ -191,7 +193,7 @@ func TestEvidenceToDomainInvalidSubtypeRejected(t *testing.T) {
 	require.Error(t, err)
 }
 
-func buildFindingsEvidence(t *testing.T) evidence.Evidence {
+func buildFindingsEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	fp, err := finding.NewFingerprintID("deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
 	require.NoError(t, err)
@@ -199,12 +201,12 @@ func buildFindingsEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{f})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "spotbugs", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "spotbugs"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func buildCoverageEvidence(t *testing.T) evidence.Evidence {
+func buildCoverageEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	lang, err := language.NewLanguage("go")
 	require.NoError(t, err)
@@ -212,23 +214,23 @@ func buildCoverageEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := coverage.NewContent(100, 80, []coverage.LanguageStats{lc})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "go-test", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "go-test"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func buildArchitectureEvidence(t *testing.T) evidence.Evidence {
+func buildArchitectureEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	av, err := architecture.NewViolation("layer-dependency", "domain/foo", "infra/bar", "domain imports infra")
 	require.NoError(t, err)
 	content, err := architecture.NewContent([]architecture.Violation{av})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func buildToolExecutionEvidence(t *testing.T) evidence.Evidence {
+func buildToolExecutionEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	f1, err := toolexecution.NewFailure("pmd", "exit code 1: analyzer crashed")
 	require.NoError(t, err)
@@ -236,18 +238,18 @@ func buildToolExecutionEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	content, err := toolexecution.NewContent([]toolexecution.Failure{f1, f2})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "sarif", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "sarif"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func buildLicenseEvidence(t *testing.T) evidence.Evidence {
+func buildLicenseEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	dl, err := license.NewDependency("lib", "1.0", "MIT")
 	require.NoError(t, err)
 	content, err := license.NewContent([]license.Dependency{dl})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeLicense, "scanner", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeLicense, casefiletest.Source(t, "scanner"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -259,10 +261,10 @@ func TestBridgeFindingProvenanceRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{bridged.WithProvenance(evidence.ProvenanceBridge)})
 	require.NoError(t, err)
-	original, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "shellcheck", content, time.Now())
+	original, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "shellcheck"), content, time.Now())
 	require.NoError(t, err)
 
-	dto := evidencedto.EvidenceFromDomain(original)
+	dto := toDTO(t, original)
 	require.Len(t, dto.Findings, 1)
 	assert.Equal(t, "bridge", dto.Findings[0].Provenance)
 
@@ -273,7 +275,7 @@ func TestBridgeFindingProvenanceRoundTrip(t *testing.T) {
 }
 
 func TestCatalogFindingDTOHasEmptyOrCatalogProvenance(t *testing.T) {
-	dto := evidencedto.EvidenceFromDomain(buildFindingsEvidence(t))
+	dto := toDTO(t, buildFindingsEvidence(t))
 
 	assert.Equal(t, "catalog", dto.Findings[0].Provenance)
 }
@@ -294,7 +296,7 @@ func TestBridgeToolFailureProvenanceRoundTrip(t *testing.T) {
 	require.Len(t, failures, 1)
 	assert.Equal(t, evidence.ProvenanceBridge, failures[0].Provenance())
 
-	back := evidencedto.EvidenceFromDomain(domainEvidence)
+	back := toDTO(t, domainEvidence)
 	assert.Equal(t, "bridge", back.ToolExecution.Failures[0].Provenance)
 }
 
@@ -341,4 +343,17 @@ func TestEvidenceToDomainFindingSubtypeWithAnEmptyListOfFindingsIsValid(t *testi
 	content, isFindings := converted.Content().(finding.Content)
 	require.True(t, isFindings)
 	assert.Empty(t, content.Findings())
+}
+
+func TestFromContentGivesTheEvidenceAnIDOfItsOwn(t *testing.T) {
+	held := buildFindingsEvidence(t)
+
+	first, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	require.NoError(t, err)
+	second, err := evidencedto.FromContent(held.Subtype(), held.Source(), held.Content(), held.CollectedAt())
+	require.NoError(t, err)
+
+	_, parseErr := casefileagg.ParseEvidenceID(first.ID)
+	require.NoError(t, parseErr)
+	assert.NotEqual(t, first.ID, second.ID)
 }

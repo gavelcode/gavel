@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
@@ -330,7 +331,7 @@ func addArchitectureEvidence(t *testing.T, caseF *casefileagg.CaseFile, violatio
 	now := time.Now().UTC()
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, now)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 }

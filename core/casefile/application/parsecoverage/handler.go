@@ -77,12 +77,10 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("build coverage content: %w", err)
 	}
 
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, query.Source(), content, h.now())
+	evDTO, err := evidencedto.FromContent(evidence.SubtypeCoverage, query.Source(), content, h.now())
 	if err != nil {
 		return Result{}, fmt.Errorf("build evidence: %w", err)
 	}
-
-	evDTO := evidencedto.EvidenceFromDomain(ev)
 	if evDTO.Coverage != nil {
 		evDTO.Coverage.ByFile = evidencedto.FileCoverageFromPerLine(perLine)
 	}

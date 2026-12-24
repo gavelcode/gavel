@@ -27,6 +27,7 @@ go_test(
     deps = [
         ":postgres",
         "//core/casefile/application/latestanalyses",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",

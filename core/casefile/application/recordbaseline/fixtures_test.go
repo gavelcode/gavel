@@ -110,6 +110,7 @@ const (
 type run struct {
 	branch     string
 	startedAt  time.Time
+	seenAt     time.Time
 	findings   []string
 	violations []string
 	coverage   *float64
@@ -136,6 +137,9 @@ func (world *world) judged(t *testing.T, spec run) string {
 	if spec.fresh {
 		opts = append(opts, casefileagg.Absolute())
 	}
+	if !spec.seenAt.IsZero() {
+		opts = append(opts, casefileagg.CommitFirstSeenAt(spec.seenAt))
+	}
 	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, spec.startedAt, spec.startedAt, opts...)
 	require.NoError(t, err)
 	addFindings(t, &caseFile, spec.findings)
@@ -150,7 +154,7 @@ func (world *world) judged(t *testing.T, spec run) string {
 		require.NoError(t, err)
 		content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
 		require.NoError(t, err)
-		collected, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "linter", content, spec.startedAt)
+		collected, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "linter"), content, spec.startedAt)
 		require.NoError(t, err)
 		require.NoError(t, caseFile.AddEvidence(collected, spec.startedAt))
 	}
@@ -179,7 +183,7 @@ func addFindings(t *testing.T, caseFile *casefileagg.CaseFile, fingerprints []st
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, found)
 	require.NoError(t, err)
-	collected, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "tool", content, epoch)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "tool"), content, epoch)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(collected, epoch))
 }
@@ -199,7 +203,7 @@ func addViolations(t *testing.T, caseFile *casefileagg.CaseFile, ids []string) {
 	}
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	collected, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, epoch)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, epoch)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(collected, epoch))
 }
@@ -211,7 +215,7 @@ func addCoverage(t *testing.T, caseFile *casefileagg.CaseFile, covered *float64)
 	}
 	content, err := coverage.NewContent(100, int(*covered), nil)
 	require.NoError(t, err)
-	collected, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, epoch)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "test"), content, epoch)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(collected, epoch))
 }

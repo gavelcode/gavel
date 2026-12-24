@@ -135,6 +135,34 @@ func TestExecuteDoesNotGoBackInTimeWhenAnEarlierRunIsRecordedLater(t *testing.T)
 	assert.Empty(t, world.stored(t, "main").Fingerprints())
 }
 
+func TestExecuteDoesNotGoBackInTimeWhenAnOldCommitIsAnalysedAgainAfterALaterOne(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("x"))
+	laterCommit := world.judged(t, run{startedAt: epoch.Add(time.Hour), findings: []string{}})
+	oldCommitAgain := world.judged(t, run{startedAt: epoch.Add(48 * time.Hour), seenAt: epoch, findings: []string{"x"}})
+
+	_, err := world.record(t, laterCommit)
+	require.NoError(t, err)
+	_, err = world.record(t, oldCommitAgain)
+
+	require.NoError(t, err)
+	assert.Empty(t, world.stored(t, "main").Fingerprints(), "what the later commit fixed stays fixed")
+}
+
+func TestExecuteMovesTheBaselineWhenTheLatestCommitIsAnalysedAgain(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("x"))
+	laterCommit := world.judged(t, run{startedAt: epoch.Add(time.Hour), findings: []string{}})
+	laterCommitAgain := world.judged(t, run{startedAt: epoch.Add(72 * time.Hour), seenAt: epoch.Add(time.Hour), findings: []string{"y"}})
+
+	_, err := world.record(t, laterCommit)
+	require.NoError(t, err)
+	_, err = world.record(t, laterCommitAgain)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"y"}, world.stored(t, "main").Fingerprints())
+}
+
 func TestExecuteCanBeRepeatedWithoutHarm(t *testing.T) {
 	world := newWorld()
 	id := world.judged(t, run{findings: []string{"fp-1"}, coverage: percent(80)})

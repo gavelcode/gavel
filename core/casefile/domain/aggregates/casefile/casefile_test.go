@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
@@ -35,6 +36,14 @@ func mustCommitSHA(t *testing.T, value string) casefilevo.CommitSHA {
 	sha, err := casefilevo.NewCommitSHA(value)
 	require.NoError(t, err)
 	return sha
+}
+
+func commitOrZero(t *testing.T, value string) casefilevo.CommitSHA {
+	t.Helper()
+	if value == "" {
+		return casefilevo.CommitSHA{}
+	}
+	return mustCommitSHA(t, value)
 }
 
 func mustBranch(t *testing.T, value string) casefilevo.Branch {
@@ -170,7 +179,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 		commitSHA string
 		branch    string
 		startedAt time.Time
-		evidences []evidence.Evidence
+		evidences []casefileagg.Evidence
 		verdict   *verdict.Result
 		wantErr   bool
 	}{
@@ -204,7 +213,7 @@ func TestReconstituteCaseFile(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, tcase.commitSHA, tcase.branch, tcase.startedAt, tcase.evidences, tcase.verdict, nil, false, 1)
+			caseF, err := casefileagg.ReconstituteCaseFile(tcase.id, testTenant, tcase.projectID, commitOrZero(t, tcase.commitSHA), mustBranch(t, tcase.branch), tcase.startedAt, tcase.startedAt, tcase.evidences, tcase.verdict, nil, false, 1)
 
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -251,11 +260,11 @@ func TestCaseFileIsAbsoluteWhenOpenedAsSuch(t *testing.T) {
 func TestReconstituteCaseFilePreservesAbsolute(t *testing.T) {
 	caseFileID := casefilevo.NewCaseFileID(uuid.New())
 
-	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, nil, true, 1)
+	caseF, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, true, 1)
 	require.NoError(t, err)
 	assert.True(t, caseF.IsAbsolute())
 
-	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, nil, false, 1)
+	cf2, err := casefileagg.ReconstituteCaseFile(caseFileID, testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 1)
 	require.NoError(t, err)
 	assert.False(t, cf2.IsAbsolute())
 }
@@ -411,11 +420,11 @@ func mustDegradedFailure(t *testing.T, tool, reason string) toolexecution.Failur
 	return failed
 }
 
-func mustToolExecutionEvidence(t *testing.T, source string, collectedAt time.Time, failures []toolexecution.Failure) evidence.Evidence {
+func mustToolExecutionEvidence(t *testing.T, source string, collectedAt time.Time, failures []toolexecution.Failure) casefileagg.Evidence {
 	t.Helper()
 	content, err := toolexecution.NewContent(failures)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeToolExecution, source, content, collectedAt)
+	evid, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, source), content, collectedAt)
 	require.NoError(t, err)
 	return evid
 }
@@ -776,11 +785,11 @@ func mustMaxViolations(t *testing.T, max int) qualitygate.MaxViolations {
 	return s
 }
 
-func mustCoverageEvidence(t *testing.T, totalLines, coveredLines int, collectedAt time.Time) evidence.Evidence {
+func mustCoverageEvidence(t *testing.T, totalLines, coveredLines int, collectedAt time.Time) casefileagg.Evidence {
 	t.Helper()
 	content, err := coverage.NewContent(totalLines, coveredLines, nil)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, collectedAt)
+	evid, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "test"), content, collectedAt)
 	require.NoError(t, err)
 	return evid
 }
@@ -810,16 +819,16 @@ func mustNewAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
 	return &caseF
 }
 
-func mustCodeQualityEvidence(t *testing.T, source string, collectedAt time.Time) evidence.Evidence {
+func mustCodeQualityEvidence(t *testing.T, source string, collectedAt time.Time) casefileagg.Evidence {
 	t.Helper()
 	return mustCodeQualityEvidenceWithFindings(t, source, collectedAt, nil)
 }
 
-func mustCodeQualityEvidenceWithFindings(t *testing.T, source string, collectedAt time.Time, findings []finding.Finding) evidence.Evidence {
+func mustCodeQualityEvidenceWithFindings(t *testing.T, source string, collectedAt time.Time, findings []finding.Finding) casefileagg.Evidence {
 	t.Helper()
 	findCont, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, source, findCont, collectedAt)
+	evid, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, source), findCont, collectedAt)
 	require.NoError(t, err)
 	return evid
 }
@@ -880,7 +889,7 @@ func TestReconstituteCaseFileRejectsAZeroIdentity(t *testing.T) {
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := casefileagg.ReconstituteCaseFile(tcase.id, tcase.tenantID, tcase.projectID, "abc123", "main", testTime, nil, nil, nil, false, 1)
+			_, err := casefileagg.ReconstituteCaseFile(tcase.id, tcase.tenantID, tcase.projectID, mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 1)
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
@@ -1101,14 +1110,14 @@ func TestNewCaseFileHasNeverBeenStored(t *testing.T) {
 }
 
 func TestReconstituteCaseFileKeepsItsVersion(t *testing.T) {
-	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, nil, false, 4)
+	caseF, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 4)
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, caseF.Version())
 }
 
 func TestReconstituteCaseFileRejectsAVersionBelowOne(t *testing.T) {
-	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), "abc123", "main", testTime, nil, nil, nil, false, 0)
+	_, err := casefileagg.ReconstituteCaseFile(casefilevo.NewCaseFileID(uuid.New()), testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, nil, nil, nil, false, 0)
 
 	assert.ErrorIs(t, err, casefilevo.ErrInvalidCaseFile)
 }
@@ -1126,11 +1135,11 @@ func TestCaseFileAddEvidenceIgnoresAnEvidenceItAlreadyHolds(t *testing.T) {
 	assert.Empty(t, caseF.Events())
 }
 
-func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+func coverageEvidenceOf(t *testing.T, total, covered int) casefileagg.Evidence {
 	t.Helper()
 	content, err := coverage.NewContent(total, covered, nil)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, testTime)
+	evid, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "jacoco"), content, testTime)
 	require.NoError(t, err)
 	return evid
 }
@@ -1165,11 +1174,11 @@ func mustViolation(t *testing.T, rule, source, target string) architecture.Viola
 	return violation
 }
 
-func mustArchitectureEvidence(t *testing.T, violations ...architecture.Violation) evidence.Evidence {
+func mustArchitectureEvidence(t *testing.T, violations ...architecture.Violation) casefileagg.Evidence {
 	t.Helper()
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	evid, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, testTime)
+	evid, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, testTime)
 	require.NoError(t, err)
 	return evid
 }
@@ -1330,7 +1339,7 @@ type evidencedSubject struct {
 	name    string
 	subtype evidence.Subtype
 	gate    func(*testing.T) qualitygate.Gate
-	empty   func(*testing.T) evidence.Evidence
+	empty   func(*testing.T) casefileagg.Evidence
 }
 
 func evidencedSubjects() []evidencedSubject {
@@ -1341,11 +1350,11 @@ func evidencedSubjects() []evidencedSubject {
 				t.Helper()
 				return gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
 			},
-			empty: func(t *testing.T) evidence.Evidence {
+			empty: func(t *testing.T) casefileagg.Evidence {
 				t.Helper()
 				content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
 				require.NoError(t, err)
-				evid, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "golangci-lint", content, testTime)
+				evid, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "golangci-lint"), content, testTime)
 				require.NoError(t, err)
 				return evid
 			},
@@ -1353,7 +1362,7 @@ func evidencedSubjects() []evidencedSubject {
 		{
 			name: "architecture", subtype: evidence.SubtypeArchitecture,
 			gate:  func(t *testing.T) qualitygate.Gate { t.Helper(); return architectureGate(t, 0) },
-			empty: func(t *testing.T) evidence.Evidence { t.Helper(); return mustArchitectureEvidence(t) },
+			empty: func(t *testing.T) casefileagg.Evidence { t.Helper(); return mustArchitectureEvidence(t) },
 		},
 		{
 			name: "coverage", subtype: evidence.SubtypeCoverage,
@@ -1361,7 +1370,7 @@ func evidencedSubjects() []evidencedSubject {
 				t.Helper()
 				return gateWithCoverageRules(t, evidence.SubtypeCoverage)
 			},
-			empty: func(t *testing.T) evidence.Evidence { t.Helper(); return mustCoverageEvidence(t, 100, 90, testTime) },
+			empty: func(t *testing.T) casefileagg.Evidence { t.Helper(); return mustCoverageEvidence(t, 100, 90, testTime) },
 		},
 		{
 			name: "new code coverage", subtype: evidence.SubtypeNewCodeCoverage,
@@ -1369,22 +1378,22 @@ func evidencedSubjects() []evidencedSubject {
 				t.Helper()
 				return gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
 			},
-			empty: func(t *testing.T) evidence.Evidence {
+			empty: func(t *testing.T) casefileagg.Evidence {
 				t.Helper()
 				content, err := coverage.NewPatchContent(0, 0)
 				require.NoError(t, err)
-				evid, err := evidence.NewEvidence(evidence.SubtypeNewCodeCoverage, "diff-cover", content, testTime)
+				evid, err := casefileagg.NewEvidence(evidence.SubtypeNewCodeCoverage, casefiletest.Source(t, "diff-cover"), content, testTime)
 				require.NoError(t, err)
 				return evid
 			},
 		},
 		{
 			name: "license", subtype: evidence.SubtypeLicense, gate: licenseGate,
-			empty: func(t *testing.T) evidence.Evidence {
+			empty: func(t *testing.T) casefileagg.Evidence {
 				t.Helper()
 				content, err := license.NewContent(nil)
 				require.NoError(t, err)
-				evid, err := evidence.NewEvidence(evidence.SubtypeLicense, "licenses", content, testTime)
+				evid, err := casefileagg.NewEvidence(evidence.SubtypeLicense, casefiletest.Source(t, "licenses"), content, testTime)
 				require.NoError(t, err)
 				return evid
 			},

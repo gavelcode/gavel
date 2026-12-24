@@ -2,7 +2,6 @@ package dossier_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,8 +16,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
-var collectedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-
 func found(t *testing.T, fingerprint string) finding.Finding {
 	t.Helper()
 	id, err := finding.NewFingerprintID(fingerprint)
@@ -28,7 +25,7 @@ func found(t *testing.T, fingerprint string) finding.Finding {
 	return made
 }
 
-func findingsEvidence(t *testing.T, subtype evidence.Subtype, fingerprints ...string) evidence.Evidence {
+func findingsEvidence(t *testing.T, subtype evidence.Subtype, fingerprints ...string) evidence.Content {
 	t.Helper()
 	findings := make([]finding.Finding, 0, len(fingerprints))
 	for _, fingerprint := range fingerprints {
@@ -36,21 +33,17 @@ func findingsEvidence(t *testing.T, subtype evidence.Subtype, fingerprints ...st
 	}
 	content, err := finding.NewContent(subtype, findings)
 	require.NoError(t, err)
-	made, err := evidence.NewEvidence(subtype, "tool", content, collectedAt)
-	require.NoError(t, err)
-	return made
+	return content
 }
 
-func coverageEvidence(t *testing.T, total, covered int) evidence.Evidence {
+func coverageEvidence(t *testing.T, total, covered int) evidence.Content {
 	t.Helper()
 	content, err := coverage.NewContent(total, covered, nil)
 	require.NoError(t, err)
-	made, err := evidence.NewEvidence(evidence.SubtypeCoverage, "tool", content, collectedAt)
-	require.NoError(t, err)
-	return made
+	return content
 }
 
-func violationsEvidence(t *testing.T, rules ...string) evidence.Evidence {
+func violationsEvidence(t *testing.T, rules ...string) evidence.Content {
 	t.Helper()
 	violations := make([]architecture.Violation, 0, len(rules))
 	for _, rule := range rules {
@@ -60,25 +53,21 @@ func violationsEvidence(t *testing.T, rules ...string) evidence.Evidence {
 	}
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	made, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "tool", content, collectedAt)
-	require.NoError(t, err)
-	return made
+	return content
 }
 
-func failureEvidence(t *testing.T, tool string) evidence.Evidence {
+func failureEvidence(t *testing.T, tool string) evidence.Content {
 	t.Helper()
 	failure, err := toolexecution.NewFailure(tool, "crashed")
 	require.NoError(t, err)
 	content, err := toolexecution.NewContent([]toolexecution.Failure{failure})
 	require.NoError(t, err)
-	made, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "tool", content, collectedAt)
-	require.NoError(t, err)
-	return made
+	return content
 }
 
-func ofEvidences(t *testing.T, evidences ...evidence.Evidence) dossier.Dossier {
+func ofEvidences(t *testing.T, held ...evidence.Content) dossier.Dossier {
 	t.Helper()
-	made, err := dossier.Of(evidences)
+	made, err := dossier.Of(held)
 	require.NoError(t, err)
 	return made
 }

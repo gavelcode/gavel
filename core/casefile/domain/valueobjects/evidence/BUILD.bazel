@@ -5,8 +5,6 @@ go_library(
     srcs = [
         "content.go",
         "errors.go",
-        "evidence.go",
-        "evidence_id.go",
         "provenance.go",
         "source.go",
         "subtype.go",
@@ -14,18 +12,13 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence",
     visibility = ["//visibility:public"],
-    deps = [
-        "//core/shared/domain/failure",
-        "@com_github_google_uuid//:uuid",
-    ],
+    deps = ["//core/shared/domain/failure"],
 )
 
 go_test(
     name = "evidence_test",
     srcs = [
         "content_test.go",
-        "evidence_id_test.go",
-        "evidence_test.go",
         "provenance_test.go",
         "source_test.go",
         "subtype_test.go",
@@ -38,7 +31,6 @@ go_test(
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/evidence/license",
         "//core/project/domain/valueobjects/language",
-        "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

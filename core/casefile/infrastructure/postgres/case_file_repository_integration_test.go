@@ -225,7 +225,7 @@ func TestCaseFileRepoKeepsTheFilesThatNoTestRuns(t *testing.T) {
 	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
 	content, err := coverage.NewContent(40, 10, nil, coverage.Untested("cmd/main.go", "b.go"))
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "bazel", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "bazel"), content, time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, caseFile))
@@ -264,7 +264,7 @@ func TestCaseFileRepoKeepsTheFilesThatNewCodeCoverageDidNotMeasure(t *testing.T)
 	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
 	patch, err := coverage.NewPatchContent(0, 12, coverage.NotMeasured("core/b.go", "core/a.go"))
 	require.NoError(t, err)
-	unmeasured, err := evidence.NewEvidence(evidence.SubtypeNewCodeCoverage, "gavel", patch, time.Now().UTC())
+	unmeasured, err := casefileagg.NewEvidence(evidence.SubtypeNewCodeCoverage, casefiletest.Source(t, "gavel"), patch, time.Now().UTC())
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(unmeasured, time.Now().UTC()))
 	require.NoError(t, repo.Save(ctx, caseFile))
@@ -835,7 +835,7 @@ func TestCaseFileRepoDeleteAbandonedRunsComparesTheStoredTime(t *testing.T) {
 	setCreatedAt(t, testDB, newer, "2026-03-02T00:00:01Z")
 	cutoff := time.Date(2026, 3, 2, 1, 0, 0, 0, time.FixedZone("UTC+1", 3600))
 
-	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, cutoff))
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, casefiletest.AbandonedUntil(t, cutoff)))
 
 	assert.False(t, casefiletest.Stored(t, subject, older))
 	assert.False(t, casefiletest.Stored(t, subject, atCutoff))
@@ -848,7 +848,7 @@ func TestCaseFileRepoDeleteAbandonedRunsRemovesWhatHangsFromTheRun(t *testing.T)
 	kept := casefiletest.RunWithFindings(t, subject, project, "def", "fp-3")
 	setCreatedAt(t, testDB, abandoned, "2026-03-01T00:00:00Z")
 
-	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)))
+	require.NoError(t, subject.Repository.DeleteAbandonedRuns(context.Background(), testTenantID, project, casefiletest.AbandonedUntil(t, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC))))
 
 	var evidences, findings int
 	require.NoError(t, testDB.QueryRowContext(context.Background(), "SELECT count(*) FROM evidences WHERE casefile_id = ?", abandoned.ID().UUID()).Scan(&evidences))

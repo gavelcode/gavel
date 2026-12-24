@@ -15,7 +15,6 @@ go_library(
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
-        "//core/casefile/domain/valueobjects/evidence",
         "//core/iam/domain/valueobjects/tenant",
         "//core/shared/application/event",
         "//core/shared/domain/failure",
@@ -28,6 +27,7 @@ go_test(
         "handler_internal_test.go",
         "handler_test.go",
         "ids_test.go",
+        "resend_test.go",
     ],
     embed = [":ingestevidence"],
     deps = [

@@ -27,6 +27,8 @@ type CaseFileSubject struct {
 
 var Epoch = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 
+const rerunDelay = 24 * time.Hour
+
 func OpenRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt time.Time) casefileagg.CaseFile {
 	tb.Helper()
 	commitSHA, err := casefilevo.NewCommitSHA(commit)
@@ -36,6 +38,25 @@ func OpenRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.Project
 	require.NoError(tb, err)
 	require.NoError(tb, subject.Repository.Save(tb.Context(), opened))
 	return opened
+}
+
+func OpenRunSeenFirstAt(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt, seenAt time.Time) casefileagg.CaseFile {
+	tb.Helper()
+	commitSHA, err := casefilevo.NewCommitSHA(commit)
+	require.NoError(tb, err)
+	opened, err := casefileagg.NewCaseFile(subject.TenantID, projectID, commitSHA, Branch(tb, branch), startedAt, startedAt, casefileagg.CommitFirstSeenAt(seenAt))
+	require.NoError(tb, err)
+	require.NoError(tb, subject.Repository.Save(tb.Context(), opened))
+	return opened
+}
+
+func CommitSeenAt(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string) (time.Time, bool) {
+	tb.Helper()
+	commitSHA, err := casefilevo.NewCommitSHA(commit)
+	require.NoError(tb, err)
+	seen, known, err := subject.Repository.CommitSeenAt(tb.Context(), subject.TenantID, projectID, commitSHA, Branch(tb, branch))
+	require.NoError(tb, err)
+	return seen, known
 }
 
 func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFile) casefileagg.CaseFile {
@@ -67,7 +88,7 @@ func RunWithFindings(tb testing.TB, subject CaseFileSubject, projectID projectvo
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(tb, err)
-	submitted, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "tool", content, Epoch)
+	submitted, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, Source(tb, "tool"), content, Epoch)
 	require.NoError(tb, err)
 	require.NoError(tb, stored.AddEvidence(submitted, Epoch))
 	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))
@@ -266,12 +287,89 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.True(t, Stored(t, subject, otherProject))
 	})
 
+	t.Run("a commit nobody ran has no moment it was first seen", func(t *testing.T) {
+		subject := newSubject(t)
+
+		_, known := CommitSeenAt(t, subject, subject.NewProjectID(), "abc", "main")
+
+		assert.False(t, known)
+	})
+
+	t.Run("the first run of a commit saw it when it started, judged or not", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		OpenRun(t, subject, project, "abc", "main", Epoch)
+
+		seen, known := CommitSeenAt(t, subject, project, "abc", "main")
+
+		require.True(t, known)
+		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
+	t.Run("the commit was seen when the earliest of its runs started", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour))
+		OpenRun(t, subject, project, "abc", "main", Epoch)
+		OpenRun(t, subject, project, "abc", "main", Epoch.Add(2*time.Hour))
+
+		seen, known := CommitSeenAt(t, subject, project, "abc", "main")
+
+		require.True(t, known)
+		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
+	t.Run("a run of a commit seen before keeps the moment it was first seen", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		again := OpenRunSeenFirstAt(t, subject, project, "abc", "main", Epoch.Add(rerunDelay), Epoch)
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, again.ID())
+		require.NoError(t, err)
+
+		assert.True(t, Epoch.Equal(stored.CommitSeenAt()), "seen %s", stored.CommitSeenAt())
+		assert.True(t, Epoch.Add(rerunDelay).Equal(stored.StartedAt()), "started %s", stored.StartedAt())
+	})
+
+	t.Run("the moment survives the replacement of the first run by a run of the same commit", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		first := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+		again := JudgeRun(t, subject, OpenRunSeenFirstAt(t, subject, project, "abc", "main", Epoch.Add(rerunDelay), Epoch))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), again))
+
+		assert.False(t, Stored(t, subject, first))
+		seen, known := CommitSeenAt(t, subject, project, "abc", "main")
+		require.True(t, known)
+		assert.True(t, Epoch.Equal(seen), "seen %s", seen)
+	})
+
+	t.Run("a commit is seen per branch, project and tenant", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		OpenRun(t, subject, project, "abc", "main", Epoch)
+
+		_, otherBranch := CommitSeenAt(t, subject, project, "abc", "feature")
+		_, otherProject := CommitSeenAt(t, subject, subject.NewProjectID(), "abc", "main")
+		_, otherCommit := CommitSeenAt(t, subject, project, "def", "main")
+		commitSHA, err := casefilevo.NewCommitSHA("abc")
+		require.NoError(t, err)
+		_, otherTenant, err := subject.Repository.CommitSeenAt(t.Context(), tenant.NewTenantID(uuid.New()), project, commitSHA, Branch(t, "main"))
+		require.NoError(t, err)
+
+		assert.False(t, otherBranch)
+		assert.False(t, otherProject)
+		assert.False(t, otherCommit)
+		assert.False(t, otherTenant)
+	})
+
 	t.Run("a run that never finished and was opened before the moment is deleted", func(t *testing.T) {
 		subject := newSubject(t)
 		project := subject.NewProjectID()
 		abandoned := RunWithFindings(t, subject, project, "abc", "fp-1")
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.False(t, Stored(t, subject, abandoned))
 	})
@@ -281,7 +379,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		recent := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(-time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(-time.Hour))))
 
 		assert.True(t, Stored(t, subject, recent))
 	})
@@ -291,7 +389,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		judged := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(casefileagg.AbandonedAfter)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(casefilevo.AbandonedAfter))))
 
 		assert.True(t, Stored(t, subject, judged))
 	})
@@ -302,7 +400,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		other := OpenRun(t, subject, subject.NewProjectID(), "abc", "main", Epoch)
 		abandoned := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.False(t, Stored(t, subject, abandoned))
 		assert.True(t, Stored(t, subject, other))
@@ -313,7 +411,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		run := OpenRun(t, subject, project, "abc", "main", Epoch)
 
-		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), tenant.NewTenantID(uuid.New()), project, time.Now().Add(time.Hour)))
+		require.NoError(t, subject.Repository.DeleteAbandonedRuns(t.Context(), tenant.NewTenantID(uuid.New()), project, AbandonedUntil(t, time.Now().Add(time.Hour))))
 
 		assert.True(t, Stored(t, subject, run))
 	})
@@ -321,7 +419,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("deleting the abandoned runs of a project without any is not an error", func(t *testing.T) {
 		subject := newSubject(t)
 
-		err := subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, subject.NewProjectID(), time.Now().Add(time.Hour))
+		err := subject.Repository.DeleteAbandonedRuns(t.Context(), subject.TenantID, subject.NewProjectID(), AbandonedUntil(t, time.Now().Add(time.Hour)))
 
 		require.NoError(t, err)
 	})

@@ -99,7 +99,7 @@ func (r *CaseFileRepository) ReplaceEarlierRuns(_ context.Context, judged casefi
 	return nil
 }
 
-func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -107,7 +107,7 @@ func (r *CaseFileRepository) DeleteAbandonedRuns(_ context.Context, tenantID ten
 		if !other.TenantID().Equal(tenantID) || !other.ProjectID().Equal(projectID) {
 			continue
 		}
-		if _, judged := other.Verdict(); judged || r.opened[storedID].After(openedUntil) {
+		if _, judged := other.Verdict(); judged || !deadline.Passed(r.opened[storedID]) {
 			continue
 		}
 		delete(r.byID, storedID)
@@ -141,12 +141,29 @@ func advance(toSave casefileagg.CaseFile) (casefileagg.CaseFile, error) {
 	if stored, compared := toSave.Changes(); compared {
 		found = &stored
 	}
-	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA().String(), toSave.Branch().String(),
-		toSave.StartedAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1)
+	next, err := casefileagg.ReconstituteCaseFile(toSave.ID(), toSave.TenantID(), toSave.ProjectID(), toSave.CommitSHA(), toSave.Branch(),
+		toSave.StartedAt(), toSave.CommitSeenAt(), toSave.Evidences(), judged, found, toSave.IsAbsolute(), toSave.Version()+1)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}
 	return next, nil
+}
+
+func (r *CaseFileRepository) CommitSeenAt(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch) (time.Time, bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var first time.Time
+	var seen bool
+	for _, stored := range r.byID {
+		if !stored.TenantID().Equal(tenantID) || !stored.ProjectID().Equal(projectID) || stored.CommitSHA() != commitSHA || stored.Branch() != branch {
+			continue
+		}
+		if !seen || stored.CommitSeenAt().Before(first) {
+			first, seen = stored.CommitSeenAt(), true
+		}
+	}
+	return first, seen, nil
 }
 
 func (r *CaseFileRepository) FindByID(_ context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {

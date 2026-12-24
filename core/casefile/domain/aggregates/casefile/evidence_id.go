@@ -1,9 +1,11 @@
-package evidence
+package casefile
 
 import (
 	"fmt"
 
 	"github.com/google/uuid"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
 type EvidenceID struct {
@@ -17,10 +19,10 @@ func NewEvidenceID(value uuid.UUID) EvidenceID {
 func ParseEvidenceID(s string) (EvidenceID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return EvidenceID{}, fmt.Errorf("%w: %v", ErrInvalidEvidence, err)
+		return EvidenceID{}, fmt.Errorf("%w: invalid evidence id: %w", evidence.ErrInvalidEvidence, err)
 	}
 	if parsedUUID == uuid.Nil {
-		return EvidenceID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidEvidence)
+		return EvidenceID{}, fmt.Errorf("%w: id must not be nil uuid", evidence.ErrInvalidEvidence)
 	}
 	return EvidenceID{value: parsedUUID}, nil
 }

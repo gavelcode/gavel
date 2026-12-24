@@ -137,7 +137,7 @@ func newCaseFileWithProject(t *testing.T, projectID projectvo.ProjectID, commitS
 	return cf
 }
 
-func newTestEvidence(t *testing.T) evidence.Evidence {
+func newTestEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	fp, err := finding.NewFingerprintID("test-fp-1")
 	require.NoError(t, err)
@@ -145,7 +145,7 @@ func newTestEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	fc, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{f})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", fc, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), fc, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }

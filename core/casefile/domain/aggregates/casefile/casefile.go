@@ -22,24 +22,29 @@ import (
 )
 
 type CaseFile struct {
-	id        casefilevo.CaseFileID
-	tenantID  tenant.TenantID
-	projectID projectvo.ProjectID
-	commitSHA casefilevo.CommitSHA
-	branch    casefilevo.Branch
-	startedAt time.Time
-	evidences []evidence.Evidence
-	verdict   *verdict.Result
-	changes   *changes.Changes
-	absolute  bool
-	version   int
-	events    []event.DomainEvent
+	id           casefilevo.CaseFileID
+	tenantID     tenant.TenantID
+	projectID    projectvo.ProjectID
+	commitSHA    casefilevo.CommitSHA
+	branch       casefilevo.Branch
+	startedAt    time.Time
+	commitSeenAt time.Time
+	evidences    []Evidence
+	verdict      *verdict.Result
+	changes      *changes.Changes
+	absolute     bool
+	version      int
+	events       []event.DomainEvent
 }
 
 type Option func(*CaseFile)
 
 func Absolute() Option {
 	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func CommitFirstSeenAt(moment time.Time) Option {
+	return func(cf *CaseFile) { cf.commitSeenAt = moment }
 }
 
 func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, createdAt time.Time, opts ...Option) (CaseFile, error) {
@@ -68,13 +73,17 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 		startedAt: startedAt,
 		events:    []event.DomainEvent{NewCaseFileOpened(caseFileID, projectID, commitSHA, branch, createdAt)},
 	}
+	caseFile.commitSeenAt = startedAt
 	for _, opt := range opts {
 		opt(&caseFile)
+	}
+	if caseFile.commitSeenAt.IsZero() || caseFile.commitSeenAt.After(caseFile.startedAt) {
+		caseFile.commitSeenAt = caseFile.startedAt
 	}
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA, branch string, startedAt time.Time, evidences []evidence.Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, commitSeenAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -84,16 +93,14 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if projectID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: projectID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
-	commitSHAVO, err := casefilevo.NewCommitSHA(commitSHA)
-	if err != nil {
-		return CaseFile{}, fmt.Errorf("commit sha: %w", err)
-	}
-	branchVO, err := casefilevo.NewBranch(branch)
-	if err != nil {
-		return CaseFile{}, fmt.Errorf("branch: %w", err)
-	}
-	if err := validateCaseFileFields(commitSHAVO, branchVO, startedAt); err != nil {
+	if err := validateCaseFileFields(commitSHA, branch, startedAt); err != nil {
 		return CaseFile{}, err
+	}
+	if commitSeenAt.IsZero() {
+		return CaseFile{}, fmt.Errorf("%w: commitSeenAt must not be zero", casefilevo.ErrInvalidCaseFile)
+	}
+	if commitSeenAt.After(startedAt) {
+		return CaseFile{}, fmt.Errorf("%w: the commit cannot be first seen after the run that saw it started", casefilevo.ErrInvalidCaseFile)
 	}
 	if version < 1 {
 		return CaseFile{}, fmt.Errorf("%w: a stored case file has a version of at least 1, got %d", casefilevo.ErrInvalidCaseFile, version)
@@ -105,17 +112,18 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		return CaseFile{}, fmt.Errorf("%w: an absolute case file is not compared, so it has no changes", casefilevo.ErrInvalidCaseFile)
 	}
 	return CaseFile{
-		id:        caseFileID,
-		tenantID:  tenantID,
-		projectID: projectID,
-		commitSHA: commitSHAVO,
-		branch:    branchVO,
-		startedAt: startedAt,
-		evidences: copyEvidences(evidences),
-		verdict:   verdict,
-		changes:   copyChanges(found),
-		absolute:  absolute,
-		version:   version,
+		id:           caseFileID,
+		tenantID:     tenantID,
+		projectID:    projectID,
+		commitSHA:    commitSHA,
+		branch:       branch,
+		startedAt:    startedAt,
+		commitSeenAt: commitSeenAt,
+		evidences:    copyEvidences(evidences),
+		verdict:      verdict,
+		changes:      copyChanges(found),
+		absolute:     absolute,
+		version:      version,
 	}, nil
 }
 
@@ -132,7 +140,7 @@ func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Br
 	return nil
 }
 
-func (cf *CaseFile) AddEvidence(received evidence.Evidence, occurredAt time.Time) error {
+func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 	if cf.verdict != nil {
 		return fmt.Errorf("%w: cannot add evidence after judgment", ErrAlreadyJudged)
 	}
@@ -151,7 +159,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -187,7 +195,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -222,7 +230,7 @@ func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstanc
 }
 
 func (cf *CaseFile) Observed() (standing.Standing, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -234,7 +242,7 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 }
 
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {
-	held, err := dossier.Of(cf.evidences)
+	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -265,8 +273,17 @@ func (cf *CaseFile) ProjectID() projectvo.ProjectID  { return cf.projectID }
 func (cf *CaseFile) CommitSHA() casefilevo.CommitSHA { return cf.commitSHA }
 func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
+func (cf *CaseFile) CommitSeenAt() time.Time         { return cf.commitSeenAt }
 
-func (cf *CaseFile) Evidences() []evidence.Evidence {
+func (cf *CaseFile) contents() []evidence.Content {
+	held := make([]evidence.Content, 0, len(cf.evidences))
+	for _, each := range cf.evidences {
+		held = append(held, each.Content())
+	}
+	return held
+}
+
+func (cf *CaseFile) Evidences() []Evidence {
 	return copyEvidences(cf.evidences)
 }
 
@@ -306,11 +323,11 @@ func copyChanges(found *changes.Changes) *changes.Changes {
 	return &copied
 }
 
-func copyEvidences(evidences []evidence.Evidence) []evidence.Evidence {
+func copyEvidences(evidences []Evidence) []Evidence {
 	if evidences == nil {
 		return nil
 	}
-	copied := make([]evidence.Evidence, len(evidences))
+	copied := make([]Evidence, len(evidences))
 	copy(copied, evidences)
 	return copied
 }

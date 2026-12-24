@@ -10,6 +10,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
@@ -55,7 +57,7 @@ func newServerJudging(t *testing.T, defaultBranch string, rule gatepolicy.Rule) 
 	return serverJudging{db: testDB, project: project, caseFiles: caseFiles, baselines: baselines, finalize: handler, recorder: recorder}
 }
 
-func (s serverJudging) judge(t *testing.T, branch string, evidences ...evidence.Evidence) finalize.Result {
+func (s serverJudging) judge(t *testing.T, branch string, evidences ...casefileagg.Evidence) finalize.Result {
 	t.Helper()
 	caseFile := newTestCaseFile(t, s.project.ID(), "sha-"+branch+time.Now().Format("150405.000000"), branch)
 	for _, item := range evidences {
@@ -80,7 +82,7 @@ func (s serverJudging) fingerprintsOn(t *testing.T, branch string) []string {
 	return found.Standing().Fingerprints()
 }
 
-func findingsOf(t *testing.T, fingerprints ...string) evidence.Evidence {
+func findingsOf(t *testing.T, fingerprints ...string) casefileagg.Evidence {
 	t.Helper()
 	items := make([]finding.Finding, 0, len(fingerprints))
 	for _, fingerprint := range fingerprints {
@@ -92,18 +94,18 @@ func findingsOf(t *testing.T, fingerprints ...string) evidence.Evidence {
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, items)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func toolFailureOf(t *testing.T, tool, reason string) evidence.Evidence {
+func toolFailureOf(t *testing.T, tool, reason string) casefileagg.Evidence {
 	t.Helper()
 	failed, err := toolexecution.NewFailure(tool, reason)
 	require.NoError(t, err)
 	content, err := toolexecution.NewContent([]toolexecution.Failure{failed})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, tool, content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, tool), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }

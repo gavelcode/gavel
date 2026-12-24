@@ -3,10 +3,11 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "casefile",
     srcs = [
-        "abandonment.go",
         "casefile.go",
         "errors.go",
         "events.go",
+        "evidence.go",
+        "evidence_id.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile",
     visibility = ["//visibility:public"],
@@ -32,14 +33,17 @@ go_library(
 go_test(
     name = "casefile_test",
     srcs = [
-        "abandonment_test.go",
         "casefile_test.go",
         "changes_test.go",
+        "commit_seen_test.go",
         "conditions_test.go",
+        "evidence_id_test.go",
+        "evidence_test.go",
         "resolution_test.go",
     ],
     deps = [
         ":casefile",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/changes",
         "//core/casefile/domain/valueobjects/circumstances",

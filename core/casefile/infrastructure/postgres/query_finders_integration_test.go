@@ -12,6 +12,7 @@ import (
 
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -334,11 +335,11 @@ func TestCaseFileQueryGetByIDWithCoverage(t *testing.T) {
 	assert.InDelta(t, 80.0, *detail.CoveragePercent, 0.01)
 }
 
-func coverageEvidenceOf(t *testing.T, total, covered int) evidence.Evidence {
+func coverageEvidenceOf(t *testing.T, total, covered int) casefileagg.Evidence {
 	t.Helper()
 	content, err := coverage.NewContent(total, covered, nil)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "jacoco"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -386,7 +387,7 @@ func TestCaseFileFinderReportsNoCoverageWithoutCoverageEvidence(t *testing.T) {
 	assert.Nil(t, detail.CoveragePercent)
 }
 
-func manyFindingsEvidence(t *testing.T, count int) evidence.Evidence {
+func manyFindingsEvidence(t *testing.T, count int) casefileagg.Evidence {
 	t.Helper()
 	items := make([]finding.Finding, 0, count)
 	for i := range count {
@@ -398,7 +399,7 @@ func manyFindingsEvidence(t *testing.T, count int) evidence.Evidence {
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, items)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -472,14 +473,14 @@ func TestCaseFileRepoLoadsEvidencesInCollectionOrder(t *testing.T) {
 	assert.Equal(t, later.ID().String(), detail.Evidences[1].ID)
 }
 
-func evidenceCollectedAt(t *testing.T, original evidence.Evidence, collectedAt time.Time) evidence.Evidence {
+func evidenceCollectedAt(t *testing.T, original casefileagg.Evidence, collectedAt time.Time) casefileagg.Evidence {
 	t.Helper()
-	ev, err := evidence.ReconstituteEvidence(original.ID(), original.Subtype(), original.Source(), original.Content(), collectedAt)
+	ev, err := casefileagg.ReconstituteEvidence(original.ID(), original.Subtype(), original.Origin(), original.Content(), collectedAt)
 	require.NoError(t, err)
 	return ev
 }
 
-func repeatedFindingEvidence(t *testing.T, source string, fingerprints ...string) evidence.Evidence {
+func repeatedFindingEvidence(t *testing.T, source string, fingerprints ...string) casefileagg.Evidence {
 	t.Helper()
 	findings := make([]finding.Finding, 0, len(fingerprints))
 	for _, fingerprint := range fingerprints {
@@ -491,7 +492,7 @@ func repeatedFindingEvidence(t *testing.T, source string, fingerprints ...string
 	}
 	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, source, content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, source), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -555,7 +556,7 @@ func TestCaseFileStoresTheTotalOfDistinctFindings(t *testing.T) {
 	assert.Equal(t, 2, total)
 }
 
-func saveRunWithFindings(t *testing.T, database *dbpkg.DB, owner projectvo.ProjectID, commit string, startedAt time.Time, evidences ...evidence.Evidence) casefileagg.CaseFile {
+func saveRunWithFindings(t *testing.T, database *dbpkg.DB, owner projectvo.ProjectID, commit string, startedAt time.Time, evidences ...casefileagg.Evidence) casefileagg.CaseFile {
 	t.Helper()
 	caseFile := newCaseFileAt(t, owner, commit, "main", startedAt)
 	for _, ev := range evidences {
@@ -569,8 +570,8 @@ func saveJudgedRun(t *testing.T, db *dbpkg.DB, caseFile casefileagg.CaseFile) ca
 	repo := casefilepostgres.NewRepository(db)
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	judgment := newTestVerdict(t)
-	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1)
+	judged, err := casefileagg.ReconstituteCaseFile(caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+		caseFile.StartedAt(), caseFile.CommitSeenAt(), caseFile.Evidences(), &judgment, nil, false, 1)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), judged))
 	return judged

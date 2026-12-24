@@ -47,12 +47,12 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("build findings content: %w", err)
 	}
 
-	ev, err := evidence.NewEvidence(query.Subtype(), query.Source(), content, h.now())
+	built, err := evidencedto.FromContent(query.Subtype(), query.Source(), content, h.now())
 	if err != nil {
 		return Result{}, fmt.Errorf("build evidence: %w", err)
 	}
 
-	return Result{Evidence: evidencedto.EvidenceFromDomain(ev)}, nil
+	return Result{Evidence: built}, nil
 }
 
 func toDomainFindings(tool string, provenance evidence.Provenance, parsed []Parsed) ([]finding.Finding, error) {

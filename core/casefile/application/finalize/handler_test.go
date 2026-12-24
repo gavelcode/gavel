@@ -15,6 +15,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -163,7 +164,7 @@ func TestExecuteQuickRunEvaluatesTheArchitectureRuleButNotTheCoverageRule(t *tes
 		mustViolation(t, "layer", "api", "domain", "forbidden import"),
 	})
 	require.NoError(t, err)
-	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", archContent, now)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), archContent, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
@@ -239,7 +240,7 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 		}
 		content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 		require.NoError(t, err)
-		ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "test", content, now)
+		ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "test"), content, now)
 		require.NoError(t, err)
 		require.NoError(t, caseF.AddEvidence(ev, now))
 	}
@@ -268,25 +269,25 @@ func mustCaseFileWithCoverage(t *testing.T, projectID projectvo.ProjectID, branc
 		}
 		content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 		require.NoError(t, err)
-		ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "test", content, now)
+		ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "test"), content, now)
 		require.NoError(t, err)
 		require.NoError(t, caseF.AddEvidence(ev, now))
 	}
 
 	covContent, err := coverage.NewContent(100, int(coveragePct), nil)
 	require.NoError(t, err)
-	covEv, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", covContent, now)
+	covEv, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "test"), covContent, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(covEv, now))
 
 	return caseF
 }
 
-func coverageEvidence(t *testing.T, total, covered int) evidence.Evidence {
+func coverageEvidence(t *testing.T, total, covered int) casefileagg.Evidence {
 	t.Helper()
 	content, err := coverage.NewContent(total, covered, nil)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "test", content, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "test"), content, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -570,7 +571,7 @@ func mustCaseFileWithDuplicateFindings(t *testing.T, projectID projectvo.Project
 		}
 		content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 		require.NoError(t, err)
-		ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "test", content, now)
+		ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "test"), content, now)
 		require.NoError(t, err)
 		require.NoError(t, caseF.AddEvidence(ev, now))
 	}
@@ -690,7 +691,7 @@ func TestExecuteExtractsArchIDsFromEvidence(t *testing.T) {
 		mustViolation(t, "layer", "api", "domain", "forbidden import"),
 	})
 	require.NoError(t, err)
-	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", archContent, now)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), archContent, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	require.NoError(t, cfRepo.Save(context.Background(), caseF))
@@ -724,7 +725,7 @@ func addArchitecture(t *testing.T, caseF *casefileagg.CaseFile, ids ...string) {
 	now := time.Now().UTC()
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, now)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 }
@@ -855,7 +856,7 @@ func absoluteOrNot(t *testing.T, project projectagg.Project, opts []casefileagg.
 	now := time.Now().UTC()
 	content, err := architecture.NewContent(violations)
 	require.NoError(t, err)
-	archEv, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", content, now)
+	archEv, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), content, now)
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 	return caseF

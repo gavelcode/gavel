@@ -9,6 +9,12 @@ paths:
       description: |
         `branch` keeps only the case files of that branch; without it, or
         blank, every branch is listed.
+
+        With `branch` the list is the history of that branch: newest commit
+        first, in the order the commits were first seen on it, so running
+        again the job of an old commit does not move it to the top (among
+        runs of one commit the later run is first). Without `branch` the list
+        is activity, newest `started_at` first.
       operationId: listProjectCaseFiles
       tags: [casefiles]
       parameters:
@@ -19,7 +25,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Casefiles, sorted by `started_at` desc.
+          description: Casefiles, newest first. With `branch`, by the commit order of that branch; without it, by `started_at`.
           content:
             application/json:
               schema:
@@ -119,6 +125,12 @@ paths:
         neither lists every case file the caller can see. `branch` keeps only
         the case files of that branch; without it, or blank, every branch is
         listed.
+
+        With `branch` the list is the history of that branch: newest commit
+        first, in the order the commits were first seen on it, so running
+        again the job of an old commit does not move it to the top (among
+        runs of one commit the later run is first). Without `branch` the list
+        is activity, newest `started_at` first.
       operationId: listCaseFiles
       tags: [casefiles]
       parameters:
@@ -142,7 +154,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Case files, sorted by `started_at` desc.
+          description: Case files, newest first. With `branch`, by the commit order of that branch; without it, by `started_at`.
           content:
             application/json:
               schema:

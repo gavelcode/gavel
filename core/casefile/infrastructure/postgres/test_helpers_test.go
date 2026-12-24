@@ -3,15 +3,15 @@ package postgres_test
 import (
 	"context"
 	"fmt"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/project/projecttest"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -26,6 +26,7 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 var testTenantID = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -81,7 +82,7 @@ func newCaseFileAt(t *testing.T, projectID projectvo.ProjectID, commitSHA, branc
 	return caseFile
 }
 
-func newFindingsEvidence(t *testing.T) evidence.Evidence {
+func newFindingsEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	fp1, err := finding.NewFingerprintID("fp-aaa")
 	require.NoError(t, err)
@@ -95,12 +96,12 @@ func newFindingsEvidence(t *testing.T) evidence.Evidence {
 
 	fc, err := finding.NewContent(evidence.SubtypeCodeQuality, []finding.Finding{f1, f2})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCodeQuality, "pmd", fc, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), fc, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func newCoverageEvidence(t *testing.T) evidence.Evidence {
+func newCoverageEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	lang, err := language.NewLanguage("java")
 	require.NoError(t, err)
@@ -108,12 +109,12 @@ func newCoverageEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	cc, err := coverage.NewContent(100, 80, []coverage.LanguageStats{lc})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeCoverage, "jacoco", cc, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeCoverage, casefiletest.Source(t, "jacoco"), cc, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func newArchitectureEvidence(t *testing.T) evidence.Evidence {
+func newArchitectureEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	v1, err := architecture.NewViolation("no-domain-to-infra", "domain.user", "infra.db", "domain imports infrastructure")
 	require.NoError(t, err)
@@ -121,21 +122,21 @@ func newArchitectureEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	ac, err := architecture.NewContent([]architecture.Violation{v1, v2})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeArchitecture, "archtest", ac, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeArchitecture, casefiletest.Source(t, "archtest"), ac, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func newNewCodeCoverageEvidence(t *testing.T) evidence.Evidence {
+func newNewCodeCoverageEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	ncc, err := coverage.NewPatchContent(45, 50)
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeNewCodeCoverage, "diff-cover", ncc, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeNewCodeCoverage, casefiletest.Source(t, "diff-cover"), ncc, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
 
-func newToolExecutionEvidence(t *testing.T) evidence.Evidence {
+func newToolExecutionEvidence(t *testing.T) casefileagg.Evidence {
 	t.Helper()
 	f1, err := toolexecution.NewFailure("pmd", "exit code 1: analyzer crashed")
 	require.NoError(t, err)
@@ -143,7 +144,7 @@ func newToolExecutionEvidence(t *testing.T) evidence.Evidence {
 	require.NoError(t, err)
 	tec, err := toolexecution.NewContent([]toolexecution.Failure{f1, f2})
 	require.NoError(t, err)
-	ev, err := evidence.NewEvidence(evidence.SubtypeToolExecution, "sarif", tec, time.Now().UTC())
+	ev, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, casefiletest.Source(t, "sarif"), tec, time.Now().UTC())
 	require.NoError(t, err)
 	return ev
 }
@@ -161,8 +162,8 @@ func judgedCaseFile(t *testing.T, repo *casefilepostgres.Repository, caseFile ca
 	t.Helper()
 	require.NoError(t, repo.Save(context.Background(), caseFile))
 	reconstituted, err := casefileagg.ReconstituteCaseFile(
-		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
-		caseFile.StartedAt(), caseFile.Evidences(), &judgment, nil, false, 1,
+		caseFile.ID(), testTenantID, caseFile.ProjectID(), caseFile.CommitSHA(), caseFile.Branch(),
+		caseFile.StartedAt(), caseFile.CommitSeenAt(), caseFile.Evidences(), &judgment, nil, false, 1,
 	)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)

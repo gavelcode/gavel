@@ -27,8 +27,9 @@ import (
 var migrationFiles embed.FS
 
 const (
-	baselineMigrationDatabase = "test_baseline_migration"
-	coverageMigrationDatabase = "test_coverage_migration"
+	baselineMigrationDatabase   = "test_baseline_migration"
+	coverageMigrationDatabase   = "test_coverage_migration"
+	commitSeenMigrationDatabase = "test_commit_seen_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -85,6 +86,39 @@ func TestCoverageOfBaselinesFromBeforeUntestedFilesCountedIsClearedAndTheRestKep
 	assert.False(t, byFile.Valid)
 	assert.JSONEq(t, `["fp-1"]`, fingerprints)
 	assert.JSONEq(t, `["arch-1"]`, archIDs)
+}
+
+func TestRunsFromBeforeSawTheirCommitWhenTheyStarted(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, commitSeenMigrationDatabase)
+	_, err := provider.UpTo(ctx, 16)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("dddddddd-0000-0000-0000-000000000001")
+	projectID := uuid.MustParse("dddddddd-0000-0000-0000-0000000000d1")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "d")
+	started := map[uuid.UUID]string{
+		uuid.MustParse("dddddddd-0000-0000-0000-00000000aaa1"): "2026-01-01T10:00:00Z",
+		uuid.MustParse("dddddddd-0000-0000-0000-00000000aaa2"): "2026-01-03T11:30:05Z",
+	}
+	for id, startedAt := range started {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at) VALUES ($1, $2, $3, 'abc', 'main', $4)`,
+			id, projectID, tenantID, startedAt)
+		require.NoError(t, err)
+	}
+
+	_, err = provider.UpTo(ctx, 17)
+	require.NoError(t, err)
+
+	for id, startedAt := range started {
+		var seen string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT commit_seen_at FROM casefiles WHERE id = $1`, id).Scan(&seen))
+		assert.Equal(t, startedAt, seen)
+	}
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at) VALUES ($1, $2, $3, 'def', 'main', $4)`,
+		uuid.New(), projectID, tenantID, "2026-02-01T00:00:00Z")
+	assert.Error(t, err, "a run always says when its commit was first seen")
 }
 
 func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
+	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
@@ -25,14 +28,27 @@ type Evidence struct {
 	ToolExecution   *ToolExecution
 }
 
-func EvidenceFromDomain(domainEvidence evidence.Evidence) Evidence {
-	out := Evidence{
-		ID:          domainEvidence.ID().String(),
-		Subtype:     domainEvidence.Subtype().String(),
-		Source:      domainEvidence.Source(),
-		CollectedAt: domainEvidence.CollectedAt(),
+func FromContent(subtype evidence.Subtype, source string, content evidence.Content, collectedAt time.Time) (Evidence, error) {
+	named, err := evidence.NewSource(source)
+	if err != nil {
+		return Evidence{}, fmt.Errorf("evidence source: %w", err)
 	}
-	switch content := domainEvidence.Content().(type) {
+	if content == nil {
+		return Evidence{}, fmt.Errorf("%w: content must not be nil", evidence.ErrInvalidEvidence)
+	}
+	if content.Subtype() != subtype {
+		return Evidence{}, fmt.Errorf("%w: content subtype %q does not match expected subtype %q", evidence.ErrInvalidEvidence, content.Subtype(), subtype)
+	}
+	if collectedAt.IsZero() {
+		return Evidence{}, fmt.Errorf("%w: collectedAt must not be zero", evidence.ErrInvalidEvidence)
+	}
+	out := Evidence{
+		ID:          casefileagg.NewEvidenceID(uuid.New()).String(),
+		Subtype:     subtype.String(),
+		Source:      named.String(),
+		CollectedAt: collectedAt,
+	}
+	switch content := content.(type) {
 	case finding.Content:
 		out.Findings = fromDomainFindings(content.Findings())
 	case coverage.Content:
@@ -51,26 +67,37 @@ func EvidenceFromDomain(domainEvidence evidence.Evidence) Evidence {
 		exec := fromDomainToolExecution(content)
 		out.ToolExecution = &exec
 	}
-	return out
+	return out, nil
 }
 
-func EvidenceToDomain(input Evidence) (evidence.Evidence, error) {
+func EvidenceToDomain(input Evidence) (casefileagg.Evidence, error) {
 	subtype, err := evidence.NewSubtype(input.Subtype)
 	if err != nil {
-		return evidence.Evidence{}, fmt.Errorf("evidence subtype: %w", err)
+		return casefileagg.Evidence{}, fmt.Errorf("evidence subtype: %w", err)
 	}
 	content, err := toDomainContent(subtype, input)
 	if err != nil {
-		return evidence.Evidence{}, err
+		return casefileagg.Evidence{}, err
+	}
+	source, err := evidence.NewSource(input.Source)
+	if err != nil {
+		return casefileagg.Evidence{}, fmt.Errorf("evidence source: %w", err)
 	}
 	if input.ID == "" {
-		return evidence.NewEvidence(subtype, input.Source, content, input.CollectedAt)
+		return wrapEvidence(casefileagg.NewEvidence(subtype, source, content, input.CollectedAt))
 	}
-	id, err := evidence.ParseEvidenceID(input.ID)
+	id, err := casefileagg.ParseEvidenceID(input.ID)
 	if err != nil {
-		return evidence.Evidence{}, fmt.Errorf("evidence id: %w", err)
+		return casefileagg.Evidence{}, fmt.Errorf("evidence id: %w", err)
 	}
-	return evidence.ReconstituteEvidence(id, subtype, input.Source, content, input.CollectedAt)
+	return wrapEvidence(casefileagg.ReconstituteEvidence(id, subtype, source, content, input.CollectedAt))
+}
+
+func wrapEvidence(built casefileagg.Evidence, err error) (casefileagg.Evidence, error) {
+	if err != nil {
+		return casefileagg.Evidence{}, fmt.Errorf("build the evidence: %w", err)
+	}
+	return built, nil
 }
 
 func toDomainContent(subtype evidence.Subtype, input Evidence) (evidence.Content, error) {

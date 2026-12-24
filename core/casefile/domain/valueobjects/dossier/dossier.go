@@ -18,32 +18,32 @@ type Dossier struct {
 	findingsSubmitted bool
 }
 
-func Of(evidences []evidence.Evidence) (Dossier, error) {
+func Of(held []evidence.Content) (Dossier, error) {
 	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content)}
 	seen := make(map[string]struct{})
-	for _, held := range evidences {
-		subtype := held.Subtype()
+	for _, each := range held {
+		subtype := each.Subtype()
 		if existing, merged := made.contents[subtype]; merged {
-			combined, err := existing.Merge(held.Content())
+			combined, err := existing.Merge(each)
 			if err != nil {
 				return Dossier{}, fmt.Errorf("merge %s evidence: %w", subtype, err)
 			}
 			made.contents[subtype] = combined
 		} else {
-			made.contents[subtype] = held.Content()
+			made.contents[subtype] = each
 		}
-		content, submitted := held.Content().(finding.Content)
+		content, submitted := each.(finding.Content)
 		if !submitted {
 			continue
 		}
 		made.findingsSubmitted = true
-		for _, each := range content.Findings() {
-			fingerprint := each.ID().Value()
+		for _, reported := range content.Findings() {
+			fingerprint := reported.ID().Value()
 			if _, duplicate := seen[fingerprint]; duplicate {
 				continue
 			}
 			seen[fingerprint] = struct{}{}
-			made.findings = append(made.findings, each)
+			made.findings = append(made.findings, reported)
 		}
 	}
 	return made, nil

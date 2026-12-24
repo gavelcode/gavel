@@ -129,13 +129,13 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 
 func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts) (sql.Result, error) {
 	result, err := transaction.ExecContext(ctx, `
-		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at,
+		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
 		                       is_fresh_evaluation, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA(), caseFile.Branch(),
-		caseFile.StartedAt().UTC().Format(time.RFC3339),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
+		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
 		caseFile.IsAbsolute())
@@ -208,20 +208,20 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 
 const storedTimeLayout = "2006-01-02T15:04:05Z"
 
-func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, openedUntil time.Time) error {
+func (r *Repository) DeleteAbandonedRuns(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, deadline casefilevo.AbandonmentDeadline) error {
 	_, err := r.db.ExecContext(ctx, `
 		DELETE FROM casefiles
 		WHERE tenant_id = ? AND project_id = ?
 		  AND verdict_outcome IS NULL
 		  AND created_at <= ?
-	`, tenantID.UUID(), projectID.UUID(), openedUntil.UTC().Format(storedTimeLayout))
+	`, tenantID.UUID(), projectID.UUID(), deadline.OpenedUntil().UTC().Format(storedTimeLayout))
 	if err != nil {
 		return fmt.Errorf("delete the abandoned runs: %w", err)
 	}
 	return nil
 }
 
-func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, statuses findingStatuses, evidenceItem evidence.Evidence) error {
+func (r *Repository) saveEvidence(ctx context.Context, transaction *database.Tx, caseFileID, projectID uuid.UUID, statuses findingStatuses, evidenceItem casefileagg.Evidence) error {
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO evidences (id, casefile_id, subtype, source, collected_at)
 		VALUES (?, ?, ?, ?, ?)
@@ -394,6 +394,25 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 	return nil
 }
 
+func (r *Repository) CommitSeenAt(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch) (time.Time, bool, error) {
+	var first sql.NullString
+	err := r.db.QueryRowContext(ctx, `
+		SELECT min(commit_seen_at) FROM casefiles
+		WHERE tenant_id = ? AND project_id = ? AND commit_sha = ? AND branch = ?
+	`, tenantID.UUID(), projectID.UUID(), commitSHA.String(), branch.String()).Scan(&first)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("find when the commit was first seen: %w", err)
+	}
+	if !first.Valid {
+		return time.Time{}, false, nil
+	}
+	seen, err := database.ParseTime(first.String)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("parse commit_seen_at: %w", err)
+	}
+	return seen, true, nil
+}
+
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var found casefileagg.CaseFile
 	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
@@ -414,17 +433,17 @@ type reading struct {
 
 func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var cfID, projectID, tenantID uuid.UUID
-	var commitSHA, branch, startedAtStr string
+	var commitSHA, branch, startedAtStr, commitSeenAtStr string
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
 	var isFreshEval, compared bool
 	var existingCount, resolvedCount, newCount, version int
 
 	err := r.transaction.QueryRowContext(ctx, `
-		SELECT id, project_id, tenant_id, commit_sha, branch, started_at,
+		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version,
 		       new_findings, existing_findings, resolved_findings, compared
 		FROM casefiles WHERE id = ? AND tenant_id = ?
-	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr,
+	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr, &commitSeenAtStr,
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version,
 		&newCount, &existingCount, &resolvedCount, &compared)
 	if err != nil {
@@ -437,6 +456,11 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	startedAt, err := database.ParseTime(startedAtStr)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("parse started_at: %w", err)
+	}
+
+	commitSeenAt, err := database.ParseTime(commitSeenAtStr)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("parse commit_seen_at: %w", err)
 	}
 
 	evidences, err := r.loadEvidences(ctx, cfID)
@@ -462,10 +486,18 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 		found = &loaded
 	}
 
+	commit, err := casefilevo.NewCommitSHA(commitSHA)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("stored commit sha of case file %s: %w", caseFileID, err)
+	}
+	branchName, err := casefilevo.NewBranch(branch)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("stored branch of case file %s: %w", caseFileID, err)
+	}
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
-	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commitSHA, branch, startedAt, evidences, verdict, found, isFreshEval, version)
+	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}
@@ -502,7 +534,7 @@ func (r reading) loadChanges(ctx context.Context, caseFileID uuid.UUID, newCount
 	return found, nil
 }
 
-func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evidence.Evidence, error) {
+func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]casefileagg.Evidence, error) {
 	rows, err := r.transaction.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
@@ -529,7 +561,7 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evi
 		return nil, err
 	}
 
-	var evidences []evidence.Evidence
+	var evidences []casefileagg.Evidence
 	for _, s := range scanned {
 		ev, err := r.reconstituteEvidence(ctx, s.id, s.subtype, s.source, s.collectedAt)
 		if err != nil {
@@ -542,8 +574,8 @@ func (r reading) loadEvidences(ctx context.Context, caseFileID uuid.UUID) ([]evi
 	return evidences, nil
 }
 
-func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subtypeStr, source, collectedAtStr string) (*evidence.Evidence, error) {
-	evID := evidence.NewEvidenceID(idVal)
+func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subtypeStr, source, collectedAtStr string) (*casefileagg.Evidence, error) {
+	evID := casefileagg.NewEvidenceID(idVal)
 	subtype, err := evidence.NewSubtype(subtypeStr)
 	if err != nil {
 		return nil, err
@@ -561,9 +593,13 @@ func (r reading) reconstituteEvidence(ctx context.Context, idVal uuid.UUID, subt
 		return nil, nil
 	}
 
-	ev, err := evidence.ReconstituteEvidence(evID, subtype, source, content, collectedAt)
+	named, err := evidence.NewSource(source)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("evidence %s source: %w", idVal, err)
+	}
+	ev, err := casefileagg.ReconstituteEvidence(evID, subtype, named, content, collectedAt)
+	if err != nil {
+		return nil, fmt.Errorf("reconstitute evidence %s: %w", idVal, err)
 	}
 	return &ev, nil
 }

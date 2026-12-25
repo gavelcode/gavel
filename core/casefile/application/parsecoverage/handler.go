@@ -50,7 +50,6 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		sourcesIn{workspace: query.Workspace(), code: h.code},
 		reported,
 		query.DeclaredLanguages(),
-		query.Workspace() != "",
 	)
 
 	perLine := make(map[string]map[int]int)
@@ -84,5 +83,8 @@ type sourcesIn struct {
 func (s sourcesIn) CountsAsSource(file string) bool { return s.code.CountsAsSource(s.workspace, file) }
 func (s sourcesIn) LanguageOf(file string) string   { return s.code.LanguageOf(file) }
 func (s sourcesIn) ExecutableLinesOf(file string) []int {
+	if s.workspace == "" {
+		return nil
+	}
 	return s.code.ExecutableLinesOf(s.workspace, file)
 }

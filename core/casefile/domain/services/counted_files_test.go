@@ -38,7 +38,7 @@ func TestCountedFilesNeverCountsWhatIsNotSource(t *testing.T) {
 		coverage.NewFile("a.go", "go", map[int]int{1: 1}),
 	}
 
-	counted := services.CountedFiles(code, reported, nil, true)
+	counted := services.CountedFiles(code, reported, nil)
 
 	assert.Equal(t, []string{"a.go"}, pathsOf(counted))
 }
@@ -50,7 +50,7 @@ func TestCountedFilesKeepsFilesWithLinesOrTotals(t *testing.T) {
 		coverage.NewSummarizedFile("", "", 3, 1),
 	}
 
-	counted := services.CountedFiles(fakeCoverageSources{}, reported, nil, true)
+	counted := services.CountedFiles(fakeCoverageSources{}, reported, nil)
 
 	assert.Equal(t, []string{"a.go", "b.go", ""}, pathsOf(counted))
 }
@@ -65,7 +65,7 @@ func TestCountedFilesAddsAFileWithoutLinesOfAMeasuredLanguageAtZero(t *testing.T
 		coverage.NewSummarizedFile("b.go", "go", 0, 0),
 	}
 
-	counted := services.CountedFiles(code, reported, nil, true)
+	counted := services.CountedFiles(code, reported, nil)
 
 	assert.Equal(t, []string{"a.go", "b.go"}, pathsOf(counted))
 	assert.Equal(t, map[int]int{2: 0, 5: 0}, counted[1].Lines())
@@ -82,8 +82,8 @@ func TestCountedFilesAddsAFileWithoutLinesOfADeclaredLanguage(t *testing.T) {
 		coverage.NewSummarizedFile("m.py", "python", 0, 0),
 	}
 
-	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, nil, true)))
-	assert.Equal(t, []string{"a.go", "m.py"}, pathsOf(services.CountedFiles(code, reported, []string{"python"}, true)))
+	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, nil)))
+	assert.Equal(t, []string{"a.go", "m.py"}, pathsOf(services.CountedFiles(code, reported, []string{"python"})))
 }
 
 func TestCountedFilesNeverAddsTypeScriptNorJavaScriptWithoutLines(t *testing.T) {
@@ -97,7 +97,7 @@ func TestCountedFilesNeverAddsTypeScriptNorJavaScriptWithoutLines(t *testing.T) 
 		coverage.NewSummarizedFile("b.js", "javascript", 0, 0),
 	}
 
-	counted := services.CountedFiles(code, reported, []string{"typescript", "javascript"}, true)
+	counted := services.CountedFiles(code, reported, []string{"typescript", "javascript"})
 
 	assert.Equal(t, []string{"c.ts"}, pathsOf(counted))
 }
@@ -109,20 +109,7 @@ func TestCountedFilesAddsNothingWhenTheReportMeasuredNothing(t *testing.T) {
 	}
 	reported := []coverage.File{coverage.NewSummarizedFile("b.go", "go", 0, 0)}
 
-	assert.Empty(t, services.CountedFiles(code, reported, []string{"go"}, true))
-}
-
-func TestCountedFilesLooksInNoSourcesWithoutWorkspace(t *testing.T) {
-	code := fakeCoverageSources{
-		languages:  map[string]string{"a.go": "go", "b.go": "go"},
-		executable: map[string][]int{"b.go": {1}},
-	}
-	reported := []coverage.File{
-		coverage.NewFile("a.go", "go", map[int]int{1: 1}),
-		coverage.NewSummarizedFile("b.go", "go", 0, 0),
-	}
-
-	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, nil, false)))
+	assert.Empty(t, services.CountedFiles(code, reported, []string{"go"}))
 }
 
 func TestCountedFilesSkipsALinelessFileWithUnknownLanguageOrNoExecutableLines(t *testing.T) {
@@ -136,5 +123,5 @@ func TestCountedFilesSkipsALinelessFileWithUnknownLanguageOrNoExecutableLines(t 
 		coverage.NewSummarizedFile("c.xyz", "", 0, 0),
 	}
 
-	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, []string{"go"}, true)))
+	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, []string{"go"})))
 }

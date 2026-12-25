@@ -14,7 +14,7 @@ type CoverageSources interface {
 	ExecutableLinesOf(file string) []int
 }
 
-func CountedFiles(code CoverageSources, reported []coverage.File, declaredLanguages []string, lookInSources bool) []coverage.File {
+func CountedFiles(code CoverageSources, reported []coverage.File, declaredLanguages []string) []coverage.File {
 	var counted, lineless []coverage.File
 	measured := make(map[string]bool)
 	for _, file := range reported {
@@ -28,7 +28,7 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 		counted = append(counted, file)
 		measured[file.Language()] = true
 	}
-	if len(counted) == 0 || !lookInSources {
+	if len(counted) == 0 {
 		return counted
 	}
 	for _, file := range lineless {

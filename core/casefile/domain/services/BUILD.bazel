@@ -4,7 +4,7 @@ go_library(
     name = "services",
     srcs = [
         "baseline_of.go",
-        "covered_files.go",
+        "counted_files.go",
         "executable_changes.go",
         "judging_policies.go",
     ],
@@ -25,7 +25,7 @@ go_test(
     name = "services_test",
     srcs = [
         "baseline_of_test.go",
-        "covered_files_test.go",
+        "counted_files_test.go",
         "executable_changes_test.go",
     ],
     deps = [

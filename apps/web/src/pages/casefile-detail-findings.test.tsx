@@ -1,5 +1,6 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { server } from "@/test/msw-server";
 import { pagedHandler, wireFindings } from "@/test/paged-handler";
 import { CaseFileDetailPage } from "./casefile-detail";
@@ -33,6 +34,31 @@ function renderDetailPage(id = "cf-aaa-111") {
     </QueryClientProvider>,
   );
 }
+
+describe("CaseFile Detail — absolute run", () => {
+  it("shows no badge for a normal run", async () => {
+    renderDetailPage();
+    await screen.findByText("UnusedVariable");
+    expect(screen.queryByText("absolute")).not.toBeInTheDocument();
+  });
+
+  it("marks an absolute run beside its verdict", async () => {
+    server.use(
+      http.get("/api/v1/casefiles/:id", ({ params }) =>
+        HttpResponse.json({
+          id: params.id, project_id: "proj-aaa-111", commit_sha: "abc1234", branch: "main",
+          started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass", total_findings: 3,
+          new_findings: 1, existing_findings: 2, resolved_findings: 0, coverage_percent: 82.5,
+          absolute: true, created_at: "2025-03-01T10:00:00Z", evidences: [], rulings: [],
+        }),
+      ),
+    );
+
+    renderDetailPage();
+
+    expect(await screen.findByText("absolute")).toBeInTheDocument();
+  });
+});
 
 describe("CaseFile Detail — Findings", () => {
   it("should load casefile and findings from API", async () => {

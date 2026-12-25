@@ -204,6 +204,7 @@ func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.
 			  AND c.tenant_id = kept.tenant_id AND c.project_id = kept.project_id
 			  AND c.commit_sha = kept.commit_sha AND c.branch = kept.branch
 			  AND c.id <> kept.id
+			  AND c.is_fresh_evaluation = kept.is_fresh_evaluation
 			  AND c.verdict_outcome IS NOT NULL
 			  AND (c.started_at, c.created_at, c.id) < (kept.started_at, kept.created_at, kept.id)
 		`, judged.ID().UUID())

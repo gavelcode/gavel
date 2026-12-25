@@ -19,6 +19,7 @@ export function toCaseFile(dto: CaseFileDTO): CaseFile {
     existingFindings: dto.existing_findings,
     resolvedFindings: dto.resolved_findings,
     coveragePercent: dto.coverage_percent ?? null,
+    absolute: dto.absolute,
     createdAt: dto.created_at,
   };
 }

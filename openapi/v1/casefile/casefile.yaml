@@ -424,6 +424,7 @@ components:
         - new_findings
         - existing_findings
         - resolved_findings
+        - absolute
         - created_at
       properties:
         id:
@@ -457,6 +458,12 @@ components:
           type: number
           format: double
           nullable: true
+        absolute:
+          type: boolean
+          description: >-
+            The run judged the whole project (gavel judge --absolute), not what
+            changed. It never counts as the state of the project, of a commit or
+            of a pull request, and it never replaces a normal run of its commit.
         created_at:
           type: string
           format: date-time

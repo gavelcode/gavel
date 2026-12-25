@@ -10,6 +10,7 @@ export interface CaseFile {
   existingFindings: number;
   resolvedFindings: number;
   coveragePercent: number | null;
+  absolute: boolean;
   createdAt: string;
 }
 

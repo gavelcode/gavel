@@ -43,6 +43,7 @@ export function wireCaseFiles(count: number, projectId = "proj-aaa-111") {
     existing_findings: 1,
     resolved_findings: 0,
     coverage_percent: 80,
+    absolute: false,
     created_at: "2025-03-01T10:00:00Z",
   }));
 }

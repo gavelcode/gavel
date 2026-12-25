@@ -43,7 +43,7 @@ func (f *LatestAnalysisFinder) LatestAnalyses(ctx context.Context, tenantID tena
 		               ORDER BY c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (`+strings.Join(conditions, " OR ")+`)
+		    WHERE c.tenant_id = ? AND `+runThatIsTheStateOfTheProject+` AND (`+strings.Join(conditions, " OR ")+`)
 		)
 		SELECT l.project_id, l.verdict_outcome, l.total_findings, f.severity, COUNT(f.id)
 		FROM latest l

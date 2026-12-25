@@ -126,7 +126,7 @@ func latestRunsOf(tenantID tenant.TenantID, followed []findinglist.ProjectBranch
 		           ORDER BY c.commit_seen_at DESC, c.started_at DESC, c.created_at DESC, c.id
 		       ) AS recency
 		FROM casefiles c
-		WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (` + strings.Join(pairs, " OR ") + `)
+		WHERE c.tenant_id = ? AND ` + runThatIsTheStateOfTheProject + ` AND (` + strings.Join(pairs, " OR ") + `)
 	) latest WHERE latest.recency = 1`
 	return query, args
 }

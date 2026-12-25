@@ -23,7 +23,7 @@ const (
 		               ORDER BY c.started_at DESC, c.created_at DESC, c.id
 		           ) AS recency
 		    FROM casefiles c
-		    WHERE c.tenant_id = ? AND c.verdict_outcome IS NOT NULL AND c.verdict_outcome <> '' AND (%s)
+		    WHERE c.tenant_id = ? AND %s AND (%s)
 		)
 		`
 	verdictsOnly = `
@@ -61,7 +61,7 @@ func (f *LatestVerdictFinder) LatestVerdicts(ctx context.Context, tenantID tenan
 		pairs = append(pairs, "(c.project_id = ? AND c.commit_sha = ?)")
 		args = append(args, commit.ProjectID.UUID(), commit.CommitSHA)
 	}
-	statement := fmt.Sprintf(latestCaseFilesOfCommits, strings.Join(pairs, " OR "))
+	statement := fmt.Sprintf(latestCaseFilesOfCommits, runThatIsTheStateOfTheProject, strings.Join(pairs, " OR "))
 	if withRulings {
 		statement += verdictsWithRulings
 	} else {

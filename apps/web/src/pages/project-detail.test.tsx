@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { server } from "@/test/msw-server";
-import { pagedHandler, wireFindings } from "@/test/paged-handler";
+import { pagedHandler, wireCaseFiles, wireFindings } from "@/test/paged-handler";
 import { ProjectDetailPage } from "./project-detail";
 import { Routes, Route, MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -54,6 +54,25 @@ describe("Project Detail", () => {
     renderDetailPage();
     expect(await screen.findByText("Recent Case Files")).toBeInTheDocument();
     expect(await screen.findByText("abc1234")).toBeInTheDocument();
+  });
+
+  it("marks an absolute run among the recent case files", async () => {
+    server.use(
+      http.get("/api/v1/casefiles", () =>
+        HttpResponse.json({
+          items: [
+            { ...wireCaseFiles(2)[0], commit_sha: "plain00", absolute: false },
+            { ...wireCaseFiles(2)[1], commit_sha: "whole00", absolute: true },
+          ],
+          total: 2,
+        }),
+      ),
+    );
+
+    renderDetailPage();
+
+    await screen.findByText("whole00");
+    expect(screen.getAllByText("absolute")).toHaveLength(1);
   });
 
   it("should show findings section", async () => {

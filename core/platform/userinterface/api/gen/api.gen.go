@@ -344,6 +344,7 @@ type Baseline struct {
 }
 
 type CaseFile struct {
+	Absolute         bool               `json:"absolute"`
 	Branch           string             `json:"branch"`
 	CommitSha        string             `json:"commit_sha"`
 	CoveragePercent  *float64           `json:"coverage_percent,omitempty"`
@@ -359,6 +360,7 @@ type CaseFile struct {
 }
 
 type CaseFileDetail struct {
+	Absolute         bool               `json:"absolute"`
 	Branch           string             `json:"branch"`
 	CommitSha        string             `json:"commit_sha"`
 	CoveragePercent  *float64           `json:"coverage_percent,omitempty"`

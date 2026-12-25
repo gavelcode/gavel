@@ -40,6 +40,16 @@ func OpenRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.Project
 	return opened
 }
 
+func OpenAbsoluteRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt time.Time) casefileagg.CaseFile {
+	tb.Helper()
+	commitSHA, err := casefilevo.NewCommitSHA(commit)
+	require.NoError(tb, err)
+	opened, err := casefileagg.NewCaseFile(subject.TenantID, projectID, commitSHA, Branch(tb, branch), startedAt, startedAt, casefileagg.Absolute())
+	require.NoError(tb, err)
+	require.NoError(tb, subject.Repository.Save(tb.Context(), opened))
+	return opened
+}
+
 func OpenRunSeenFirstAt(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt, seenAt time.Time) casefileagg.CaseFile {
 	tb.Helper()
 	commitSHA, err := casefilevo.NewCommitSHA(commit)
@@ -194,6 +204,42 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		project := subject.NewProjectID()
 		earlier := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
 		later := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
+
+		assert.False(t, Stored(t, subject, earlier))
+		assert.True(t, Stored(t, subject, later))
+	})
+
+	t.Run("an absolute run does not replace the normal run of its commit", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		normal := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch))
+		absolute := JudgeRun(t, subject, OpenAbsoluteRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), absolute))
+
+		assert.True(t, Stored(t, subject, normal))
+		assert.True(t, Stored(t, subject, absolute))
+	})
+
+	t.Run("a normal run does not replace the absolute run of its commit", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		absolute := JudgeRun(t, subject, OpenAbsoluteRun(t, subject, project, "abc", "main", Epoch))
+		normal := JudgeRun(t, subject, OpenRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
+
+		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), normal))
+
+		assert.True(t, Stored(t, subject, absolute))
+		assert.True(t, Stored(t, subject, normal))
+	})
+
+	t.Run("an absolute run replaces the earlier absolute runs of its commit", func(t *testing.T) {
+		subject := newSubject(t)
+		project := subject.NewProjectID()
+		earlier := JudgeRun(t, subject, OpenAbsoluteRun(t, subject, project, "abc", "main", Epoch))
+		later := JudgeRun(t, subject, OpenAbsoluteRun(t, subject, project, "abc", "main", Epoch.Add(time.Hour)))
 
 		require.NoError(t, subject.Repository.ReplaceEarlierRuns(t.Context(), later))
 

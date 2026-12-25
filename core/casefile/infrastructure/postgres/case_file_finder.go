@@ -59,7 +59,7 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		       CASE WHEN cov.total_lines > 0
 		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
-		       c.created_at
+		       c.created_at, c.is_fresh_evaluation
 		FROM casefiles c
 		`+coverageJoin+where+`
 		ORDER BY `+listOrder(filters)+`
@@ -134,13 +134,13 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		       CASE WHEN cov.total_lines > 0
 		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
-		       c.created_at
+		       c.created_at, c.is_fresh_evaluation
 		FROM casefiles c
 		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
-		&detail.ResolvedFindings, &coveragePct, &createdAtStr)
+		&detail.ResolvedFindings, &coveragePct, &createdAtStr, &detail.Absolute)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -234,7 +234,7 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
 		&verdictOutcome, &summary.TotalFindings, &summary.NewFindings, &summary.ExistingFindings,
-		&summary.ResolvedFindings, &coveragePct, &createdAtStr)
+		&summary.ResolvedFindings, &coveragePct, &createdAtStr, &summary.Absolute)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}

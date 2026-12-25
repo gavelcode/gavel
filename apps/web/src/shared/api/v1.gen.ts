@@ -706,6 +706,7 @@ export interface components {
             existing_findings: number;
             resolved_findings: number;
             coverage_percent?: number | null;
+            absolute: boolean;
             created_at: string;
         };
         CaseFileDetail: components["schemas"]["CaseFile"] & {

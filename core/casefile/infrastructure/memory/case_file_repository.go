@@ -122,7 +122,7 @@ func (r *CaseFileRepository) isEarlierJudgedRunOf(other, judged casefileagg.Case
 		return false
 	}
 	sameRun := other.TenantID().Equal(judged.TenantID()) && other.ProjectID().Equal(judged.ProjectID()) &&
-		other.CommitSHA() == judged.CommitSHA() && other.Branch() == judged.Branch()
+		other.CommitSHA() == judged.CommitSHA() && other.Branch() == judged.Branch() && other.IsAbsolute() == judged.IsAbsolute()
 	if !sameRun {
 		return false
 	}

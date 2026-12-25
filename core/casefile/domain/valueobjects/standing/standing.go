@@ -41,6 +41,11 @@ func (standing Standing) OfAnIncompleteAnalysis() Standing {
 	return standing
 }
 
+func (standing Standing) Recorded() Standing {
+	standing.incomplete = false
+	return standing
+}
+
 func (standing Standing) WithCoverage(coverage Coverage) Standing {
 	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete}
 }

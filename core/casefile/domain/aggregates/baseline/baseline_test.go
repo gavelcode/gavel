@@ -543,3 +543,12 @@ func TestApplyVerdictFailRemovesWhatASubmittedSubtypeNoLongerHasAndMovesWhatChan
 
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}, current.Standing().Findings().BySubtype())
 }
+
+func TestAdoptStoresAPublishedStandingAsComplete(t *testing.T) {
+	current := seeded(t, snap([]string{"local"}, nil, standing.Unmeasured()))
+
+	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()).OfAnIncompleteAnalysis())
+
+	assert.True(t, current.Standing().IsComplete())
+	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
+}

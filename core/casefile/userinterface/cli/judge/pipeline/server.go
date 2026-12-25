@@ -28,7 +28,7 @@ func RunServer(
 		return Result{}, err
 	}
 
-	cmd, err := sendCommand(projectName, commitSHA, branch, collected, compared, opts)
+	cmd, err := sendCommand(projectName, commitSHA, branch, startedAt, collected, compared, opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -64,6 +64,7 @@ func judgedByServer(compared Result, judgement sendtoserver.Judgement, opts Opti
 
 func sendCommand(
 	projectName, commitSHA, branch string,
+	startedAt time.Time,
 	collected collectevidence.Result,
 	compared Result,
 	opts Options,
@@ -91,7 +92,7 @@ func sendCommand(
 			TargetBranch: opts.PRTarget,
 		}))
 	}
-	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, collected.Evidences, collected.Reported(), cmdOpts...)
+	cmd, err := sendtoserver.NewCommand(opts.ProjectKey, commitSHA, branch, startedAt, collected.Evidences, collected.Reported(), cmdOpts...)
 	if err != nil {
 		return sendtoserver.Command{}, fmt.Errorf("build submission: %w", err)
 	}

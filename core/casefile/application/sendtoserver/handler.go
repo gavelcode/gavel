@@ -44,7 +44,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
-	caseFileID, err := h.server.OpenCaseFile(ctx, project.ID, cmd.CommitSHA(), cmd.Branch(), cmd.Absolute())
+	caseFileID, err := h.server.OpenCaseFile(ctx, project.ID, cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), cmd.Absolute())
 	if err != nil {
 		return Result{}, fmt.Errorf("open case file: %w", err)
 	}

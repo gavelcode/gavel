@@ -643,10 +643,11 @@ components:
           type: string
           format: date-time
           description: |
-            Optional explicit start time. Defaults to the server's `Now()`
-            when omitted, which is normally what the CLI wants. A start
-            later than the moment the server opens the case file counts as
-            that moment.
+            When the client's analysis started. Omitting it means the
+            moment the server opens the case file. It orders the runs of a
+            branch: a run that started before the one the baseline already
+            stands for changes nothing. A start later than the moment the
+            server opens the case file counts as that moment.
         fresh_evaluation:
           type: boolean
           description: |

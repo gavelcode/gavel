@@ -32,13 +32,23 @@ func newFixture(t *testing.T) fixture {
 
 func command(t *testing.T, evidences []evidencedto.Evidence, opts ...sendtoserver.CommandOption) sendtoserver.Command {
 	t.Helper()
-	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", evidences, sendtoserver.Report{Tests: "passed"}, opts...)
+	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", startedAt, evidences, sendtoserver.Report{Tests: "passed"}, opts...)
 	require.NoError(t, err)
 	return cmd
 }
 
 func evidenceOf(subtype, source string) evidencedto.Evidence {
 	return evidencedto.Evidence{Subtype: subtype, Source: source}
+}
+
+func TestExecute_OpensTheCaseFileWithTheStartOfTheAnalysis(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.opened, 1)
+	assert.Contains(t, setup.server.opened[0], "|2026-06-01T10:30:00Z|")
 }
 
 func TestExecute_SendsTheRunToTheServerInOrderAndReturnsItsJudgement(t *testing.T) {
@@ -53,7 +63,7 @@ func TestExecute_SendsTheRunToTheServerInOrderAndReturnsItsJudgement(t *testing.
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"find", "open", "ingest", "ingest", "ingest", "finalize"}, setup.server.calls)
-	assert.Equal(t, []string{projectID + "|abc123|main|false"}, setup.server.opened)
+	assert.Equal(t, []string{projectID + "|abc123|main|2026-06-01T10:30:00Z|false"}, setup.server.opened)
 	assert.Equal(t, setup.server.judgement, result.Judgement)
 	assert.Equal(t, []sendtoserver.Report{{Tests: "passed"}}, setup.server.reported)
 }
@@ -73,13 +83,13 @@ func TestExecute_OpensAFreshEvaluationWhenAbsolute(t *testing.T) {
 	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithAbsolute()))
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{projectID + "|abc123|main|true"}, setup.server.opened)
+	assert.Equal(t, []string{projectID + "|abc123|main|2026-06-01T10:30:00Z|true"}, setup.server.opened)
 }
 
 func TestExecute_ReportsWhatTheClientCouldNotMeasure(t *testing.T) {
 	setup := newFixture(t)
 	report := sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed", NewCodeGap: true}
-	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", nil, report)
+	cmd, err := sendtoserver.NewCommand("backend", "abc123", "main", startedAt, nil, report)
 	require.NoError(t, err)
 
 	_, err = setup.handler.Execute(context.Background(), cmd)

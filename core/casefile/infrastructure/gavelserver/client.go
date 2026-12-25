@@ -163,7 +163,7 @@ func problemText(body []byte) string {
 	return ": " + text
 }
 
-func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, fresh bool) (string, error) {
+func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool) (string, error) {
 	parsedID, err := parseID(projectID)
 	if err != nil {
 		return "", err
@@ -172,6 +172,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		ProjectId:       parsedID,
 		CommitSha:       commitSHA,
 		Branch:          branch,
+		StartedAt:       &startedAt,
 		FreshEvaluation: &fresh,
 	}
 	resp, err := c.api.CreateCaseFileWithResponse(ctx, nil, body)

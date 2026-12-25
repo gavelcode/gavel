@@ -21,6 +21,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 )
 
+var startedAt = time.Date(2026, time.June, 1, 10, 30, 0, 0, time.UTC)
+
 var (
 	_ sendtoserver.Server             = (*gavelserver.Client)(nil)
 	_ preparebaseline.BaselineFetcher = (*gavelserver.Client)(nil)
@@ -930,7 +932,7 @@ func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
 	_, failures["fetch project"] = down.FindProject(ctx, "core")
 	_, failures["create project"] = down.CreateProject(ctx, "x", "X", "//x/...", "")
 	failures["set quality gate"] = down.AdoptGate(ctx, "core", gate)
-	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", false)
+	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", startedAt, false)
 	failures["ingest evidence"] = down.IngestEvidence(ctx, caseFile, evidencedto.Evidence{Subtype: "coverage"})
 	_, failures["finalize"] = down.Finalize(ctx, caseFile, sendtoserver.Report{Tests: "passed"})
 
@@ -1007,7 +1009,7 @@ func TestOpenCaseFile_ReturnsIDAndSendsTheFreshEvaluationFlag(t *testing.T) {
 			return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
 		})
 
-		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", fresh)
+		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, fresh)
 		srv.Close()
 
 		require.NoError(t, err)
@@ -1016,13 +1018,27 @@ func TestOpenCaseFile_ReturnsIDAndSendsTheFreshEvaluationFlag(t *testing.T) {
 	}
 }
 
+func TestOpenCaseFile_SendsWhenTheAnalysisStarted(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, "2026-06-01T10:30:00Z", posted["started_at"])
+}
+
 func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
 		return http.StatusBadRequest, map[string]any{"title": "bad"}
 	})
 	defer srv.Close()
 
-	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", false)
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", startedAt, false)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "400")

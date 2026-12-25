@@ -102,8 +102,9 @@ coverage, and no coverage delta is reported.
 
 On the server a baseline also remembers the start of the run it stands for, and
 a run that started before it changes nothing, so two runs judged out of order
-cannot bring back what the later one fixed. A start later than the moment the
-server opened the case file counts as that moment.
+cannot bring back what the later one fixed. The CLI sends the moment its
+analysis started; a start later than the moment the server opened the case file
+counts as that moment.
 
 ## Baselines and branches
 

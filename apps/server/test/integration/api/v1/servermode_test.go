@@ -27,6 +27,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	evidencevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -302,6 +303,7 @@ type runSpec struct {
 	evidences []evidencedto.Evidence
 	report    sendtoserver.Report
 	fresh     bool
+	startedAt time.Time
 }
 
 func submitRun(t *testing.T, cli *gavelserver.Client, project sendtoserver.ProjectInfo, spec runSpec) judgedRun {
@@ -316,7 +318,10 @@ func submitRun(t *testing.T, cli *gavelserver.Client, project sendtoserver.Proje
 	if spec.commit == "" {
 		spec.commit = "abc123"
 	}
-	caseFileID, err := cli.OpenCaseFile(ctx, project.ID, spec.commit, spec.branch, spec.fresh)
+	if spec.startedAt.IsZero() {
+		spec.startedAt = testNow
+	}
+	caseFileID, err := cli.OpenCaseFile(ctx, project.ID, spec.commit, spec.branch, spec.startedAt, spec.fresh)
 	require.NoError(t, err)
 	for _, evidence := range spec.evidences {
 		require.NoError(t, cli.IngestEvidence(ctx, caseFileID, evidence))
@@ -468,6 +473,20 @@ func TestServerMode_FindingsOfTheDefaultBranchBaselineDoNotCount(t *testing.T) {
 	assert.Equal(t, 1, added.Counters.NewCount)
 }
 
+func TestServerMode_ASlowRunOfAnOlderCommitDoesNotMoveTheBaselineBack(t *testing.T) {
+	_, _, cli := serverUp(t)
+	project := newProject(t, cli, "slow", "", maxErrors(1000))
+	newer := runSpec{commit: "newer", startedAt: testNow.Add(-1 * time.Hour), evidences: []evidencedto.Evidence{findings("error", "fp-newer")}}
+	older := runSpec{commit: "older", startedAt: testNow.Add(-2 * time.Hour), evidences: []evidencedto.Evidence{findings("error", "fp-older")}}
+
+	submitRun(t, cli, project, newer)
+	submitRun(t, cli, project, older)
+
+	baseline, err := cli.FetchBaseline(context.Background(), "slow", "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-newer"}, baseline.Fingerprints[evidencevo.SubtypeCodeQuality])
+}
+
 func TestServerMode_OnlyArchitectureViolationsNotInTheBaselineCount(t *testing.T) {
 	_, _, cli := serverUp(t)
 	rule := sendtoserver.GateRule{Subtype: "architecture", Strategy: "max_violations", Thresholds: map[string]float64{"max": 0}}
@@ -591,7 +610,7 @@ func TestServerMode_WhatTheClientCouldNotMeasureFailsTheRulesThatNeedIt(t *testi
 func TestServerMode_ABodyFromAnOutdatedCLIIsRefusedWithAnExplanation(t *testing.T) {
 	testServer, token, cli := serverUp(t)
 	project := newProject(t, cli, "outdated", "")
-	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", false)
+	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false)
 	require.NoError(t, err)
 	body := `{"verdict":{"outcome":"pass","evaluated_at":"2026-01-01T00:00:00Z"},"counters":{"findings_count":0,"coverage_percent":0,"new_count":0,"existing_count":0,"resolved_count":0,"has_tracking":false}}`
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewBufferString(body))

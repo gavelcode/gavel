@@ -1927,6 +1927,28 @@ func TestRun_NoBaselineUpdateJudgesLocallyEvenWithAServer(t *testing.T) {
 	assert.NotContains(t, buf.String(), "judged by the quality gate of")
 }
 
+func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	var out bytes.Buffer
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--target-file=main.go"})
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Empty(t, server.opened)
+	assert.NotContains(t, out.String(), "judged by the quality gate of")
+	assert.Zero(t, dependencies.baselines.(*casefiletest.Baselines).SaveAttempts[testDefaultBranch])
+}
+
 func TestRun_RequireSubmitIsAcceptedAndChangesNothing(t *testing.T) {
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
 

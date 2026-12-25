@@ -19,6 +19,16 @@ func TestNewName(t *testing.T) {
 		{name: "with spaces", input: "My Service"},
 		{name: "empty rejected", input: "", wantErr: true},
 		{name: "whitespace rejected", input: "   ", wantErr: true},
+		{name: "accents", input: "Gestión de pagos"},
+		{name: "enye", input: "Año"},
+		{name: "emoji", input: "Gavel ⚖️ core"},
+		{name: "joined emoji", input: "Familia 👨\u200d👩\u200d👧"},
+		{name: "persian with zero width non joiner", input: "می\u200cخواهم"},
+		{name: "nul rejected", input: "a\x00b", wantErr: true},
+		{name: "newline rejected", input: "a\nb", wantErr: true},
+		{name: "tab rejected", input: "a\tb", wantErr: true},
+		{name: "control rejected", input: "a\x1bb", wantErr: true},
+		{name: "not utf-8 rejected", input: "a\xffb", wantErr: true},
 	}
 
 	for _, tcase := range tests {

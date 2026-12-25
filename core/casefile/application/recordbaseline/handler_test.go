@@ -109,7 +109,7 @@ func TestExecuteAppliesAPassingVerdictToTheExistingBaseline(t *testing.T) {
 
 func TestExecuteRatchetsTheExistingBaselineWhenTheVerdictFails(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "gone:s:t"}), casefiletest.Measured(t, 75)))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "gone:s:t"}), casefiletest.Measured(t, 75)))
 	id := world.judged(t, run{findings: []string{"fp-2", "fp-3"}, violations: []string{"a:s:t", "new:s:t"}, coverage: percent(90), outcome: fails})
 
 	_, err := world.record(t, id)
@@ -194,7 +194,7 @@ func TestExecuteRepeatedOnAFailingRunKeepsTheRatchet(t *testing.T) {
 
 func TestExecuteSeedKeepsFromTheReferenceWhatTheRunDidNotMeasure(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-ref"}), standing.KnownViolations([]string{"arch:s:t"}), casefiletest.Measured(t, 80)))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-ref"}), standing.KnownViolations([]string{"arch:s:t"}), casefiletest.Measured(t, 80)))
 	id := world.judged(t, run{branch: "feature", findings: []string{"fp-1"}})
 
 	result, err := world.record(t, id)
@@ -406,7 +406,7 @@ func TestExecuteWithTheCoverageByFileStoresIt(t *testing.T) {
 
 func TestExecuteWithUnmeasuredCoverageKeepsTheCoverageOfTheBaseline(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
 	id := world.judged(t, run{findings: []string{"fp-new"}, coverage: percent(0)})
 
 	_, err := world.record(t, id, recordbaseline.WithUnmeasuredCoverage())
@@ -431,7 +431,7 @@ func TestExecuteWithUnmeasuredCoverageSeedsAFirstBaselineWithoutIt(t *testing.T)
 
 func TestExecuteARunWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
 	id := world.judged(t, run{findings: []string{"fp-new"}})
 
 	_, err := world.record(t, id)
@@ -467,7 +467,7 @@ func TestExecuteARunWithFindingsEvidenceAndNoFindingsResolvesTheBaseline(t *test
 
 func TestExecuteAnEvaluatedEmptyListOfViolationsClearsTheOnesOfTheBaseline(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp"}, violations: []string{}})
 
 	_, err := world.record(t, id)
@@ -481,7 +481,7 @@ func TestExecuteWithoutArchitectureInformationKeepsTheViolationsOfTheBaseline(t 
 	for _, outcome := range []string{passes, fails} {
 		t.Run(outcome, func(t *testing.T) {
 			world := newWorld()
-			world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
+			world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"a:s:t"}), standing.Unmeasured()))
 			id := world.judged(t, run{findings: []string{"fp"}, outcome: outcome})
 
 			_, err := world.record(t, id)

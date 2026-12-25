@@ -21,6 +21,7 @@ go_test(
     srcs = ["dossier_test.go"],
     deps = [
         ":dossier",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/architecture",

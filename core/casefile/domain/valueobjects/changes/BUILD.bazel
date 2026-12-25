@@ -16,6 +16,7 @@ go_test(
     srcs = ["changes_test.go"],
     deps = [
         ":changes",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/comparison",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/standing",

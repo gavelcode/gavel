@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -23,7 +24,7 @@ func wholeProjectWithNothingLeft(t *testing.T) *casefile.CaseFile {
 }
 
 func referenceWithOldFindingsAndViolations() standing.Standing {
-	return standing.New(standing.KnownFindings([]string{"fp-1", "fp-2", "fp-3"}), standing.KnownViolations([]string{"v-1", "v-2"}), standing.Unmeasured())
+	return standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2", "fp-3"}), standing.KnownViolations([]string{"v-1", "v-2"}), standing.Unmeasured())
 }
 
 func TestComparedWithCountsWhatAWholeCompleteRunResolved(t *testing.T) {

@@ -86,22 +86,30 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	seen := standing.New(d.observedFindings(), violations, observed)
+	findings, err := d.observedFindings()
+	if err != nil {
+		return standing.Standing{}, err
+	}
+	seen := standing.New(findings, violations, observed)
 	if len(d.ToolFailures()) > 0 {
 		seen = seen.OfAnIncompleteAnalysis()
 	}
 	return seen, nil
 }
 
-func (d Dossier) observedFindings() standing.Findings {
+func (d Dossier) observedFindings() (standing.Findings, error) {
 	if !d.findingsSubmitted {
-		return standing.UnknownFindings()
+		return standing.UnknownFindings(), nil
 	}
 	fingerprints := make([]string, 0, len(d.findings))
 	for _, each := range d.findings {
 		fingerprints = append(fingerprints, each.ID().Value())
 	}
-	return standing.KnownFindings(fingerprints)
+	filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+	if err != nil {
+		return standing.Findings{}, fmt.Errorf("file the observed findings: %w", err)
+	}
+	return filed, nil
 }
 
 func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) {

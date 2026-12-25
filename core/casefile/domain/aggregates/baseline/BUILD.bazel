@@ -28,6 +28,7 @@ go_test(
     ],
     deps = [
         ":baseline",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/standing",

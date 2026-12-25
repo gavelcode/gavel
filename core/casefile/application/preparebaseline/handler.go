@@ -9,6 +9,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -99,7 +100,12 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 }
 
 func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project, remote *RemoteBaseline) ProjectBaseline {
-	published := standing.New(standing.KnownFindings(remote.Fingerprints), remote.archViolations(), standing.Unmeasured())
+	filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: remote.Fingerprints})
+	if err != nil {
+		h.log.WarnContext(ctx, "failed to file the server baseline", "error", err)
+		return ProjectBaseline{ProjectName: input.Name}
+	}
+	published := standing.New(filed, remote.archViolations(), standing.Unmeasured())
 	adopted, err := h.adopt(ctx, tenantID, projectID, branch, published)
 	if err != nil {
 		h.log.WarnContext(ctx, "failed to stage server baseline", "error", err)

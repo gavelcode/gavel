@@ -279,5 +279,5 @@ func (world *world) record(t *testing.T, caseFileID string, opts ...recordbaseli
 }
 
 func measuring(fingerprints ...string) standing.Standing {
-	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(casefiletest.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -39,9 +40,9 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 
 func snap(fingerprints, violations []string, coverage standing.Coverage) standing.Standing {
 	if violations == nil {
-		return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
+		return standing.New(casefiletest.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
 	}
-	return standing.New(standing.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
+	return standing.New(casefiletest.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
 }
 
 func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
@@ -367,8 +368,8 @@ func TestReconstituteRestoresTheTimeTheBaselineStandsFor(t *testing.T) {
 }
 
 func TestApplyVerdictOfAPassingRunTwiceChangesNothing(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
-	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(casefiletest.KnownFindings([]string{"x", "y"}), standing.UnknownViolations(), standing.Unmeasured())
 	once := seeded(t, previous)
 	once.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
 	twice := once
@@ -380,8 +381,8 @@ func TestApplyVerdictOfAPassingRunTwiceChangesNothing(t *testing.T) {
 }
 
 func TestApplyVerdictOfAFailingRunTwiceChangesNothing(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
-	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.KnownViolations([]string{"v", "w"}), coverageOf(t, 70))
+	previous := standing.New(casefiletest.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(casefiletest.KnownFindings([]string{"x", "y"}), standing.KnownViolations([]string{"v", "w"}), coverageOf(t, 70))
 	once := seeded(t, previous)
 	once.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
 	twice := once
@@ -393,8 +394,8 @@ func TestApplyVerdictOfAFailingRunTwiceChangesNothing(t *testing.T) {
 }
 
 func TestApplyVerdictAgainOfARunThatANewerRunSupersededChangesNothing(t *testing.T) {
-	older := standing.New(standing.KnownFindings([]string{"old"}), standing.UnknownViolations(), standing.Unmeasured())
-	newer := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
+	older := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.UnknownViolations(), standing.Unmeasured())
+	newer := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := seeded(t, snap(nil, nil, standing.Unmeasured()))
 	current.ApplyVerdict(outcome(t, "pass"), older, evaluatedAt)
 	current.ApplyVerdict(outcome(t, "pass"), newer, evaluatedAt.Add(time.Hour))

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -60,8 +61,8 @@ func TestNewFingerprintsAreACopy(t *testing.T) {
 }
 
 func TestFoundByComparingARunWithItsReference(t *testing.T) {
-	reference := standing.New(standing.KnownFindings([]string{"kept", "gone"}), standing.UnknownViolations(), standing.Unmeasured())
-	current := standing.New(standing.KnownFindings([]string{"kept", "added"}), standing.UnknownViolations(), standing.Unmeasured())
+	reference := standing.New(casefiletest.KnownFindings([]string{"kept", "gone"}), standing.UnknownViolations(), standing.Unmeasured())
+	current := standing.New(casefiletest.KnownFindings([]string{"kept", "added"}), standing.UnknownViolations(), standing.Unmeasured())
 	compared := comparison.Between(reference, current)
 
 	found, err := changes.Found(compared)
@@ -73,7 +74,7 @@ func TestFoundByComparingARunWithItsReference(t *testing.T) {
 }
 
 func TestFoundWhenTheRunSubmittedNoFindingsFindsNothing(t *testing.T) {
-	reference := standing.New(standing.KnownFindings([]string{"kept"}), standing.UnknownViolations(), standing.Unmeasured())
+	reference := standing.New(casefiletest.KnownFindings([]string{"kept"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
 	compared := comparison.Between(reference, current)
 

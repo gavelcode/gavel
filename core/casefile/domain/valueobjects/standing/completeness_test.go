@@ -5,11 +5,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 func seeing(findings []string, violations []string) standing.Standing {
-	return standing.New(standing.KnownFindings(findings), standing.KnownViolations(violations), standing.Unmeasured())
+	return standing.New(casefiletest.KnownFindings(findings), standing.KnownViolations(violations), standing.Unmeasured())
 }
 
 func TestTheZeroValueOfStandingIsComplete(t *testing.T) {
@@ -22,7 +23,7 @@ func TestOfAnIncompleteAnalysisIsNotComplete(t *testing.T) {
 }
 
 func TestOfAnIncompleteAnalysisKeepsWhatWasSeen(t *testing.T) {
-	seen := standing.New(standing.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"v"}), measured(t, 60)).OfAnIncompleteAnalysis()
+	seen := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"v"}), measured(t, 60)).OfAnIncompleteAnalysis()
 
 	assert.Equal(t, []string{"a"}, seen.Fingerprints())
 	assert.Equal(t, []string{"v"}, seen.ViolationIDs())
@@ -36,8 +37,8 @@ func TestWithCoverageKeepsTheMarkOfAnIncompleteAnalysis(t *testing.T) {
 }
 
 func TestKeepingUnknownOfAnIncompleteAnalysisJoinsWhatItSawToWhatItDidNotSee(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"a", "b"}), standing.KnownViolations([]string{"v1", "v2"}), measured(t, 70))
-	seen := standing.New(standing.KnownFindings([]string{"a", "c"}), standing.KnownViolations([]string{"v1", "v3"}), measured(t, 80)).OfAnIncompleteAnalysis()
+	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.KnownViolations([]string{"v1", "v2"}), measured(t, 70))
+	seen := standing.New(casefiletest.KnownFindings([]string{"a", "c"}), standing.KnownViolations([]string{"v1", "v3"}), measured(t, 80)).OfAnIncompleteAnalysis()
 
 	kept := seen.KeepingUnknownOf(previous)
 
@@ -104,7 +105,7 @@ func TestKeepingUnknownOfAnIncompleteAnalysisKeepsTheOldNameOfWhatItSaw(t *testi
 }
 
 func TestRetainingOnlyOfAnIncompleteAnalysisRemovesNothing(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"a", "b"}), standing.KnownViolations([]string{"v1", "v2"}), measured(t, 70))
+	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.KnownViolations([]string{"v1", "v2"}), measured(t, 70))
 	seen := seeing([]string{"a"}, []string{"v1"}).OfAnIncompleteAnalysis()
 
 	kept := previous.RetainingOnly(seen)
@@ -114,7 +115,7 @@ func TestRetainingOnlyOfAnIncompleteAnalysisRemovesNothing(t *testing.T) {
 
 func TestRatchetedByACompleteAnalysisRenamesAndRemovesWhatItDidNotSee(t *testing.T) {
 	previous := seeing([]string{"a", "b"}, []string{"r:ui:infra", "r:db:infra"})
-	seen := standing.New(standing.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"r:ui/a->infra/x"}).FormerlyKnownAs(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}), standing.Unmeasured())
+	seen := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"r:ui/a->infra/x"}).FormerlyKnownAs(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}), standing.Unmeasured())
 
 	kept := previous.RatchetedBy(seen)
 
@@ -124,7 +125,7 @@ func TestRatchetedByACompleteAnalysisRenamesAndRemovesWhatItDidNotSee(t *testing
 
 func TestRatchetedByAnIncompleteAnalysisChangesNothing(t *testing.T) {
 	previous := seeing([]string{"a", "b"}, []string{"r:ui:infra"})
-	seen := standing.New(standing.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"r:ui/a->infra/x"}).FormerlyKnownAs(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}), standing.Unmeasured()).OfAnIncompleteAnalysis()
+	seen := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.KnownViolations([]string{"r:ui/a->infra/x"}).FormerlyKnownAs(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}), standing.Unmeasured()).OfAnIncompleteAnalysis()
 
 	assert.Equal(t, previous, previous.RatchetedBy(seen))
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -202,7 +203,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 
-	loaded.Adopt(standing.New(standing.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()))
+	loaded.Adopt(standing.New(casefiletest.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)

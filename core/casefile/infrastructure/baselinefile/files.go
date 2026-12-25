@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -66,7 +67,11 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	}
 	findings := standing.UnknownFindings()
 	if hasFindings {
-		findings = standing.KnownFindings(fingerprints)
+		filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+		if err != nil {
+			return standing.Standing{}, false, unreadable(projectName, "findings", err)
+		}
+		findings = filed
 	}
 	return standing.New(findings, violations, coverage), true, nil
 }

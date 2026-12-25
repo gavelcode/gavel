@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -29,7 +30,7 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 }
 
 func standingOf(fingerprints []string, violations standing.Violations, coverage standing.Coverage) standing.Standing {
-	return standing.New(standing.KnownFindings(fingerprints), violations, coverage)
+	return standing.New(casefiletest.KnownFindings(fingerprints), violations, coverage)
 }
 
 func TestBetweenClassifiesTheFindingsAgainstTheReference(t *testing.T) {

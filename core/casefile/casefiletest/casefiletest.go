@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -49,7 +50,19 @@ func Findings(fingerprints []string) standing.Findings {
 	if fingerprints == nil {
 		return standing.UnknownFindings()
 	}
-	return standing.KnownFindings(fingerprints)
+	return KnownFindings(fingerprints)
+}
+
+func KnownFindings(fingerprints []string) standing.Findings {
+	return FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+}
+
+func FindingsOf(bySubtype map[evidence.Subtype][]string) standing.Findings {
+	findings, err := standing.KnownFindings(bySubtype)
+	if err != nil {
+		panic(err)
+	}
+	return findings
 }
 
 func Standing(fingerprints, violationIDs []string) standing.Standing {

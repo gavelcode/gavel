@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -18,7 +19,7 @@ func measured(t *testing.T, percent float64, files ...standing.FileCoverage) sta
 
 func TestNewSortsAndDeduplicates(t *testing.T) {
 	got := standing.New(
-		standing.KnownFindings([]string{"c", "a", "b", "a"}),
+		casefiletest.KnownFindings([]string{"c", "a", "b", "a"}),
 		standing.KnownViolations([]string{"z:x:y", "a:b:c", "z:x:y"}),
 		standing.Unmeasured(),
 	)
@@ -28,7 +29,7 @@ func TestNewSortsAndDeduplicates(t *testing.T) {
 }
 
 func TestNewDropsBlankIdentifiers(t *testing.T) {
-	got := standing.New(standing.KnownFindings([]string{"", "a", "  "}), standing.KnownViolations([]string{" ", "v"}), standing.Unmeasured())
+	got := standing.New(casefiletest.KnownFindings([]string{"", "a", "  "}), standing.KnownViolations([]string{" ", "v"}), standing.Unmeasured())
 
 	assert.Equal(t, []string{"a"}, got.Fingerprints())
 	assert.Equal(t, []string{"v"}, got.ViolationIDs())
@@ -48,9 +49,9 @@ func TestIsEmpty(t *testing.T) {
 		want bool
 	}{
 		{name: "nothing at all", got: standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()), want: true},
-		{name: "known findings that were all blank", got: standing.New(standing.KnownFindings([]string{" "}), standing.UnknownViolations(), standing.Unmeasured())},
+		{name: "known findings that were all blank", got: standing.New(casefiletest.KnownFindings([]string{" "}), standing.UnknownViolations(), standing.Unmeasured())},
 		{name: "known violations that were all blank", got: standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{""}), standing.Unmeasured())},
-		{name: "fingerprints", got: standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())},
+		{name: "fingerprints", got: standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())},
 		{name: "violations", got: standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"v"}), standing.Unmeasured())},
 		{name: "only coverage", got: standing.New(standing.UnknownFindings(), standing.UnknownViolations(), measured(t, 50))},
 		{name: "zero value", got: standing.Standing{}, want: true},
@@ -68,7 +69,7 @@ func TestStandingDefensiveCopy(t *testing.T) {
 	const mutated = "mutated"
 	fingerprints := []string{"b", "a"}
 	violations := []string{"y", "x"}
-	got := standing.New(standing.KnownFindings(fingerprints), standing.KnownViolations(violations), standing.Unmeasured())
+	got := standing.New(casefiletest.KnownFindings(fingerprints), standing.KnownViolations(violations), standing.Unmeasured())
 
 	fingerprints[0] = mutated
 	violations[0] = mutated
@@ -84,7 +85,7 @@ func TestStandingDefensiveCopy(t *testing.T) {
 }
 
 func TestStandingExposesItsCoverage(t *testing.T) {
-	got := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), measured(t, 66.7, mustFile(t, "f.go", []int{1, 2}, []int{3})))
+	got := standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), measured(t, 66.7, mustFile(t, "f.go", []int{1, 2}, []int{3})))
 
 	percent, ok := got.Coverage().Percent()
 	assert.True(t, ok)
@@ -93,8 +94,8 @@ func TestStandingExposesItsCoverage(t *testing.T) {
 }
 
 func TestKeepingCoverageOfTakesPreviousWhenUnmeasured(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-v"}), measured(t, 75, mustFile(t, "f.go", []int{1}, nil)))
-	current := standing.New(standing.KnownFindings([]string{"new"}), standing.KnownViolations([]string{"new-v"}), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-v"}), measured(t, 75, mustFile(t, "f.go", []int{1}, nil)))
+	current := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.KnownViolations([]string{"new-v"}), standing.Unmeasured())
 
 	got := current.KeepingCoverageOf(previous)
 
@@ -118,14 +119,14 @@ func TestKeepingCoverageOfKeepsOwnWhenMeasured(t *testing.T) {
 }
 
 func TestKeepingCoverageOfStaysUnmeasuredWhenNeitherMeasured(t *testing.T) {
-	got := standing.New(standing.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingCoverageOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+	got := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingCoverageOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.False(t, got.Coverage().IsMeasured())
 }
 
 func TestKeepingViolationsOfTakesPreviousWhenNoneListed(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-v"}), measured(t, 75))
-	current := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), measured(t, 90))
+	previous := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-v"}), measured(t, 75))
+	current := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.UnknownViolations(), measured(t, 90))
 
 	got := current.KeepingViolationsOf(previous)
 
@@ -146,15 +147,15 @@ func TestKeepingViolationsOfKeepsOwnWhenListed(t *testing.T) {
 }
 
 func TestKeepingViolationsOfStaysEmptyWhenNeitherListsAny(t *testing.T) {
-	got := standing.New(standing.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingViolationsOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+	got := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingViolationsOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.Empty(t, got.ViolationIDs())
 }
 
 func TestRetainingOnlyIntersectsFingerprints(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"fp1", "fp2", "fp3"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"fp1", "fp2", "fp3"}), standing.UnknownViolations(), standing.Unmeasured())
 
-	got := previous.RetainingOnly(standing.New(standing.KnownFindings([]string{"fp2", "fp3", "fp4"}), standing.UnknownViolations(), standing.Unmeasured()))
+	got := previous.RetainingOnly(standing.New(casefiletest.KnownFindings([]string{"fp2", "fp3", "fp4"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.Equal(t, []string{"fp2", "fp3"}, got.Fingerprints())
 }
@@ -168,8 +169,8 @@ func TestRetainingOnlyIntersectsViolations(t *testing.T) {
 }
 
 func TestRetainingOnlyKeepsOwnCoverage(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 75, mustFile(t, "f.go", []int{1}, nil)))
-	current := standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 99))
+	previous := standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 75, mustFile(t, "f.go", []int{1}, nil)))
+	current := standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 99))
 
 	got := previous.RetainingOnly(current)
 
@@ -187,10 +188,10 @@ func TestRetainingOnlyEdgeCases(t *testing.T) {
 		wantFps  []string
 		wantVios []string
 	}{
-		{name: "empty previous", previous: standing.New(standing.UnknownFindings(), known(), standing.Unmeasured()), current: standing.New(standing.KnownFindings([]string{"fp1"}), known("a1"), standing.Unmeasured())},
-		{name: "empty current", previous: standing.New(standing.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(standing.KnownFindings(nil), known(), standing.Unmeasured())},
-		{name: "no overlap", previous: standing.New(standing.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(standing.KnownFindings([]string{"fp3"}), standing.KnownViolations([]string{"a2"}), standing.Unmeasured())},
-		{name: "full overlap", previous: standing.New(standing.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(standing.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), wantFps: []string{"fp1", "fp2"}, wantVios: []string{"a1"}},
+		{name: "empty previous", previous: standing.New(standing.UnknownFindings(), known(), standing.Unmeasured()), current: standing.New(casefiletest.KnownFindings([]string{"fp1"}), known("a1"), standing.Unmeasured())},
+		{name: "empty current", previous: standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(casefiletest.KnownFindings(nil), known(), standing.Unmeasured())},
+		{name: "no overlap", previous: standing.New(casefiletest.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(casefiletest.KnownFindings([]string{"fp3"}), standing.KnownViolations([]string{"a2"}), standing.Unmeasured())},
+		{name: "full overlap", previous: standing.New(casefiletest.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), current: standing.New(casefiletest.KnownFindings([]string{"fp1", "fp2"}), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()), wantFps: []string{"fp1", "fp2"}, wantVios: []string{"a1"}},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -220,7 +221,7 @@ func TestStandingExposesItsViolations(t *testing.T) {
 
 func TestKeepingViolationsOfKeepsKnownEmptyOwn(t *testing.T) {
 	previous := standing.New(standing.UnknownFindings(), known("old-v"), standing.Unmeasured())
-	current := standing.New(standing.KnownFindings([]string{"new"}), known(), standing.Unmeasured())
+	current := standing.New(casefiletest.KnownFindings([]string{"new"}), known(), standing.Unmeasured())
 
 	got := current.KeepingViolationsOf(previous)
 
@@ -244,18 +245,18 @@ func TestKeepingViolationsOfTakesTheKnownEmptyOfThePrevious(t *testing.T) {
 }
 
 func TestRetainingOnlyKeepsOwnViolationsUnknownWhenTheCurrentOnesAreKnown(t *testing.T) {
-	own := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
+	own := standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
 
-	got := own.RetainingOnly(standing.New(standing.KnownFindings([]string{"fp"}), known("v1"), standing.Unmeasured()))
+	got := own.RetainingOnly(standing.New(casefiletest.KnownFindings([]string{"fp"}), known("v1"), standing.Unmeasured()))
 
 	assert.False(t, got.Violations().IsKnown())
 	assert.Empty(t, got.ViolationIDs())
 }
 
 func TestRetainingOnlyKeepsOwnViolationsWhenTheCurrentOnesAreUnknown(t *testing.T) {
-	own := standing.New(standing.KnownFindings([]string{"fp"}), known("v1", "v2"), standing.Unmeasured())
+	own := standing.New(casefiletest.KnownFindings([]string{"fp"}), known("v1", "v2"), standing.Unmeasured())
 
-	got := own.RetainingOnly(standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
+	got := own.RetainingOnly(standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.True(t, got.Violations().IsKnown())
 	assert.Equal(t, []string{"v1", "v2"}, got.ViolationIDs())
@@ -280,7 +281,7 @@ func TestRetainingOnlyStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
 
 func TestKeepingFindingsOfTakesThePreviousWhenTheOwnAreUnknown(t *testing.T) {
 	own := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), measured(t, 50))
-	previous := standing.New(standing.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	got := own.KeepingFindingsOf(previous)
 
@@ -290,8 +291,8 @@ func TestKeepingFindingsOfTakesThePreviousWhenTheOwnAreUnknown(t *testing.T) {
 }
 
 func TestKeepingFindingsOfKeepsTheOwnWhenKnownEvenIfEmpty(t *testing.T) {
-	own := standing.New(standing.KnownFindings(nil), standing.UnknownViolations(), standing.Unmeasured())
-	previous := standing.New(standing.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured())
+	own := standing.New(casefiletest.KnownFindings(nil), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	got := own.KeepingFindingsOf(previous)
 
@@ -306,7 +307,7 @@ func TestKeepingFindingsOfStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
 }
 
 func TestRetainingOnlyKeepsTheOwnFindingsWhenTheCurrentOnesAreUnknown(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
 
 	got := previous.RetainingOnly(current)
@@ -317,7 +318,7 @@ func TestRetainingOnlyKeepsTheOwnFindingsWhenTheCurrentOnesAreUnknown(t *testing
 
 func TestRetainingOnlyKeepsUnknownFindingsUnknown(t *testing.T) {
 	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
-	current := standing.New(standing.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured())
+	current := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	got := previous.RetainingOnly(current)
 
@@ -335,8 +336,8 @@ func TestWithCoverageKeepsTheFindingsAndTheViolations(t *testing.T) {
 }
 
 func TestKeepingUnknownOfTakesFromThePreviousOnlyWhatTheRunDidNotObserve(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), measured(t, 80))
-	observedFindingsOnly := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), measured(t, 80))
+	observedFindingsOnly := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	got := observedFindingsOnly.KeepingUnknownOf(previous)
 
@@ -348,8 +349,8 @@ func TestKeepingUnknownOfTakesFromThePreviousOnlyWhatTheRunDidNotObserve(t *test
 }
 
 func TestKeepingUnknownOfKeepsAnEmptyListTheRunObserved(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), standing.Unmeasured())
-	observed := standing.New(standing.KnownFindings([]string{}), standing.KnownViolations([]string{}), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"a:b:c"}), standing.Unmeasured())
+	observed := standing.New(casefiletest.KnownFindings([]string{}), standing.KnownViolations([]string{}), standing.Unmeasured())
 
 	got := observed.KeepingUnknownOf(previous)
 

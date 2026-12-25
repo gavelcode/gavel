@@ -110,14 +110,14 @@ func fileOf(t *testing.T, path string, covered, uncovered []int) standing.FileCo
 }
 
 func plain(fingerprints []string, violations []string) standing.Standing {
-	return standing.New(standing.KnownFindings(fingerprints), casefiletest.Violations(violations), standing.Unmeasured())
+	return standing.New(casefiletest.KnownFindings(fingerprints), casefiletest.Violations(violations), standing.Unmeasured())
 }
 
 func TestSavingTheDefaultBranchWritesTheFormatOnDisk(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
 
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp2", "fp1"}), standing.KnownViolations([]string{"arch1"}), measured(t, 57.5))))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp2", "fp1"}), standing.KnownViolations([]string{"arch1"}), measured(t, 57.5))))
 
 	assert.Equal(t, "fp1\nfp2\n", env.read(t, "findings"))
 	assert.Equal(t, "arch1\n", env.read(t, "architecture"))
@@ -133,7 +133,7 @@ func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
 		fileOf(t, "pkg/b.go", []int{10}, nil),
 	)
 
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), coverage)))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), coverage)))
 
 	assert.Equal(t, `{"percent":75,"counts_untested_files":true,"by_file":[{"file_path":"pkg/a.go","covered":[1,2,3],"uncovered":[4,5]},{"file_path":"pkg/b.go","covered":[10]}]}`, env.read(t, "coverage.json"))
 	assert.Equal(t, "75\n", env.read(t, "coverage"))
@@ -142,7 +142,7 @@ func TestSavingFileCoverageWritesTheJSONFormatOnDisk(t *testing.T) {
 func TestTheDefaultBranchSurvivesANewRepository(t *testing.T) {
 	env := newFixture(t)
 	coverage := measured(t, 75, fileOf(t, "pkg/a.go", []int{1, 2, 3}, []int{4, 5}), fileOf(t, "pkg/b.go", []int{10}, nil))
-	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(standing.KnownFindings([]string{"fp2", "fp1"}), standing.KnownViolations([]string{"arch1"}), coverage)))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(casefiletest.KnownFindings([]string{"fp2", "fp1"}), standing.KnownViolations([]string{"arch1"}), coverage)))
 
 	found, err := env.find(t, env.repository(), "main")
 
@@ -215,7 +215,7 @@ func TestAFalseMarkIsNoMark(t *testing.T) {
 
 func TestAMeasuredCoverageWithoutFilesSurvivesANewRepository(t *testing.T) {
 	env := newFixture(t)
-	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 57.5))))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), measured(t, 57.5))))
 
 	found, err := env.find(t, env.repository(), "main")
 
@@ -246,7 +246,7 @@ func TestAFailingRunDoesNotSeedANewViolationIntoABaselineWithAnEmptyArchitecture
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
 	require.NoError(t, err)
 
-	stored.ApplyVerdict(failed, standing.New(standing.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()), time.Time{})
+	stored.ApplyVerdict(failed, standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"rule:a:b"}), standing.Unmeasured()), time.Time{})
 	require.NoError(t, repo.Save(context.Background(), stored))
 
 	assert.Equal(t, "", env.read(t, "architecture"))
@@ -287,7 +287,7 @@ func TestAnEmptyArchitectureFileIsAKnownBaselineWithoutViolations(t *testing.T) 
 
 func TestACleanBaselineIsWrittenAsEmptyFilesAndReadBackAsKnown(t *testing.T) {
 	env := newFixture(t)
-	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(standing.KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured())))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(casefiletest.KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured())))
 
 	assert.Equal(t, "", env.read(t, "findings"))
 	assert.Equal(t, "", env.read(t, "architecture"))
@@ -299,7 +299,7 @@ func TestACleanBaselineIsWrittenAsEmptyFilesAndReadBackAsKnown(t *testing.T) {
 
 func TestUnknownViolationsAreNotWrittenAsAnArchitectureFile(t *testing.T) {
 	env := newFixture(t)
-	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured())))
+	require.NoError(t, env.seed(t, env.repository(), "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured())))
 
 	assert.False(t, env.exists("architecture"))
 }
@@ -427,7 +427,7 @@ func TestStagingOverAnUnreadableFileDoesNotReadIt(t *testing.T) {
 func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"v1"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.KnownViolations([]string{"v1"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
@@ -444,7 +444,7 @@ func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 func TestAdoptingAServerBaselineWithOnlyFingerprintsKeepsTheArchitectureFileAndDropsTheCoverage(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
@@ -468,12 +468,12 @@ func (env fixture) stage(t *testing.T, repo *baselinefile.Repository, staged bas
 func TestStagingOnTheDefaultBranchLeavesTheFilesUntouched(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 	before := map[string]string{"findings": env.read(t, "findings"), "architecture": env.read(t, "architecture"), "coverage": env.read(t, "coverage")}
 
-	loaded.Adopt(standing.New(standing.KnownFindings([]string{"fp-server"}), standing.UnknownViolations(), standing.Unmeasured()))
+	loaded.Adopt(standing.New(casefiletest.KnownFindings([]string{"fp-server"}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, env.stage(t, repo, loaded))
 
 	for name, content := range before {
@@ -509,7 +509,7 @@ func TestAStagedBaselineIsWhatTheRunFinds(t *testing.T) {
 func TestSavingAfterStagingWritesTheMergedStandingToTheFiles(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(standing.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
+	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
 	staged, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 	staged.Adopt(plain([]string{"fp-server"}, nil))

@@ -28,7 +28,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline with no violations is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured()))
+			standing.New(KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -39,7 +39,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline that never measured the violations does not know them", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured()))
+			standing.New(KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -50,7 +50,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline with no findings is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings(nil), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+			standing.New(KnownFindings(nil), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 

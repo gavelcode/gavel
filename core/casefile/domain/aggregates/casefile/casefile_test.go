@@ -1253,7 +1253,7 @@ func TestCaseFileJudgeAnAbsoluteRunJudgesEveryFindingAndViolation(t *testing.T) 
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, known), testTime))
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, mustMaxViolations(t, 0)))
 
-	reference := standing.New(standing.KnownFindings([]string{"fp-existing"}), standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
+	reference := standing.New(casefiletest.KnownFindings([]string{"fp-existing"}), standing.KnownViolations([]string{known.ID()}), standing.Unmeasured())
 
 	v, _, err := caseF.Judge(gate, comparedWith(reference), testTime)
 
@@ -1448,7 +1448,7 @@ func comparedWith(reference standing.Standing) circumstances.Circumstances {
 }
 
 func fingerprintStanding(fingerprints ...string) standing.Standing {
-	return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
+	return standing.New(casefiletest.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
 }
 
 func violationStanding(ids ...string) standing.Standing {
@@ -1470,7 +1470,7 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{kept, added}), testTime))
 	require.NoError(t, caseF.AddEvidence(mustArchitectureEvidence(t, violation), testTime))
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 80, testTime), testTime))
-	reference := standing.New(standing.KnownFindings([]string{"fp-kept", "fp-gone"}), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
+	reference := standing.New(casefiletest.KnownFindings([]string{"fp-kept", "fp-gone"}), standing.KnownViolations([]string{"old-violation"}), mustMeasured(t, 70))
 
 	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 

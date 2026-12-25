@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -123,6 +124,38 @@ func TestStandingKnowsTheFindingsOnlyWhenSomeEvidenceSubmittedThem(t *testing.T)
 	assert.Equal(t, []string{"a", "b"}, listed.Fingerprints())
 }
 
+func TestStandingFilesTheFingerprintsBySubtypeAndKnowsTheSubtypesSubmittedWithoutFindings(t *testing.T) {
+	observed, err := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "a", "b"),
+		findingsEvidence(t, evidence.SubtypeSAST),
+	).Standing()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"a", "b"}, evidence.SubtypeSAST: nil}, observed.Findings().BySubtype())
+	assert.False(t, observed.Findings().Knows(evidence.SubtypeSecrets))
+}
+
+func TestStandingFilesAFingerprintUnderTheSubtypeOfTheFirstEvidenceThatReportedIt(t *testing.T) {
+	observed, err := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeSAST, "shared"),
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "shared", "own"),
+	).Standing()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"own"}, evidence.SubtypeSAST: {"shared"}}, observed.Findings().BySubtype())
+}
+
+func TestStandingMergesTheEvidenceOfTheSameSubtype(t *testing.T) {
+	observed, err := ofEvidences(t,
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "a"),
+		findingsEvidence(t, evidence.SubtypeSAST, "s"),
+		findingsEvidence(t, evidence.SubtypeCodeQuality, "b"),
+	).Standing()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"a", "b"}, evidence.SubtypeSAST: {"s"}}, observed.Findings().BySubtype())
+}
+
 func TestStandingKnowsTheViolationsOnlyWhenArchitectureWasEvaluated(t *testing.T) {
 	without, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
 	require.NoError(t, err)
@@ -168,8 +201,8 @@ func TestOnlyWhatIsNewKeepsTheNewFindingsAndTheNewViolations(t *testing.T) {
 	)
 	current, err := made.Standing()
 	require.NoError(t, err)
-	reference := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"kept:src:dst"}), standing.Unmeasured())
-	compared := comparison.Between(reference, current, made.Findings())
+	reference := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"kept:src:dst"}), standing.Unmeasured())
+	compared := comparison.Between(reference, current)
 
 	narrowed, err := made.OnlyWhatIsNew(compared)
 

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -39,9 +40,9 @@ func coverageOf(t *testing.T, percent float64) standing.Coverage {
 
 func snap(fingerprints, violations []string, coverage standing.Coverage) standing.Standing {
 	if violations == nil {
-		return standing.New(standing.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
+		return standing.New(casefiletest.KnownFindings(fingerprints), standing.UnknownViolations(), coverage)
 	}
-	return standing.New(standing.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
+	return standing.New(casefiletest.KnownFindings(fingerprints), standing.KnownViolations(violations), coverage)
 }
 
 func seeded(t *testing.T, first standing.Standing) baseline.Baseline {
@@ -225,42 +226,6 @@ func TestApplyVerdictDoesNotChangeTheVersion(t *testing.T) {
 	assert.Equal(t, 4, current.Version())
 }
 
-func TestAdoptReplacesTheFindingsAndTheViolationsWithThePublishedOnes(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
-	published := snap([]string{"remote"}, []string{"remote-v"}, coverageOf(t, 90))
-
-	current.Adopt(published)
-
-	assert.Equal(t, published, current.Standing())
-}
-
-func TestAdoptKeepsTheOwnViolationsWhenThePublishedStandingListsNone(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, standing.Unmeasured()))
-
-	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
-
-	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
-	assert.Equal(t, []string{"local-v"}, current.Standing().ViolationIDs())
-}
-
-func TestAdoptDoesNotKeepTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, nil, coverageOf(t, 70)))
-
-	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
-
-	_, measured := current.Standing().Coverage().Percent()
-	assert.False(t, measured)
-}
-
-func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
-
-	current.Forget()
-
-	assert.True(t, current.Standing().IsEmpty())
-	assert.Empty(t, current.Standing().ViolationIDs())
-}
-
 func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) {
 	first := snap([]string{"fp1", "fp2"}, []string{"v1", "v2"}, coverageOf(t, 70))
 	current := seeded(t, first)
@@ -293,14 +258,6 @@ func TestApplyVerdictPassRecordsAnObservedEmptyListOfFindings(t *testing.T) {
 
 	assert.True(t, current.Standing().Findings().IsKnown())
 	assert.Empty(t, current.Standing().Fingerprints())
-}
-
-func TestAdoptKeepsTheOwnFindingsWhenThePublishedStandingHasNone(t *testing.T) {
-	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
-
-	current.Adopt(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
-
-	assert.Equal(t, []string{"a"}, current.Standing().Fingerprints())
 }
 
 func TestApplyVerdictIgnoresARunThatStartedBeforeTheOneTheBaselineStandsFor(t *testing.T) {
@@ -367,8 +324,8 @@ func TestReconstituteRestoresTheTimeTheBaselineStandsFor(t *testing.T) {
 }
 
 func TestApplyVerdictOfAPassingRunTwiceChangesNothing(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
-	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.UnknownViolations(), standing.Unmeasured())
+	previous := standing.New(casefiletest.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(casefiletest.KnownFindings([]string{"x", "y"}), standing.UnknownViolations(), standing.Unmeasured())
 	once := seeded(t, previous)
 	once.ApplyVerdict(outcome(t, "pass"), run, evaluatedAt)
 	twice := once
@@ -380,8 +337,8 @@ func TestApplyVerdictOfAPassingRunTwiceChangesNothing(t *testing.T) {
 }
 
 func TestApplyVerdictOfAFailingRunTwiceChangesNothing(t *testing.T) {
-	previous := standing.New(standing.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
-	run := standing.New(standing.KnownFindings([]string{"x", "y"}), standing.KnownViolations([]string{"v", "w"}), coverageOf(t, 70))
+	previous := standing.New(casefiletest.KnownFindings([]string{"x", "gone"}), standing.KnownViolations([]string{"v"}), coverageOf(t, 80))
+	run := standing.New(casefiletest.KnownFindings([]string{"x", "y"}), standing.KnownViolations([]string{"v", "w"}), coverageOf(t, 70))
 	once := seeded(t, previous)
 	once.ApplyVerdict(outcome(t, "fail"), run, evaluatedAt)
 	twice := once
@@ -393,8 +350,8 @@ func TestApplyVerdictOfAFailingRunTwiceChangesNothing(t *testing.T) {
 }
 
 func TestApplyVerdictAgainOfARunThatANewerRunSupersededChangesNothing(t *testing.T) {
-	older := standing.New(standing.KnownFindings([]string{"old"}), standing.UnknownViolations(), standing.Unmeasured())
-	newer := standing.New(standing.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
+	older := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.UnknownViolations(), standing.Unmeasured())
+	newer := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := seeded(t, snap(nil, nil, standing.Unmeasured()))
 	current.ApplyVerdict(outcome(t, "pass"), older, evaluatedAt)
 	current.ApplyVerdict(outcome(t, "pass"), newer, evaluatedAt.Add(time.Hour))
@@ -511,4 +468,32 @@ func TestTheCompleteRunThatFollowsADegradedOneFindsNothingNewUnderAFormerName(t 
 	current.ApplyVerdict(outcome(t, "pass"), seenBetweenLayers(former, "r:ui/a->infra/x", "r:ui/b->infra/y"), evaluatedAt.Add(time.Minute))
 
 	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, current.Standing().ViolationIDs())
+}
+
+func filedUnder(filed map[evidence.Subtype][]string) standing.Standing {
+	return standing.New(casefiletest.FindingsOf(filed), standing.UnknownViolations(), standing.Unmeasured())
+}
+
+func TestApplyVerdictPassOfARunOfOneSubtypeKeepsWhatTheOthersHad(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}))
+
+	current.ApplyVerdict(outcome(t, "pass"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}, evidence.SubtypeSAST: {"s1"}}, current.Standing().Findings().BySubtype())
+}
+
+func TestApplyVerdictFailOfARunOfOneSubtypeRemovesNothingOfTheOthers(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q2"}, evidence.SubtypeSAST: {"s1"}}))
+
+	current.ApplyVerdict(outcome(t, "fail"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}, current.Standing().Findings().BySubtype())
+}
+
+func TestApplyVerdictFailRemovesWhatASubmittedSubtypeNoLongerHasAndMovesWhatChangedKind(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1", "moved"}}))
+
+	current.ApplyVerdict(outcome(t, "fail"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}, current.Standing().Findings().BySubtype())
 }

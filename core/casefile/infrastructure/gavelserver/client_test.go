@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 )
 
@@ -125,7 +126,7 @@ func TestFetchBaseline_ReturnsData(t *testing.T) {
 	baseline, err := apiClient.FetchBaseline(context.Background(), "core", "main")
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"fp-1", "fp-2"}, baseline.Fingerprints)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-1", "fp-2"}}, baseline.Fingerprints)
 	assert.Equal(t, []string{"arch-1"}, baseline.ArchViolationIDs)
 	assert.True(t, baseline.HasPrevious)
 }
@@ -144,6 +145,40 @@ func fetchBaselineFrom(t *testing.T, resp map[string]any) *preparebaseline.Remot
 
 	require.NoError(t, err)
 	return baseline
+}
+
+func TestFetchBaseline_FilesTheFingerprintsUnderTheSubtypesTheServerSends(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"q1", "s1"}, "fingerprints_by_subtype": map[string][]string{"code_quality": {"q1"}, "sast": {"s1"}, "secrets": {}},
+		"architecture_ids": []string{}, "has_previous": true,
+	})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}, evidence.SubtypeSecrets: {}}, baseline.Fingerprints)
+}
+
+func TestFetchBaseline_AnEmptyObjectOfSubtypesMeansTheServerDoesNotKnowTheFindings(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{}, "fingerprints_by_subtype": map[string][]string{}, "architecture_ids": []string{"a"}, "has_previous": true,
+	})
+
+	assert.Empty(t, baseline.Fingerprints)
+}
+
+func TestFetchBaseline_ASubtypeThatIsNotValidIsAnError(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{
+			"fingerprints": []string{"x"}, "fingerprints_by_subtype": map[string][]string{"nonsense": {"x"}}, "architecture_ids": []string{}, "has_previous": true,
+		}))
+	}))
+	t.Cleanup(testSrv.Close)
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "nonsense")
 }
 
 func TestFetchBaseline_ViolationsAreKnownWhenTheFlagSaysSo(t *testing.T) {

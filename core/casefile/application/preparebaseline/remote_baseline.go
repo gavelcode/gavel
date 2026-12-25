@@ -5,6 +5,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -13,7 +14,7 @@ type BaselineFetcher interface {
 }
 
 type RemoteBaseline struct {
-	Fingerprints     []string
+	Fingerprints     map[evidence.Subtype][]string
 	ArchViolationIDs []string
 
 	ArchViolationsKnown bool

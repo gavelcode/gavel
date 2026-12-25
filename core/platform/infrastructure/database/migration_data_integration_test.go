@@ -7,14 +7,17 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -31,6 +34,7 @@ const (
 	coverageMigrationDatabase    = "test_coverage_migration"
 	commitSeenMigrationDatabase  = "test_commit_seen_migration"
 	notComparedMigrationDatabase = "test_not_compared_migration"
+	bySubtypeMigrationDatabase   = "test_by_subtype_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -182,7 +186,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
-	_, err = provider.UpTo(ctx, 15)
+	_, err = provider.UpTo(ctx, 20)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewBaselineRepository(migrated)
@@ -193,16 +197,13 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, loaded.Version())
 	assert.Equal(t, []string{"fp-a1", "fp-a2"}, loaded.Standing().Fingerprints())
-	percent, measured := loaded.Standing().Coverage().Percent()
-	require.True(t, measured)
-	assert.InDelta(t, 66.5, percent, 0.001)
-	require.Len(t, loaded.Standing().Coverage().Files(), 1)
-	assert.Equal(t, "a.go", loaded.Standing().Coverage().Files()[0].Path())
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-a1", "fp-a2"}}, loaded.Standing().Findings().BySubtype())
+	assert.False(t, loaded.Standing().Coverage().IsMeasured(), "the coverage of that time did not count the files without tests")
 
 	_, err = repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectB), main)
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
 
-	loaded.Adopt(standing.New(standing.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()))
+	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-new"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	saved, err := repo.FindByBranch(ctx, tenant.NewTenantID(tenantA), projectvo.NewProjectID(projectA), main)
@@ -270,5 +271,65 @@ func TestFindingsOfRunsThatWereNotComparedAreMarkedNotCompared(t *testing.T) {
 		var status string
 		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1`, run.id).Scan(&status))
 		assert.Equal(t, run.want, status, name)
+	}
+}
+
+func TestBaselineFingerprintsAreFiledUnderTheSubtypeOfTheirLatestFinding(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, bySubtypeMigrationDatabase)
+	_, err := provider.UpTo(ctx, 19)
+	require.NoError(t, err)
+	tenantOne := uuid.MustParse("ffffffff-0000-0000-0000-000000000001")
+	projectOne := uuid.MustParse("ffffffff-0000-0000-0000-0000000000f1")
+	tenantTwo := uuid.MustParse("ffffffff-0000-0000-0000-000000000002")
+	projectTwo := uuid.MustParse("ffffffff-0000-0000-0000-0000000000f2")
+	insertTenantWithProject(t, migrated.DB, tenantOne, projectOne, "f1")
+	insertTenantWithProject(t, migrated.DB, tenantTwo, projectTwo, "f2")
+	reported := func(tenantID, projectID uuid.UUID, commit, startedAt, subtype, fingerprint string) {
+		runID, evidenceID := uuid.New(), uuid.New()
+		_, execErr := migrated.DB.ExecContext(ctx,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, compared)
+			 VALUES ($1, $2, $3, $4, 'main', $5, $5, 'pass', true)`, runID, projectID, tenantID, commit, startedAt)
+		require.NoError(t, execErr)
+		_, execErr = migrated.DB.ExecContext(ctx,
+			`INSERT INTO evidences (id, casefile_id, subtype, source, collected_at) VALUES ($1, $2, $3, 'tool', $4)`, evidenceID, runID, subtype, startedAt)
+		require.NoError(t, execErr)
+		_, execErr = migrated.DB.ExecContext(ctx,
+			`INSERT INTO findings (evidence_id, casefile_id, project_id, tool, rule_id, severity, file_path, fingerprint, status)
+			 VALUES ($1, $2, $3, 'tool', 'r', 'error', 'a.go', $4, 'new')`, evidenceID, runID, projectID, fingerprint)
+		require.NoError(t, execErr)
+	}
+	reported(tenantOne, projectOne, "c1", "2026-01-01T10:00:00Z", "code_quality", "q1")
+	reported(tenantOne, projectOne, "c1b", "2026-01-01T10:00:00Z", "code_quality", "moved")
+	reported(tenantOne, projectOne, "c2", "2026-01-02T10:00:00Z", "sast", "s1")
+	reported(tenantOne, projectOne, "c3", "2026-01-03T10:00:00Z", "sast", "moved")
+	reported(tenantTwo, projectTwo, "c4", "2026-01-01T10:00:00Z", "secrets", "q1")
+	baselines := []struct {
+		project uuid.UUID
+		tenant  uuid.UUID
+		branch  string
+		stored  string
+		want    string
+	}{
+		{projectOne, tenantOne, "main", `["q1","s1","moved","never-reported"]`, `{"code_quality":["never-reported","q1"],"sast":["moved","s1"]}`},
+		{projectOne, tenantOne, "clean", `[]`, `{"code_quality":[]}`},
+		{projectOne, tenantOne, "unknown", `null`, `{}`},
+		{projectTwo, tenantTwo, "main", `["q1","s1"]`, `{"code_quality":["s1"],"secrets":["q1"]}`},
+	}
+	for _, each := range baselines {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids) VALUES ($1, $2, $3, $4::jsonb, '[]')`,
+			each.project, each.branch, each.tenant, each.stored)
+		require.NoError(t, err)
+	}
+
+	_, err = provider.UpTo(ctx, 20)
+	require.NoError(t, err)
+
+	for _, each := range baselines {
+		var got string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx,
+			`SELECT fingerprints::text FROM project_baselines WHERE project_id = $1 AND branch = $2`, each.project, each.branch).Scan(&got))
+		assert.JSONEq(t, each.want, got, each.branch)
 	}
 }

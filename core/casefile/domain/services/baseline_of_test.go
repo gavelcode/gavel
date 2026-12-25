@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
@@ -51,7 +52,7 @@ func branchOf(t *testing.T, name string) casefilevo.Branch {
 
 func storedOn(t *testing.T, branch, fingerprint string) baseline.Baseline {
 	t.Helper()
-	seeded, err := baseline.Seed(testTenant, testProject, branchOf(t, branch), standing.New(standing.KnownFindings([]string{fingerprint}), standing.UnknownViolations(), standing.Unmeasured()))
+	seeded, err := baseline.Seed(testTenant, testProject, branchOf(t, branch), standing.New(casefiletest.KnownFindings([]string{fingerprint}), standing.UnknownViolations(), standing.Unmeasured()))
 	require.NoError(t, err)
 	return seeded
 }

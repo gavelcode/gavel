@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -121,14 +122,14 @@ func standsForColumn(standsFor time.Time) any {
 }
 
 func findingsColumn(findings standing.Findings) (string, error) {
-	if !findings.IsKnown() {
-		return "null", nil
+	filed := make(map[string][]string)
+	for subtype, fingerprints := range findings.BySubtype() {
+		if fingerprints == nil {
+			fingerprints = []string{}
+		}
+		filed[subtype.String()] = fingerprints
 	}
-	fingerprints := findings.Fingerprints()
-	if fingerprints == nil {
-		fingerprints = []string{}
-	}
-	encoded, err := json.Marshal(fingerprints)
+	encoded, err := json.Marshal(filed)
 	if err != nil {
 		return "", fmt.Errorf("marshal fingerprints: %w", err)
 	}
@@ -136,14 +137,23 @@ func findingsColumn(findings standing.Findings) (string, error) {
 }
 
 func findingsFrom(column string) (standing.Findings, error) {
-	var fingerprints []string
-	if err := json.Unmarshal([]byte(column), &fingerprints); err != nil {
+	var filed map[string][]string
+	if err := json.Unmarshal([]byte(column), &filed); err != nil {
 		return standing.Findings{}, fmt.Errorf("unmarshal fingerprints: %w", err)
 	}
-	if fingerprints == nil {
-		return standing.UnknownFindings(), nil
+	bySubtype := make(map[evidence.Subtype][]string, len(filed))
+	for name, fingerprints := range filed {
+		subtype, err := evidence.NewSubtype(name)
+		if err != nil {
+			return standing.Findings{}, fmt.Errorf("read the subtype of the fingerprints of a baseline: %w", err)
+		}
+		bySubtype[subtype] = fingerprints
 	}
-	return standing.KnownFindings(fingerprints), nil
+	known, err := standing.KnownFindings(bySubtype)
+	if err != nil {
+		return standing.Findings{}, fmt.Errorf("file the fingerprints of a baseline: %w", err)
+	}
+	return known, nil
 }
 
 func violationsColumn(violations standing.Violations) (string, error) {

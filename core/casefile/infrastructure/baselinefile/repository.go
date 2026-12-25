@@ -31,15 +31,17 @@ func NewRepository(workspace string, policies *getpolicy.Handler) *Repository {
 	return &Repository{workspace: workspace, policies: policies, process: memory.NewBaselineRepository()}
 }
 
-func (r *Repository) Save(ctx context.Context, toSave baseline.Baseline) error {
-	return r.persist(ctx, toSave, true)
-}
-
 func (r *Repository) Stage(ctx context.Context, staged baseline.Baseline) error {
-	return r.persist(ctx, staged, false)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if err := r.process.Stage(ctx, staged); err != nil {
+		return fmt.Errorf("stage baseline: %w", err)
+	}
+	return nil
 }
 
-func (r *Repository) persist(ctx context.Context, toSave baseline.Baseline, record bool) error {
+func (r *Repository) Save(ctx context.Context, toSave baseline.Baseline) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -53,16 +55,11 @@ func (r *Repository) persist(ctx context.Context, toSave baseline.Baseline, reco
 		}
 		return nil
 	}
-	if record {
-		if err := r.hydrate(ctx, toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), projectName); err != nil {
-			return fmt.Errorf("load baseline files: %w", err)
-		}
+	if err := r.hydrate(ctx, toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), projectName); err != nil {
+		return fmt.Errorf("load baseline files: %w", err)
 	}
 	if err := r.process.Save(ctx, toSave); err != nil {
 		return fmt.Errorf("save baseline: %w", err)
-	}
-	if !record {
-		return nil
 	}
 	if err := writeFiles(r.workspace, projectName, toSave.Standing()); err != nil {
 		return fmt.Errorf("write baseline files of %s: %w", projectName, err)

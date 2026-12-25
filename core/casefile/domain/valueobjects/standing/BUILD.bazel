@@ -6,12 +6,15 @@ go_test(
         "completeness_test.go",
         "coverage_test.go",
         "file_coverage_test.go",
+        "findings_test.go",
         "renaming_test.go",
         "standing_test.go",
         "violations_test.go",
     ],
     deps = [
         ":standing",
+        "//core/casefile/casefiletest",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
@@ -30,5 +33,8 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing",
     visibility = ["//visibility:public"],
-    deps = ["//core/shared/domain/failure"],
+    deps = [
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/shared/domain/failure",
+    ],
 )

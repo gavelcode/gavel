@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -62,7 +63,7 @@ func TestJudgeCarriesTheNumbersOfAFailingCoverageRuleAndItsDelta(t *testing.T) {
 func TestJudgeDoesNotJudgeTheCoverageDeltaAgainstABaselineThatNeverMeasuredCoverage(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCoverageEvidence(t, 100, 47, testTime), testTime))
-	unmeasured := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
+	unmeasured := standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	result, _, err := caseF.Judge(coverageRule(t, 40, qualitygate.WithMinDelta(0)), comparedWith(unmeasured), testTime)
 

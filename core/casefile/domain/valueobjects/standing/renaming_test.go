@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -57,7 +58,7 @@ func TestRenamedAfterAStandingWithoutFormerNamesChangesNothing(t *testing.T) {
 }
 
 func TestRenamedAfterKeepsTheFindingsAndTheCoverage(t *testing.T) {
-	stored := standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), measured(t, 70))
+	stored := standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), measured(t, 70))
 	current := seenWithFormerNames(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}, "r:ui/a->infra/x")
 
 	renamed := stored.RenamedAfter(current)

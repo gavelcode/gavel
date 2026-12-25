@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -66,7 +67,11 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	}
 	findings := standing.UnknownFindings()
 	if hasFindings {
-		findings = standing.KnownFindings(fingerprints)
+		filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+		if err != nil {
+			return standing.Standing{}, false, unreadable(projectName, "findings", err)
+		}
+		findings = filed
 	}
 	return standing.New(findings, violations, coverage), true, nil
 }
@@ -75,7 +80,19 @@ func unreadable(projectName, name string, cause error) error {
 	return fmt.Errorf("%w: .gavel/baseline/%s/%s: %w; fix it or restore it from git", baseline.ErrBaselineUnreadable, projectName, name, cause)
 }
 
+func refuseFindingsFilesCannotHold(toWrite standing.Standing) error {
+	for subtype, fingerprints := range toWrite.Findings().BySubtype() {
+		if subtype != evidence.SubtypeCodeQuality && len(fingerprints) > 0 {
+			return fmt.Errorf("%w: the findings file holds %s findings only, the baseline has %d of %s", baseline.ErrInvalidBaseline, evidence.SubtypeCodeQuality, len(fingerprints), subtype)
+		}
+	}
+	return nil
+}
+
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {
+	if err := refuseFindingsFilesCannotHold(toWrite); err != nil {
+		return err
+	}
 	dir := baselineDir(workspace, projectName)
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)

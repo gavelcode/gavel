@@ -33,6 +33,7 @@ go_library(
 go_test(
     name = "casefile_test",
     srcs = [
+        "by_subtype_test.go",
         "casefile_test.go",
         "changes_test.go",
         "commit_seen_test.go",

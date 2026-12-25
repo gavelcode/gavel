@@ -9,6 +9,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -28,7 +29,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline with no violations is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured()))
+			standing.New(KnownFindings(nil), standing.KnownViolations(nil), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -39,7 +40,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline that never measured the violations does not know them", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured()))
+			standing.New(KnownFindings([]string{"fp1"}), standing.UnknownViolations(), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -50,7 +51,7 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	t.Run("a baseline with no findings is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
-			standing.New(standing.KnownFindings(nil), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+			standing.New(KnownFindings(nil), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
 
@@ -94,11 +95,11 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		started := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch, Standing([]string{"x"}, nil))
 		later := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		later.ApplyVerdict(passingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour))
+		later.ApplyVerdict(PassingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour))
 		require.NoError(t, subject.Repository.Save(t.Context(), later))
 
 		earlier := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		earlier.ApplyVerdict(passingVerdict(t), Standing([]string{"x"}, nil), started)
+		earlier.ApplyVerdict(PassingVerdict(t), Standing([]string{"x"}, nil), started)
 
 		assert.Empty(t, earlier.Standing().Fingerprints())
 	})
@@ -110,7 +111,70 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 	})
 }
 
-func passingVerdict(t *testing.T) verdict.Result {
+func VerifyBaselineFindingsBySubtype(t *testing.T, newSubject func(t *testing.T) BaselineSubject) {
+	t.Helper()
+
+	t.Run("a baseline keeps each fingerprint under its subtype", func(t *testing.T) {
+		subject := newSubject(t)
+		filed := map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q2"}, evidence.SubtypeSAST: {"s1"}}
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+			standing.New(FindingsOf(filed), standing.UnknownViolations(), standing.Unmeasured()))
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.Equal(t, filed, found.Standing().Findings().BySubtype())
+	})
+
+	t.Run("a subtype analysed without findings stays known and one never analysed stays unknown", func(t *testing.T) {
+		subject := newSubject(t)
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+			standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}), standing.UnknownViolations(), standing.Unmeasured()))
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.True(t, found.Standing().Findings().Knows(evidence.SubtypeSAST))
+		assert.Empty(t, found.Standing().Findings().BySubtype()[evidence.SubtypeSAST])
+		assert.False(t, found.Standing().Findings().Knows(evidence.SubtypeSecrets))
+	})
+
+	for _, outcome := range []string{"pass", "fail"} {
+		t.Run("a "+outcome+"ing run that submits one subtype without findings clears only that subtype once stored", func(t *testing.T) {
+			subject := newSubject(t)
+			SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+				standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+			stored := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+			stored.ApplyVerdict(outcomeVerdict(t, outcome), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeSAST: nil}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+			require.NoError(t, subject.Repository.Save(t.Context(), stored))
+
+			found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+			assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}, found.Standing().Findings().BySubtype())
+			assert.True(t, found.Standing().Findings().Knows(evidence.SubtypeSAST))
+		})
+	}
+
+	t.Run("a run of one subtype keeps the others of the stored baseline", func(t *testing.T) {
+		subject := newSubject(t)
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
+			standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+		stored := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+		stored.ApplyVerdict(PassingVerdict(t), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+		require.NoError(t, subject.Repository.Save(t.Context(), stored))
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}, evidence.SubtypeSAST: {"s1"}}, found.Standing().Findings().BySubtype())
+	})
+}
+
+func outcomeVerdict(t *testing.T, outcome string) verdict.Result {
+	t.Helper()
+	result, err := verdict.ReconstituteResult(outcome, nil, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	return result
+}
+
+func PassingVerdict(t *testing.T) verdict.Result {
 	t.Helper()
 	result, err := verdict.ReconstituteResult("pass", nil, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
 	require.NoError(t, err)

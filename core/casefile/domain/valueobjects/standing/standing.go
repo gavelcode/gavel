@@ -45,11 +45,13 @@ func (standing Standing) WithCoverage(coverage Coverage) Standing {
 	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete}
 }
 
-func (standing Standing) KeepingFindingsOf(previous Standing) Standing {
-	if standing.findings.IsKnown() {
-		return standing
+func (standing Standing) SpokenAboutBy(current Standing) Standing {
+	return Standing{
+		findings:   standing.findings.spokenAboutBy(current.findings),
+		violations: standing.violations,
+		coverage:   standing.coverage,
+		incomplete: standing.incomplete,
 	}
-	return Standing{findings: previous.findings, violations: standing.violations, coverage: standing.coverage, incomplete: standing.incomplete}
 }
 
 func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
@@ -77,7 +79,11 @@ func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
 }
 
 func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
-	seen := standing
+	seen := Standing{
+		findings:   standing.findings.keepingUnknownOf(previous.findings),
+		violations: standing.violations,
+		coverage:   standing.coverage,
+	}
 	if standing.incomplete {
 		seen = Standing{
 			findings:   standing.findings.joinedTo(previous.findings),
@@ -85,7 +91,7 @@ func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
 			coverage:   standing.coverage,
 		}
 	}
-	kept := seen.KeepingFindingsOf(previous).KeepingViolationsOf(previous).KeepingCoverageOf(previous)
+	kept := seen.KeepingViolationsOf(previous).KeepingCoverageOf(previous)
 	kept.incomplete = false
 	return kept
 }

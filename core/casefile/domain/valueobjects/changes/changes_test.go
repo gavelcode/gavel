@@ -6,20 +6,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
-
-func findingWith(t *testing.T, fingerprint string) finding.Finding {
-	t.Helper()
-	id, err := finding.NewFingerprintID(fingerprint)
-	require.NoError(t, err)
-	found, err := finding.NewFinding("tool", "rule", finding.SeverityError, "file.go", 1, "message", id)
-	require.NoError(t, err)
-	return found
-}
 
 func TestNewKeepsTheDistinctNewFingerprintsInOrder(t *testing.T) {
 	found, err := changes.New([]string{"b", "a", "b"}, 2, 1)
@@ -60,9 +51,9 @@ func TestNewFingerprintsAreACopy(t *testing.T) {
 }
 
 func TestFoundByComparingARunWithItsReference(t *testing.T) {
-	reference := standing.New(standing.KnownFindings([]string{"kept", "gone"}), standing.UnknownViolations(), standing.Unmeasured())
-	current := standing.New(standing.KnownFindings([]string{"kept", "added"}), standing.UnknownViolations(), standing.Unmeasured())
-	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")})
+	reference := standing.New(casefiletest.KnownFindings([]string{"kept", "gone"}), standing.UnknownViolations(), standing.Unmeasured())
+	current := standing.New(casefiletest.KnownFindings([]string{"kept", "added"}), standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(reference, current)
 
 	found, err := changes.Found(compared)
 	require.NoError(t, err)
@@ -73,9 +64,9 @@ func TestFoundByComparingARunWithItsReference(t *testing.T) {
 }
 
 func TestFoundWhenTheRunSubmittedNoFindingsFindsNothing(t *testing.T) {
-	reference := standing.New(standing.KnownFindings([]string{"kept"}), standing.UnknownViolations(), standing.Unmeasured())
+	reference := standing.New(casefiletest.KnownFindings([]string{"kept"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	found, err := changes.Found(compared)
 	require.NoError(t, err)

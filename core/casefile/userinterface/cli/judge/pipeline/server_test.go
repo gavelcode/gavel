@@ -223,7 +223,7 @@ func TestRunServer_KeepsTheDeltaOfTheBaselineComparison(t *testing.T) {
 	deps, projectRepo, baselines, _ := serverDeps(t, server)
 	project := newTestProject(t, projectRepo)
 	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main",
-		standing.New(standing.KnownFindings([]string{"fp-known", "fp-gone"}), casefiletest.Violations(nil), standing.Unmeasured()))
+		standing.New(casefiletest.KnownFindings([]string{"fp-known", "fp-gone"}), casefiletest.Violations(nil), standing.Unmeasured()))
 	baselines.SaveAttempts = map[string]int{}
 	collected := collectevidence.Result{
 		Evidences:     []evidencedto.Evidence{findingsEvidence("fp-known", "fp-new")},

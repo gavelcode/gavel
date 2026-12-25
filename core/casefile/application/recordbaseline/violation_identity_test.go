@@ -7,13 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 func TestExecuteReplacesTheOldNameOfTheViolationsBetweenLayersWhenTheRunPasses(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp"}, between: []architecture.Violation{
 		betweenLayers(t, "r", "ui/a", "infra/x", "ui", "infra"),
 		betweenLayers(t, "r", "ui/b", "infra/y", "ui", "infra"),
@@ -27,7 +28,7 @@ func TestExecuteReplacesTheOldNameOfTheViolationsBetweenLayersWhenTheRunPasses(t
 
 func TestExecuteReplacesTheOldNameOfTheViolationsBetweenLayersWhenTheRunFailsForAnotherReason(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp"}, outcome: fails, between: []architecture.Violation{
 		betweenLayers(t, "r", "ui/a", "infra/x", "ui", "infra"),
 		betweenLayers(t, "r", "ui/b", "infra/y", "ui", "infra"),
@@ -41,7 +42,7 @@ func TestExecuteReplacesTheOldNameOfTheViolationsBetweenLayersWhenTheRunFailsFor
 
 func TestExecuteForgetsTheOldNameWhenNoViolationBetweenTheLayersRemains(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp"}, violations: []string{}})
 
 	_, err := world.record(t, id)
@@ -52,7 +53,7 @@ func TestExecuteForgetsTheOldNameWhenNoViolationBetweenTheLayersRemains(t *testi
 
 func TestExecuteADegradedRunThatPassesKeepsWhatItDidNotSee(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp-1", "fp-3"}, violations: []string{"a:s:t"}, degraded: true})
 
 	_, err := world.record(t, id)
@@ -64,7 +65,7 @@ func TestExecuteADegradedRunThatPassesKeepsWhatItDidNotSee(t *testing.T) {
 
 func TestExecuteADegradedRunThatFailsRemovesNothing(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp-1"}, violations: []string{"a:s:t"}, degraded: true, outcome: fails})
 
 	_, err := world.record(t, id)
@@ -76,7 +77,7 @@ func TestExecuteADegradedRunThatFailsRemovesNothing(t *testing.T) {
 
 func TestExecuteACompleteRunStillRemovesWhatItDidNotSee(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1", "fp-2"}), standing.KnownViolations([]string{"a:s:t", "b:s:t"}), standing.Unmeasured()))
 	id := world.judged(t, run{findings: []string{"fp-1"}, violations: []string{"a:s:t"}})
 
 	_, err := world.record(t, id)
@@ -88,7 +89,7 @@ func TestExecuteACompleteRunStillRemovesWhatItDidNotSee(t *testing.T) {
 
 func TestExecuteADegradedRunThatSawOneOfTwoViolationsOfAFormerNameLeavesNothingNewForTheNextCompleteRun(t *testing.T) {
 	world := newWorld()
-	world.seed(t, "main", standing.New(standing.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
+	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured()))
 	degradedRun := world.judged(t, run{findings: []string{"fp"}, degraded: true, between: []architecture.Violation{
 		betweenLayers(t, "r", "ui/a", "infra/x", "ui", "infra"),
 	}})

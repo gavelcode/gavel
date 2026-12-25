@@ -39,9 +39,9 @@ nothing counts as fixed.
 A file that exists but cannot be read stops the run before it analyses
 anything: `coverage.json` that is not valid JSON or has a coverage the gate
 refuses, or `findings` or `architecture` left with merge conflict markers.
-The message names the file; fix it or restore it from git. With a server a broken
-local file does not stop the run: the baseline of the server is the one
-that counts.
+The message names the file; fix it or restore it from git. With a server the
+local files are not read at all, so a broken one does not matter: the baseline
+of the server is the one that counts.
 
 An entry written before the violations carried their packages is
 `rule:sourceLayer:targetLayer`. It stays valid: a violation between those two
@@ -84,11 +84,16 @@ A run in which a tool analysed only part of the project (a degraded tool) adds
 to the baseline what it saw and accepted, and removes nothing: what it did not
 see is unknown, not fixed. The next complete run is the one that removes.
 
-A run that submitted no findings evidence (for instance one that only
-evaluated the architecture) never empties the findings of the baseline, and a
-run that never evaluated the architecture never empties its violations. Only a
-run that analysed them records a list, an empty one included: a clean run is
-what turns a baseline into a clean one.
+A baseline files each finding under its kind (`code_quality`, `sast`, …) and
+knows, kind by kind, whether it was analysed. A run speaks only about the kinds
+it submitted: of the others nothing counts as fixed and nothing leaves the
+baseline, pass or fail. Only a run that submitted a kind records a list for it,
+an empty one included: a clean run is what turns a baseline into a clean one.
+A finding the baseline has under another kind is still an existing finding, and
+moves to the kind of the run that sees it. The same holds for the architecture
+violations: a run that never evaluated them never empties them. The CLI submits
+everything as `code_quality`, so the files of `.gavel/baseline/` hold that kind
+only; the server keeps every kind.
 
 A run that could not measure coverage (tests failed, no tests found, no
 coverage data) never writes coverage into the baseline: the previous coverage
@@ -145,9 +150,10 @@ server's default branch is the reference for every branch, including
 it; the first complete run of any branch seeds it when it has none. A run that could not analyse everything (a `tool_execution` failure) fails
 and leaves it alone. `--absolute` judges everything and updates nothing.
 
-A run with a server does not write `.gavel/baseline/`, never compares against
-it, and the server being unreachable fails the command instead of falling back
-to the local baseline.
+A run with a server does not write `.gavel/baseline/`, never reads or compares
+against it (it takes the baseline of the server as published, and what the
+server does not know stays unknown), and the server being unreachable fails the
+command instead of falling back to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
 nothing; with a server configured they compare against the server's baseline
 too, and a server that has none (no project, no run) means no baseline, as the

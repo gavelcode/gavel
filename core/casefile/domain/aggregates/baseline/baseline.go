@@ -69,14 +69,6 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 	baseline.standing = baseline.standing.RatchetedBy(current)
 }
 
-func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing)
-}
-
-func (baseline *Baseline) Forget() {
-	baseline.standing = standing.Standing{}
-}
-
 func (baseline Baseline) TenantID() tenant.TenantID { return baseline.tenantID }
 
 func (baseline Baseline) ProjectID() projectvo.ProjectID { return baseline.projectID }

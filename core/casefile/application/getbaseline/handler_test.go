@@ -10,6 +10,8 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -210,4 +212,38 @@ func TestExecuteTreatsABlankBranchAsNotGiven(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fp-main"}, res.Fingerprints)
+}
+
+func TestExecuteReturnsTheFingerprintsBySubtype(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(
+		casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1", "s2"}, evidence.SubtypeSecrets: nil}),
+		standing.UnknownViolations(), standing.Unmeasured()))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"code_quality": {"q1"}, "sast": {"s1", "s2"}, "secrets": {}}, res.FingerprintsBySubtype)
+	assert.Equal(t, []string{"q1", "s1", "s2"}, res.Fingerprints)
+}
+
+func TestExecuteReturnsNoSubtypesWhenTheBaselineDoesNotKnowItsFindings(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"a1"}), standing.Unmeasured()))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{}, res.FingerprintsBySubtype)
+}
+
+func TestExecuteReturnsNoSubtypesWhenThereIsNoBaseline(t *testing.T) {
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "main"}, baselinefinder.New(casefiletest.NewBaselines()))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "main"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{}, res.FingerprintsBySubtype)
 }

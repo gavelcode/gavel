@@ -40,13 +40,13 @@ func New(newFingerprints []string, existing, resolved int) (Changes, error) {
 }
 
 func Found(compared comparison.Comparison) (Changes, error) {
-	findings := compared.Findings()
-	added := findings.NewFindings()
+	classified := compared.Fingerprints()
+	added := classified.NewIdentifiers()
 	fingerprints := make([]string, 0, len(added))
-	for _, found := range added {
-		fingerprints = append(fingerprints, found.ID().Value())
+	for fingerprint := range added {
+		fingerprints = append(fingerprints, fingerprint)
 	}
-	found, err := New(fingerprints, len(findings.ExistingFindings()), findings.ResolvedCount())
+	found, err := New(fingerprints, classified.ExistingCount(), classified.ResolvedCount())
 	if err != nil {
 		return Changes{}, fmt.Errorf("changes of a comparison: %w", err)
 	}

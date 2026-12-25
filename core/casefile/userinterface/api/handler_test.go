@@ -23,6 +23,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/architecture"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -1039,6 +1040,23 @@ func getBaselineResponse(t *testing.T, stored standing.Standing) gen.GetProjectB
 	jsonResp, ok := resp.(gen.GetProjectBaseline200JSONResponse)
 	require.True(t, ok, "expected 200, got %T", resp)
 	return jsonResp
+}
+
+func TestGetProjectBaseline_FilesTheFingerprintsBySubtype(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(
+		casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}),
+		standing.UnknownViolations(), standing.Unmeasured()))
+
+	require.NotNil(t, jsonResp.FingerprintsBySubtype)
+	assert.Equal(t, map[string][]string{"code_quality": {"q1"}, "sast": {}}, *jsonResp.FingerprintsBySubtype)
+	assert.Equal(t, []string{"q1"}, jsonResp.Fingerprints)
+}
+
+func TestGetProjectBaseline_SendsAnEmptyObjectWhenTheFindingsAreNotKnown(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+
+	require.NotNil(t, jsonResp.FingerprintsBySubtype)
+	assert.Empty(t, *jsonResp.FingerprintsBySubtype)
 }
 
 func TestGetProjectBaseline_ReportsTheKnownViolationsAsKnown(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -35,11 +36,20 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 	}
 	known := reference.Standing()
 	return getbaseline.Result{
-		Fingerprints: nonNilStrings(known.Fingerprints()),
-		ArchIDs:      nonNilStrings(known.ViolationIDs()),
-		ArchKnown:    known.Violations().IsKnown(),
-		HasPrevious:  !known.IsEmpty(),
+		Fingerprints:          nonNilStrings(known.Fingerprints()),
+		FingerprintsBySubtype: bySubtypeName(known.Findings()),
+		ArchIDs:               nonNilStrings(known.ViolationIDs()),
+		ArchKnown:             known.Violations().IsKnown(),
+		HasPrevious:           !known.IsEmpty(),
 	}, true, nil
+}
+
+func bySubtypeName(findings standing.Findings) map[string][]string {
+	named := make(map[string][]string)
+	for subtype, fingerprints := range findings.BySubtype() {
+		named[subtype.String()] = nonNilStrings(fingerprints)
+	}
+	return named
 }
 
 func nonNilStrings(values []string) []string {

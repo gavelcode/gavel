@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
@@ -26,7 +27,7 @@ func TestNewSaysNothingAboutTheRun(t *testing.T) {
 
 func TestComparedWithKeepsTheStandingAndLeavesTheOriginalAlone(t *testing.T) {
 	original := circumstances.New()
-	reference := standing.New(standing.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
+	reference := standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), standing.Unmeasured())
 
 	compared := original.ComparedWith(reference)
 

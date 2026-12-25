@@ -56,6 +56,7 @@ go_test(
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/architecture",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/standing",

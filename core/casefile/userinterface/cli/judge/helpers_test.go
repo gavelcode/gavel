@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -245,7 +246,7 @@ type fakeRemoteServer struct {
 
 func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
 	f.fetched = append(f.fetched, projectKey+"@"+branch)
-	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: []string{"fp1", "fp2"}}, nil
+	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
 }
 
 func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {

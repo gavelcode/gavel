@@ -2,25 +2,16 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "tracking",
-    srcs = [
-        "identifier_result.go",
-        "result.go",
-    ],
+    srcs = ["identifier_result.go"],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking",
     visibility = ["//visibility:public"],
-    deps = ["//core/casefile/domain/valueobjects/evidence/finding"],
 )
 
 go_test(
     name = "tracking_test",
-    srcs = [
-        "identifier_result_test.go",
-        "result_test.go",
-    ],
+    srcs = ["identifier_result_test.go"],
     deps = [
         ":tracking",
-        "//core/casefile/domain/valueobjects/evidence/finding",
         "@com_github_stretchr_testify//assert",
-        "@com_github_stretchr_testify//require",
     ],
 )

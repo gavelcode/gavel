@@ -754,6 +754,9 @@ export interface components {
         };
         Baseline: {
             fingerprints: string[];
+            fingerprints_by_subtype?: {
+                [key: string]: string[];
+            };
             architecture_ids: string[];
             architecture_known?: boolean;
             has_previous: boolean;

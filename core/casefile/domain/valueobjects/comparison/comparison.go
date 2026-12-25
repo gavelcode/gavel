@@ -10,9 +10,9 @@ import (
 type Comparison struct {
 	reference    standing.Standing
 	current      standing.Standing
-	findings     tracking.Result
 	fingerprints tracking.IdentifierResult
 	violations   tracking.IdentifierResult
+	resolved     map[evidence.Subtype]int
 	partial      bool
 	doubted      bool
 }
@@ -26,19 +26,20 @@ func OverPartOfTheProject() Option {
 	}
 }
 
-func Between(reference, current standing.Standing, findings []finding.Finding, doubts ...Option) Comparison {
+func Between(reference, current standing.Standing, doubts ...Option) Comparison {
 	reference = reference.RenamedAfter(current)
-	var classified tracking.Result
 	var fingerprints tracking.IdentifierResult
+	var resolved map[evidence.Subtype]int
 	if current.Findings().IsKnown() {
-		classified = tracking.ClassifyFindings(findings, validFingerprints(reference.Fingerprints()))
-		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), reference.Fingerprints())
+		answered := reference.SpokenAboutBy(current)
+		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), answered.Fingerprints())
+		resolved = resolvedBySubtype(answered, current)
 	}
 	compared := Comparison{
 		reference:    reference,
 		current:      current,
-		findings:     classified,
 		fingerprints: fingerprints,
+		resolved:     resolved,
 		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), reference.Violations().IDs()),
 	}
 	for _, doubt := range doubts {
@@ -48,23 +49,27 @@ func Between(reference, current standing.Standing, findings []finding.Finding, d
 		compared.doubted = true
 	}
 	if compared.doubted {
-		compared.findings = compared.findings.WithoutResolved()
 		compared.fingerprints = compared.fingerprints.WithoutResolved()
+		compared.resolved = nil
 		compared.violations = compared.violations.WithoutResolved()
 	}
 	return compared
 }
 
-func validFingerprints(values []string) []finding.FingerprintID {
-	valid := make([]finding.FingerprintID, 0, len(values))
-	for _, value := range values {
-		fingerprint, err := finding.NewFingerprintID(value)
-		if err != nil {
-			continue
-		}
-		valid = append(valid, fingerprint)
+func resolvedBySubtype(answered, current standing.Standing) map[evidence.Subtype]int {
+	seen := make(map[string]struct{})
+	for _, fingerprint := range current.Fingerprints() {
+		seen[fingerprint] = struct{}{}
 	}
-	return valid
+	resolved := make(map[evidence.Subtype]int)
+	for subtype, fingerprints := range answered.Findings().BySubtype() {
+		for _, fingerprint := range fingerprints {
+			if _, present := seen[fingerprint]; !present {
+				resolved[subtype]++
+			}
+		}
+	}
+	return resolved
 }
 
 func (comparison Comparison) HasPrevious() bool { return !comparison.reference.IsEmpty() }
@@ -74,8 +79,6 @@ func (comparison Comparison) HasPreviousViolations() bool {
 }
 
 func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }
-
-func (comparison Comparison) Findings() tracking.Result { return comparison.findings }
 
 func (comparison Comparison) Fingerprints() tracking.IdentifierResult { return comparison.fingerprints }
 
@@ -104,7 +107,7 @@ func (comparison Comparison) Resolved(subtype evidence.Subtype) int {
 		}
 		return comparison.violations.ResolvedCount()
 	}
-	return comparison.fingerprints.ResolvedCount()
+	return comparison.resolved[subtype]
 }
 
 func (comparison Comparison) CoverageChange() (float64, bool) {

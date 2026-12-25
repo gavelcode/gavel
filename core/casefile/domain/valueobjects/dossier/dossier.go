@@ -13,13 +13,13 @@ import (
 )
 
 type Dossier struct {
-	contents          map[evidence.Subtype]evidence.Content
-	findings          []finding.Finding
-	findingsSubmitted bool
+	contents  map[evidence.Subtype]evidence.Content
+	findings  []finding.Finding
+	bySubtype map[evidence.Subtype][]string
 }
 
 func Of(held []evidence.Content) (Dossier, error) {
-	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content)}
+	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content), bySubtype: make(map[evidence.Subtype][]string)}
 	seen := make(map[string]struct{})
 	for _, each := range held {
 		subtype := each.Subtype()
@@ -36,7 +36,9 @@ func Of(held []evidence.Content) (Dossier, error) {
 		if !submitted {
 			continue
 		}
-		made.findingsSubmitted = true
+		if _, filed := made.bySubtype[subtype]; !filed {
+			made.bySubtype[subtype] = nil
+		}
 		for _, reported := range content.Findings() {
 			fingerprint := reported.ID().Value()
 			if _, duplicate := seen[fingerprint]; duplicate {
@@ -44,6 +46,7 @@ func Of(held []evidence.Content) (Dossier, error) {
 			}
 			seen[fingerprint] = struct{}{}
 			made.findings = append(made.findings, reported)
+			made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
 		}
 	}
 	return made, nil
@@ -86,29 +89,22 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	seen := standing.New(d.observedFindings(), violations, observed)
+	findings, err := standing.KnownFindings(d.bySubtype)
+	if err != nil {
+		return standing.Standing{}, fmt.Errorf("file the observed findings: %w", err)
+	}
+	seen := standing.New(findings, violations, observed)
 	if len(d.ToolFailures()) > 0 {
 		seen = seen.OfAnIncompleteAnalysis()
 	}
 	return seen, nil
 }
 
-func (d Dossier) observedFindings() standing.Findings {
-	if !d.findingsSubmitted {
-		return standing.UnknownFindings()
-	}
-	fingerprints := make([]string, 0, len(d.findings))
-	for _, each := range d.findings {
-		fingerprints = append(fingerprints, each.ID().Value())
-	}
-	return standing.KnownFindings(fingerprints)
-}
-
 func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) {
 	narrowed := Dossier{
-		contents:          make(map[evidence.Subtype]evidence.Content, len(d.contents)),
-		findings:          d.findings,
-		findingsSubmitted: d.findingsSubmitted,
+		contents:  make(map[evidence.Subtype]evidence.Content, len(d.contents)),
+		findings:  d.findings,
+		bySubtype: d.bySubtype,
 	}
 	for subtype, content := range d.contents {
 		switch typed := content.(type) {

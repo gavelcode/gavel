@@ -223,7 +223,7 @@ func (cf *CaseFile) comparedWith(held dossier.Dossier, reference standing.Standi
 	if circumstance.PartOfTheProject() {
 		doubts = append(doubts, comparison.OverPartOfTheProject())
 	}
-	return comparison.Between(reference, observed, held.Findings(), doubts...), nil
+	return comparison.Between(reference, observed, doubts...), nil
 }
 
 func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstances.Circumstances) (*comparison.Comparison, error) {

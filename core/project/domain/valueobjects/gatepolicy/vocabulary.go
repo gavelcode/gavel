@@ -43,6 +43,13 @@ var strategySubjects = map[string]string{
 	StrategyMinNewCodeCoverage: "new_code_coverage",
 }
 
+var strategyThresholds = map[string][]string{
+	StrategyCountBySeverity:    {ThresholdMaxError, ThresholdMaxWarning, ThresholdMaxNote},
+	StrategyMinPercentage:      {ThresholdMin},
+	StrategyMaxViolations:      {ThresholdMax},
+	StrategyMinNewCodeCoverage: {ThresholdMin},
+}
+
 var conditionSubjects = map[string][]string{
 	ConditionMinResolved: append(slices.Clone(findingSubjects), "architecture"),
 	ConditionMinDelta:    {"coverage"},

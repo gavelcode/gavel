@@ -266,7 +266,9 @@ configuration), so list there the files you want counted. A report with no
 measured line at all is `coverage was not measured`, as before.
 
 **`new_code_coverage`** — minimum coverage percentage of the lines changed
-since the merge base with the project's default branch. The `min` field is
+since the merge base with the project's default branch, in the working tree:
+committed or not, and every line of a new text file that git does not ignore.
+The `min` field is
 required when this rule is present. A change with no executable lines passes.
 A changed executable line that the coverage report does not know — a new
 package with no test, for instance — counts as not covered, and the ruling

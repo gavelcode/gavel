@@ -1,12 +1,23 @@
 package git
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+)
+
+const (
+	binarySniffBytes = 8000
+	readChunkBytes   = 32 * 1024
 )
 
 var hunkHeaderRegexp = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
@@ -21,12 +32,90 @@ func (sc *SourceContext) ChangedLines(ctx context.Context, workspace, baseRef st
 		"-c", "core.quotePath=false",
 		"diff", "--no-ext-diff", "--no-textconv", "--no-color",
 		"--src-prefix=a/", "--dst-prefix=b/", "--relative", "--unified=0",
-		mergeBase+"...HEAD").Output()
+		mergeBase).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff: %w", err)
 	}
 
-	return parseDiffOutput(string(diffOut))
+	changed, err := parseDiffOutput(string(diffOut))
+	if err != nil {
+		return nil, err
+	}
+	if err := addUntrackedFiles(ctx, workspace, changed); err != nil {
+		return nil, err
+	}
+	return changed, nil
+}
+
+func addUntrackedFiles(ctx context.Context, workspace string, changed map[string][]int) error {
+	listed, err := exec.CommandContext(ctx, "git", "-C", workspace,
+		"ls-files", "--others", "--exclude-standard", "-z").Output()
+	if err != nil {
+		return fmt.Errorf("git ls-files: %w", err)
+	}
+	for _, name := range strings.Split(string(listed), "\x00") {
+		if name == "" || strings.HasSuffix(name, "/") {
+			continue
+		}
+		lines, err := linesOfTextFile(filepath.Join(workspace, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		if len(lines) > 0 {
+			changed[name] = lines
+		}
+	}
+	return nil
+}
+
+func linesOfTextFile(path string) ([]int, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, fmt.Errorf("read untracked file %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open untracked file %s: %w", path, err)
+	}
+	defer func() { _ = file.Close() }()
+
+	reader := bufio.NewReader(file)
+	head, err := reader.Peek(binarySniffBytes)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
+		return nil, fmt.Errorf("read untracked file %s: %w", path, err)
+	}
+	if bytes.IndexByte(head, 0) >= 0 {
+		return nil, nil
+	}
+	count := 0
+	total := 0
+	var last byte
+	buffer := make([]byte, readChunkBytes)
+	for {
+		read, err := reader.Read(buffer)
+		count += bytes.Count(buffer[:read], []byte{'\n'})
+		if read > 0 {
+			total += read
+			last = buffer[read-1]
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read untracked file %s: %w", path, err)
+		}
+	}
+	if total > 0 && last != '\n' {
+		count++
+	}
+	lines := make([]int, count)
+	for index := range lines {
+		lines[index] = index + 1
+	}
+	return lines, nil
 }
 
 func resolveMergeBase(ctx context.Context, workspace, baseRef string) (string, error) {

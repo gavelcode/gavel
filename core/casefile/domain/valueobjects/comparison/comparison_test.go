@@ -36,13 +36,10 @@ func TestBetweenClassifiesTheFindingsAgainstTheReference(t *testing.T) {
 	reference := standingOf([]string{"kept", "gone"}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standingOf([]string{"kept", "added"}, standing.UnknownViolations(), standing.Unmeasured())
 
-	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")})
+	compared := comparison.Between(reference, current)
 
 	assert.False(t, compared.FindingIsNew(findingWith(t, "kept").ID()))
 	assert.True(t, compared.FindingIsNew(findingWith(t, "added").ID()))
-	assert.Len(t, compared.Findings().NewFindings(), 1)
-	assert.Len(t, compared.Findings().ExistingFindings(), 1)
-	assert.Equal(t, 1, compared.Findings().ResolvedCount())
 	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 	assert.Equal(t, 1, compared.Fingerprints().ExistingCount())
 	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
@@ -52,16 +49,16 @@ func TestBetweenIgnoresStoredFingerprintsThatAreNotValid(t *testing.T) {
 	reference := standingOf([]string{""}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standingOf([]string{"fresh"}, standing.UnknownViolations(), standing.Unmeasured())
 
-	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "fresh")})
+	compared := comparison.Between(reference, current)
 
-	assert.Len(t, compared.Findings().NewFindings(), 1)
-	assert.Empty(t, compared.Findings().ExistingFindings())
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
+	assert.Zero(t, compared.Fingerprints().ExistingCount())
 }
 
 func TestEveryFindingIsNewAgainstAnEmptyReference(t *testing.T) {
 	current := standingOf([]string{"a"}, standing.UnknownViolations(), standing.Unmeasured())
 
-	compared := comparison.Between(standing.Standing{}, current, []finding.Finding{findingWith(t, "a")})
+	compared := comparison.Between(standing.Standing{}, current)
 
 	assert.True(t, compared.FindingIsNew(findingWith(t, "a").ID()))
 	assert.False(t, compared.HasPrevious())
@@ -70,13 +67,13 @@ func TestEveryFindingIsNewAgainstAnEmptyReference(t *testing.T) {
 func TestHasPreviousWhenTheReferenceKnowsAnything(t *testing.T) {
 	reference := standingOf([]string{"a"}, standing.UnknownViolations(), standing.Unmeasured())
 
-	assert.True(t, comparison.Between(reference, standing.Standing{}, nil).HasPrevious())
+	assert.True(t, comparison.Between(reference, standing.Standing{}).HasPrevious())
 }
 
 func TestViolationsAreComparedOnlyWhenTheCurrentStandingEvaluatedThem(t *testing.T) {
 	reference := standingOf(nil, standing.KnownViolations([]string{"old", "gone"}), standing.Unmeasured())
 
-	evaluated := comparison.Between(reference, standingOf(nil, standing.KnownViolations([]string{"old", "fresh"}), standing.Unmeasured()), nil)
+	evaluated := comparison.Between(reference, standingOf(nil, standing.KnownViolations([]string{"old", "fresh"}), standing.Unmeasured()))
 	violations, known := evaluated.Violations()
 	require.True(t, known)
 	assert.Equal(t, 1, violations.NewCount())
@@ -85,7 +82,7 @@ func TestViolationsAreComparedOnlyWhenTheCurrentStandingEvaluatedThem(t *testing
 	assert.False(t, evaluated.ViolationIsNew("old"))
 	assert.True(t, evaluated.ViolationIsNew("fresh"))
 
-	skipped := comparison.Between(reference, standingOf(nil, standing.UnknownViolations(), standing.Unmeasured()), nil)
+	skipped := comparison.Between(reference, standingOf(nil, standing.UnknownViolations(), standing.Unmeasured()))
 	_, known = skipped.Violations()
 	assert.False(t, known)
 	assert.False(t, skipped.ViolationIsNew("fresh"))
@@ -94,7 +91,7 @@ func TestViolationsAreComparedOnlyWhenTheCurrentStandingEvaluatedThem(t *testing
 func TestEveryViolationIsNewWhenTheReferenceDoesNotKnowThem(t *testing.T) {
 	current := standingOf(nil, standing.KnownViolations([]string{"a", "b"}), standing.Unmeasured())
 
-	compared := comparison.Between(standingOf([]string{"x"}, standing.UnknownViolations(), standing.Unmeasured()), current, nil)
+	compared := comparison.Between(standingOf([]string{"x"}, standing.UnknownViolations(), standing.Unmeasured()), current)
 
 	assert.True(t, compared.ViolationIsNew("a"))
 	violations, _ := compared.Violations()
@@ -105,7 +102,7 @@ func TestResolvedCountsViolationsForArchitectureAndFindingsForTheRest(t *testing
 	reference := standingOf([]string{"f1", "f2"}, standing.KnownViolations([]string{"v1", "v2", "v3"}), standing.Unmeasured())
 	current := standingOf([]string{"f1"}, standing.KnownViolations([]string{"v1"}), standing.Unmeasured())
 
-	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "f1")})
+	compared := comparison.Between(reference, current)
 
 	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeArchitecture))
 	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeCodeQuality))
@@ -115,7 +112,7 @@ func TestResolvedCountsViolationsForArchitectureAndFindingsForTheRest(t *testing
 func TestResolvedViolationsAreZeroWhenArchitectureWasNotEvaluated(t *testing.T) {
 	reference := standingOf(nil, standing.KnownViolations([]string{"v1"}), standing.Unmeasured())
 
-	compared := comparison.Between(reference, standing.Standing{}, nil)
+	compared := comparison.Between(reference, standing.Standing{})
 
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
 }
@@ -126,13 +123,13 @@ func TestCoverageChangeNeedsBothCoveragesMeasured(t *testing.T) {
 	}
 	unmeasured := standingOf(nil, standing.UnknownViolations(), standing.Unmeasured())
 
-	change, comparable := comparison.Between(measured(60), measured(75.5), nil).CoverageChange()
+	change, comparable := comparison.Between(measured(60), measured(75.5)).CoverageChange()
 	require.True(t, comparable)
 	assert.InDelta(t, 15.5, change, 0.001)
 
-	_, comparable = comparison.Between(unmeasured, measured(75), nil).CoverageChange()
+	_, comparable = comparison.Between(unmeasured, measured(75)).CoverageChange()
 	assert.False(t, comparable)
-	_, comparable = comparison.Between(measured(60), unmeasured, nil).CoverageChange()
+	_, comparable = comparison.Between(measured(60), unmeasured).CoverageChange()
 	assert.False(t, comparable)
 }
 
@@ -140,9 +137,9 @@ func TestFindingsThatWereNotObservedResolveNothing(t *testing.T) {
 	reference := standingOf([]string{"a", "b"}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
-	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 }
@@ -151,7 +148,7 @@ func TestAnObservedEmptyListOfFindingsResolvesEverythingTheReferenceKnew(t *test
 	reference := standingOf([]string{"a", "b"}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standingOf(nil, standing.UnknownViolations(), standing.Unmeasured())
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	assert.Equal(t, 2, compared.Fingerprints().ResolvedCount())
 	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeCodeQuality))
@@ -166,11 +163,9 @@ func currentWithAddedFindingAndNoViolation() standing.Standing {
 }
 
 func TestBetweenOverPartOfTheProjectCountsNothingResolved(t *testing.T) {
-	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), comparison.OverPartOfTheProject())
 
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings, comparison.OverPartOfTheProject())
-
-	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
@@ -181,9 +176,7 @@ func TestBetweenOverPartOfTheProjectCountsNothingResolved(t *testing.T) {
 }
 
 func TestBetweenOfAnIncompleteAnalysisCountsNothingResolvedButStillJudgesIt(t *testing.T) {
-	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
-
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis(), findings)
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis())
 
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
@@ -191,9 +184,7 @@ func TestBetweenOfAnIncompleteAnalysisCountsNothingResolvedButStillJudgesIt(t *t
 }
 
 func TestBetweenWithoutAReasonToDoubtCountsEverythingResolved(t *testing.T) {
-	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
-
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation(), findings)
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation())
 
 	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeArchitecture))
@@ -201,12 +192,8 @@ func TestBetweenWithoutAReasonToDoubtCountsEverythingResolved(t *testing.T) {
 }
 
 func TestBetweenKeepsWhatIsNewWhateverTheReasonToDoubt(t *testing.T) {
-	findings := []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")}
+	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis(), comparison.OverPartOfTheProject())
 
-	compared := comparison.Between(referenceWithGoneFindingAndViolation(), currentWithAddedFindingAndNoViolation().OfAnIncompleteAnalysis(), findings, comparison.OverPartOfTheProject())
-
-	assert.Len(t, compared.Findings().NewFindings(), 1)
-	assert.Len(t, compared.Findings().ExistingFindings(), 1)
 	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 	assert.Equal(t, 1, compared.Fingerprints().ExistingCount())
 }
@@ -214,9 +201,9 @@ func TestBetweenKeepsWhatIsNewWhateverTheReasonToDoubt(t *testing.T) {
 func TestHasPreviousViolationsIsTrueOnlyWhenTheReferenceKnewThem(t *testing.T) {
 	current := currentWithAddedFindingAndNoViolation()
 
-	known := comparison.Between(referenceWithGoneFindingAndViolation(), current, nil)
-	unknown := comparison.Between(standingOf([]string{"kept"}, standing.UnknownViolations(), standing.Unmeasured()), current, nil)
-	empty := comparison.Between(standing.Standing{}, current, nil)
+	known := comparison.Between(referenceWithGoneFindingAndViolation(), current)
+	unknown := comparison.Between(standingOf([]string{"kept"}, standing.UnknownViolations(), standing.Unmeasured()), current)
+	empty := comparison.Between(standing.Standing{}, current)
 
 	assert.True(t, known.HasPreviousViolations())
 	assert.False(t, unknown.HasPreviousViolations())
@@ -231,7 +218,7 @@ func TestBetweenTakesAViolationUnderItsFormerNameAsExisting(t *testing.T) {
 	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
 	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	violations, evaluated := compared.Violations()
 	assert.True(t, evaluated)
@@ -246,7 +233,7 @@ func TestBetweenTakesAFormerNameThatNoViolationAnswersToAsResolved(t *testing.T)
 	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
 	current := violationsSeen(map[string]string{"r:db/a->infra/x": "r:db:infra"}, "r:db/a->infra/x")
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	violations, _ := compared.Violations()
 	assert.Equal(t, 1, violations.ResolvedCount())
@@ -258,7 +245,7 @@ func TestBetweenCountsAViolationAnotherPackageOfTheSameLayersAsNewOnceTheBaselin
 	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui/a->infra/x"}), standing.Unmeasured())
 	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra", "r:ui/b->infra/y": "r:ui:infra"}, "r:ui/a->infra/x", "r:ui/b->infra/y")
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
 	assert.True(t, compared.ViolationIsNew("r:ui/b->infra/y"))
@@ -268,7 +255,7 @@ func TestBetweenDoesNotReadAPackagePairNamedLikeLayersAsTheFormerName(t *testing
 	reference := standingOf(nil, standing.KnownViolations([]string{"r:domain->infrastructure"}), standing.Unmeasured())
 	current := violationsSeen(map[string]string{"r:domain/order->infrastructure/db": "r:domain:infrastructure"}, "r:domain/order->infrastructure/db")
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	assert.True(t, compared.ViolationIsNew("r:domain/order->infrastructure/db"))
 }
@@ -277,7 +264,7 @@ func TestBetweenOfAnIncompleteAnalysisStillReadsTheFormerNames(t *testing.T) {
 	reference := standingOf(nil, standing.KnownViolations([]string{"r:ui:infra"}), standing.Unmeasured())
 	current := violationsSeen(map[string]string{"r:ui/a->infra/x": "r:ui:infra"}, "r:ui/a->infra/x").OfAnIncompleteAnalysis()
 
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
 }

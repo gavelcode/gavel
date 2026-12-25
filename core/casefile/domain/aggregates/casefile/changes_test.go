@@ -49,7 +49,7 @@ func TestJudgeReturnsTheComparisonItUsed(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, compared)
-	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 	assert.True(t, compared.HasPrevious())
 }
 

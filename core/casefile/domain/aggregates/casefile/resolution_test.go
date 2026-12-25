@@ -35,7 +35,7 @@ func TestComparedWithCountsWhatAWholeCompleteRunResolved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeArchitecture))
-	assert.Equal(t, 3, compared.Findings().ResolvedCount())
+	assert.Equal(t, 3, compared.Fingerprints().ResolvedCount())
 }
 
 func TestComparedWithCountsNothingResolvedOverPartOfTheProject(t *testing.T) {
@@ -47,7 +47,7 @@ func TestComparedWithCountsNothingResolvedOverPartOfTheProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
-	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	violations, evaluated := compared.Violations()
 	assert.True(t, evaluated)
@@ -64,7 +64,7 @@ func TestComparedWithCountsNothingResolvedWhenTheAnalysisDidNotComplete(t *testi
 	require.NoError(t, err)
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
-	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 	violations, _ := compared.Violations()
 	assert.Zero(t, violations.ResolvedCount())
 }
@@ -78,7 +78,7 @@ func TestComparedWithCountsNewOnesWhateverTheScopeOfTheRun(t *testing.T) {
 	partial, err := caseF.ComparedWith(reference, comparedWith(reference).OverPartOfTheProject())
 
 	require.NoError(t, err)
-	assert.Len(t, partial.Findings().NewFindings(), 1)
+	assert.Equal(t, 1, partial.Fingerprints().NewCount())
 	assert.Equal(t, 1, partial.Fingerprints().NewCount())
 }
 
@@ -132,7 +132,7 @@ func TestComparedWithCountsNothingResolvedWhenAToolOnlyAnalysedPart(t *testing.T
 	require.NoError(t, err)
 	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
 	assert.Zero(t, compared.Resolved(evidence.SubtypeArchitecture))
-	assert.Zero(t, compared.Findings().ResolvedCount())
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 }
 
 func TestJudgeFailsMinResolvedWhenAToolOnlyAnalysedPartButKeepsTheToolRulingPassing(t *testing.T) {

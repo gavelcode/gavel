@@ -169,7 +169,7 @@ func TestOnlyWhatIsNewKeepsTheNewFindingsAndTheNewViolations(t *testing.T) {
 	current, err := made.Standing()
 	require.NoError(t, err)
 	reference := standing.New(standing.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"kept:src:dst"}), standing.Unmeasured())
-	compared := comparison.Between(reference, current, made.Findings())
+	compared := comparison.Between(reference, current)
 
 	narrowed, err := made.OnlyWhatIsNew(compared)
 

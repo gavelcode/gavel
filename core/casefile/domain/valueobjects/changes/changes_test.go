@@ -62,7 +62,7 @@ func TestNewFingerprintsAreACopy(t *testing.T) {
 func TestFoundByComparingARunWithItsReference(t *testing.T) {
 	reference := standing.New(standing.KnownFindings([]string{"kept", "gone"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.KnownFindings([]string{"kept", "added"}), standing.UnknownViolations(), standing.Unmeasured())
-	compared := comparison.Between(reference, current, []finding.Finding{findingWith(t, "kept"), findingWith(t, "added")})
+	compared := comparison.Between(reference, current)
 
 	found, err := changes.Found(compared)
 	require.NoError(t, err)
@@ -75,7 +75,7 @@ func TestFoundByComparingARunWithItsReference(t *testing.T) {
 func TestFoundWhenTheRunSubmittedNoFindingsFindsNothing(t *testing.T) {
 	reference := standing.New(standing.KnownFindings([]string{"kept"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
-	compared := comparison.Between(reference, current, nil)
+	compared := comparison.Between(reference, current)
 
 	found, err := changes.Found(compared)
 	require.NoError(t, err)

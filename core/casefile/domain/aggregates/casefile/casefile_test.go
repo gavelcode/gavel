@@ -1475,9 +1475,9 @@ func TestCaseFileComparedWithClassifiesWhatItsEvidenceHoldsAgainstTheReference(t
 	compared, err := caseF.ComparedWith(reference, comparedWith(reference))
 
 	require.NoError(t, err)
-	assert.Len(t, compared.Findings().NewFindings(), 1)
-	assert.Len(t, compared.Findings().ExistingFindings(), 1)
-	assert.Equal(t, 1, compared.Findings().ResolvedCount())
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
+	assert.Equal(t, 1, compared.Fingerprints().ExistingCount())
+	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
 	assert.True(t, compared.ViolationIsNew(violation.ID()))
 	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeArchitecture))
 	change, measured := compared.CoverageChange()
@@ -1642,7 +1642,7 @@ func TestCaseFileCountsAFindingReportedTwiceOnceWhenComparing(t *testing.T) {
 	compared, err := caseF.ComparedWith(standing.Standing{}, comparedWith(standing.Standing{}))
 
 	require.NoError(t, err)
-	assert.Len(t, compared.Findings().NewFindings(), 1)
+	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 	assert.Equal(t, 1, compared.Fingerprints().NewCount())
 }
 

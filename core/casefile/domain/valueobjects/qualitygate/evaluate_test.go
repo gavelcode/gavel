@@ -145,7 +145,7 @@ func TestEvaluateAddsTheConditionsOfTheComparison(t *testing.T) {
 	reference, err := standing.NewCoverage(80, nil)
 	require.NoError(t, err)
 	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), reference)
-	compared := comparison.Between(previous, current, observed.Findings())
+	compared := comparison.Between(previous, current)
 
 	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
 

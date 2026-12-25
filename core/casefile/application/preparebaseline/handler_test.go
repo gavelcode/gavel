@@ -71,7 +71,7 @@ func TestExecuteAdoptingTheServerBaselineReplacesTheLocalOne(t *testing.T) {
 	assert.Equal(t, 2, int(stored.Version()))
 }
 
-func TestExecuteAdoptingAServerBaselineWithoutViolationsKeepsTheOwnOnes(t *testing.T) {
+func TestExecuteAdoptingAServerBaselineWithoutViolationsDoesNotKeepTheOwnOnes(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	fetcher := &fakeFetcher{
@@ -87,10 +87,10 @@ func TestExecuteAdoptingAServerBaselineWithoutViolationsKeepsTheOwnOnes(t *testi
 
 	assert.Equal(t, "server", result.Baselines[0].Source)
 	assert.Equal(t, 1, result.Baselines[0].FingerprintCount)
-	assert.Equal(t, []string{"arch-local"}, result.Baselines[0].ArchIDs)
+	assert.Empty(t, result.Baselines[0].ArchIDs)
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
 	assert.Equal(t, []string{"fp-server"}, stored.Standing().Fingerprints())
-	assert.Equal(t, []string{"arch-local"}, stored.Standing().ViolationIDs())
+	assert.False(t, stored.Standing().Violations().IsKnown())
 }
 
 func TestExecuteAdoptingAServerBaselineThatKnowsNoViolationsReplacesTheOwnOnes(t *testing.T) {
@@ -130,7 +130,7 @@ func TestExecuteACleanServerBaselineWinsOverALocalOneThatStillListsAViolation(t 
 	assert.Empty(t, result.Baselines[0].ArchIDs)
 }
 
-func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKnowThem(t *testing.T) {
+func TestExecuteEveryViolationIsNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKnowThem(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp"}, []string{"v1", "v2"}))
 	fetcher := &fakeFetcher{
@@ -143,7 +143,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 
 	before, err := handler.Execute(context.Background(), command(t, "core"))
 	require.NoError(t, err)
-	assert.Equal(t, 1, newViolations(t, currentRun, before.Baselines[0].ArchIDs))
+	assert.Equal(t, 3, newViolations(t, currentRun, before.Baselines[0].ArchIDs))
 
 	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
 	failed, err := verdict.ReconstituteResult("fail", nil, time.Now())
@@ -153,7 +153,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 
 	after, err := handler.Execute(context.Background(), command(t, "core"))
 	require.NoError(t, err)
-	assert.Equal(t, 1, newViolations(t, currentRun, after.Baselines[0].ArchIDs))
+	assert.Equal(t, 3, newViolations(t, currentRun, after.Baselines[0].ArchIDs))
 }
 
 func newViolations(t *testing.T, current, previous []string) int {
@@ -234,7 +234,7 @@ func TestExecuteAdoptingAServerBaselineDropsTheOwnCoverage(t *testing.T) {
 	assert.False(t, measured, "a run with a server never compares coverage with the local baseline")
 }
 
-func TestExecuteReportsTheAdoptedViolationsEvenWhenStagingFails(t *testing.T) {
+func TestExecuteReportsTheAdoptedBaselineEvenWhenStagingFails(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	baselines.StageErr = errors.New("disk full")
@@ -249,7 +249,7 @@ func TestExecuteReportsTheAdoptedViolationsEvenWhenStagingFails(t *testing.T) {
 	result, err := handler.Execute(context.Background(), command(t, "core"))
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"arch-local"}, result.Baselines[0].ArchIDs)
+	assert.Empty(t, result.Baselines[0].ArchIDs)
 	assert.Equal(t, 1, result.Baselines[0].FingerprintCount)
 }
 

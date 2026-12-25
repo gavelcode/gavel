@@ -235,13 +235,14 @@ func TestAdoptReplacesTheFindingsAndTheViolationsWithThePublishedOnes(t *testing
 	assert.Equal(t, published, current.Standing())
 }
 
-func TestAdoptKeepsTheOwnViolationsWhenThePublishedStandingListsNone(t *testing.T) {
+func TestAdoptDoesNotKeepTheOwnViolationsWhenThePublishedStandingDoesNotKnowThem(t *testing.T) {
 	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, standing.Unmeasured()))
 
 	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
 
 	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
-	assert.Equal(t, []string{"local-v"}, current.Standing().ViolationIDs())
+	assert.False(t, current.Standing().Violations().IsKnown())
+	assert.Empty(t, current.Standing().ViolationIDs())
 }
 
 func TestAdoptDoesNotKeepTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
@@ -296,12 +297,13 @@ func TestApplyVerdictPassRecordsAnObservedEmptyListOfFindings(t *testing.T) {
 	assert.Empty(t, current.Standing().Fingerprints())
 }
 
-func TestAdoptKeepsTheOwnFindingsWhenThePublishedStandingHasNone(t *testing.T) {
+func TestAdoptDoesNotKeepTheOwnFindingsWhenThePublishedStandingDoesNotKnowThem(t *testing.T) {
 	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
 
 	current.Adopt(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
 
-	assert.Equal(t, []string{"a"}, current.Standing().Fingerprints())
+	assert.False(t, current.Standing().Findings().IsKnown())
+	assert.Empty(t, current.Standing().Fingerprints())
 }
 
 func TestApplyVerdictIgnoresARunThatStartedBeforeTheOneTheBaselineStandsFor(t *testing.T) {

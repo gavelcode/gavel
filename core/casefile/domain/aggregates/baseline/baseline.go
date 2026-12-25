@@ -70,7 +70,7 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 }
 
 func (baseline *Baseline) Adopt(published standing.Standing) {
-	baseline.standing = published.KeepingFindingsOf(baseline.standing).KeepingViolationsOf(baseline.standing)
+	baseline.standing = published
 }
 
 func (baseline *Baseline) Forget() {

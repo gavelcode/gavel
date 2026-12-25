@@ -12,6 +12,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
@@ -277,12 +278,31 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 	}
 	payload := resp.JSON200
 	flagged := payload.ArchitectureKnown != nil && *payload.ArchitectureKnown
+	fingerprints, err := filedBySubtype(payload)
+	if err != nil {
+		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
 	return &preparebaseline.RemoteBaseline{
-		Fingerprints:        payload.Fingerprints,
+		Fingerprints:        fingerprints,
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		HasPrevious:         payload.HasPrevious,
 	}, nil
+}
+
+func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, error) {
+	if payload.FingerprintsBySubtype == nil {
+		return map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: payload.Fingerprints}, nil
+	}
+	filed := make(map[evidence.Subtype][]string, len(*payload.FingerprintsBySubtype))
+	for name, fingerprints := range *payload.FingerprintsBySubtype {
+		subtype, err := evidence.NewSubtype(name)
+		if err != nil {
+			return nil, fmt.Errorf("read the subtype of the fingerprints: %w", err)
+		}
+		filed[subtype] = fingerprints
+	}
+	return filed, nil
 }
 
 func (c *Client) FilePleading(ctx context.Context, filing sendtoserver.PleadingFiling) error {

@@ -601,6 +601,20 @@ components:
           type: array
           items:
             type: string
+          description: Every fingerprint of the baseline, whatever its subtype.
+        fingerprints_by_subtype:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: |
+            The fingerprints of the baseline filed under the subtype of the
+            findings that carry them. A subtype present with an empty list
+            was analysed and has no findings; a subtype absent was never
+            analysed. An empty object means the baseline does not know its
+            findings. A server that does not send this field files all its
+            `fingerprints` under `code_quality`.
         architecture_ids:
           type: array
           items:

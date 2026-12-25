@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -30,7 +31,7 @@ func TestExecuteFetchesBaselineFromServer(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-1", "fp-2"}, ArchViolationIDs: []string{"arch-1"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-1", "fp-2"), ArchViolationIDs: []string{"arch-1"}, HasPrevious: true},
 		},
 	}
 
@@ -56,7 +57,7 @@ func TestExecuteAdoptingTheServerBaselineReplacesTheLocalOne(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, nil))
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -75,7 +76,7 @@ func TestExecuteAdoptingAServerBaselineWithoutViolationsKeepsTheOwnOnes(t *testi
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -97,7 +98,7 @@ func TestExecuteAdoptingAServerBaselineThatKnowsNoViolationsReplacesTheOwnOnes(t
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, ArchViolationsKnown: true, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), ArchViolationsKnown: true, HasPrevious: true},
 		},
 	}
 
@@ -134,7 +135,7 @@ func TestExecuteViolationsStayNewBeforeAndAfterAFailingRunWhenTheServerDoesNotKn
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp"}, []string{"v1", "v2"}))
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp"), HasPrevious: true},
 		},
 	}
 	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
@@ -164,7 +165,7 @@ func TestExecuteAdoptingAServerBaselineWithAListedViolationTakesItAsKnown(t *tes
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, ArchViolationIDs: []string{"arch-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), ArchViolationIDs: []string{"arch-server"}, HasPrevious: true},
 		},
 	}
 
@@ -181,7 +182,7 @@ func TestExecuteAdoptingAServerBaselineWithoutTheFlagAndWithoutViolationsLeavesT
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -199,7 +200,7 @@ func TestExecuteAdoptingAServerBaselineWithViolationsReplacesTheOwnOnes(t *testi
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, ArchViolationIDs: []string{"arch-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), ArchViolationIDs: []string{"arch-server"}, HasPrevious: true},
 		},
 	}
 
@@ -219,7 +220,7 @@ func TestExecuteAdoptingAServerBaselineDropsTheOwnCoverage(t *testing.T) {
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", own)
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -239,7 +240,7 @@ func TestExecuteReportsTheAdoptedViolationsEvenWhenStagingFails(t *testing.T) {
 	baselines.StageErr = errors.New("disk full")
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -258,7 +259,7 @@ func TestExecuteAdoptingAServerBaselineStagesItAndNeverSavesIt(t *testing.T) {
 	baselines.SaveAttempts = map[string]int{}
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -275,7 +276,7 @@ func TestExecuteSeedingFromTheServerBaselineStagesItAndNeverSavesIt(t *testing.T
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true},
 		},
 	}
 
@@ -358,7 +359,7 @@ func TestExecuteRemoteBaselineStageErrorLogsWarning(t *testing.T) {
 	baselines.StageErr = errors.New("disk full")
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"fp-1"}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true},
 		},
 	}
 
@@ -375,7 +376,7 @@ func TestExecuteRemoteBaselineSkipsInvalidFingerprints(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{
 		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: []string{"valid-fp", "", "  "}, HasPrevious: true},
+			"core|main": {Fingerprints: filedAsQuality("valid-fp", "", "  "), HasPrevious: true},
 		},
 	}
 
@@ -434,7 +435,7 @@ func TestExecuteStopsWhenTheStoredBaselineFailsToLoadForAnyOtherReason(t *testin
 func TestExecuteWithAServerSeedsFromWhatWasPublishedWhenTheLocalBaselineIsUnreadable(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	baselines.FindErr = fmt.Errorf("findings: %w", baseline.ErrBaselineUnreadable)
-	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true}}}
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true}}}
 	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
 
 	result, err := handler.Execute(context.Background(), command(t, "core"))
@@ -480,7 +481,7 @@ func mustCommand(t *testing.T, projects []preparebaseline.ProjectInput, tenantID
 func TestExecuteAsksTheServerForTheBaselineOfTheKeyNotOfTheName(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{
-		"my-service|main": {Fingerprints: []string{"fp-1"}, HasPrevious: true},
+		"my-service|main": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true},
 	}}
 	cmd := mustCommand(t, []preparebaseline.ProjectInput{{ID: testProjectID.String(), Key: "my-service", Name: "My Service", DefaultBranch: "main"}}, testTenant.String())
 
@@ -565,4 +566,35 @@ func TestExecuteDoesNotFailWhenTheServerHasNoBaselineAndTheRunNeedsIt(t *testing
 
 	require.NoError(t, err)
 	assert.False(t, result.Baselines[0].HasPrevious)
+}
+
+func filedAsQuality(fingerprints ...string) map[evidence.Subtype][]string {
+	return map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints}
+}
+
+func TestExecuteAdoptsTheFingerprintsUnderTheSubtypesTheServerFiledThem(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{
+		"core|main": {Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}, evidence.SubtypeSecrets: nil}, HasPrevious: true},
+	}}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main").Standing()
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}, evidence.SubtypeSecrets: nil}, stored.Findings().BySubtype())
+}
+
+func TestExecuteAdoptsABaselineWhoseFindingsTheServerDoesNotKnowAsUnknown(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{
+		"core|main": {ArchViolationIDs: []string{"arch-server"}, ArchViolationsKnown: true, HasPrevious: true},
+	}}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main").Standing()
+	assert.False(t, stored.Findings().IsKnown())
+	assert.Equal(t, []string{"arch-server"}, stored.ViolationIDs())
 }

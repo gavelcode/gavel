@@ -52,6 +52,7 @@ go_test(
         "//core/casefile/application/submit",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/baseline",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/infrastructure/bazel/collector",
         "//core/casefile/infrastructure/gavelspaceworkspace",

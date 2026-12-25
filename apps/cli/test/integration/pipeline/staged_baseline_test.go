@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
@@ -28,7 +29,7 @@ import (
 type serverBaseline struct{}
 
 func (serverBaseline) FetchBaseline(_ context.Context, _, _ string) (*preparebaseline.RemoteBaseline, error) {
-	return &preparebaseline.RemoteBaseline{Fingerprints: []string{"fp-server"}, HasPrevious: true}, nil
+	return &preparebaseline.RemoteBaseline{Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-server"}}, HasPrevious: true}, nil
 }
 
 type fileFixture struct {

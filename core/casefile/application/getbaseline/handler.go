@@ -51,7 +51,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		}
 	}
 	if !found {
-		return Result{Fingerprints: []string{}, ArchIDs: []string{}}, nil
+		return Result{Fingerprints: []string{}, FingerprintsBySubtype: map[string][]string{}, ArchIDs: []string{}}, nil
 	}
 	return reference, nil
 }

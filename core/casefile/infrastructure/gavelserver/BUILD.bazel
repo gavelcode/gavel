@@ -10,6 +10,7 @@ go_library(
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/platform/infrastructure/gavelapi/gen",
     ],
 )
@@ -23,6 +24,7 @@ go_test(
         "//core/casefile/application/listserverruns",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",
+        "//core/casefile/domain/valueobjects/evidence",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

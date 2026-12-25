@@ -333,9 +333,12 @@ type AnalysisCounters struct {
 type Baseline struct {
 	ArchitectureIds []string `json:"architecture_ids"`
 
-	ArchitectureKnown *bool    `json:"architecture_known,omitempty"`
-	Fingerprints      []string `json:"fingerprints"`
-	HasPrevious       bool     `json:"has_previous"`
+	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
+
+	Fingerprints []string `json:"fingerprints"`
+
+	FingerprintsBySubtype *map[string][]string `json:"fingerprints_by_subtype,omitempty"`
+	HasPrevious           bool                 `json:"has_previous"`
 }
 
 type CaseFile struct {

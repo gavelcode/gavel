@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -64,4 +66,17 @@ func TestFindReportsAFailureOfTheStore(t *testing.T) {
 	_, _, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
 
 	assert.ErrorContains(t, err, "db down")
+}
+
+func TestFindDescribesTheFingerprintsBySubtype(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", standing.New(
+		casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}),
+		standing.UnknownViolations(), standing.Unmeasured()))
+
+	found, ok, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, map[string][]string{"code_quality": {"q1"}, "sast": {}}, found.FingerprintsBySubtype)
 }

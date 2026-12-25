@@ -67,6 +67,7 @@ go_test(
         "findings_history_finder_integration_test.go",
         "latest_analysis_finder_integration_test.go",
         "latest_verdict_finder_integration_test.go",
+        "one_view_integration_test.go",
         "parallel_uploads_integration_test.go",
         "query_finders_integration_test.go",
         "search_finders_integration_test.go",

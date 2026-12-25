@@ -136,6 +136,10 @@
 
 ### Server
 
+- **Fixed: a case file is read as it was at one moment.** A read that met the
+  judgment of the run, or its replacement by a later run, could answer a
+  verdict without its rulings, or the opposite. The case file, its lists and
+  its detail now read in one snapshot.
 - **Fixed: the same finding, or the same violation, counts once.** An evidence
   that repeated a finding made a rule with a maximum count it twice, while two
   evidences with it counted it once. Findings with one fingerprint, and

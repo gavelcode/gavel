@@ -30,15 +30,29 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 }
 
 func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
+	var items []casefilelist.CaseFileSummary
+	var total int
+	err := readInOneView(ctx, q.db, "the list of case files", func(transaction *database.Tx) error {
+		var err error
+		items, total, err = listCaseFilesIn(ctx, transaction, tenantID, filters, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	where, args := buildCaseFileFilter(tenantID, filters)
 
 	var total int
-	if err := q.db.QueryRowContext(ctx,
+	if err := transaction.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM casefiles c"+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count casefiles: %w", err)
 	}
 
-	rows, err := q.db.QueryContext(ctx, `
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
@@ -95,12 +109,25 @@ func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters)
 }
 
 func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
+	var found *casefileget.CaseFileDetail
+	err := readInOneView(ctx, q.db, "case file "+caseFileID.String(), func(transaction *database.Tx) error {
+		var err error
+		found, err = getCaseFileIn(ctx, transaction, tenantID, caseFileID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return found, nil
+}
+
+func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var detail casefileget.CaseFileDetail
 	var verdictOutcome sql.NullString
 	var coveragePct sql.NullFloat64
 	var startedAtStr, createdAtStr string
 
-	err := q.db.QueryRowContext(ctx, `
+	err := transaction.QueryRowContext(ctx, `
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
 		       c.verdict_outcome, c.total_findings, c.new_findings, c.existing_findings,
 		       c.resolved_findings,
@@ -134,13 +161,13 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		return nil, fmt.Errorf("case file %s created_at: %w", detail.ID, err)
 	}
 
-	evidences, err := q.loadEvidenceSummaries(ctx, caseFileID.String())
+	evidences, err := loadEvidenceSummaries(ctx, transaction, caseFileID.String())
 	if err != nil {
 		return nil, err
 	}
 	detail.Evidences = evidences
 
-	rulings, err := q.loadRulingViews(ctx, caseFileID.String())
+	rulings, err := loadRulingViews(ctx, transaction, caseFileID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -149,8 +176,8 @@ func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 	return &detail, nil
 }
 
-func (q *CaseFileFinder) loadEvidenceSummaries(ctx context.Context, caseFileID string) ([]casefileget.EvidenceSummary, error) {
-	rows, err := q.db.QueryContext(ctx, `
+func loadEvidenceSummaries(ctx context.Context, transaction *database.Tx, caseFileID string) ([]casefileget.EvidenceSummary, error) {
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT id, subtype, source, collected_at
 		FROM evidences WHERE casefile_id = ?
 		ORDER BY collected_at, id
@@ -176,8 +203,8 @@ func (q *CaseFileFinder) loadEvidenceSummaries(ctx context.Context, caseFileID s
 	return items, rows.Err()
 }
 
-func (q *CaseFileFinder) loadRulingViews(ctx context.Context, caseFileID string) ([]casefileget.RulingView, error) {
-	rows, err := q.db.QueryContext(ctx, `
+func loadRulingViews(ctx context.Context, transaction *database.Tx, caseFileID string) ([]casefileget.RulingView, error) {
+	rows, err := transaction.QueryContext(ctx, `
 		SELECT subtype, passed, detail
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)

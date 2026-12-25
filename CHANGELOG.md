@@ -76,8 +76,9 @@
 - **Fixed: new code counts before it is committed.** Changed lines are those
   of the working tree against the merge base, with the untracked files that
   git does not ignore.
-- **Fixed: a tool that analysed nothing in a project fails it as degraded.**
-  The text names it once; `unanalyzed_tools` stays.
+- **Fixed: a tool that analysed nothing in a project resolves nothing.** The
+  analysis is incomplete: the verdict does not fail for it, says which tool it
+  was, and the known findings stay in the baseline.
 - **Fixed: the first run of a branch keeps a refused finding as new.** A
   finding that the verdict refused does not enter the baseline when the
   branch becomes the default one.

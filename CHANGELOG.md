@@ -72,6 +72,10 @@
   "nothing measured" or as extra entries, and the run then overwrote them.
   Now the run fails before it analyses, naming the file: fix it or restore
   it from git. With a server the local files are not read.
+- **Fixed: a violation counts once whatever the files that break it.** Two
+  files of a package that imported the same package gave two violations to
+  `max_violations` and to the counts of `gavel judge`, and one to the
+  baseline. Now all of them count one; the report still lists both files.
 - **Fixed: a package archtest could not analyse fails `tool_execution`**, for
   instance one that two layers of `.gavel/architecture.yml` claim equally. It
   used to pass with `architecture: PASS`. The ruling of a failed tool names

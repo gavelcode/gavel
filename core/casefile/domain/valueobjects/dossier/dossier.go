@@ -69,10 +69,9 @@ func (d Dossier) ToolFailures() []toolexecution.Failure {
 func (d Dossier) Standing() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := d.contents[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
-		ids := make([]string, 0, len(content.Violations()))
+		ids := content.DistinctIDs()
 		former := make(map[string]string)
 		for _, violation := range content.Violations() {
-			ids = append(ids, violation.ID())
 			if formerID, renamed := violation.FormerID(); renamed {
 				former[violation.ID()] = formerID.String()
 			}

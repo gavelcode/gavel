@@ -78,3 +78,22 @@ func buildArchContent(t *testing.T, count int) architecture.Content {
 	require.NoError(t, err)
 	return archCont
 }
+
+func TestMaxViolationsCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing.T) {
+	first, err := architecture.NewViolation("layer", "domain/a", "infra/b", "a.go imports infra/b")
+	require.NoError(t, err)
+	second, err := architecture.NewViolation("layer", "domain/a", "infra/b", "b.go imports infra/b")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{first, second})
+	require.NoError(t, err)
+
+	atOne, err := qualitygate.NewMaxViolations(1)
+	require.NoError(t, err)
+	atZero, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+
+	assert.True(t, atOne.Evaluate(content).Passed())
+	refused := atZero.Evaluate(content)
+	assert.False(t, refused.Passed())
+	assert.Equal(t, "1 violations (max 0)", refused.Detail())
+}

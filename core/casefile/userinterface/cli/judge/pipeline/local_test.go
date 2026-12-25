@@ -623,3 +623,16 @@ func TestRunLocal_AWholeProjectRunStillCountsWhatItFixed(t *testing.T) {
 	assert.Equal(t, 2, result.Delta.FixedCount)
 	assert.Equal(t, -2, result.Delta.FindingsDelta)
 }
+
+func TestAnAbsoluteRunCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing.T) {
+	collected := collectevidence.Result{Violations: []evidencedto.Violation{
+		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "a.go imports infra/x"},
+		{Rule: "r", SourcePkg: "ui/a", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "b.go imports infra/x"},
+		{Rule: "r", SourcePkg: "ui/b", TargetPkg: "infra/x", SourceLayer: "ui", TargetLayer: "infra", Message: "c.go imports infra/x"},
+	}}
+
+	listed, count := newViolationsOf(collected, finalize.Delta{}, true)
+
+	assert.Equal(t, 2, count)
+	assert.Len(t, listed, 3)
+}

@@ -127,3 +127,35 @@ func TestExecuteKeepsTheIdentityOfTheViolationsOfAToolThatStatesNoLayers(t *test
 	assert.Equal(t, 1, result.Delta.ExistingViolationsCount)
 	assert.Equal(t, map[string]bool{"r:a:c": true}, result.Delta.NewViolationIDs)
 }
+
+func twoFilesBreakingTheSameRule(t *testing.T) []architecture.Violation {
+	t.Helper()
+	first, err := architecture.NewViolation("r", "ui/a", "infra/x", "a.go imports infra/x", architecture.BetweenLayers("ui", "infra"))
+	require.NoError(t, err)
+	second, err := architecture.NewViolation("r", "ui/a", "infra/x", "b.go imports infra/x", architecture.BetweenLayers("ui", "infra"))
+	require.NoError(t, err)
+	return []architecture.Violation{first, second}
+}
+
+func TestExecuteSaysTheSameNumberInTheRulingAndInTheDeltaWhenTwoFilesBreakTheSameRule(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithTheOldBaseline(t, env, maxViolationsGate(t, 0), "r:other->pkg")
+	caseF := caseFileWithArchitectureEvidence(t, project, twoFilesBreakingTheSameRule(t)...)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	assert.Equal(t, "fail", result.Verdict.Outcome)
+	assert.Contains(t, ruling(t, result, "architecture").Detail, "1 violations (max 0)")
+	assert.Equal(t, 1, result.Delta.NewViolationsCount)
+}
+
+func TestExecuteAllowsOneViolationWhenTwoFilesBreakTheSameRule(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithTheOldBaseline(t, env, maxViolationsGate(t, 1), "r:other->pkg")
+	caseF := caseFileWithArchitectureEvidence(t, project, twoFilesBreakingTheSameRule(t)...)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	assert.Equal(t, "pass", result.Verdict.Outcome)
+	assert.Equal(t, 1, result.Delta.NewViolationsCount)
+}

@@ -40,6 +40,20 @@ func (ac Content) Violations() []Violation {
 	return copied
 }
 
+func (ac Content) DistinctIDs() []string {
+	ids := make([]string, 0, len(ac.violations))
+	seen := make(map[string]struct{}, len(ac.violations))
+	for _, held := range ac.violations {
+		id := held.ID()
+		if _, repeated := seen[id]; repeated {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (ac Content) Merge(other evidence.Content) (evidence.Content, error) {
 	otherArchitecture, ok := other.(Content)
 	if !ok {

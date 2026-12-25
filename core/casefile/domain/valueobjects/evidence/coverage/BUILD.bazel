@@ -21,11 +21,13 @@ go_test(
     name = "coverage_test",
     srcs = [
         "content_test.go",
+        "equal_test.go",
         "language_stats_test.go",
         "patch_content_test.go",
     ],
     deps = [
         ":coverage",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
         "//core/project/domain/valueobjects/language",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

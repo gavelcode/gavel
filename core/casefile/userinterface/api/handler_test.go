@@ -1203,6 +1203,50 @@ func TestIngestCaseFileEvidence_IdOfAnotherCaseFileReturns409(t *testing.T) {
 	assert.Contains(t, conflict.Title, "belongs to another case file")
 }
 
+func TestIngestCaseFileEvidence_TheSameIdWithOtherContentReturns409AndKeepsTheFirst(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
+	sent := "44444444-4444-4444-4444-444444444444"
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	other := evidenceBody(&sent)
+	otherFindings := []gen.IngestFinding{{
+		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
+		Line: 2, Message: "unchecked", Fingerprint: "fp-other",
+	}}
+	other.Findings = &otherFindings
+
+	resp, err = handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(caseFile), Body: other,
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.IngestCaseFileEvidence409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, sent)
+	assert.Contains(t, conflict.Title, "other content")
+}
+
+func TestIngestCaseFileEvidence_TheSameIdWithTheSameContentIsAccepted(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
+	sent := "44444444-4444-4444-4444-444444444444"
+	for range 2 {
+		resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+			Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),
+		})
+		require.NoError(t, err)
+		require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	}
+}
+
 func TestCreateCaseFile_ASecondRunOfTheSameCommitIsOpenedAlongTheFirst(t *testing.T) {
 	cfRepo := memcf.NewCaseFileRepository()
 	projRepo := memproject.NewProjectRepository()

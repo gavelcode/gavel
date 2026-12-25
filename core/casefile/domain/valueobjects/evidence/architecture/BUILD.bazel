@@ -21,11 +21,13 @@ go_test(
     name = "architecture_test",
     srcs = [
         "content_test.go",
+        "equal_test.go",
         "violation_test.go",
     ],
     deps = [
         ":architecture",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/license",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

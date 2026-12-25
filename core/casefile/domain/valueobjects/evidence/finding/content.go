@@ -2,6 +2,7 @@ package finding
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -59,4 +60,12 @@ func (fc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged = append(merged, fc.findings...)
 	merged = append(merged, otherFindings.findings...)
 	return NewContent(fc.subtype, merged)
+}
+
+func (fc Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return fc.subtype == same.subtype && slices.Equal(fc.findings, same.findings)
 }

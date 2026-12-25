@@ -93,3 +93,12 @@ func (cc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	return NewContent(cc.totalLines+otherCoverage.totalLines, cc.coveredLines+otherCoverage.coveredLines, merged,
 		Untested(cc.untested...), Untested(otherCoverage.untested...))
 }
+
+func (cc Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return cc.totalLines == same.totalLines && cc.coveredLines == same.coveredLines &&
+		slices.Equal(cc.byLanguage, same.byLanguage) && slices.Equal(cc.untested, same.untested)
+}

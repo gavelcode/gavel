@@ -203,7 +203,7 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: The case file is already judged, was changed by another request, or the evidence id belongs to another case file.
+          description: The case file is already judged, was changed by another request, the evidence id belongs to another case file, or the evidence id was already received with other subtype, source or content.
           content:
             application/json:
               schema:
@@ -653,8 +653,11 @@ components:
           type: string
           description: |
             Optional client-supplied evidence identifier. When omitted the
-            server mints one. Useful when the client wants to retry the
-            upload idempotently.
+            server mints one. Sending an id the case file already holds
+            with the same subtype, source and content is accepted and
+            changes nothing, so an upload can be retried. The moment in
+            `collected_at` does not count. The same id with other subtype,
+            source or content answers 409 and stores nothing.
         subtype:
           type: string
           enum: [code_quality, coverage, new_code_coverage, license, architecture, tool_execution, source]

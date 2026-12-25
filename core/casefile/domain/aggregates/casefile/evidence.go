@@ -55,3 +55,7 @@ func (e Evidence) Source() evidence.Source   { return e.source }
 func (e Evidence) Content() evidence.Content { return e.content }
 func (e Evidence) CollectedAt() time.Time    { return e.collectedAt }
 func (e Evidence) Type() evidence.Type       { return e.subtype.Type() }
+
+func (e Evidence) SaysTheSameAs(other Evidence) bool {
+	return e.subtype == other.subtype && e.source == other.source && e.content.Equal(other.content)
+}

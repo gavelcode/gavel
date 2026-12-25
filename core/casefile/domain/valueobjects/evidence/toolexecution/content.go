@@ -2,6 +2,7 @@ package toolexecution
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -42,4 +43,12 @@ func (c Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged = append(merged, c.failures...)
 	merged = append(merged, otherContent.failures...)
 	return NewContent(merged)
+}
+
+func (c Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return slices.Equal(c.failures, same.failures)
 }

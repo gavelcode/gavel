@@ -2,6 +2,7 @@ package license
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -42,4 +43,12 @@ func (lc Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged = append(merged, lc.dependencies...)
 	merged = append(merged, otherLicenses.dependencies...)
 	return NewContent(merged)
+}
+
+func (lc Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return slices.Equal(lc.dependencies, same.dependencies)
 }

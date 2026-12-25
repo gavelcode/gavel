@@ -2,6 +2,7 @@ package architecture
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -63,4 +64,12 @@ func (ac Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged = append(merged, ac.violations...)
 	merged = append(merged, otherArchitecture.violations...)
 	return NewContent(merged)
+}
+
+func (ac Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return slices.Equal(ac.violations, same.violations)
 }

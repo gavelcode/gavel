@@ -140,6 +140,11 @@
   judgment of the run, or its replacement by a later run, could answer a
   verdict without its rulings, or the opposite. The case file, its lists and
   its detail now read in one snapshot.
+- **Fixed: the same evidence id with other content is a conflict.** Sending an
+  id the case file already holds with another subtype, source or content
+  answered 201 and kept the first, while the per-file coverage of the second
+  was saved. It now answers 409 and stores nothing; the same evidence again,
+  whatever its `collected_at`, is still accepted without effect.
 - **Fixed: the same finding, or the same violation, counts once.** An evidence
   that repeated a finding made a rule with a maximum count it twice, while two
   evidences with it counted it once. Findings with one fingerprint, and

@@ -21,6 +21,7 @@ go_test(
     name = "finding_test",
     srcs = [
         "content_test.go",
+        "equal_test.go",
         "finding_test.go",
         "fingerprint_id_test.go",
         "severity_test.go",
@@ -28,6 +29,7 @@ go_test(
     deps = [
         ":finding",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

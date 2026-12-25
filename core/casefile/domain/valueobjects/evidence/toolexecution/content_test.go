@@ -19,8 +19,9 @@ func validFailure(t *testing.T, tool, reason string) toolexecution.Failure {
 
 type foreignContent struct{}
 
-func (foreignContent) Type() evidence.Type       { return evidence.TypeAnalysis }
-func (foreignContent) Subtype() evidence.Subtype { return evidence.SubtypeToolExecution }
+func (foreignContent) Type() evidence.Type         { return evidence.TypeAnalysis }
+func (foreignContent) Subtype() evidence.Subtype   { return evidence.SubtypeToolExecution }
+func (foreignContent) Equal(evidence.Content) bool { return false }
 func (foreignContent) Merge(evidence.Content) (evidence.Content, error) {
 	return nil, nil
 }

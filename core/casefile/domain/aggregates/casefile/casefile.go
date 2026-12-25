@@ -146,6 +146,9 @@ func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 	}
 	for _, held := range cf.evidences {
 		if held.ID().Equal(received.ID()) {
+			if !held.SaysTheSameAs(received) {
+				return fmt.Errorf("%w: %s", ErrEvidenceDiffers, received.ID())
+			}
 			return nil
 		}
 	}

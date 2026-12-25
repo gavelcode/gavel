@@ -142,6 +142,10 @@
 
 ### Server
 
+- **Fixed: text that cannot be stored answers `400`, not `500`.** A body, a
+  path or a filter with a NUL character or bytes that are not UTF-8 is a
+  mistake of the request; the answer says so and the server logs it as a
+  refused request.
 - **Fixed: the baseline knows the kind of each finding.** A run that submitted
   only one kind of findings (`code_quality`, `sast`, …) replaced the whole
   baseline, so the other kinds came back as new in the next run, and

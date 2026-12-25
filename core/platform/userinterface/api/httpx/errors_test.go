@@ -20,6 +20,8 @@ import (
 
 var leakedQuery = "pq: relation \"secret_table\" does not exist"
 
+func neverRefused(error) bool { return false }
+
 func newLogger() (*slog.Logger, *bytes.Buffer) {
 	var out bytes.Buffer
 	return slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})), &out
@@ -75,7 +77,7 @@ func TestResponseErrorHandlerAnswersTheKindOfTheError(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
 
-	httpx.ResponseErrorHandler(logger)(rec, req, failure.New("nothing here", failure.NotFound))
+	httpx.ResponseErrorHandler(logger, neverRefused)(rec, req, failure.New("nothing here", failure.NotFound))
 
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
@@ -92,7 +94,7 @@ func TestResponseErrorHandlerLogsTheWholeErrorOfAKnownKind(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
 
-	httpx.ResponseErrorHandler(logger)(rec, req, fmt.Errorf("load stored project row 42: %w", failure.New("invalid project", failure.Validation)))
+	httpx.ResponseErrorHandler(logger, neverRefused)(rec, req, fmt.Errorf("load stored project row 42: %w", failure.New("invalid project", failure.Validation)))
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "row 42")
@@ -104,7 +106,7 @@ func TestResponseErrorHandlerHidesUnexpectedErrorsBehindAReference(t *testing.T)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/things", nil)
 
-	httpx.ResponseErrorHandler(logger)(rec, req, errors.New(leakedQuery))
+	httpx.ResponseErrorHandler(logger, neverRefused)(rec, req, errors.New(leakedQuery))
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "secret_table")
@@ -120,7 +122,7 @@ func TestResponseErrorHandlerHidesUnexpectedErrorsBehindAReference(t *testing.T)
 
 func TestResponseErrorHandlerGivesEachFailureItsOwnReference(t *testing.T) {
 	logger, _ := newLogger()
-	handler := httpx.ResponseErrorHandler(logger)
+	handler := httpx.ResponseErrorHandler(logger, neverRefused)
 	references := map[string]bool{}
 	for range 5 {
 		rec := httptest.NewRecorder()
@@ -138,14 +140,40 @@ func TestResponseErrorHandlerDoesNotLogACancelledRequestAsAnError(t *testing.T) 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/x", nil)
 
-	httpx.ResponseErrorHandler(logger)(rec, req, fmt.Errorf("load: %w", context.Canceled))
+	httpx.ResponseErrorHandler(logger, neverRefused)(rec, req, fmt.Errorf("load: %w", context.Canceled))
 
 	assert.NotContains(t, logs.String(), "level=ERROR")
 	assert.NotContains(t, rec.Body.String(), "load")
 }
 
+func TestResponseErrorHandlerAnswers400WhenTheStoreRefusedTheText(t *testing.T) {
+	logger, logs := newLogger()
+	refused := errors.New("SQLSTATE 22021 in table secret_table")
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/x", nil)
+
+	httpx.ResponseErrorHandler(logger, func(err error) bool { return errors.Is(err, refused) })(rec, req, fmt.Errorf("save: %w", refused))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	detail, _ := decodeProblem(t, rec)["detail"].(string)
+	assert.Contains(t, detail, "UTF-8")
+	assert.Contains(t, detail, "NUL")
+	assert.NotContains(t, rec.Body.String(), "secret_table")
+	assert.Contains(t, logs.String(), "level=WARN")
+	assert.Contains(t, logs.String(), "request refused")
+	assert.Contains(t, logs.String(), "status=400")
+	assert.Contains(t, logs.String(), "secret_table")
+	assert.NotContains(t, logs.String(), "internal error")
+}
+
+func TestResponseErrorHandlerRequiresTheQuestionAboutUnstorableText(t *testing.T) {
+	logger, _ := newLogger()
+
+	assert.Panics(t, func() { httpx.ResponseErrorHandler(logger, nil) })
+}
+
 func TestResponseErrorHandlerRequiresALogger(t *testing.T) {
-	assert.Panics(t, func() { httpx.ResponseErrorHandler(nil) })
+	assert.Panics(t, func() { httpx.ResponseErrorHandler(nil, neverRefused) })
 }
 
 func TestRecovererAnswersAPanicLikeAnyOtherInternalError(t *testing.T) {

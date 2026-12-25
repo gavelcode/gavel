@@ -1,0 +1,195 @@
+package v1integration_test
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
+	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
+	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
+	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
+	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
+	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
+	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
+	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
+	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
+	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
+	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
+	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
+	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
+	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
+	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
+	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
+	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	projectgetfollowedbranches "github.com/usegavel/gavel/core/project/application/getfollowedbranches"
+	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
+	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	projectlist "github.com/usegavel/gavel/core/project/application/list"
+	"github.com/usegavel/gavel/core/project/application/searchprojects"
+	"github.com/usegavel/gavel/core/project/application/updatelanguages"
+	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
+	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
+	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
+	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
+)
+
+type storedServer struct {
+	mux    http.Handler
+	cookie *http.Cookie
+}
+
+func serverOverPostgres(t *testing.T) storedServer {
+	t.Helper()
+	ctx := context.Background()
+	dbConn := testkit.TestDB(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	now := func() time.Time { return time.Now().UTC() }
+
+	tenants, users, sessions, tokens := pgiam.NewTenantRepo(dbConn), pgiam.NewUserRepo(dbConn), pgiam.NewSessionRepo(dbConn), pgiam.NewAPITokenRepo(dbConn)
+	login, err := iamlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, "unstorable", "127.0.0.1", now(), time.Hour)
+	require.NoError(t, err)
+	session, err := iamlogin.NewHandler(tenants, users, sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	require.NoError(t, err)
+	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
+	middleware := auth.NewMiddleware(iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens)), cookie, now)
+
+	projects := projectpostgres.NewRepository(dbConn)
+	caseFiles := casefilepostgres.NewRepository(dbConn)
+	projectQuery := projectpostgres.NewProjectFinder(dbConn)
+	caseFileQuery := casefilepostgres.NewCaseFileFinder(dbConn)
+	findingQuery := casefilepostgres.NewFindingFinder(dbConn)
+	analyses := projectcasefileanalyses.New(latestanalyses.NewHandler(casefilepostgres.NewLatestAnalysisFinder(dbConn)))
+	baselines := casefilepostgres.NewBaselineRepository(dbConn)
+	policies := projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+	projectIDs := projectgetid.NewHandler(projectQuery)
+	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
+	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
+	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
+
+	server := &apiv1.Server{
+		CaseFileHandler: casefilev1.New(casefilev1.Deps{
+			ListCaseFiles:    casefilelist.NewHandler(caseFileQuery, spaceProjects),
+			GetCaseFile:      casefileget.NewHandler(caseFileQuery),
+			ListFindings:     findinglist.NewHandler(findingQuery, spaceProjects, projectkeys.New(projectgetkeys.NewHandler(projectQuery)), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery))),
+			FindingsHistory:  findingshistory.NewHandler(casefilepostgres.NewFindingsHistoryFinder(dbConn), spaceProjects, followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery)), now),
+			GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(baselines)),
+			CreateCaseFile:   createcasefile.NewHandler(caseFiles, policies),
+			IngestEvidence:   ingestevidence.NewHandler(caseFiles, casefilepostgres.NewFileCoverageStore(dbConn)),
+			FinalizeCaseFile: finalize.NewHandler(caseFiles, policies, baselines, recordBaseline),
+			Logger:           logger,
+			ProjectIDs:       casefileprojectids.New(projectIDs),
+			Now:              now,
+		}),
+		ProjectHandler: projectv1.New(projectv1.Deps{
+			ListProjects:           projectlist.NewHandler(projectQuery, analyses),
+			CreateProject:          projectcreate.NewHandler(projects),
+			GetProject:             projectgetbykey.NewHandler(projectQuery, analyses),
+			GetProjectID:           projectIDs,
+			UpdateProjectLanguages: updatelanguages.NewHandler(projects),
+		}),
+		SearchHandler: searchv1.New(searchv1.Deps{Search: searchquery.NewHandler(
+			search.NewProjectSource(searchprojects.NewHandler(projectpostgres.NewProjectSearchFinder(dbConn))),
+			search.NewCaseFileSource(searchcasefiles.NewHandler(casefilepostgres.NewCaseFileSearchFinder(dbConn))),
+			search.NewFindingSource(searchfindings.NewHandler(casefilepostgres.NewFindingSearchFinder(dbConn))),
+		)}),
+	}
+	return storedServer{mux: apiv1.NewMux(server, middleware, logger), cookie: &http.Cookie{Name: "gavel_session", Value: session.SessionToken}}
+}
+
+func (s storedServer) send(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(context.Background(), method, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(s.cookie)
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestTextThatCannotBeStoredIsARefusedRequestNotAnInternalError(t *testing.T) {
+	server := serverOverPostgres(t)
+	created := server.send(t, http.MethodPost, "/projects", `{"key":"p","name":"P","target_pattern":"//..."}`)
+	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+
+	requests := []struct {
+		name   string
+		method string
+		target string
+		body   string
+	}{
+		{"a project name with NUL", http.MethodPost, "/projects", `{"key":"q","name":"a\u0000b","target_pattern":"//..."}`},
+		{"a project target pattern with NUL", http.MethodPost, "/projects", `{"key":"q","name":"Q","target_pattern":"//a\u0000b"}`},
+		{"a language with NUL", http.MethodPut, "/projects/p/languages", `{"languages":["go\u0000"]}`},
+		{"a project key with NUL", http.MethodGet, "/projects/p%00", ""},
+		{"a search with NUL", http.MethodGet, "/search?q=a%00b", ""},
+		{"a finding tool filter with NUL", http.MethodGet, "/findings?tool=a%00b", ""},
+		{"a finding file filter that is not UTF-8", http.MethodGet, "/findings?file_path=a%ffb", ""},
+	}
+	for _, request := range requests {
+		t.Run(request.name, func(t *testing.T) {
+			rec := server.send(t, request.method, request.target, request.body)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.NotContains(t, rec.Body.String(), "internal error")
+		})
+	}
+}
+
+func TestEvidenceWithTextThatCannotBeStoredIsARefusedRequest(t *testing.T) {
+	server := serverOverPostgres(t)
+	project := server.send(t, http.MethodPost, "/projects", `{"key":"p","name":"P","target_pattern":"//..."}`)
+	require.Equal(t, http.StatusCreated, project.Code, project.Body.String())
+	var projectBody struct {
+		ProjectID string `json:"project_id"`
+	}
+	require.NoError(t, json.Unmarshal(project.Body.Bytes(), &projectBody))
+	caseFile := server.send(t, http.MethodPost, "/casefiles", `{"project_id":"`+projectBody.ProjectID+`","commit_sha":"abc123","branch":"main"}`)
+	require.Equal(t, http.StatusCreated, caseFile.Code, caseFile.Body.String())
+	var caseFileBody struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	require.NoError(t, json.Unmarshal(caseFile.Body.Bytes(), &caseFileBody))
+
+	evidence := func(message string) string {
+		return `{"subtype":"code_quality","source":"golangci-lint","collected_at":"2026-06-06T09:00:00Z","findings":[` +
+			`{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"main.go","line":1,"message":"` + message + `","fingerprint":"f1"}]}`
+	}
+
+	refused := server.send(t, http.MethodPost, "/casefiles/"+caseFileBody.CaseFileID+"/evidence", evidence(`a\u0000b`))
+	assert.Equal(t, http.StatusBadRequest, refused.Code, refused.Body.String())
+	assert.NotContains(t, refused.Body.String(), "internal error")
+
+	accepted := server.send(t, http.MethodPost, "/casefiles/"+caseFileBody.CaseFileID+"/evidence", evidence("fine"))
+	assert.Equal(t, http.StatusCreated, accepted.Code, accepted.Body.String())
+}

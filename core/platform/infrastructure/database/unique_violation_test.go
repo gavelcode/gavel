@@ -35,3 +35,23 @@ func TestIsUniqueViolation(t *testing.T) {
 		})
 	}
 }
+
+func TestIsUnstorableText(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"invalid byte sequence", &pgconn.PgError{Code: "22021"}, true},
+		{"nul inside jsonb", &pgconn.PgError{Code: "22P05"}, true},
+		{"wrapped", fmt.Errorf("save: %w", &pgconn.PgError{Code: "22021"}), true},
+		{"other sqlstate", &pgconn.PgError{Code: "23505"}, false},
+		{"not a postgres error", errors.New("boom"), false},
+		{"nil", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, database.IsUnstorableText(tt.err))
+		})
+	}
+}

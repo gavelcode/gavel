@@ -20,3 +20,11 @@ func IsUniqueViolation(err error, constraint string) bool {
 	}
 	return strings.Contains(pgErr.ConstraintName, constraint)
 }
+
+func IsUnstorableText(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return pgErr.Code == "22021" || pgErr.Code == "22P05"
+}

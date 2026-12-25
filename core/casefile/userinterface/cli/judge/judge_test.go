@@ -1806,7 +1806,7 @@ func (s *judgingServer) UploadSource(context.Context, string, string, []sendtose
 	return nil
 }
 
-func (s *judgingServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+func (s *judgingServer) FetchBaseline(context.Context, string) (*preparebaseline.RemoteBaseline, error) {
 	if s.baseline != nil {
 		return nil, s.baseline
 	}

@@ -75,7 +75,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 	}
 
 	if h.fetcher != nil {
-		remote, err := h.fetcher.FetchBaseline(ctx, input.Key, input.DefaultBranch)
+		remote, err := h.fetcher.FetchBaseline(ctx, input.Key)
 		switch {
 		case errors.Is(err, ErrRemoteBaselineNotFound):
 			h.log.DebugContext(ctx, "the server has no baseline for the project", "project", input.Name)

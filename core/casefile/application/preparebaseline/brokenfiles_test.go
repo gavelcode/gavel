@@ -67,7 +67,7 @@ func TestExecuteWithoutAServerStopsNamingTheBrokenFile(t *testing.T) {
 
 func TestExecuteWithAServerThatHasABaselineIgnoresTheBrokenFilesAndNeverWritesThem(t *testing.T) {
 	env := brokenBaselineOnDisk(t)
-	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"backend|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true}}}
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"backend": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true}}}
 	handler := preparebaseline.NewHandler(env.repository, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
 
 	result, err := handler.Execute(context.Background(), env.command)

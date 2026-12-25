@@ -28,7 +28,7 @@ import (
 
 type serverBaseline struct{}
 
-func (serverBaseline) FetchBaseline(_ context.Context, _, _ string) (*preparebaseline.RemoteBaseline, error) {
+func (serverBaseline) FetchBaseline(_ context.Context, _ string) (*preparebaseline.RemoteBaseline, error) {
 	return &preparebaseline.RemoteBaseline{Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-server"}}, HasPrevious: true}, nil
 }
 

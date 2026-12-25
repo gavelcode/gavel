@@ -244,8 +244,8 @@ type fakeRemoteServer struct {
 	fetched []string
 }
 
-func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	f.fetched = append(f.fetched, projectKey+"@"+branch)
+func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
+	f.fetched = append(f.fetched, projectKey)
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
 }
 
@@ -260,7 +260,7 @@ func TestPrepareBaselines_AsksTheServerForTheKeyOfTheProject(t *testing.T) {
 	result, err := prepareBaselines(context.Background(), dependencies, localTenantID, projects, false, "")
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"my-service@main"}, server.fetched)
+	assert.Equal(t, []string{"my-service"}, server.fetched)
 	require.Len(t, result.Baselines, 1)
 	assert.Equal(t, "My Service", result.Baselines[0].ProjectName)
 }
@@ -277,7 +277,7 @@ func TestPrepareBaselines_WithServer(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, result.Baselines, 1)
-	assert.Equal(t, []string{"core@main"}, server.fetched)
+	assert.Equal(t, []string{"core"}, server.fetched)
 	assert.True(t, result.Baselines[0].HasPrevious)
 	assert.Equal(t, "server", result.Baselines[0].Source)
 }
@@ -302,7 +302,7 @@ type scriptedServer struct {
 	err    error
 }
 
-func (s *scriptedServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+func (s *scriptedServer) FetchBaseline(context.Context, string) (*preparebaseline.RemoteBaseline, error) {
 	return s.remote, s.err
 }
 

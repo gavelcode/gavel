@@ -265,9 +265,8 @@ func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
 	}
 }
 
-func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	params := &gavelapi.GetProjectBaselineParams{Branch: &branch}
-	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), params)
+func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
+	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), &gavelapi.GetProjectBaselineParams{})
 	if err != nil {
 		return nil, fmt.Errorf("fetch baseline: %w", err)
 	}

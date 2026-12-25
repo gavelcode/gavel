@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -114,7 +115,7 @@ func TestBaselineRepositoryKeepsTheColumnFormat(t *testing.T) {
 		"SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, version FROM project_baselines WHERE project_id = ? AND branch = ?",
 		project.ID().UUID(), "main").Scan(&fingerprints, &archIDs, &percent, &byFile, &version))
 
-	assert.JSONEq(t, `["fp-a","fp-b"]`, fingerprints)
+	assert.JSONEq(t, `{"code_quality":["fp-a","fp-b"]}`, fingerprints)
 	assert.JSONEq(t, `["v-1"]`, archIDs)
 	assert.InDelta(t, 50, percent, 0.001)
 	assert.JSONEq(t, `[{"file_path":"pkg/a.go","covered":[1]}]`, byFile)
@@ -329,7 +330,7 @@ func TestBaselineRepositoryFindFailsOnCorruptedFingerprints(t *testing.T) {
 	project := insertTestProject(t, testDB)
 	repo := casefilepostgres.NewBaselineRepository(testDB)
 	seedBaseline(t, repo, project, "main", standing.New(casefiletest.KnownFindings([]string{"fp-1"}), standing.UnknownViolations(), standing.Unmeasured()))
-	corrupt(t, testDB, project, "fingerprints = '{\"bad\": true}'")
+	corrupt(t, testDB, project, "fingerprints = '[\"bad\"]'")
 
 	_, err := repo.FindByBranch(context.Background(), testTenantID, project.ID(), branchOf(t, "main"))
 
@@ -509,4 +510,46 @@ func TestBaselineRepositoryContract(t *testing.T) {
 		project := insertTestProject(t, testDB)
 		return casefiletest.BaselineSubject{Repository: casefilepostgres.NewBaselineRepository(testDB), TenantID: testTenantID, ProjectID: project.ID(), Branch: "main"}
 	})
+}
+
+func TestBaselineRepositoryKeepsFindingsBySubtype(t *testing.T) {
+	casefiletest.VerifyBaselineFindingsBySubtype(t, func(t *testing.T) casefiletest.BaselineSubject {
+		t.Helper()
+		testDB := setupDB(t)
+		project := insertTestProject(t, testDB)
+		return casefiletest.BaselineSubject{Repository: casefilepostgres.NewBaselineRepository(testDB), TenantID: testTenantID, ProjectID: project.ID(), Branch: "main"}
+	})
+}
+
+func TestBaselineRepositoryFindFailsOnAFingerprintsSubtypeThatIsNotValid(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+	seedBaseline(t, repo, project, "main", plain([]string{"fp-1"}))
+	for _, stored := range []string{`{"nonsense": ["a"]}`, `{"architecture": ["a"]}`} {
+		corrupt(t, testDB, project, "fingerprints = '"+stored+"'")
+
+		_, err := repo.FindByBranch(context.Background(), testTenantID, project.ID(), branchOf(t, "main"))
+
+		require.Error(t, err, stored)
+	}
+}
+
+func TestBaselineRepositoryStoresUnknownFindingsAsAnEmptyObjectAndFilesBySubtype(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewBaselineRepository(testDB)
+	seedBaseline(t, repo, project, "main", standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"v"}), standing.Unmeasured()))
+	seedBaseline(t, repo, project, "dev", standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: nil, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
+
+	stored := func(branch string) string {
+		var fingerprints string
+		require.NoError(t, testDB.QueryRowContext(context.Background(),
+			"SELECT fingerprints FROM project_baselines WHERE project_id = ? AND branch = ?", project.ID().UUID(), branch).Scan(&fingerprints))
+		return fingerprints
+	}
+
+	assert.JSONEq(t, `{}`, stored("main"))
+	assert.JSONEq(t, `{"code_quality":[],"sast":["s1"]}`, stored("dev"))
+	assert.False(t, loadBaseline(t, repo, project, "main").Standing().Findings().IsKnown())
 }

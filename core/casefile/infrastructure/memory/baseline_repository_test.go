@@ -150,3 +150,10 @@ func TestBaselineRepositoryContract(t *testing.T) {
 		return casefiletest.BaselineSubject{Repository: memory.NewBaselineRepository(), TenantID: testTenantID, ProjectID: baselineProject, Branch: "main"}
 	})
 }
+
+func TestBaselineRepositoryKeepsFindingsBySubtype(t *testing.T) {
+	casefiletest.VerifyBaselineFindingsBySubtype(t, func(t *testing.T) casefiletest.BaselineSubject {
+		t.Helper()
+		return casefiletest.BaselineSubject{Repository: memory.NewBaselineRepository(), TenantID: testTenantID, ProjectID: baselineProject, Branch: "main"}
+	})
+}

@@ -122,14 +122,14 @@ func standsForColumn(standsFor time.Time) any {
 }
 
 func findingsColumn(findings standing.Findings) (string, error) {
-	if !findings.IsKnown() {
-		return "null", nil
+	filed := make(map[string][]string)
+	for subtype, fingerprints := range findings.BySubtype() {
+		if fingerprints == nil {
+			fingerprints = []string{}
+		}
+		filed[subtype.String()] = fingerprints
 	}
-	fingerprints := findings.Fingerprints()
-	if fingerprints == nil {
-		fingerprints = []string{}
-	}
-	encoded, err := json.Marshal(fingerprints)
+	encoded, err := json.Marshal(filed)
 	if err != nil {
 		return "", fmt.Errorf("marshal fingerprints: %w", err)
 	}
@@ -137,14 +137,19 @@ func findingsColumn(findings standing.Findings) (string, error) {
 }
 
 func findingsFrom(column string) (standing.Findings, error) {
-	var fingerprints []string
-	if err := json.Unmarshal([]byte(column), &fingerprints); err != nil {
+	var filed map[string][]string
+	if err := json.Unmarshal([]byte(column), &filed); err != nil {
 		return standing.Findings{}, fmt.Errorf("unmarshal fingerprints: %w", err)
 	}
-	if fingerprints == nil {
-		return standing.UnknownFindings(), nil
+	bySubtype := make(map[evidence.Subtype][]string, len(filed))
+	for name, fingerprints := range filed {
+		subtype, err := evidence.NewSubtype(name)
+		if err != nil {
+			return standing.Findings{}, fmt.Errorf("read the subtype of the fingerprints of a baseline: %w", err)
+		}
+		bySubtype[subtype] = fingerprints
 	}
-	known, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+	known, err := standing.KnownFindings(bySubtype)
 	if err != nil {
 		return standing.Findings{}, fmt.Errorf("file the fingerprints of a baseline: %w", err)
 	}

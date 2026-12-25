@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
@@ -662,4 +663,27 @@ func TestTheDefaultBranchComesFromTheProjectPolicy(t *testing.T) {
 	_, err := env.find(t, repo, "develop")
 
 	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+}
+
+func TestSavingFindingsOfAnotherSubtypeThanCodeQualityIsAnErrorAndWritesNoFile(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	filed := standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.KnownViolations([]string{"v"}), standing.Unmeasured())
+
+	err := env.seed(t, repo, "main", filed)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sast")
+	assert.False(t, env.exists("findings"))
+	assert.False(t, env.exists("architecture"))
+}
+
+func TestAFindingsFileIsReadAsCodeQuality(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp2\nfp1\n")
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}, found.Standing().Findings().BySubtype())
 }

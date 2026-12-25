@@ -33,9 +33,12 @@ go_test(
     deps = [
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",
+        "//core/casefile/casefiletest",
         "//core/casefile/domain/aggregates/casefile",
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/circumstances",
+        "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",

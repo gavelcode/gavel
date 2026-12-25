@@ -440,6 +440,19 @@ func findRuling(t *testing.T, result verdict.Result, subtype evidence.Subtype) v
 	return verdict.Ruling{}
 }
 
+func TestCaseFileJudgeWithoutEvidenceIsRefused(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	qGate := mustQualityGate(t, qualitygate.NewZeroTolerance())
+
+	result, compared, err := caseF.Judge(qGate, circumstances.New(), testTime)
+
+	require.ErrorIs(t, err, casefileagg.ErrNothingToJudge)
+	assert.Equal(t, verdict.Result{}, result)
+	assert.Nil(t, compared)
+	_, judged := caseF.Verdict()
+	assert.False(t, judged)
+}
+
 func TestCaseFileJudgeTwice(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	evid := mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, nil)
@@ -590,7 +603,7 @@ func TestCaseFileJudgeEmitsEvents(t *testing.T) {
 }
 
 func TestCaseFileJudgeNoEvidenceForRuleFails(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	rule, err := qualitygate.NewRule(
 		evidence.SubtypeSAST,
@@ -812,6 +825,13 @@ func mustNewCaseFile(t *testing.T) *casefileagg.CaseFile {
 	return &caseF
 }
 
+func mustNewJudgeableCaseFile(t *testing.T) *casefileagg.CaseFile {
+	t.Helper()
+	caseF := mustNewCaseFile(t)
+	require.NoError(t, caseF.AddEvidence(mustToolExecutionEvidence(t, "bootstrap", testTime, nil), testTime))
+	return caseF
+}
+
 func mustNewAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
 	t.Helper()
 	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, casefileagg.Absolute())
@@ -950,7 +970,7 @@ func TestCaseFileJudgeUnmeasuredCoverageFailsEveryCoverageRuleWithItsReason(t *t
 	}
 	for reason, detail := range reasons {
 		t.Run(string(reason), func(t *testing.T) {
-			caseF := mustNewCaseFile(t)
+			caseF := mustNewJudgeableCaseFile(t)
 			gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
 
 			v, _, err := caseF.Judge(gate, circumstances.New().WithoutCoverage(reason), testTime)
@@ -967,7 +987,7 @@ func TestCaseFileJudgeUnmeasuredCoverageFailsEveryCoverageRuleWithItsReason(t *t
 }
 
 func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
@@ -978,7 +998,7 @@ func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *
 }
 
 func TestCaseFileJudgeOnTheEvidenceAtHandPassesARuleWithoutEvidence(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().OnTheEvidenceAtHand(), testTime)
 
@@ -995,7 +1015,7 @@ func TestCaseFileJudgeFailedTestsFailTheVerdictWithoutAnyCoverageRule(t *testing
 		"absolute mode":  circumstances.New(),
 	} {
 		t.Run(name, func(t *testing.T) {
-			caseF := mustNewCaseFile(t)
+			caseF := mustNewJudgeableCaseFile(t)
 
 			v, _, err := caseF.Judge(gate, circumstance.WithTests(casefilevo.TestsFailed), testTime)
 
@@ -1012,7 +1032,7 @@ func TestCaseFileJudgeIncompleteTestRunFailsTheVerdict(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, _, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsIncomplete), testTime)
+	v, _, err := mustNewJudgeableCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsIncomplete), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "fail", v.Outcome().String())
@@ -1025,7 +1045,7 @@ func TestCaseFileJudgePassedTestsAddAPassingTestsRuling(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, _, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsPassed), testTime)
+	v, _, err := mustNewJudgeableCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsPassed), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String())
@@ -1036,7 +1056,7 @@ func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(t, err)
 
-	v, _, err := mustNewCaseFile(t).Judge(gate, circumstances.New(), testTime)
+	v, _, err := mustNewJudgeableCaseFile(t).Judge(gate, circumstances.New(), testTime)
 
 	require.NoError(t, err)
 	for _, ruling := range v.Rulings() {
@@ -1047,7 +1067,7 @@ func TestCaseFileJudgeWithoutATestResultHasNoTestsRuling(t *testing.T) {
 func TestCaseFileJudgeFailedTestsAndUnmeasuredCoverageAreIndependentRulings(t *testing.T) {
 	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage)
 
-	v, _, err := mustNewCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsFailed).WithoutCoverage(casefilevo.CoverageTestsFailed), testTime)
+	v, _, err := mustNewJudgeableCaseFile(t).Judge(gate, circumstances.New().WithTests(casefilevo.TestsFailed).WithoutCoverage(casefilevo.CoverageTestsFailed), testTime)
 
 	require.NoError(t, err)
 	assert.False(t, rulingFor(v, evidence.SubtypeTests).Passed())
@@ -1071,7 +1091,7 @@ func branchOrZero(value string) casefilevo.Branch {
 }
 
 func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage)
 
 	verdictResult, _, err := caseF.Judge(gate, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
@@ -1085,7 +1105,7 @@ func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testin
 }
 
 func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	verdictResult, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().OnTheEvidenceAtHand().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
 
@@ -1094,7 +1114,7 @@ func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testin
 }
 
 func TestCaseFileJudgeUnmeasuredCoverageWinsOverUnmeasuredNewCode(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	gate := gateWithCoverageRules(t, evidence.SubtypeNewCodeCoverage)
 
 	verdictResult, _, err := caseF.Judge(gate, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined).WithoutCoverage(casefilevo.CoverageNoData), testTime)
@@ -1295,7 +1315,7 @@ func licenseGate(t *testing.T) qualitygate.Gate {
 }
 
 func TestCaseFileJudgeFailsALicenseRuleWithoutLicenseEvidenceWhenEvidenceIsRequired(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(licenseGate(t), circumstances.New(), testTime)
 
@@ -1316,7 +1336,7 @@ func TestCaseFileJudgeRequiredEvidenceDoesNotFailARuleThatHasIt(t *testing.T) {
 }
 
 func TestCaseFileJudgeFailsACoverageRuleWithoutCoverageEvidenceWhenEvidenceIsRequired(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New(), testTime)
 
@@ -1327,7 +1347,7 @@ func TestCaseFileJudgeFailsACoverageRuleWithoutCoverageEvidenceWhenEvidenceIsReq
 }
 
 func TestCaseFileJudgeAnUnmeasuredGapOutranksTheMissingEvidenceDetail(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests), testTime)
 
@@ -1404,7 +1424,7 @@ func evidencedSubjects() []evidencedSubject {
 func TestCaseFileJudgeFailsEveryRuleWhoseEvidenceWasNotSubmittedWhenEvidenceIsRequired(t *testing.T) {
 	for _, subject := range evidencedSubjects() {
 		t.Run(subject.name, func(t *testing.T) {
-			caseF := mustNewCaseFile(t)
+			caseF := mustNewJudgeableCaseFile(t)
 
 			v, _, err := caseF.Judge(subject.gate(t), circumstances.New(), testTime)
 
@@ -1433,7 +1453,7 @@ func TestCaseFileJudgePassesEveryRuleWhoseEvidenceIsPresentEvenWhenEmpty(t *test
 func TestCaseFileJudgeOnTheEvidenceAtHandLeavesEveryRuleWithoutEvidenceNotEvaluated(t *testing.T) {
 	for _, subject := range evidencedSubjects() {
 		t.Run(subject.name, func(t *testing.T) {
-			caseF := mustNewCaseFile(t)
+			caseF := mustNewJudgeableCaseFile(t)
 
 			v, _, err := caseF.Judge(subject.gate(t), circumstances.New().OnTheEvidenceAtHand(), testTime)
 
@@ -1579,7 +1599,7 @@ func TestCaseFileJudgeAnAbsoluteRunIgnoresTheStanding(t *testing.T) {
 }
 
 func TestCaseFileJudgeFailsTheRuleOfEvidenceThatWasNotSubmitted(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(licenseGate(t), circumstances.New(), testTime)
 
@@ -1588,7 +1608,7 @@ func TestCaseFileJudgeFailsTheRuleOfEvidenceThatWasNotSubmitted(t *testing.T) {
 }
 
 func TestCaseFileJudgeOnTheEvidenceAtHandDoesNotEvaluateTheRuleOfEvidenceThatWasNotCollected(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 
 	v, _, err := caseF.Judge(licenseGate(t), circumstances.New().OnTheEvidenceAtHand(), testTime)
 

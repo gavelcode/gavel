@@ -119,6 +119,34 @@ func TestPatchContentUnmeasuredFilesAreSortedDistinctAndImmutable(t *testing.T) 
 	assert.Equal(t, []string{"a.go", "b.go"}, content.UnmeasuredFiles())
 }
 
+func TestNewPatchContentRefusesUnmeasuredFilesThatNoUncoveredLineAccountsFor(t *testing.T) {
+	tests := []struct {
+		name      string
+		covered   int
+		coverable int
+		files     []string
+		valid     bool
+	}{
+		{"every file has an uncovered line", 1, 3, []string{"a.go", "b.go"}, true},
+		{"one uncovered line for one file", 0, 1, []string{"a.go"}, true},
+		{"all the lines are covered", 3, 3, []string{"a.go"}, false},
+		{"fewer uncovered lines than files", 2, 4, []string{"a.go", "b.go", "c.go"}, false},
+		{"no lines at all", 0, 0, []string{"a.go"}, false},
+		{"the same file twice counts once", 0, 1, []string{"a.go", "a.go"}, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := coverage.NewPatchContent(test.covered, test.coverable, coverage.NotMeasured(test.files...))
+
+			if test.valid {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, coverage.ErrInvalidPatchContent)
+		})
+	}
+}
+
 func TestPatchContentWithoutUnmeasuredFilesReportsNone(t *testing.T) {
 	content, err := coverage.NewPatchContent(1, 2)
 	require.NoError(t, err)
@@ -127,7 +155,7 @@ func TestPatchContentWithoutUnmeasuredFilesReportsNone(t *testing.T) {
 }
 
 func TestPatchContentMergeJoinsTheUnmeasuredFiles(t *testing.T) {
-	first, err := coverage.NewPatchContent(1, 2, coverage.NotMeasured("b.go", "c.go"))
+	first, err := coverage.NewPatchContent(0, 2, coverage.NotMeasured("b.go", "c.go"))
 	require.NoError(t, err)
 	second, err := coverage.NewPatchContent(0, 4, coverage.NotMeasured("a.go", "b.go"))
 	require.NoError(t, err)
@@ -139,5 +167,5 @@ func TestPatchContentMergeJoinsTheUnmeasuredFiles(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []string{"a.go", "b.go", "c.go"}, patch.UnmeasuredFiles())
 	assert.Equal(t, 6, patch.CoverableLines())
-	assert.Equal(t, 1, patch.CoveredLines())
+	assert.Equal(t, 0, patch.CoveredLines())
 }

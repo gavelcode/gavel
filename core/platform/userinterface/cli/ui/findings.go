@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -125,7 +126,7 @@ func formatFinding(finding FindingItem) string {
 	)
 }
 
-func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent, coverageDelta float64, newCount, fixedCount, existingCount int, hasPrevious bool, archNew, archFixed, archExisting int, hasArchPrevious bool) string {
+func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent float64, coverageDelta *float64, newCount, fixedCount, existingCount int, hasPrevious bool, archNew, archFixed, archExisting int, hasArchPrevious bool) string {
 	if !hasPrevious && !hasArchPrevious {
 		return ""
 	}
@@ -134,21 +135,10 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent, coverag
 	if hasPrevious {
 		fmt.Fprintf(&builder, "  %s\n", deltaLine("findings", findingsCount, findingsDelta))
 
-		if coveragePercent > 0 || coverageDelta != 0 {
-			covDir := "↑"
-			if coverageDelta < 0 {
-				covDir = "↓"
-			}
-			if coverageDelta == 0 {
-				covDir = "="
-			}
-			absCovDelta := coverageDelta
-			if absCovDelta < 0 {
-				absCovDelta = -absCovDelta
-			}
-			fmt.Fprintf(&builder, "  %s\n",
-				Dim.Render(fmt.Sprintf("coverage: %.1f%% (%s%.1f%%)", coveragePercent, covDir, absCovDelta)),
-			)
+		if coverageDelta != nil {
+			fmt.Fprintf(&builder, "  %s\n", Dim.Render(coverageLine(coveragePercent, *coverageDelta)))
+		} else if coveragePercent > 0 {
+			fmt.Fprintf(&builder, "  %s\n", Dim.Render(fmt.Sprintf("coverage: %.1f%%", coveragePercent)))
 		}
 
 		fmt.Fprintf(&builder, "  %s\n",
@@ -165,6 +155,17 @@ func DeltaSummary(findingsCount int, findingsDelta int, coveragePercent, coverag
 		)
 	}
 	return builder.String()
+}
+
+func coverageLine(percent, change float64) string {
+	direction := "↑"
+	if change < 0 {
+		direction = "↓"
+	}
+	if change == 0 {
+		direction = "="
+	}
+	return fmt.Sprintf("coverage: %.1f%% (%s%.1f%%)", percent, direction, math.Abs(change))
 }
 
 func deltaLine(label string, count, delta int) string {

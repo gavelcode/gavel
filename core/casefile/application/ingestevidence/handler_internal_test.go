@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -83,6 +86,12 @@ func TestExecuteAddEvidenceErrorAlreadyJudged(t *testing.T) {
 	require.NoError(t, err)
 	caseFile, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now)
 	require.NoError(t, err)
+
+	held, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
+	require.NoError(t, err)
+	submitted, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "pmd"), held, now)
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(submitted, now))
 
 	_, _, err = caseFile.Judge(qualitygate.Gate{}, circumstances.New(), now)
 	require.NoError(t, err)

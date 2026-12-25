@@ -170,6 +170,21 @@ func TestRunLocal_WithCoverage(t *testing.T) {
 	assert.Len(t, result.CoverageByFile, 1)
 }
 
+func TestRunLocal_ABaselineThatNeverMeasuredCoverageHasNoCoverageDelta(t *testing.T) {
+	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	casefiletest.SeedBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main", casefiletest.Standing([]string{"fp-1"}, nil))
+	collected := collectevidence.Result{Evidences: []evidencedto.Evidence{minimalEvidence()}, CovPercent: 90.0}
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "backend", "abc123", "main", time.Now(), Options{})
+
+	require.NoError(t, err)
+	assert.True(t, result.Delta.HasPrevious)
+	assert.Nil(t, result.Delta.CoverageDelta)
+}
+
 func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	deps, projectRepo, baselines := newTestDepsWithBaselines(t)
 
@@ -195,7 +210,8 @@ func TestRunLocal_CoverageDiffAgainstBaseline(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, result.Delta.HasPrevious)
-	assert.InDelta(t, 10.0, result.Delta.CoverageDelta, 0.001)
+	require.NotNil(t, result.Delta.CoverageDelta)
+	assert.InDelta(t, 10.0, *result.Delta.CoverageDelta, 0.001)
 	require.Len(t, result.PreviousCoverageByFile, 1)
 	assert.Equal(t, "pkg/a.go", result.PreviousCoverageByFile[0].FilePath)
 	assert.Equal(t, []int{1, 2}, result.PreviousCoverageByFile[0].Covered)
@@ -432,7 +448,7 @@ func TestRunLocal_UnmeasuredCoverageShowsNeitherADropToZeroNorABaselineOverwrite
 	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{})
 
 	require.NoError(t, err)
-	assert.Zero(t, result.Delta.CoverageDelta)
+	assert.Nil(t, result.Delta.CoverageDelta, "nothing was compared")
 	percent, measured := casefiletest.LoadBaseline(t, baselines, tenant.LocalTenantID, project.ID(), "main").Standing().Coverage().Percent()
 	require.True(t, measured)
 	assert.InDelta(t, 85.0, percent, 0.001)

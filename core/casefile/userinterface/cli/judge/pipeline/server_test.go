@@ -30,6 +30,8 @@ const (
 	testCaseFileID = "660e8400-e29b-41d4-a716-446655440000"
 )
 
+var analysisStart = time.Date(2026, time.June, 1, 10, 30, 0, 0, time.UTC)
+
 var errServerDown = errors.New("server down")
 
 type recordingServer struct {
@@ -40,6 +42,7 @@ type recordingServer struct {
 	defaultBranch string
 	adopted       []sendtoserver.Gate
 	opened        []bool
+	starts        []time.Time
 	ingested      []evidencedto.Evidence
 	reported      []sendtoserver.Report
 	filings       []sendtoserver.PleadingFiling
@@ -83,8 +86,9 @@ func (s *recordingServer) AdoptGate(_ context.Context, _ string, gate sendtoserv
 	return s.record("adopt")
 }
 
-func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string, fresh bool) (string, error) {
+func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string, startedAt time.Time, fresh bool) (string, error) {
 	s.mu.Lock()
+	s.starts = append(s.starts, startedAt)
 	s.opened = append(s.opened, fresh)
 	s.mu.Unlock()
 	return testCaseFileID, s.record("open")
@@ -166,7 +170,7 @@ func runServerOver(t *testing.T, server *recordingServer, collected collectevide
 	result, err := RunServer(
 		context.Background(), deps, "/workspace", collected,
 		localTenantID, project.ID().String(), "backend", "abc123", "main",
-		time.Now(), withKey(opts),
+		analysisStart, withKey(opts),
 	)
 	return result, baselines, logs, err
 }
@@ -446,6 +450,15 @@ func TestRunServer_ReportsWhatTheCollectorsCouldNotMeasure(t *testing.T) {
 			assert.Equal(t, []sendtoserver.Report{tcase.want}, server.reported)
 		})
 	}
+}
+
+func TestRunServer_TheServerLearnsWhenTheAnalysisStarted(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{analysisStart}, server.starts)
 }
 
 func TestRunServer_AnAbsoluteRunIsAFreshEvaluation(t *testing.T) {

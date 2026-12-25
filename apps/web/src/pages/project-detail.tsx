@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as projectApi from "@/entities/project/api";
 import * as casefileApi from "@/entities/casefile/api";
 import * as findingApi from "@/entities/finding/api";
+import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Severity } from "@/shared/ui/severity";
 import { TopBar } from "@/shared/ui/top-bar";
@@ -265,6 +266,7 @@ export function ProjectDetailPage() {
                       {cf.totalFindings} findings
                     </span>
                     <VerdictBadge outcome={cf.verdictOutcome} />
+                    <AbsoluteBadge absolute={cf.absolute} />
                   </div>
                 </Link>
               ))}

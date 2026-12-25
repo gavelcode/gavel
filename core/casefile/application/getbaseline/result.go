@@ -5,5 +5,6 @@ type Result struct {
 	FingerprintsBySubtype map[string][]string
 	ArchIDs               []string
 	ArchKnown             bool
+	CoveragePercent       *float64
 	HasPrevious           bool
 }

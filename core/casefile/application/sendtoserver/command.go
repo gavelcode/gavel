@@ -63,6 +63,7 @@ type Command struct {
 	projectName   string
 	commitSHA     string
 	branch        string
+	startedAt     time.Time
 	evidences     []evidencedto.Evidence
 	report        Report
 	targetPattern string
@@ -107,7 +108,7 @@ func WithPleading(pleading Pleading) CommandOption {
 	return func(c *Command) { c.pleading = &pleading }
 }
 
-func NewCommand(project, commitSHA, branch string, evidences []evidencedto.Evidence, report Report, opts ...CommandOption) (Command, error) {
+func NewCommand(project, commitSHA, branch string, startedAt time.Time, evidences []evidencedto.Evidence, report Report, opts ...CommandOption) (Command, error) {
 	if strings.TrimSpace(project) == "" {
 		return Command{}, fmt.Errorf("%w: project must not be empty", ErrInvalidCommand)
 	}
@@ -117,6 +118,9 @@ func NewCommand(project, commitSHA, branch string, evidences []evidencedto.Evide
 	if strings.TrimSpace(branch) == "" {
 		return Command{}, fmt.Errorf("%w: branch must not be empty", ErrInvalidCommand)
 	}
+	if startedAt.IsZero() {
+		return Command{}, fmt.Errorf("%w: startedAt must not be zero", ErrInvalidCommand)
+	}
 	if strings.TrimSpace(report.Tests) == "" {
 		return Command{}, fmt.Errorf("%w: tests must not be empty", ErrInvalidCommand)
 	}
@@ -124,6 +128,7 @@ func NewCommand(project, commitSHA, branch string, evidences []evidencedto.Evide
 		project:   project,
 		commitSHA: commitSHA,
 		branch:    branch,
+		startedAt: startedAt,
 		evidences: evidences,
 		report:    report,
 	}
@@ -146,6 +151,7 @@ func (c Command) ProjectName() string {
 }
 func (c Command) CommitSHA() string                 { return c.commitSHA }
 func (c Command) Branch() string                    { return c.branch }
+func (c Command) StartedAt() time.Time              { return c.startedAt }
 func (c Command) Evidences() []evidencedto.Evidence { return c.evidences }
 func (c Command) Report() Report                    { return c.report }
 func (c Command) TargetPattern() string             { return c.targetPattern }

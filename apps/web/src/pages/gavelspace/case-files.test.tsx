@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { Routes, Route } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render";
@@ -29,6 +30,28 @@ describe("CaseFilesTab (Phase 13)", () => {
     renderCaseFilesTab("/gavelspaces/alpha/case-files");
     await screen.findByText(/abc1234/);
     expect(screen.queryByText(/beta-sha/)).not.toBeInTheDocument();
+  });
+});
+
+describe("CaseFilesTab — absolute runs", () => {
+  it("marks an absolute run beside its verdict and no other", async () => {
+    server.use(
+      http.get("/api/v1/casefiles", () =>
+        HttpResponse.json({
+          items: [
+            { ...wireCaseFiles(2)[0], commit_sha: "plain000", absolute: false },
+            { ...wireCaseFiles(2)[1], commit_sha: "whole000", absolute: true },
+          ],
+          total: 2,
+        }),
+      ),
+    );
+    renderCaseFilesTab("/gavelspaces/alpha/case-files");
+
+    await screen.findByText(/whole000/);
+    expect(screen.getAllByText("absolute")).toHaveLength(1);
+    const row = screen.getByText(/whole000/).closest("tr") as HTMLElement;
+    expect(within(row).getByText("absolute")).toBeInTheDocument();
   });
 });
 

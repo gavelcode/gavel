@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -16,6 +17,8 @@ const (
 	projectID  = "550e8400-e29b-41d4-a716-446655440000"
 	caseFileID = "660e8400-e29b-41d4-a716-446655440000"
 )
+
+var startedAt = time.Date(2026, time.June, 1, 10, 30, 0, 0, time.UTC)
 
 var errServer = errors.New("server unavailable")
 
@@ -85,12 +88,12 @@ func (s *fakeServer) AdoptGate(_ context.Context, _ string, gate sendtoserver.Ga
 	return nil
 }
 
-func (s *fakeServer) OpenCaseFile(_ context.Context, id, commitSHA, branch string, fresh bool) (string, error) {
+func (s *fakeServer) OpenCaseFile(_ context.Context, id, commitSHA, branch string, startedAt time.Time, fresh bool) (string, error) {
 	if err := s.record("open"); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
-	s.opened = append(s.opened, fmt.Sprintf("%s|%s|%s|%t", id, commitSHA, branch, fresh))
+	s.opened = append(s.opened, fmt.Sprintf("%s|%s|%s|%s|%t", id, commitSHA, branch, startedAt.Format(time.RFC3339), fresh))
 	s.mu.Unlock()
 	return caseFileID, nil
 }

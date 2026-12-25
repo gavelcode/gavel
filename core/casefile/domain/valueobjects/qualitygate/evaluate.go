@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/namedlist"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
@@ -41,6 +42,10 @@ func (g Gate) evaluateRules(held dossier.Dossier, compared *comparison.Compariso
 			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "no "+rule.Subtype().String()+" evidence was submitted"))
 			continue
 		}
+		if measuredNothing(content) {
+			rulings = append(rulings, verdict.NewRuling(rule.Subtype(), false, "coverage was not measured: "+string(casefilevo.CoverageNoData)))
+			continue
+		}
 		outcome := rule.Strategy().Evaluate(content)
 		comparedPassed, comparedDetail, comparedConditions := evaluateComparison(rule, compared)
 
@@ -51,6 +56,11 @@ func (g Gate) evaluateRules(held dossier.Dossier, compared *comparison.Compariso
 	}
 
 	return rulings
+}
+
+func measuredNothing(content evidence.Content) bool {
+	held, isCoverage := content.(coverage.Content)
+	return isCoverage && !held.Measured()
 }
 
 func unmeasuredReasonFor(circumstance circumstances.Circumstances, subtype evidence.Subtype) (casefilevo.CoverageGapReason, bool) {

@@ -128,7 +128,7 @@ func TestReconstituteRefusesChangesOfAnAbsoluteRun(t *testing.T) {
 
 func judgedResult(t *testing.T) verdict.Result {
 	t.Helper()
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	result, _, err := caseF.Judge(gateOf(t), circumstances.New(), testTime)
 	require.NoError(t, err)
 	return result

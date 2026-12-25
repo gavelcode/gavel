@@ -6,7 +6,7 @@ type Delta struct {
 	ExistingCount   int
 	NewFingerprints map[string]bool
 	FindingsDelta   int
-	CoverageDelta   float64
+	CoverageDelta   *float64
 	ViolationsDelta int
 	HasPrevious     bool
 

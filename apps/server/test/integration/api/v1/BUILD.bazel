@@ -41,6 +41,7 @@ go_test(
         "//core/casefile/application/sendtoserver",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/infrastructure/baselinefinder",

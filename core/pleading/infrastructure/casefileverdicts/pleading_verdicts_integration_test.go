@@ -348,7 +348,11 @@ func TestCoverageThatWasNotMeasuredShowsItsReasonWithoutAnOperator(t *testing.T)
 	world := setup(t)
 	project := world.project(t, "alpha")
 	pleading := world.pleading(t, project, 1, "sha-1")
-	world.judgedWith(t, project, "sha-1", coverageGate(t, 80), circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests))
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
+	require.NoError(t, err)
+	clean, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "linter"), content, epoch)
+	require.NoError(t, err)
+	world.judgedWith(t, project, "sha-1", coverageGate(t, 80), circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests), clean)
 
 	detail := world.detail(t, pleading)
 

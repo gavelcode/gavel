@@ -66,6 +66,20 @@
 
 ### CLI
 
+- **Fixed: the server learns when the analysis started.** The run sends
+  `started_at`, so a slow run of an older commit no longer moves the baseline
+  back over a newer one.
+- **Fixed: a run with a server compares coverage too.** The baseline of the
+  server publishes `coverage_percent`, so `min_delta` fails in a local run as
+  it does on the server. An unknown change of coverage is no longer shown as
+  `0.0%`: the text says `coverage: 40.5%` and the JSON omits `coverage_delta`.
+- **Fixed: a run with a server never writes `.gavel/baseline/`**, not even
+  `gavel lint` of a whole project.
+- **Fixed: `gavel report` reports every project of the commit.** A verdict
+  that cannot be read fails the check and the summary names it; `--project`
+  limits the check to that project.
+- **Fixed: TypeScript in a project with other languages.** When Bazel measured
+  no TypeScript or JavaScript file, vitest runs too and its coverage is merged.
 - **Fixed: a run with a server no longer reads `.gavel/baseline/`.** It took
   the baseline of the server but kept the local violations or findings when
   the server did not know them, so a local run could accept what the server
@@ -146,6 +160,17 @@
   path or a filter with a NUL character or bytes that are not UTF-8 is a
   mistake of the request; the answer says so and the server logs it as a
   refused request.
+- **Fixed: an absolute run does not replace the normal one.** It replaces only
+  earlier absolute runs of its commit and is never the state of a project, a
+  commit or a pull request; `CaseFile` carries `absolute` and the web marks it.
+- **Fixed: a run without evidence is not approved.** Finalizing a case file
+  that holds none answers `409` and leaves it open. New-code coverage that
+  names unmeasured files without an uncovered line for each is refused.
+- **Fixed: one finding, one severity.** A fingerprint reported with two
+  severities counts once, with the worst one, in the verdict and in the lists.
+- **Fixed: coverage that was not measured is decided in the domain.** A run
+  with no coverage line fails a coverage rule as `coverage was not measured`
+  and never becomes the coverage baseline.
 - **Fixed: the baseline knows the kind of each finding.** A run that submitted
   only one kind of findings (`code_quality`, `sast`, …) replaced the whole
   baseline, so the other kinds came back as new in the next run, and

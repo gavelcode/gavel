@@ -80,6 +80,40 @@ func TestWrite_IncludesCoverageByFile(t *testing.T) {
 	assert.Equal(t, []any{float64(3), float64(4)}, file["uncovered"])
 }
 
+var fiveMore = 5.0
+
+func TestWrite_ACoverageThatWasNotComparedHasNoCoverageDelta(t *testing.T) {
+	var buf bytes.Buffer
+	results := []pipeline.Result{{Name: "backend", Verdict: "pass", CoveragePercent: 40.5, Delta: pipeline.Delta{HasPrevious: true}}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	delta := got["projects"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	assert.NotContains(t, delta, "coverage_delta")
+}
+
+func TestWrite_WithoutCoverageByFileInTheBaselineNoFileIsNewNorCompared(t *testing.T) {
+	var buf bytes.Buffer
+	results := []pipeline.Result{{
+		Name:            "backend",
+		Verdict:         "pass",
+		CoveragePercent: 50,
+		CoverageByFile:  []evidencedto.FileCoverage{{FilePath: "main.go", Covered: []int{1}, Uncovered: []int{2}}},
+		Delta:           pipeline.Delta{HasPrevious: true},
+	}}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	file := got["projects"].([]any)[0].(map[string]any)["coverage_by_file"].([]any)[0].(map[string]any)
+	assert.NotContains(t, file, "is_new")
+	assert.NotContains(t, file, "previous_percent")
+	assert.NotContains(t, file, "coverage_delta")
+}
+
 func TestWrite_IncludesPerFileCoverageDiff(t *testing.T) {
 	var buf bytes.Buffer
 	results := []pipeline.Result{
@@ -277,7 +311,7 @@ func TestWrite_IncludesDelta(t *testing.T) {
 				FixedCount:      8,
 				ExistingCount:   31,
 				FindingsDelta:   -5,
-				CoverageDelta:   5.0,
+				CoverageDelta:   &fiveMore,
 				NewFingerprints: map[string]bool{"fp-new": true},
 			},
 		},

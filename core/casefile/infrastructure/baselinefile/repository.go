@@ -22,13 +22,24 @@ type Repository struct {
 	policies  *getpolicy.Handler
 	mu        sync.Mutex
 	process   *memory.BaselineRepository
+	staged    map[stagedKey]struct{}
+}
+
+type stagedKey struct {
+	tenantID  string
+	projectID string
+	branch    string
+}
+
+func stagedKeyOf(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) stagedKey {
+	return stagedKey{tenantID: tenantID.String(), projectID: projectID.String(), branch: branch.String()}
 }
 
 func NewRepository(workspace string, policies *getpolicy.Handler) *Repository {
 	if policies == nil {
 		panic("baselinefile: getpolicy handler must not be nil")
 	}
-	return &Repository{workspace: workspace, policies: policies, process: memory.NewBaselineRepository()}
+	return &Repository{workspace: workspace, policies: policies, process: memory.NewBaselineRepository(), staged: make(map[stagedKey]struct{})}
 }
 
 func (r *Repository) Stage(ctx context.Context, staged baseline.Baseline) error {
@@ -38,6 +49,7 @@ func (r *Repository) Stage(ctx context.Context, staged baseline.Baseline) error 
 	if err := r.process.Stage(ctx, staged); err != nil {
 		return fmt.Errorf("stage baseline: %w", err)
 	}
+	r.staged[stagedKeyOf(staged.TenantID(), staged.ProjectID(), staged.Branch())] = struct{}{}
 	return nil
 }
 
@@ -49,7 +61,8 @@ func (r *Repository) Save(ctx context.Context, toSave baseline.Baseline) error {
 	if err != nil {
 		return err
 	}
-	if !onDefaultBranch {
+	_, staged := r.staged[stagedKeyOf(toSave.TenantID(), toSave.ProjectID(), toSave.Branch())]
+	if !onDefaultBranch || staged {
 		if err := r.process.Save(ctx, toSave); err != nil {
 			return fmt.Errorf("save baseline: %w", err)
 		}

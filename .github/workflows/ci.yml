@@ -191,10 +191,15 @@ jobs:
                     | "\(.rule):\(.source_pkg)->\(.target_pkg)"]
                     == ["domain-imports-nothing:internal/domain/payment->internal/infrastructure/persistence"])' result.json > /dev/null \
             || fail "architecture delta not reproducible (expected 1 new violation, from domain/payment to infrastructure/persistence)"
-          jq -e '[.projects[].coverage_by_file[]? | select(.file_path | test("baseline_probe.go"))] as $probe
-            | ($probe | length == 1) and ($probe[0].is_new == true) and ($probe[0].covered_lines == 0)' result.json > /dev/null \
-            || fail "coverage delta not reproducible (expected baseline_probe.go new and fully uncovered)"
-          echo "new-vs-baseline delta reproduced: 4 new findings, 1 new arch violation, 1 new uncovered file"
+          jq -e '[.projects[].coverage_by_file[]?] as $files
+            | ([$files[] | select(.is_new == true) | .file_path] | sort)
+                == ["internal/domain/payment/baseline_probe.go",
+                    "internal/infrastructure/persistence/sqlite_customer_repo.go",
+                    "internal/infrastructure/persistence/sqlite_order_repo.go"]
+              and ([$files[] | select(.is_new != true)] | length > 0 and all(.previous_percent != null))
+              and ([$files[] | select(.file_path | test("baseline_probe.go")) | .covered_lines] == [0])' result.json > /dev/null \
+            || fail "coverage delta not reproducible (expected baseline_probe.go uncovered, and only it and the package it imports as new files)"
+          echo "new-vs-baseline delta reproduced: 4 new findings, 1 new arch violation, 3 new files in the coverage"
 
   e2e:
     runs-on: ubuntu-latest

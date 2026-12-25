@@ -335,6 +335,8 @@ type Baseline struct {
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
 
+	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
+
 	Fingerprints []string `json:"fingerprints"`
 
 	FingerprintsBySubtype *map[string][]string `json:"fingerprints_by_subtype,omitempty"`
@@ -342,6 +344,7 @@ type Baseline struct {
 }
 
 type CaseFile struct {
+	Absolute         bool               `json:"absolute"`
 	Branch           string             `json:"branch"`
 	CommitSha        string             `json:"commit_sha"`
 	CoveragePercent  *float64           `json:"coverage_percent,omitempty"`
@@ -357,6 +360,7 @@ type CaseFile struct {
 }
 
 type CaseFileDetail struct {
+	Absolute         bool               `json:"absolute"`
 	Branch           string             `json:"branch"`
 	CommitSha        string             `json:"commit_sha"`
 	CoveragePercent  *float64           `json:"coverage_percent,omitempty"`

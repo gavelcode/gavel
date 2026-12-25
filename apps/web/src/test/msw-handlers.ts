@@ -79,9 +79,9 @@ export const handlers = [
     const projectId = url.searchParams.get("project_id");
     const gavelspace = url.searchParams.get("gavelspace");
     const all = [
-      { gavelspace: "alpha", id: "cf-aaa-111", project_id: "proj-aaa-111", commit_sha: "abc1234", branch: "main", started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass", total_findings: 3, new_findings: 1, existing_findings: 2, resolved_findings: 0, coverage_percent: 82.5, created_at: "2025-03-01T10:00:00Z" },
-      { gavelspace: "alpha", id: "cf-bbb-222", project_id: "proj-aaa-111", commit_sha: "def5678", branch: "main", started_at: "2025-02-28T09:59:00Z", verdict_outcome: "fail", total_findings: 5, new_findings: 3, existing_findings: 1, resolved_findings: 1, coverage_percent: 78.3, created_at: "2025-02-28T10:00:00Z" },
-      { gavelspace: "beta", id: "cf-ccc-333", project_id: "proj-bbb-222", commit_sha: "beta-sha", branch: "main", started_at: "2025-02-27T09:59:00Z", verdict_outcome: "pass", total_findings: 0, new_findings: 0, existing_findings: 0, resolved_findings: 0, coverage_percent: 90.0, created_at: "2025-02-27T10:00:00Z" },
+      { gavelspace: "alpha", id: "cf-aaa-111", project_id: "proj-aaa-111", commit_sha: "abc1234", branch: "main", started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass", total_findings: 3, new_findings: 1, existing_findings: 2, resolved_findings: 0, coverage_percent: 82.5, absolute: false, created_at: "2025-03-01T10:00:00Z" },
+      { gavelspace: "alpha", id: "cf-bbb-222", project_id: "proj-aaa-111", commit_sha: "def5678", branch: "main", started_at: "2025-02-28T09:59:00Z", verdict_outcome: "fail", total_findings: 5, new_findings: 3, existing_findings: 1, resolved_findings: 1, coverage_percent: 78.3, absolute: false, created_at: "2025-02-28T10:00:00Z" },
+      { gavelspace: "beta", id: "cf-ccc-333", project_id: "proj-bbb-222", commit_sha: "beta-sha", branch: "main", started_at: "2025-02-27T09:59:00Z", verdict_outcome: "pass", total_findings: 0, new_findings: 0, existing_findings: 0, resolved_findings: 0, coverage_percent: 90.0, absolute: false, created_at: "2025-02-27T10:00:00Z" },
     ];
     let items = all.map(({ gavelspace: _gs, ...rest }) => rest);
     if (gavelspace) items = all.filter((i) => i.gavelspace === gavelspace).map(({ gavelspace: _gs, ...rest }) => rest);
@@ -102,6 +102,7 @@ export const handlers = [
       existing_findings: 2,
       resolved_findings: 0,
       coverage_percent: 82.5,
+      absolute: false,
       created_at: "2025-03-01T10:00:00Z",
     }),
   ),

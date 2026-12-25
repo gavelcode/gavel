@@ -23,7 +23,7 @@ func (f *FindingSearchFinder) Find(ctx context.Context, tenantID tenant.TenantID
 		SELECT CAST(f.id AS TEXT), f.rule_id, f.file_path, f.line, CAST(f.casefile_id AS TEXT)
 		FROM findings f
 		WHERE f.casefile_id IN (SELECT id FROM casefiles WHERE tenant_id = ?)
-		  AND `+firstReportOfEachFingerprint+`
+		  AND `+worstReportOfEachFingerprint+`
 		  AND (f.rule_id LIKE ? ESCAPE '\' OR f.file_path LIKE ? ESCAPE '\')
 		ORDER BY f.created_at DESC, f.id DESC
 		LIMIT ?

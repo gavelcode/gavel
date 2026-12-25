@@ -14,5 +14,6 @@ type CaseFileSummary struct {
 	ExistingFindings int
 	ResolvedFindings int
 	CoveragePercent  *float64
+	Absolute         bool
 	CreatedAt        time.Time
 }

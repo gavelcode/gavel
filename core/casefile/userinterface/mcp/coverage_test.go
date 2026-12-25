@@ -175,6 +175,19 @@ func TestFormatCoverageDiff_NoPreviousBaseline(t *testing.T) {
 	assert.Contains(t, out, "No previous baseline")
 }
 
+func TestFormatCoverageDiff_WhenNoFileCouldBeComparedItSaysSo(t *testing.T) {
+	const serverBaselineJSON = `{"projects":[{"name":"core","verdict":"pass","coverage_percent":80.0,
+		"delta":{"has_previous":true,"new_count":0,"fixed_count":0},
+		"coverage_by_file":[{"file_path":"a.go","covered_lines":2,"total_lines":2,"percent":100.0,"covered":[1,2],"uncovered":[]}]}]}`
+	var resp judgeResponse
+	require.NoError(t, json.Unmarshal([]byte(serverBaselineJSON), &resp))
+
+	out := formatCoverageDiff(resp)
+
+	assert.NotContains(t, out, "No coverage changes since baseline.")
+	assert.Contains(t, out, "no coverage by file")
+}
+
 func TestResolvePackages_Deduplicates(t *testing.T) {
 	var resp judgeResponse
 	require.NoError(t, json.Unmarshal([]byte(packagesJSON), &resp))

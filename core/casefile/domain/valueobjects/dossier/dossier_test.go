@@ -110,6 +110,16 @@ func TestFindingsAreDistinctAcrossEvidenceOfAnySubtype(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c"}, fingerprints)
 }
 
+func TestStandingHasACoverageOnlyWhenTheEvidenceMeasuredSomeLine(t *testing.T) {
+	nothing, err := ofEvidences(t, coverageEvidence(t, 0, 0)).Standing()
+	require.NoError(t, err)
+	something, err := ofEvidences(t, coverageEvidence(t, 10, 0)).Standing()
+	require.NoError(t, err)
+
+	assert.False(t, nothing.Coverage().IsMeasured())
+	assert.True(t, something.Coverage().IsMeasured())
+}
+
 func TestStandingKnowsTheFindingsOnlyWhenSomeEvidenceSubmittedThem(t *testing.T) {
 	without, err := ofEvidences(t, coverageEvidence(t, 10, 5)).Standing()
 	require.NoError(t, err)

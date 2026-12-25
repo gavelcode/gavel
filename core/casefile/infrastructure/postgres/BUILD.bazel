@@ -16,6 +16,7 @@ go_library(
         "latest_verdict_finder.go",
         "placeholders.go",
         "ruling_conditions.go",
+        "state_runs.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/postgres",
     visibility = ["//visibility:public"],
@@ -56,6 +57,7 @@ go_test(
     name = "postgres_test",
     srcs = [
         "abandoned_runs_integration_test.go",
+        "absolute_runs_integration_test.go",
         "baseline_repository_integration_test.go",
         "case_file_repository_integration_test.go",
         "commit_place_integration_test.go",
@@ -64,6 +66,7 @@ go_test(
         "error_paths_integration_test.go",
         "evidence_roundtrip_integration_test.go",
         "file_coverage_integration_test.go",
+        "finding_severity_integration_test.go",
         "findings_history_finder_integration_test.go",
         "latest_analysis_finder_integration_test.go",
         "latest_verdict_finder_integration_test.go",

@@ -224,7 +224,9 @@ paths:
         The body reports only what the server cannot see in the evidence:
         the outcome of the test run and why coverage or new-code coverage
         could not be measured. Any rule of the gate fails when no
-        evidence of its subject was submitted.
+        evidence of its subject was submitted. A case file without any
+        evidence is not judged: the answer is 409 and the run stays open,
+        so nothing is approved without looking at anything.
 
         The case file is judged once and the baseline moves with the
         verdict. Finalizing it again is safe: it does not judge again, it
@@ -261,7 +263,9 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: Case file was changed by another request while it was being judged.
+          description: >-
+            Case file was changed by another request while it was being judged,
+            or it holds no evidence to judge.
           content:
             application/json:
               schema:
@@ -424,6 +428,7 @@ components:
         - new_findings
         - existing_findings
         - resolved_findings
+        - absolute
         - created_at
       properties:
         id:
@@ -457,6 +462,12 @@ components:
           type: number
           format: double
           nullable: true
+        absolute:
+          type: boolean
+          description: >-
+            The run judged the whole project (gavel judge --absolute), not what
+            changed. It never counts as the state of the project, of a commit or
+            of a pull request, and it never replaces a normal run of its commit.
         created_at:
           type: string
           format: date-time
@@ -625,6 +636,13 @@ components:
             True when the baseline records the project's architecture
             violations (an empty `architecture_ids` then means there are
             none). False or absent when it does not know them.
+        coverage_percent:
+          type: number
+          format: double
+          nullable: true
+          description: |
+            The coverage percentage the baseline stands for. Absent or null
+            when the baseline does not know it.
         has_previous:
           type: boolean
 
@@ -643,10 +661,11 @@ components:
           type: string
           format: date-time
           description: |
-            Optional explicit start time. Defaults to the server's `Now()`
-            when omitted, which is normally what the CLI wants. A start
-            later than the moment the server opens the case file counts as
-            that moment.
+            When the client's analysis started. Omitting it means the
+            moment the server opens the case file. It orders the runs of a
+            branch: a run that started before the one the baseline already
+            stands for changes nothing. A start later than the moment the
+            server opens the case file counts as that moment.
         fresh_evaluation:
           type: boolean
           description: |

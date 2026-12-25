@@ -67,7 +67,11 @@ const clientEvidenceID = "44444444-4444-4444-4444-444444444444"
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {
-	return auth.WithPrincipal(context.Background(), &auth.Principal{TenantID: testTenant})
+	return authContextFrom(context.Background())
+}
+
+func authContextFrom(ctx context.Context) context.Context {
+	return auth.WithPrincipal(ctx, &auth.Principal{TenantID: testTenant})
 }
 
 func TestListCaseFiles_MissingProjectAndGavelspace(t *testing.T) {
@@ -814,6 +818,7 @@ func TestFinalizeCaseFile_FinalizingAgainAnswersTheSameVerdict(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	request := gen.FinalizeCaseFileRequestObject{
 		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
 	}
@@ -844,6 +849,7 @@ func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T)
 	})
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	baselines.failing = true
 
 	_, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
@@ -1059,6 +1065,19 @@ func TestGetProjectBaseline_SendsAnEmptyObjectWhenTheFindingsAreNotKnown(t *test
 	assert.Empty(t, *jsonResp.FingerprintsBySubtype)
 }
 
+func TestGetProjectBaseline_PublishesTheCoverageOfTheBaseline(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5)))
+
+	require.NotNil(t, jsonResp.CoveragePercent)
+	assert.InDelta(t, 82.5, *jsonResp.CoveragePercent, 0.001)
+}
+
+func TestGetProjectBaseline_PublishesNoCoverageWhenTheBaselineDoesNotKnowIt(t *testing.T) {
+	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, nil))
+
+	assert.Nil(t, jsonResp.CoveragePercent)
+}
+
 func TestGetProjectBaseline_ReportsTheKnownViolationsAsKnown(t *testing.T) {
 	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, []string{}))
 
@@ -1163,6 +1182,51 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	})
 }
 
+func ingestNoFindings(t *testing.T, handler *casefile.Handler, cfID string) {
+	t.Helper()
+	none := []gen.IngestFinding{}
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype: gen.CodeQuality, Source: "lint",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Findings: &none,
+		},
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+}
+
+func TestFinalizeCaseFile_ACaseFileWithoutEvidenceIsNotJudgedAndAnswers409(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.FinalizeCaseFile409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "no evidence")
+	owner, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), owner, mustCaseFileID(t, cfID))
+	require.NoError(t, err)
+	_, judged := stored.Verdict()
+	assert.False(t, judged)
+}
+
+func mustCaseFileID(t *testing.T, raw string) casefilevo.CaseFileID {
+	t.Helper()
+	id, err := casefilevo.ParseCaseFileID(raw)
+	require.NoError(t, err)
+	return id
+}
+
 func evidenceBody(evidenceID *string) *gen.IngestEvidenceRequest {
 	findings := []gen.IngestFinding{{
 		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
@@ -1178,6 +1242,7 @@ func TestIngestCaseFileEvidence_AfterTheVerdictReturns409(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	finalized, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),
 		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
@@ -1293,6 +1358,7 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 	handler := newHandlerOver(cfRepo, projRepo)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	cfRepo.failing = true
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
@@ -1311,6 +1377,7 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),

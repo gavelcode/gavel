@@ -15,6 +15,7 @@ describe("toCaseFile", () => {
       existing_findings: 2,
       resolved_findings: 0,
       coverage_percent: 82.5,
+      absolute: false,
       created_at: "2025-03-01T10:00:00Z",
     };
 
@@ -32,8 +33,20 @@ describe("toCaseFile", () => {
       existingFindings: 2,
       resolvedFindings: 0,
       coveragePercent: 82.5,
+      absolute: false,
       createdAt: "2025-03-01T10:00:00Z",
     });
+  });
+
+  it("maps an absolute run", () => {
+    const dto = {
+      id: "cf-3", project_id: "p", commit_sha: "s", branch: "b",
+      started_at: "t", verdict_outcome: "pass", total_findings: 0,
+      new_findings: 0, existing_findings: 0, resolved_findings: 0,
+      absolute: true, created_at: "t",
+    } as CaseFileDTO;
+
+    expect(toCaseFile(dto).absolute).toBe(true);
   });
 
   it("maps null coverage_percent", () => {

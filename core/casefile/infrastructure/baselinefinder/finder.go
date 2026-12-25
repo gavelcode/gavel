@@ -35,11 +35,16 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 		return getbaseline.Result{}, false, nil
 	}
 	known := reference.Standing()
+	var coveragePercent *float64
+	if percent, measured := known.Coverage().Percent(); measured {
+		coveragePercent = &percent
+	}
 	return getbaseline.Result{
 		Fingerprints:          nonNilStrings(known.Fingerprints()),
 		FingerprintsBySubtype: bySubtypeName(known.Findings()),
 		ArchIDs:               nonNilStrings(known.ViolationIDs()),
 		ArchKnown:             known.Violations().IsKnown(),
+		CoveragePercent:       coveragePercent,
 		HasPrevious:           !known.IsEmpty(),
 	}, true, nil
 }

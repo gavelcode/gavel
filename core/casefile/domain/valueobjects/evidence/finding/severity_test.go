@@ -70,3 +70,24 @@ func TestSeverityEqual(t *testing.T) {
 	assert.False(t, finding.SeverityError.Equal(finding.SeverityWarning))
 	assert.False(t, finding.SeverityWarning.Equal(finding.Severity{}))
 }
+
+func TestSeverityIsWorseThan(t *testing.T) {
+	tests := []struct {
+		name  string
+		left  finding.Severity
+		right finding.Severity
+		want  bool
+	}{
+		{"error is worse than warning", finding.SeverityError, finding.SeverityWarning, true},
+		{"error is worse than note", finding.SeverityError, finding.SeverityNote, true},
+		{"warning is worse than note", finding.SeverityWarning, finding.SeverityNote, true},
+		{"warning is not worse than error", finding.SeverityWarning, finding.SeverityError, false},
+		{"note is not worse than warning", finding.SeverityNote, finding.SeverityWarning, false},
+		{"a severity is not worse than itself", finding.SeverityError, finding.SeverityError, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, test.left.IsWorseThan(test.right))
+		})
+	}
+}

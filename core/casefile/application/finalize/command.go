@@ -18,12 +18,11 @@ type Reported struct {
 }
 
 type Command struct {
-	tenantID           tenant.TenantID
-	caseFileID         casefilevo.CaseFileID
-	circumstance       circumstances.Circumstances
-	withoutBaseline    bool
-	fileCoverage       []standing.FileCoverage
-	coverageUnmeasured bool
+	tenantID        tenant.TenantID
+	caseFileID      casefilevo.CaseFileID
+	circumstance    circumstances.Circumstances
+	withoutBaseline bool
+	fileCoverage    []standing.FileCoverage
 }
 
 type Option func(*Command)
@@ -42,10 +41,6 @@ func WithoutBaseline() Option {
 
 func WithFileCoverage(files []standing.FileCoverage) Option {
 	return func(c *Command) { c.fileCoverage = files }
-}
-
-func WithUnmeasuredCoverage() Option {
-	return func(c *Command) { c.coverageUnmeasured = true }
 }
 
 func NewCommand(rawTenantID, rawCaseFileID string, reported Reported, opts ...Option) (Command, error) {
@@ -115,12 +110,8 @@ func (c Command) recordsBaseline() bool {
 
 func (c Command) baselineOptions() []recordbaseline.Option {
 	opts := []recordbaseline.Option{recordbaseline.WithFileCoverage(c.fileCoverage)}
-	if c.coverageUnmeasured {
+	if !c.circumstance.CoverageMayBecomeTheBaseline() {
 		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
 	}
 	return opts
-}
-
-func (r Reported) CoverageUnmeasured() bool {
-	return r.CoverageGap != ""
 }

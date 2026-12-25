@@ -2,6 +2,7 @@ package sendtoserver_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,20 +14,23 @@ import (
 func TestNewCommand_RejectsInvalidInput(t *testing.T) {
 	passed := sendtoserver.Report{Tests: "passed"}
 	cases := map[string]func() (sendtoserver.Command, error){
+		"zero start": func() (sendtoserver.Command, error) {
+			return sendtoserver.NewCommand("backend", "abc", "main", time.Time{}, nil, passed)
+		},
 		"empty project": func() (sendtoserver.Command, error) {
-			return sendtoserver.NewCommand(" ", "abc", "main", nil, passed)
+			return sendtoserver.NewCommand(" ", "abc", "main", startedAt, nil, passed)
 		},
 		"empty commit": func() (sendtoserver.Command, error) {
-			return sendtoserver.NewCommand("backend", "", "main", nil, passed)
+			return sendtoserver.NewCommand("backend", "", "main", startedAt, nil, passed)
 		},
 		"empty branch": func() (sendtoserver.Command, error) {
-			return sendtoserver.NewCommand("backend", "abc", "", nil, passed)
+			return sendtoserver.NewCommand("backend", "abc", "", startedAt, nil, passed)
 		},
 		"empty tests": func() (sendtoserver.Command, error) {
-			return sendtoserver.NewCommand("backend", "abc", "main", nil, sendtoserver.Report{})
+			return sendtoserver.NewCommand("backend", "abc", "main", startedAt, nil, sendtoserver.Report{})
 		},
 		"pleading without number": func() (sendtoserver.Command, error) {
-			return sendtoserver.NewCommand("backend", "abc", "main", nil, passed, sendtoserver.WithPleading(sendtoserver.Pleading{}))
+			return sendtoserver.NewCommand("backend", "abc", "main", startedAt, nil, passed, sendtoserver.WithPleading(sendtoserver.Pleading{}))
 		},
 	}
 	for name, build := range cases {
@@ -40,7 +44,7 @@ func TestNewCommand_RejectsInvalidInput(t *testing.T) {
 
 func TestNewCommand_CopiesTheFindings(t *testing.T) {
 	findings := []evidencedto.Finding{{FilePath: "a.go"}}
-	cmd, err := sendtoserver.NewCommand("backend", "abc", "main", nil, sendtoserver.Report{Tests: "passed"}, sendtoserver.WithSourceFiles("/ws", findings))
+	cmd, err := sendtoserver.NewCommand("backend", "abc", "main", startedAt, nil, sendtoserver.Report{Tests: "passed"}, sendtoserver.WithSourceFiles("/ws", findings))
 	require.NoError(t, err)
 
 	findings[0].FilePath = "changed.go"
@@ -51,9 +55,9 @@ func TestNewCommand_CopiesTheFindings(t *testing.T) {
 
 func TestCommand_ExposesThePleadingOnlyWhenGiven(t *testing.T) {
 	report := sendtoserver.Report{Tests: "passed"}
-	plain, err := sendtoserver.NewCommand("backend", "abc", "main", nil, report)
+	plain, err := sendtoserver.NewCommand("backend", "abc", "main", startedAt, nil, report)
 	require.NoError(t, err)
-	filed, err := sendtoserver.NewCommand("backend", "abc", "main", nil, report, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 3}))
+	filed, err := sendtoserver.NewCommand("backend", "abc", "main", startedAt, nil, report, sendtoserver.WithPleading(sendtoserver.Pleading{Number: 3}))
 	require.NoError(t, err)
 
 	_, has := plain.Pleading()

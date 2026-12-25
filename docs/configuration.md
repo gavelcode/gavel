@@ -134,7 +134,7 @@ which default to `small,medium`.
   the project analyses: its `pattern` minus its `exclude` (`//payments/...`
   becomes `^//payments[/:]`, an excluded `//payments/gen/...` becomes
   `-^//payments/gen[/:]`), so the files of the project that have no test are
-  in the report and count as not covered. The one you declare wins over this
+  listed by Bazel and count as not covered. The one you declare wins over this
   one and over a `--instrumentation_filter` in a `.bazelrc`; use `exclude` to
   leave something out of the project and the coverage with it.
 
@@ -249,7 +249,10 @@ coverage — tests failed, no tests were found, or no coverage data was produced
 (`NOT EVALUATED`, see above).
 
 Every source file of the project counts, and one that no test runs counts as 0:
-its executable lines are added to the total as not covered. The failing
+its executable lines are added to the total as not covered. Bazel lists the
+instrumented files of the targets it builds, also those that no test depends
+on, so a package without tests is in the report; what it lists follows
+`instrumentation_filter`. The failing
 ruling names every file with executable lines and none covered, whether the
 report listed it without lines or with all of them at zero hits, in alphabetical
 order: `46.9% coverage (min 90.0%); not run by any test: cmd/main.go,

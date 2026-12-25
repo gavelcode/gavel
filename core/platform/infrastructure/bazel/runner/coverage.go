@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,4 +107,47 @@ func resolveTestlogsDirWith(ctx context.Context, cmd CommandRunner, workspace st
 		return "", err
 	}
 	return filepath.Join(filepath.Dir(outputPath), "testlogs"), nil
+}
+
+const (
+	printedReportPrefix = "INFO: LCOV coverage report is located at "
+	baselineReportName  = "_baseline_report.dat"
+)
+
+func printedReportDir(output string) (string, bool) {
+	var dir string
+	var found bool
+	for _, line := range strings.Split(output, "\n") {
+		if path, ok := strings.CutPrefix(strings.TrimSpace(line), printedReportPrefix); ok && strings.TrimSpace(path) != "" {
+			dir = filepath.Dir(strings.TrimSpace(path))
+			found = true
+		}
+	}
+	return dir, found
+}
+
+func withInstrumentedFiles(ctx context.Context, log *slog.Logger, merged []byte, output string) ([]byte, error) {
+	if log == nil {
+		log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	dir, printed := printedReportDir(output)
+	if !printed {
+		log.WarnContext(ctx, "bazel did not say where the LCOV coverage report is: files that no test touches are not in the coverage")
+		return merged, nil
+	}
+	path := filepath.Join(dir, baselineReportName)
+	listed, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read the report of every instrumented file %s: %w", path, err)
+	}
+	if len(listed) == 0 {
+		return merged, nil
+	}
+	var all bytes.Buffer
+	all.Write(merged)
+	all.Write(listed)
+	if listed[len(listed)-1] != '\n' {
+		all.WriteByte('\n')
+	}
+	return all.Bytes(), nil
 }

@@ -2,6 +2,8 @@ package judge
 
 import (
 	"bytes"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +64,7 @@ func judgeAgainstFakeBazel(t *testing.T, gavelYAML string, batched bool) [][]str
 	dependencies := newRunDeps(t, fakeFinder{declaration: &declaration})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
 
-	bazel := collector.NewBatchRunner(collector.NewBazelRunner())
+	bazel := collector.NewBatchRunner(collector.NewBazelRunner(slog.New(slog.NewTextHandler(io.Discard, nil))))
 	var options []collectevidence.HandlerOption
 	if batched {
 		options = append(options, collectevidence.WithBatcher(bazel))

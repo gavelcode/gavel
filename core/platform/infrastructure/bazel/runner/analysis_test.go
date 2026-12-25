@@ -114,8 +114,8 @@ func TestBuildBazelArgs_CoverageMode(t *testing.T) {
 
 	assert.Equal(t, "coverage", args[0])
 	assert.Contains(t, args, "--test_size_filters=small,medium")
+	assert.Contains(t, args, "--combined_report=lcov")
 	for _, a := range args {
-		assert.NotContains(t, a, "combined_report")
 		assert.NotContains(t, a, "instrumentation_filter")
 	}
 }
@@ -212,6 +212,7 @@ func TestBuildBazelArgs_CoverageWithoutOptionsIsTheCommandLineItAlwaysWas(t *tes
 		"--test_size_filters=small,medium",
 		"--local_resources=memory=HOST_RAM*0.67",
 		"--platform_suffix=gavel-coverage",
+		"--combined_report=lcov",
 		"--",
 		"//core/...", "-//core/gen/...",
 	}, args)
@@ -905,7 +906,7 @@ func TestCollectCoverage_AnUnreadableStreamMeansNoCoverageAndSaysWhy(t *testing.
 
 	for name, path := range map[string]string{"missing": filepath.Join(t.TempDir(), "absent.json"), "garbled": garbled} {
 		t.Run(name, func(t *testing.T) {
-			data, err := collectCoverage(t.Context(), &fakeRunner{}, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}}, path, nil)
+			data, err := collectCoverage(t.Context(), &fakeRunner{}, AnalysisConfig{Workspace: workspace, Targets: []string{"//..."}}, path, nil, "")
 
 			assert.Nil(t, data)
 			require.Error(t, err)

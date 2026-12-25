@@ -118,7 +118,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
 
-	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
+	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	vitestCoverage := collector.NewVitestCoverageCollector(logger)

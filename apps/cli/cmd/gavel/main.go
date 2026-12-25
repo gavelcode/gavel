@@ -146,7 +146,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
-	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner))
+	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner), sarifParser)
 	analyzeHandler := analyzetarget.NewHandler(targetAnalyzer)
 
 	deps := app.Deps{

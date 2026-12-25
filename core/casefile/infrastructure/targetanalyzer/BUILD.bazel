@@ -6,7 +6,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/casefile/infrastructure/sarif",
+        "//core/casefile/application/evidencedto",
+        "//core/casefile/application/parsefindings",
         "//core/platform/infrastructure/bazel/runner",
         "//core/supporting/application/analyzetarget",
     ],
@@ -17,6 +18,8 @@ go_test(
     srcs = ["analyzer_test.go"],
     deps = [
         ":targetanalyzer",
+        "//core/casefile/application/parsefindings",
+        "//core/casefile/infrastructure/sarif",
         "//core/platform/infrastructure/bazel/runner",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

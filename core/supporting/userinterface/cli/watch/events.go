@@ -26,6 +26,7 @@ type Event struct {
 	Findings     int      `json:"findings,omitempty"`
 	DurationMs   int64    `json:"duration_ms,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
+	Degraded     bool     `json:"degraded,omitempty"`
 }
 
 type Emitter struct {
@@ -76,6 +77,10 @@ func (e *Emitter) AnalysisDone(target string, findings int, duration time.Durati
 		Event: "analysis_done", Target: target,
 		Findings: findings, DurationMs: duration.Milliseconds(),
 	})
+}
+
+func (e *Emitter) ToolFailed(target, tool, reason string, degraded bool) error {
+	return e.emit(Event{Event: "tool_failed", Target: target, Tool: tool, Reason: reason, Degraded: degraded})
 }
 
 func (e *Emitter) AnalysisFailed(target, reason string) error {

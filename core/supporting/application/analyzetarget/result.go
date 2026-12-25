@@ -12,8 +12,20 @@ type Finding struct {
 	Fingerprint string
 }
 
+type ToolFailure struct {
+	Tool     string
+	Reason   string
+	Degraded bool
+}
+
+type Analysis struct {
+	Findings     []Finding
+	ToolFailures []ToolFailure
+}
+
 type Result struct {
-	Target   string
-	Findings []Finding
-	Duration time.Duration
+	Target       string
+	Findings     []Finding
+	ToolFailures []ToolFailure
+	Duration     time.Duration
 }

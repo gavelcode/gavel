@@ -13,11 +13,12 @@ import (
 
 type fakeAnalyzer struct {
 	findings []analyzetarget.Finding
+	failures []analyzetarget.ToolFailure
 	err      error
 }
 
-func (f *fakeAnalyzer) Analyze(_ context.Context, _, _ string, _ []string) ([]analyzetarget.Finding, error) {
-	return f.findings, f.err
+func (f *fakeAnalyzer) Analyze(_ context.Context, _, _ string, _ []string) (analyzetarget.Analysis, error) {
+	return analyzetarget.Analysis{Findings: f.findings, ToolFailures: f.failures}, f.err
 }
 
 func TestExecute_ReturnsFindings(t *testing.T) {
@@ -38,6 +39,18 @@ func TestExecute_ReturnsFindings(t *testing.T) {
 	assert.Len(t, result.Findings, 1)
 	assert.Equal(t, "unused", result.Findings[0].RuleID)
 	assert.True(t, result.Duration > 0)
+}
+
+func TestExecute_ReturnsTheToolsThatFailed(t *testing.T) {
+	analyzer := &fakeAnalyzer{failures: []analyzetarget.ToolFailure{{Tool: "golangci-lint", Reason: "56 compile errors prevented analysis"}}}
+	h := analyzetarget.NewHandler(analyzer)
+	cmd, err := analyzetarget.NewCommand("/ws", "//pkg:lib", []string{"go"})
+	require.NoError(t, err)
+
+	result, err := h.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, []analyzetarget.ToolFailure{{Tool: "golangci-lint", Reason: "56 compile errors prevented analysis"}}, result.ToolFailures)
 }
 
 func TestExecute_AnalyzerError(t *testing.T) {

@@ -82,3 +82,24 @@ func TestVitestCollectorLeavesAProjectWithoutVitestAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, collectevidence.CoverageResult{}, res)
 }
+
+const vitestOfASubfolder = `for a in "$@"; do
+  case "$a" in
+    --outputFile.json=*) printf '{"success":true,"numFailedTests":0,"numFailedTestSuites":0,"numTotalTests":3,"numTotalTestSuites":1}' > "${a#--outputFile.json=}";;
+    --coverage.reportsDirectory=*) d="${a#--coverage.reportsDirectory=}"; mkdir -p "$d"; printf 'SF:src/app.tsx\nDA:1,1\nend_of_record\n' > "$d/lcov.info";;
+  esac
+done
+`
+
+func TestVitestCollectorNamesTheFilesOfAProjectInASubfolderFromTheWorkspace(t *testing.T) {
+	fakeNpx(t, vitestOfASubfolder)
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "apps", "web"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "apps", "web", "package.json"), []byte(`{"devDependencies":{"vitest":"5"}}`), 0o644))
+	c := collector.NewVitestCoverageCollector(slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	res, err := c.CollectCoverage(context.Background(), workspace, []string{"//apps/web/..."}, nil, nil, collectevidence.CoverageOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "SF:apps/web/src/app.tsx\nDA:1,1\nend_of_record\n", string(res.Data))
+}

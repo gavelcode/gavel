@@ -134,3 +134,22 @@ func TestContentMergeKeepsOneOfTheViolationsThatAreEqualInEverything(t *testing.
 	require.NoError(t, err)
 	assert.Len(t, merged.(architecture.Content).Violations(), 1)
 }
+
+func TestContentAnswersEachViolationIDOnceInOrderOfAppearance(t *testing.T) {
+	first := validArchViolation(t, "layer", "a", "b")
+	other := validArchViolation(t, "layer", "c", "d")
+	sameIDInAnotherFile, err := architecture.NewViolation("layer", "a", "b", "another file imports it too")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{first, other, sameIDInAnotherFile})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"layer:a:b", "layer:c:d"}, content.DistinctIDs())
+	assert.Len(t, content.Violations(), 3)
+}
+
+func TestContentWithoutViolationsHasNoIDs(t *testing.T) {
+	content, err := architecture.NewContent(nil)
+	require.NoError(t, err)
+
+	assert.Empty(t, content.DistinctIDs())
+}

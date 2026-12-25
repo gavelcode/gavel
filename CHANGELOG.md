@@ -66,6 +66,16 @@
 
 ### CLI
 
+- **Fixed: a baseline that cannot be read stops the run.** `coverage.json`
+  that is not valid JSON or holds a coverage the gate refuses, and `findings`
+  or `architecture` left with merge conflict markers, used to be read as
+  "nothing measured" or as extra entries, and the run then overwrote them.
+  Now the run fails before it analyses, naming the file: fix it or restore
+  it from git. With a server a broken local file does not stop the run.
+- **Fixed: a violation counts once whatever the files that break it.** Two
+  files of a package that imported the same package gave two violations to
+  `max_violations` and to the counts of `gavel judge`, and one to the
+  baseline. Now all of them count one; the report still lists both files.
 - **Fixed: a package archtest could not analyse fails `tool_execution`**, for
   instance one that two layers of `.gavel/architecture.yml` claim equally. It
   used to pass with `architecture: PASS`. The ruling of a failed tool names
@@ -126,6 +136,26 @@
 
 ### Server
 
+- **Fixed: a case file is read as it was at one moment.** A read that met the
+  judgment of the run, or its replacement by a later run, could answer a
+  verdict without its rulings, or the opposite. The case file, its lists and
+  its detail now read in one snapshot.
+- **Fixed: the same evidence id with other content is a conflict.** Sending an
+  id the case file already holds with another subtype, source or content
+  answered 201 and kept the first, while the per-file coverage of the second
+  was saved. It now answers 409 and stores nothing; the same evidence again,
+  whatever its `collected_at`, is still accepted without effect.
+- **Fixed: a feature branch no longer hides the first run of the default
+  branch.** The baseline it started for the default branch stood for the
+  moment of the feature's commit, so the first run of the default branch,
+  if its commit had been seen earlier, was ignored. That baseline now stands
+  for no commit, and the first run of the default branch replaces it.
+- **Fixed: the findings of a run that was not compared are `not_compared`,
+  not `new`.** An absolute run, or a case file without a verdict, listed its
+  findings as `new` while its counters said `new_findings: 0`. The status
+  `new` or `existing` is now only for a compared run, a first run without a
+  baseline included, and the web shows `not compared`. The migration marks
+  the findings already stored.
 - **Fixed: the same finding, or the same violation, counts once.** An evidence
   that repeated a finding made a rule with a maximum count it twice, while two
   evidences with it counted it once. Findings with one fingerprint, and

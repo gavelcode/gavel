@@ -445,7 +445,7 @@ func TestCaseFileFinderGetByIDReturnsErrorOnEvidenceQueryFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestFindingFinderListReturnsErrorOnCountFailure(t *testing.T) {
+func TestFindingFinderListReturnsErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewFindingFinder(testDB)
 
@@ -453,8 +453,7 @@ func TestFindingFinderListReturnsErrorOnCountFailure(t *testing.T) {
 	cancel()
 
 	_, _, err := finder.List(ctx, testTenantID, findinglist.Filters{Followed: onMain(t, mustGenerateProjectID(t))}, 10, 0)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "count findings")
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestRepoSaveReturnsErrorOnEvidenceInsertFailure(t *testing.T) {
@@ -815,7 +814,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnScanCorruption(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestCaseFileFinderListByProjectReturnsErrorOnCountFailure(t *testing.T) {
+func TestCaseFileFinderListByProjectReturnsErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	finder := casefilepostgres.NewCaseFileFinder(testDB)
 
@@ -823,8 +822,7 @@ func TestCaseFileFinderListByProjectReturnsErrorOnCountFailure(t *testing.T) {
 	cancel()
 
 	_, _, err := finder.List(ctx, testTenantID, casefilelist.Filters{ProjectID: projectvo.ProjectID{}}, 10, 0)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "count casefiles")
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestCaseFileFinderGetByIDReturnsErrorOnCancelledContext(t *testing.T) {

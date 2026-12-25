@@ -68,6 +68,10 @@ func (f *failingFileCoverage) Save(context.Context, casefilevo.CaseFileID, []evi
 	return nil
 }
 
+func (f *failingFileCoverage) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+	return f.Save(ctx, caseFileID, entries)
+}
+
 func TestSendingTheSameIdAgainAfterItsFileCoverageFailedKeepsOneEvidence(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)

@@ -61,6 +61,8 @@ func newMinimalHandler() *casefile.Handler {
 	})
 }
 
+const clientEvidenceID = "44444444-4444-4444-4444-444444444444"
+
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {
@@ -871,7 +873,7 @@ func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
 
-	clientID := "44444444-4444-4444-4444-444444444444"
+	clientID := clientEvidenceID
 	findings := []gen.IngestFinding{
 		{Tool: "lint", RuleId: "r1", Severity: "error", FilePath: "a.go", Line: 1, Message: "msg", Fingerprint: "fp1"},
 	}
@@ -1201,6 +1203,50 @@ func TestIngestCaseFileEvidence_IdOfAnotherCaseFileReturns409(t *testing.T) {
 	conflict, ok := resp.(gen.IngestCaseFileEvidence409JSONResponse)
 	require.True(t, ok, "expected 409, got %T", resp)
 	assert.Contains(t, conflict.Title, "belongs to another case file")
+}
+
+func TestIngestCaseFileEvidence_TheSameIdWithOtherContentReturns409AndKeepsTheFirst(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
+	sent := clientEvidenceID
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	other := evidenceBody(&sent)
+	otherFindings := []gen.IngestFinding{{
+		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
+		Line: 2, Message: "unchecked", Fingerprint: "fp-other",
+	}}
+	other.Findings = &otherFindings
+
+	resp, err = handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(caseFile), Body: other,
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.IngestCaseFileEvidence409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, sent)
+	assert.Contains(t, conflict.Title, "other content")
+}
+
+func TestIngestCaseFileEvidence_TheSameIdWithTheSameContentIsAccepted(t *testing.T) {
+	handler, _, projRepo := newMutationHandler(t)
+	p := seedProject(t, projRepo)
+	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
+	sent := clientEvidenceID
+	for range 2 {
+		resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+			Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),
+		})
+		require.NoError(t, err)
+		require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+	}
 }
 
 func TestCreateCaseFile_ASecondRunOfTheSameCommitIsOpenedAlongTheFirst(t *testing.T) {

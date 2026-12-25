@@ -25,10 +25,24 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 	if filters.CaseFileID.IsZero() && len(filters.Followed) == 0 {
 		return nil, 0, nil
 	}
+	var items []findinglist.FindingView
+	var total int
+	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
+		var err error
+		items, total, err = listFindingsIn(ctx, transaction, tenantID, filters, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func listFindingsIn(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID, filters findinglist.Filters, limit, offset int) ([]findinglist.FindingView, int, error) {
 	where, args := buildFindingWhere(tenantID, filters)
 	var total int
 	countQuery := "SELECT COUNT(*) FROM findings f" + where
-	if err := q.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := transaction.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count findings: %w", err)
 	}
 
@@ -46,7 +60,7 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 		LIMIT ? OFFSET ?`
 	dataArgs := append(args, limit, offset)
 
-	rows, err := q.db.QueryContext(ctx, dataQuery, dataArgs...)
+	rows, err := transaction.QueryContext(ctx, dataQuery, dataArgs...)
 	if err != nil {
 		return nil, 0, err
 	}

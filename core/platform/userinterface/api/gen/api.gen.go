@@ -509,8 +509,9 @@ type Finding struct {
 	RuleId      string             `json:"rule_id"`
 	Severity    string             `json:"severity"`
 	Source      string             `json:"source"`
-	Status      string             `json:"status"`
-	Tool        string             `json:"tool"`
+
+	Status string `json:"status"`
+	Tool   string `json:"tool"`
 }
 
 type FindingList struct {
@@ -914,15 +915,16 @@ type CreateCaseFileParams struct {
 type ListFindingsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	Cursor      *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
-	ProjectId   *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
-	CasefileId  *openapi_types.UUID `form:"casefile_id,omitempty" json:"casefile_id,omitempty"`
-	Gavelspace  *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
-	Tool        *string             `form:"tool,omitempty" json:"tool,omitempty"`
-	Severity    *string             `form:"severity,omitempty" json:"severity,omitempty"`
-	Status      *string             `form:"status,omitempty" json:"status,omitempty"`
-	FilePath    *string             `form:"file_path,omitempty" json:"file_path,omitempty"`
-	Fingerprint *string             `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Cursor     *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	CasefileId *openapi_types.UUID `form:"casefile_id,omitempty" json:"casefile_id,omitempty"`
+	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
+	Tool       *string             `form:"tool,omitempty" json:"tool,omitempty"`
+	Severity   *string             `form:"severity,omitempty" json:"severity,omitempty"`
+
+	Status      *string `form:"status,omitempty" json:"status,omitempty"`
+	FilePath    *string `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
 
 type GetFindingsHistoryParams struct {

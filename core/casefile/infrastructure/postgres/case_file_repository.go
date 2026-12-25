@@ -39,11 +39,16 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
-	return r.inTransactionWith(ctx, nil, work)
+	return inTransactionWith(ctx, r.db, nil, work)
 }
 
-func (r *Repository) inTransactionWith(ctx context.Context, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
-	transaction, err := r.db.BeginTx(ctx, options)
+func readInOneView(ctx context.Context, db *database.DB, read func(transaction *database.Tx) error) error {
+	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	return inTransactionWith(ctx, db, oneView, read)
+}
+
+func inTransactionWith(ctx context.Context, db *database.DB, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
+	transaction, err := db.BeginTx(ctx, options)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
@@ -169,10 +174,13 @@ func findingStatusesOf(caseFile casefileagg.CaseFile) findingStatuses {
 }
 
 func (statuses findingStatuses) of(fingerprint string) string {
-	if statuses.compared && !statuses.found.IsNew(fingerprint) {
-		return "existing"
+	if !statuses.compared {
+		return "not_compared"
 	}
-	return "new"
+	if statuses.found.IsNew(fingerprint) {
+		return "new"
+	}
+	return "existing"
 }
 
 func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) error {
@@ -415,8 +423,7 @@ func (r *Repository) CommitSeenAt(ctx context.Context, tenantID tenant.TenantID,
 
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var found casefileagg.CaseFile
-	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	err := r.inTransactionWith(ctx, oneView, func(transaction *database.Tx) error {
+	err := readInOneView(ctx, r.db, func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.caseFile(ctx, tenantScope, caseFileID)
 		return err

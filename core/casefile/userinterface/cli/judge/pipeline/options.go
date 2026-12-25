@@ -21,5 +21,5 @@ type Options struct {
 }
 
 func (opts Options) ServerJudges(connected bool) bool {
-	return connected && !opts.NoBaselineUpdate && !opts.Quick
+	return connected && !opts.NoBaselineUpdate && !opts.PartOfTheProject && !opts.Quick
 }

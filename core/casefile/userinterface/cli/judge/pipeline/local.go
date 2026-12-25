@@ -57,9 +57,17 @@ func coverageDelta(current float64, previous *float64, quick bool) float64 {
 
 func newViolationsOf(collected collectevidence.Result, delta finalize.Delta, absolute bool) ([]evidencedto.Violation, int) {
 	if absolute {
-		return collected.Violations, len(collected.Violations)
+		return collected.Violations, distinctViolations(collected.Violations)
 	}
 	return evidencedto.NewViolations(collected.Violations, delta.NewViolationIDs), len(delta.NewViolationIDs)
+}
+
+func distinctViolations(violations []evidencedto.Violation) int {
+	ids := make(map[string]struct{}, len(violations))
+	for _, violation := range violations {
+		ids[violation.ID()] = struct{}{}
+	}
+	return len(ids)
 }
 
 func netChange(introduced, fixed int, compared bool) int {

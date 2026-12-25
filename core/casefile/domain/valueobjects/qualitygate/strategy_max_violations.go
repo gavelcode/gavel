@@ -26,7 +26,7 @@ func (m MaxViolations) Evaluate(content evidence.Content) Outcome {
 	if !ok {
 		return foreignEvidence(content)
 	}
-	count := len(ac.Violations())
+	count := len(ac.DistinctIDs())
 	condition := verdict.AtMost("violations", float64(count), float64(m.max), verdict.UnitCount)
 	if count > m.max {
 		return NewOutcome(false, fmt.Sprintf("%d violations (max %d)", count, m.max), condition)

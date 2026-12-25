@@ -146,12 +146,24 @@ func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 	}
 	for _, held := range cf.evidences {
 		if held.ID().Equal(received.ID()) {
+			if !held.SaysTheSameAs(received) {
+				return fmt.Errorf("%w: %s", ErrEvidenceDiffers, received.ID())
+			}
 			return nil
 		}
 	}
 	cf.evidences = append(cf.evidences, received)
 	cf.events = append(cf.events, NewEvidenceCollected(cf.id, cf.projectID, received.Subtype(), received.Source(), occurredAt))
 	return nil
+}
+
+func (cf *CaseFile) HoldsEvidence(evidenceID EvidenceID) bool {
+	for _, held := range cf.evidences {
+		if held.ID().Equal(evidenceID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstances.Circumstances, evaluatedAt time.Time) (verdict.Result, *comparison.Comparison, error) {

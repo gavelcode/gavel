@@ -95,7 +95,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		}
 		return ProjectBaseline{ProjectName: input.Name}, nil
 	}
-	return h.useLocal(ctx, tenantID, projectID, branch, input), nil
+	return h.useLocal(ctx, tenantID, projectID, branch, input)
 }
 
 func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project, remote *RemoteBaseline) ProjectBaseline {
@@ -115,7 +115,7 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 
 func (h *Handler) stageEmpty(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) error {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
-	if errors.Is(err, baseline.ErrBaselineNotFound) {
+	if lacksOwn(err) {
 		own, err = baseline.Seed(tenantID, projectID, branch, standing.Standing{})
 	}
 	if err != nil {
@@ -130,7 +130,7 @@ func (h *Handler) stageEmpty(ctx context.Context, tenantID tenant.TenantID, proj
 
 func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, published standing.Standing) (standing.Standing, error) {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
-	if errors.Is(err, baseline.ErrBaselineNotFound) {
+	if lacksOwn(err) {
 		seeded, seedErr := baseline.Seed(tenantID, projectID, branch, published)
 		if seedErr != nil {
 			return published, fmt.Errorf("seed baseline: %w", seedErr)
@@ -150,19 +150,22 @@ func (h *Handler) adopt(ctx context.Context, tenantID tenant.TenantID, projectID
 	return own.Standing(), nil
 }
 
-func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project) ProjectBaseline {
+func lacksOwn(err error) bool {
+	return errors.Is(err, baseline.ErrBaselineNotFound) || errors.Is(err, baseline.ErrBaselineUnreadable)
+}
+
+func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project) (ProjectBaseline, error) {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
+	if errors.Is(err, baseline.ErrBaselineNotFound) {
+		h.log.DebugContext(ctx, "no baseline found", "project", input.Name)
+		return ProjectBaseline{ProjectName: input.Name}, nil
+	}
 	if err != nil {
-		if errors.Is(err, baseline.ErrBaselineNotFound) {
-			h.log.DebugContext(ctx, "no baseline found", "project", input.Name)
-		} else {
-			h.log.WarnContext(ctx, "baseline unavailable", "project", input.Name, "error", err)
-		}
-		return ProjectBaseline{ProjectName: input.Name}
+		return ProjectBaseline{}, fmt.Errorf("read the baseline of project %s: %w", input.Name, err)
 	}
 	if own.Standing().IsEmpty() {
 		h.log.DebugContext(ctx, "no baseline found", "project", input.Name)
-		return ProjectBaseline{ProjectName: input.Name}
+		return ProjectBaseline{ProjectName: input.Name}, nil
 	}
 	return ProjectBaseline{
 		ProjectName:      input.Name,
@@ -170,5 +173,5 @@ func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projec
 		ArchIDs:          own.Standing().ViolationIDs(),
 		HasPrevious:      true,
 		Source:           "local",
-	}
+	}, nil
 }

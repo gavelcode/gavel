@@ -234,6 +234,20 @@ func TestExecuteSeedsTheDefaultBranchOnTheFirstRunOfAnotherBranch(t *testing.T) 
 	assert.Equal(t, []string{"fp-1"}, world.stored(t, "feature").Fingerprints())
 }
 
+func TestExecuteTheFirstRunOfTheDefaultBranchReplacesTheBaselineAFeatureStartedEvenWhenItsCommitWasSeenEarlier(t *testing.T) {
+	world := newWorld()
+	feature := world.judged(t, run{branch: "feature", startedAt: epoch.Add(time.Hour), findings: []string{"fp-feature"}})
+	main := world.judged(t, run{startedAt: epoch.Add(2 * time.Hour), seenAt: epoch, findings: []string{"fp-main"}})
+
+	_, err := world.record(t, feature)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-feature"}, world.stored(t, "main").Fingerprints())
+	_, err = world.record(t, main)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-main"}, world.stored(t, "main").Fingerprints())
+}
+
 func TestExecuteLeavesAnExistingDefaultBranchBaselineAlone(t *testing.T) {
 	world := newWorld()
 	world.seed(t, "main", measuring("fp-main"))

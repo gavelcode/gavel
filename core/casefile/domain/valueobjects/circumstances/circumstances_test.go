@@ -125,3 +125,9 @@ func TestACircumstanceIsJudgedOnAllTheEvidenceUnlessItIsOnTheEvidenceAtHand(t *t
 	assert.False(t, circumstances.New().OnlyOnTheEvidenceAtHand())
 	assert.True(t, circumstances.New().OnTheEvidenceAtHand().OnlyOnTheEvidenceAtHand())
 }
+
+func TestWhatWasSeenMayBecomeTheBaselineUnlessTheRunWasOverPartOfTheProject(t *testing.T) {
+	assert.True(t, circumstances.New().WhatWasSeenMayBecomeTheBaseline())
+	assert.True(t, circumstances.New().WithTests(casefilevo.TestsFailed).WhatWasSeenMayBecomeTheBaseline())
+	assert.False(t, circumstances.New().OverPartOfTheProject().WhatWasSeenMayBecomeTheBaseline())
+}

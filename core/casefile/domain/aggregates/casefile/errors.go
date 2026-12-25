@@ -8,4 +8,5 @@ var (
 	ErrAlreadyJudged    = failure.New("case file already judged", failure.Conflict)
 	ErrConcurrentUpdate = failure.New("case file was changed concurrently", failure.Conflict)
 	ErrEvidenceTaken    = failure.New("evidence id belongs to another case file", failure.Conflict)
+	ErrEvidenceDiffers  = failure.New("evidence id was already received with other content", failure.Conflict)
 )

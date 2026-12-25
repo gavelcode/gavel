@@ -111,3 +111,32 @@ func TestFileCoverageStore_SaveEmptySlice(t *testing.T) {
 	err := store.Save(context.Background(), casefilevo.NewCaseFileID(uuid.New()), nil)
 	require.NoError(t, err)
 }
+
+func TestFileCoverageStore_SaveMissingKeepsTheFilesThatAreStoredAndAddsTheOthers(t *testing.T) {
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	require.NoError(t, postgres.NewRepository(database).Save(context.Background(), caseFile))
+	store := postgres.NewFileCoverageStore(database)
+	ctx := context.Background()
+	require.NoError(t, store.Save(ctx, caseFile.ID(), []evidencedto.FileCoverage{{FilePath: "a.go", Covered: []int{1}, Uncovered: []int{2}}}))
+
+	require.NoError(t, store.SaveMissing(ctx, caseFile.ID(), []evidencedto.FileCoverage{
+		{FilePath: "a.go", Covered: []int{2}},
+		{FilePath: "b.go", Covered: []int{5}},
+	}))
+
+	kept, err := store.Find(ctx, testTenantID, caseFile.ID(), "a.go")
+	require.NoError(t, err)
+	assert.Equal(t, []int{1}, kept.Covered)
+	assert.Equal(t, []int{2}, kept.Uncovered)
+	added, err := store.Find(ctx, testTenantID, caseFile.ID(), "b.go")
+	require.NoError(t, err)
+	assert.Equal(t, []int{5}, added.Covered)
+}
+
+func TestFileCoverageStore_SaveMissingWithoutEntriesDoesNothing(t *testing.T) {
+	store := postgres.NewFileCoverageStore(setupDB(t))
+
+	require.NoError(t, store.SaveMissing(context.Background(), casefilevo.NewCaseFileID(uuid.New()), nil))
+}

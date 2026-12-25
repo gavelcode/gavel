@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/tracking"
@@ -407,15 +409,56 @@ func TestExecuteReportsNoBaselineForAnInvalidDefaultBranch(t *testing.T) {
 	assert.False(t, result.Baselines[0].HasPrevious)
 }
 
-func TestExecuteReportsNoBaselineWhenTheStoredOneCannotBeRead(t *testing.T) {
+func TestExecuteStopsWhenTheStoredBaselineCannotBeRead(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
-	baselines.FindErr = errors.New("db down")
+	baselines.FindErr = fmt.Errorf("coverage.json: %w", baseline.ErrBaselineUnreadable)
 	handler := preparebaseline.NewHandler(baselines)
 
-	result, err := handler.Execute(context.Background(), command(t, "core"))
-	require.NoError(t, err)
+	_, err := handler.Execute(context.Background(), command(t, "core"))
 
+	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
+	assert.Contains(t, err.Error(), "core")
+}
+
+func TestExecuteStopsWhenTheStoredBaselineFailsToLoadForAnyOtherReason(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	cause := errors.New("db down")
+	baselines.FindErr = cause
+	handler := preparebaseline.NewHandler(baselines)
+
+	_, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.ErrorIs(t, err, cause)
+}
+
+func TestExecuteWithAServerSeedsFromWhatWasPublishedWhenTheLocalBaselineIsUnreadable(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	baselines.FindErr = fmt.Errorf("findings: %w", baseline.ErrBaselineUnreadable)
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"core|main": {Fingerprints: []string{"fp-server"}, HasPrevious: true}}}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline())
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "server", result.Baselines[0].Source)
+	assert.Equal(t, 1, result.Baselines[0].FingerprintCount)
+	baselines.FindErr = nil
+	staged := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.Equal(t, []string{"fp-server"}, staged.Standing().Fingerprints())
+}
+
+func TestExecuteWithAServerThatHasNoBaselineStagesAnEmptyOneWhenTheLocalBaselineIsUnreadable(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	baselines.FindErr = fmt.Errorf("findings: %w", baseline.ErrBaselineUnreadable)
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(&fakeFetcher{}), preparebaseline.WithOnlyTheServerBaseline())
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
 	assert.False(t, result.Baselines[0].HasPrevious)
+	baselines.FindErr = nil
+	staged := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	assert.True(t, staged.Standing().IsEmpty())
 }
 
 func TestNewHandlerPanicsOnNilRepository(t *testing.T) {

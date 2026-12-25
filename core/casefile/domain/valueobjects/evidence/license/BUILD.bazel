@@ -17,9 +17,13 @@ go_library(
 
 go_test(
     name = "license_test",
-    srcs = ["dependency_test.go"],
+    srcs = [
+        "dependency_test.go",
+        "equal_test.go",
+    ],
     deps = [
         ":license",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -312,24 +312,20 @@ func TestBaselineFileContract(t *testing.T) {
 	})
 }
 
-func TestAnUnreadableCoverageIsReadAsUnmeasured(t *testing.T) {
+func TestAPlainCoverageFileThatDoesNotParseIsNotRead(t *testing.T) {
 	tests := []struct {
-		name  string
-		files map[string]string
+		name    string
+		content string
 	}{
-		{name: "non numeric", files: map[string]string{"coverage": "abc\n"}},
-		{name: "out of range", files: map[string]string{"coverage": "250\n"}},
-		{name: "not a number", files: map[string]string{"coverage": "NaN\n"}},
-		{name: "corrupted json", files: map[string]string{"coverage.json": "{invalid json"}},
-		{name: "out of range json", files: map[string]string{"coverage.json": `{"percent":-3,"counts_untested_files":true,"by_file":[]}`}},
+		{name: "non numeric", content: "abc\n"},
+		{name: "out of range", content: "250\n"},
+		{name: "not a number", content: "NaN\n"},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			env := newFixture(t)
 			env.write(t, "findings", "fp1\n")
-			for name, content := range testCase.files {
-				env.write(t, name, content)
-			}
+			env.write(t, "coverage", testCase.content)
 
 			found, err := env.find(t, env.repository(), "main")
 
@@ -340,26 +336,92 @@ func TestAnUnreadableCoverageIsReadAsUnmeasured(t *testing.T) {
 	}
 }
 
-func TestAnUnreadableCoverageAloneMeansNotFound(t *testing.T) {
+func TestAnUnreadableBaselineFileStopsTheRead(t *testing.T) {
+	tests := []struct {
+		name string
+		file string
+		body string
+	}{
+		{name: "corrupted json", file: "coverage.json", body: "{invalid json"},
+		{name: "out of range percent", file: "coverage.json", body: `{"percent":-3,"counts_untested_files":true,"by_file":[]}`},
+		{name: "blank file path", file: "coverage.json", body: `{"percent":80,"counts_untested_files":true,"by_file":[{"file_path":"","covered":[1]}]}`},
+		{name: "truncated json without the mark", file: "coverage.json", body: `{"percent":`},
+		{name: "marker opening in findings", file: "findings", body: "<<<<<<< HEAD\nfp1\n=======\nfp2\n>>>>>>> branch\n"},
+		{name: "marker base in findings", file: "findings", body: "fp1\n||||||| base\n"},
+		{name: "marker separator in architecture", file: "architecture", body: "rule:a:b\n=======\nrule:c:d\n"},
+		{name: "marker closing in architecture", file: "architecture", body: "rule:a:b\n>>>>>>> branch\n"},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			env := newFixture(t)
+			env.write(t, "findings", "fp1\n")
+			env.write(t, testCase.file, testCase.body)
+
+			_, err := env.find(t, env.repository(), "main")
+
+			require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
+			assert.Contains(t, err.Error(), ".gavel/baseline/backend/"+testCase.file)
+			assert.Contains(t, err.Error(), "restore it from git")
+		})
+	}
+}
+
+func TestAnUnreadableCoverageAloneStopsTheRead(t *testing.T) {
 	env := newFixture(t)
 	env.write(t, "coverage.json", "{invalid json")
 
 	_, err := env.find(t, env.repository(), "main")
 
-	require.ErrorIs(t, err, baseline.ErrBaselineNotFound)
+	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
 }
 
-func TestFileCoverageWithABlankPathIsSkipped(t *testing.T) {
+func TestACoverageFileThatCannotBeReadStopsTheRead(t *testing.T) {
 	env := newFixture(t)
-	env.write(t, "coverage.json", `{"percent":80.0,"counts_untested_files":true,"by_file":[{"file_path":"","covered":[1],"uncovered":[2]}]}`)
+	env.write(t, "findings", "fp1\n")
+	require.NoError(t, os.Mkdir(filepath.Join(env.dir(), "coverage.json"), 0o755))
+
+	_, err := env.find(t, env.repository(), "main")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
+}
+
+func TestWithoutTheMarkTheRestOfTheCoverageIsNotValidated(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "coverage.json", `{"percent":-3,"by_file":[{"file_path":"","covered":[0]}]}`)
 
 	found, err := env.find(t, env.repository(), "main")
 
 	require.NoError(t, err)
-	percent, ok := found.Standing().Coverage().Percent()
-	assert.True(t, ok)
-	assert.InDelta(t, 80, percent, 0.001)
-	assert.Empty(t, found.Standing().Coverage().Files())
+	assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
+	assert.False(t, found.Standing().Coverage().IsMeasured())
+}
+
+func TestAMarkerSymbolInsideALineIsNotAMarker(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "a=======b\n<<<<<<<x\n")
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"<<<<<<<x", "a=======b"}, found.Standing().Fingerprints())
+}
+
+func TestStagingOverAnUnreadableFileDoesNotReadIt(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "<<<<<<< HEAD\nfp1\n")
+	env.write(t, "coverage.json", "{invalid json")
+	repo := env.repository()
+	staged, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+
+	require.NoError(t, env.stage(t, repo, staged))
+
+	found, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
+	assert.Equal(t, "<<<<<<< HEAD\nfp1\n", env.read(t, "findings"))
+	assert.Equal(t, "{invalid json", env.read(t, "coverage.json"))
 }
 
 func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {

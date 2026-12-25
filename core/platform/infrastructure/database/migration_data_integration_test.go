@@ -27,9 +27,10 @@ import (
 var migrationFiles embed.FS
 
 const (
-	baselineMigrationDatabase   = "test_baseline_migration"
-	coverageMigrationDatabase   = "test_coverage_migration"
-	commitSeenMigrationDatabase = "test_commit_seen_migration"
+	baselineMigrationDatabase    = "test_baseline_migration"
+	coverageMigrationDatabase    = "test_coverage_migration"
+	commitSeenMigrationDatabase  = "test_commit_seen_migration"
+	notComparedMigrationDatabase = "test_not_compared_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -226,4 +227,48 @@ func insertTenantWithProject(t *testing.T, db *sql.DB, tenantID, projectID uuid.
 	_, err = db.ExecContext(t.Context(),
 		`INSERT INTO projects (id, key, name, tenant_id) VALUES ($1, $2, $2, $3)`, projectID, slug, tenantID)
 	require.NoError(t, err)
+}
+
+func TestFindingsOfRunsThatWereNotComparedAreMarkedNotCompared(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, notComparedMigrationDatabase)
+	_, err := provider.UpTo(ctx, 18)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("eeeeeeee-0000-0000-0000-000000000001")
+	projectID := uuid.MustParse("eeeeeeee-0000-0000-0000-0000000000e1")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "e")
+	runs := map[string]struct {
+		id      uuid.UUID
+		verdict any
+		fresh   bool
+		want    string
+	}{
+		"compared":   {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000aaa1"), "pass", false, "new"},
+		"absolute":   {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000aaa2"), "pass", true, "not_compared"},
+		"not judged": {uuid.MustParse("eeeeeeee-0000-0000-0000-00000000aaa3"), nil, false, "not_compared"},
+	}
+	for name, run := range runs {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome, is_fresh_evaluation, compared)
+			 VALUES ($1, $2, $3, $4, 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', $5, $6, $7)`,
+			run.id, projectID, tenantID, name, run.verdict, run.fresh, run.verdict != nil && !run.fresh)
+		require.NoError(t, err)
+		evidenceID := uuid.New()
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO evidences (id, casefile_id, subtype, source, collected_at) VALUES ($1, $2, 'code_quality', 'pmd', '2026-01-01T10:00:00Z')`, evidenceID, run.id)
+		require.NoError(t, err)
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO findings (evidence_id, casefile_id, project_id, tool, rule_id, severity, file_path, fingerprint, status)
+			 VALUES ($1, $2, $3, 'pmd', 'r', 'error', 'a.go', 'fp', 'new')`, evidenceID, run.id, projectID)
+		require.NoError(t, err)
+	}
+
+	_, err = provider.UpTo(ctx, 19)
+	require.NoError(t, err)
+
+	for name, run := range runs {
+		var status string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT status FROM findings WHERE casefile_id = $1`, run.id).Scan(&status))
+		assert.Equal(t, run.want, status, name)
+	}
 }

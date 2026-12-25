@@ -159,3 +159,13 @@ func TestReconstituteEvidence(t *testing.T) {
 		assert.ErrorIs(t, err, evidence.ErrInvalidEvidence)
 	})
 }
+
+func TestEvidenceSaysTheSameAsAnotherWithTheSameSubtypeSourceAndContentWhateverTheMoment(t *testing.T) {
+	evidenceID := casefileagg.NewEvidenceID(uuid.New())
+	first := evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime)
+
+	assert.True(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime.Add(time.Hour))))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "b"), testTime)))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "spotbugs", findingsContentOf(t, "a"), testTime)))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCoverage, "pmd", validCoverageContent(t), testTime)))
+}

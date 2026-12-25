@@ -37,6 +37,7 @@ go_test(
         "changes_test.go",
         "commit_seen_test.go",
         "conditions_test.go",
+        "evidence_conflict_test.go",
         "evidence_id_test.go",
         "evidence_test.go",
         "resolution_test.go",

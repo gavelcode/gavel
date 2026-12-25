@@ -30,6 +30,7 @@ go_library(
         "migrations/00016_coverage_counts_untested_files.sql",
         "migrations/00017_commit_first_seen.sql",
         "migrations/00018_violation_layers.sql",
+        "migrations/00019_findings_not_compared.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -70,6 +71,7 @@ go_test(
         "migrations/00016_coverage_counts_untested_files.sql",
         "migrations/00017_commit_first_seen.sql",
         "migrations/00018_violation_layers.sql",
+        "migrations/00019_findings_not_compared.sql",
     ],
     deps = [
         ":database",

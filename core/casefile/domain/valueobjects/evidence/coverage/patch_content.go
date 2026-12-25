@@ -117,3 +117,12 @@ func (c PatchContent) Merge(other evidence.Content) (evidence.Content, error) {
 		NotMeasured(incoming.unmeasuredFiles...),
 	)
 }
+
+func (c PatchContent) Equal(other evidence.Content) bool {
+	same, ok := other.(PatchContent)
+	if !ok {
+		return false
+	}
+	return c.coveredLines == same.coveredLines && c.coverableLines == same.coverableLines &&
+		slices.Equal(c.unmeasuredFiles, same.unmeasuredFiles)
+}

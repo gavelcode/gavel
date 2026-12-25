@@ -2,6 +2,7 @@ package architecture
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
@@ -40,6 +41,20 @@ func (ac Content) Violations() []Violation {
 	return copied
 }
 
+func (ac Content) DistinctIDs() []string {
+	ids := make([]string, 0, len(ac.violations))
+	seen := make(map[string]struct{}, len(ac.violations))
+	for _, held := range ac.violations {
+		id := held.ID()
+		if _, repeated := seen[id]; repeated {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (ac Content) Merge(other evidence.Content) (evidence.Content, error) {
 	otherArchitecture, ok := other.(Content)
 	if !ok {
@@ -49,4 +64,12 @@ func (ac Content) Merge(other evidence.Content) (evidence.Content, error) {
 	merged = append(merged, ac.violations...)
 	merged = append(merged, otherArchitecture.violations...)
 	return NewContent(merged)
+}
+
+func (ac Content) Equal(other evidence.Content) bool {
+	same, ok := other.(Content)
+	if !ok {
+		return false
+	}
+	return slices.Equal(ac.violations, same.violations)
 }

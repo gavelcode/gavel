@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
 
 var firstRunPlace = time.Date(2026, 2, 1, 9, 0, 0, 0, time.UTC)
@@ -41,7 +42,6 @@ func TestAFirstRunOnAnotherBranchAlsoStartsTheBaselineOfTheDefaultBranch(t *test
 	require.True(t, startsTheDefault)
 	assert.Equal(t, branchOf(t, "main"), defaultBranch.Branch())
 	assert.Equal(t, own.Standing(), defaultBranch.Standing())
-	assert.Equal(t, firstRunPlace, defaultBranch.StandsFor())
 	assert.True(t, defaultBranch.TenantID().Equal(testTenant))
 	assert.True(t, defaultBranch.ProjectID().Equal(testProject))
 }
@@ -95,4 +95,34 @@ func TestAFirstRunNeedsATenantAProjectAndBothBranches(t *testing.T) {
 			require.ErrorIs(t, run(), baseline.ErrInvalidBaseline)
 		})
 	}
+}
+
+func outcomeOf(t *testing.T, name string) verdict.Result {
+	t.Helper()
+	result, err := verdict.ReconstituteResult(name, nil, firstRunPlace)
+	require.NoError(t, err)
+	return result
+}
+
+func TestTheDefaultBranchBaselineAFeatureRunStartsStandsForNoCommit(t *testing.T) {
+	observed := snap([]string{"fp-feature"}, nil, standing.Unmeasured())
+
+	started, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"), observed, standing.Standing{}, firstRunPlace)
+
+	require.NoError(t, err)
+	defaultBranch, startsTheDefault := started.Default()
+	require.True(t, startsTheDefault)
+	assert.True(t, defaultBranch.StandsFor().IsZero())
+	assert.Equal(t, firstRunPlace, started.Own().StandsFor(), "the baseline of the branch itself stands for the commit it saw")
+}
+
+func TestARunOfTheDefaultBranchSeenBeforeTheFeatureCommitReplacesTheBaselineTheFeatureStarted(t *testing.T) {
+	started, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"), snap([]string{"fp-feature"}, nil, standing.Unmeasured()), standing.Standing{}, firstRunPlace)
+	require.NoError(t, err)
+	defaultBranch, startsTheDefault := started.Default()
+	require.True(t, startsTheDefault)
+
+	defaultBranch.ApplyVerdict(outcomeOf(t, "pass"), snap([]string{"fp-main"}, nil, standing.Unmeasured()), firstRunPlace.Add(-time.Hour))
+
+	assert.Equal(t, []string{"fp-main"}, defaultBranch.Standing().Fingerprints())
 }

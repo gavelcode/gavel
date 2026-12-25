@@ -77,6 +77,44 @@ func TestExecuteOverPartOfTheProjectFixesNothingAndLeavesTheBaselineAlone(t *tes
 	assert.Equal(t, []string{"fp-existing", "fp-resolved"}, stored.Standing().Fingerprints())
 }
 
+func TestExecuteOverPartOfTheProjectLeavesTheBaselineAloneWithoutBeingTold(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	casefiletest.SeedBaseline(t, baselines, testTenant, project.ID(), "main", casefiletest.Standing([]string{"fp-existing", "fp-resolved"}, nil))
+	seedProject(t, projRepo, project)
+	cmd := mustCommand(t, project.ID().String(), "abc123", "main",
+		[]evidencedto.Evidence{findingsEvidence("fp-new", "fp-existing")},
+		false,
+	).OverPartOfTheProject()
+
+	_, err := newSubmitHandler(cfRepo, projRepo, baselines).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Equal(t, []string{"fp-existing", "fp-resolved"}, stored.Standing().Fingerprints())
+}
+
+func TestExecuteOverPartOfTheProjectSeedsNoBaselineWithoutBeingTold(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	cmd := mustCommand(t, project.ID().String(), "abc123", "feature",
+		[]evidencedto.Evidence{findingsEvidence("fp-new")},
+		false,
+	).OverPartOfTheProject()
+
+	result, err := newSubmitHandler(cfRepo, projRepo, baselines).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.False(t, casefiletest.HasBaseline(t, baselines, testTenant, project.ID(), "feature"))
+	assert.False(t, casefiletest.HasBaseline(t, baselines, testTenant, project.ID(), "main"))
+}
+
 func TestExecuteUpdatesBaselineOnPass(t *testing.T) {
 	cfRepo := newFakeCaseFileRepo()
 	projRepo := projectmemory.NewProjectRepository()

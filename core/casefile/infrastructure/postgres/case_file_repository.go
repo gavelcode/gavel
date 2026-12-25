@@ -60,9 +60,14 @@ func readInOneView(ctx context.Context, db *database.DB, what string, read func(
 	if err != nil {
 		return fmt.Errorf("begin read of %s: %w", what, err)
 	}
-	defer func() { _ = transaction.Rollback() }()
 
-	return read(transaction)
+	if err := read(transaction); err != nil {
+		return errors.Join(err, transaction.Rollback())
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("end read of %s: %w", what, err)
+	}
+	return nil
 }
 
 func (r *Repository) Save(ctx context.Context, caseFile casefileagg.CaseFile) error {

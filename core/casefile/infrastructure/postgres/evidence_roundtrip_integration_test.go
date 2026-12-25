@@ -239,7 +239,7 @@ func TestWhatIsStoredOfEveryEvidenceKindSaysTheSameAsWhatWasSent(t *testing.T) {
 	require.Len(t, stored.Evidences(), len(sent))
 	for _, ev := range sent {
 		later := ev
-		assert.NoError(t, stored.AddEvidence(later, time.Now().UTC()), "sending %s again", ev.Subtype())
+		require.NoError(t, stored.AddEvidence(later, time.Now().UTC()), "sending %s again", ev.Subtype())
 	}
 	assert.Len(t, stored.Evidences(), len(sent))
 }

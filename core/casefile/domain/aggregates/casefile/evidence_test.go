@@ -161,11 +161,11 @@ func TestReconstituteEvidence(t *testing.T) {
 }
 
 func TestEvidenceSaysTheSameAsAnotherWithTheSameSubtypeSourceAndContentWhateverTheMoment(t *testing.T) {
-	id := casefileagg.NewEvidenceID(uuid.New())
-	first := evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime)
+	evidenceID := casefileagg.NewEvidenceID(uuid.New())
+	first := evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime)
 
-	assert.True(t, first.SaysTheSameAs(evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime.Add(time.Hour))))
-	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "b"), testTime)))
-	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, id, evidence.SubtypeCodeQuality, "spotbugs", findingsContentOf(t, "a"), testTime)))
-	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, id, evidence.SubtypeCoverage, "pmd", validCoverageContent(t), testTime)))
+	assert.True(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime.Add(time.Hour))))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "b"), testTime)))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "spotbugs", findingsContentOf(t, "a"), testTime)))
+	assert.False(t, first.SaysTheSameAs(evidenceWithID(t, evidenceID, evidence.SubtypeCoverage, "pmd", validCoverageContent(t), testTime)))
 }

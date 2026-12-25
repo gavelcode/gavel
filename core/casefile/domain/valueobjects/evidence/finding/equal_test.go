@@ -38,9 +38,11 @@ func contentOf(t *testing.T, subtype evidence.Subtype, findings ...finding.Findi
 	return content
 }
 
+const otherFingerprint = "fp-2"
+
 func TestContentIsEqualToAnotherThatSaysTheSameInTheSameOrder(t *testing.T) {
 	first := findingWith(t, nil)
-	second := findingWith(t, func(fields *findingFields) { fields.fingerprint = "fp-2" })
+	second := findingWith(t, func(fields *findingFields) { fields.fingerprint = otherFingerprint })
 
 	assert.True(t, contentOf(t, evidence.SubtypeCodeQuality, first, second).Equal(contentOf(t, evidence.SubtypeCodeQuality, first, second)))
 	assert.True(t, contentOf(t, evidence.SubtypeCodeQuality).Equal(contentOf(t, evidence.SubtypeCodeQuality)))
@@ -55,7 +57,7 @@ func TestContentIsNotEqualWhenAnyValueOfAFindingDiffers(t *testing.T) {
 		"line":        func(fields *findingFields) { fields.line = 4 },
 		"message":     func(fields *findingFields) { fields.message = "other" },
 		"provenance":  func(fields *findingFields) { fields.provenance = evidence.ProvenanceBridge },
-		"fingerprint": func(fields *findingFields) { fields.fingerprint = "fp-2" },
+		"fingerprint": func(fields *findingFields) { fields.fingerprint = otherFingerprint },
 	}
 	original := contentOf(t, evidence.SubtypeCodeQuality, findingWith(t, nil))
 	for name, change := range changes {
@@ -67,7 +69,7 @@ func TestContentIsNotEqualWhenAnyValueOfAFindingDiffers(t *testing.T) {
 
 func TestContentIsNotEqualWhenTheFindingsComeInAnotherOrderOrAreMoreOrFewer(t *testing.T) {
 	first := findingWith(t, nil)
-	second := findingWith(t, func(fields *findingFields) { fields.fingerprint = "fp-2" })
+	second := findingWith(t, func(fields *findingFields) { fields.fingerprint = otherFingerprint })
 
 	assert.False(t, contentOf(t, evidence.SubtypeCodeQuality, first, second).Equal(contentOf(t, evidence.SubtypeCodeQuality, second, first)))
 	assert.False(t, contentOf(t, evidence.SubtypeCodeQuality, first, second).Equal(contentOf(t, evidence.SubtypeCodeQuality, first)))

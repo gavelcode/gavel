@@ -704,6 +704,7 @@ func findingStatuses(t *testing.T, conn *dbpkg.DB, caseFileID string) map[string
 	t.Helper()
 	rows, err := conn.QueryContext(context.Background(), "SELECT fingerprint, status FROM findings WHERE casefile_id = ?", caseFileID)
 	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
 	statuses := map[string]string{}
 	for rows.Next() {
 		var fingerprint, status string
@@ -711,7 +712,6 @@ func findingStatuses(t *testing.T, conn *dbpkg.DB, caseFileID string) map[string
 		statuses[fingerprint] = status
 	}
 	require.NoError(t, rows.Err())
-	require.NoError(t, rows.Close())
 	return statuses
 }
 

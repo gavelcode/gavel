@@ -52,13 +52,13 @@ func TestAddingAnEvidenceTheCaseFileHoldsWithTheSameValuesChangesNothing(t *test
 }
 
 func TestAddingAnEvidenceWithTheIdOfAnotherThatSaysSomethingElseIsAConflict(t *testing.T) {
-	id := casefileagg.NewEvidenceID(uuid.New())
-	held := evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a", "b"), testTime)
+	evidenceID := casefileagg.NewEvidenceID(uuid.New())
+	held := evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a", "b"), testTime)
 	tests := map[string]casefileagg.Evidence{
-		"other content": evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime),
-		"other order":   evidenceWithID(t, id, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "b", "a"), testTime),
-		"other source":  evidenceWithID(t, id, evidence.SubtypeCodeQuality, "spotbugs", findingsContentOf(t, "a", "b"), testTime),
-		"other subtype": evidenceWithID(t, id, evidence.SubtypeCoverage, "pmd", validCoverageContent(t), testTime),
+		"other content": evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime),
+		"other order":   evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "b", "a"), testTime),
+		"other source":  evidenceWithID(t, evidenceID, evidence.SubtypeCodeQuality, "spotbugs", findingsContentOf(t, "a", "b"), testTime),
+		"other subtype": evidenceWithID(t, evidenceID, evidence.SubtypeCoverage, "pmd", validCoverageContent(t), testTime),
 	}
 	for name, received := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -69,7 +69,7 @@ func TestAddingAnEvidenceWithTheIdOfAnotherThatSaysSomethingElseIsAConflict(t *t
 			err := caseF.AddEvidence(received, testTime)
 
 			require.ErrorIs(t, err, casefileagg.ErrEvidenceDiffers)
-			assert.Contains(t, err.Error(), id.String())
+			assert.Contains(t, err.Error(), evidenceID.String())
 			require.Len(t, caseF.Evidences(), 1)
 			assert.Equal(t, held.Content(), caseF.Evidences()[0].Content())
 			assert.Len(t, caseF.Events(), eventsBefore)

@@ -52,7 +52,9 @@ func (circumstances Circumstances) OnlyOnTheEvidenceAtHand() bool { return circu
 
 func (circumstances Circumstances) PartOfTheProject() bool { return circumstances.partial }
 
-func (circumstances Circumstances) WhatWasSeenMayBecomeTheBaseline() bool { return !circumstances.partial }
+func (circumstances Circumstances) WhatWasSeenMayBecomeTheBaseline() bool {
+	return !circumstances.partial
+}
 
 func (circumstances Circumstances) Standing() (standing.Standing, bool) {
 	return circumstances.reference, circumstances.compared

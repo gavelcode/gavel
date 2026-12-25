@@ -61,6 +61,8 @@ func newMinimalHandler() *casefile.Handler {
 	})
 }
 
+const clientEvidenceID = "44444444-4444-4444-4444-444444444444"
+
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {
@@ -871,7 +873,7 @@ func TestIngestCaseFileEvidence_WithClientSuppliedID(t *testing.T) {
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
 
-	clientID := "44444444-4444-4444-4444-444444444444"
+	clientID := clientEvidenceID
 	findings := []gen.IngestFinding{
 		{Tool: "lint", RuleId: "r1", Severity: "error", FilePath: "a.go", Line: 1, Message: "msg", Fingerprint: "fp1"},
 	}
@@ -1209,7 +1211,7 @@ func TestIngestCaseFileEvidence_TheSameIdWithOtherContentReturns409AndKeepsTheFi
 	handler := newHandlerOver(cfRepo, projRepo)
 	p := seedProject(t, projRepo)
 	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
-	sent := "44444444-4444-4444-4444-444444444444"
+	sent := clientEvidenceID
 	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
 		Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),
 	})
@@ -1237,7 +1239,7 @@ func TestIngestCaseFileEvidence_TheSameIdWithTheSameContentIsAccepted(t *testing
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	caseFile := createCaseFileViaHandler(t, handler, p.ID().String())
-	sent := "44444444-4444-4444-4444-444444444444"
+	sent := clientEvidenceID
 	for range 2 {
 		resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
 			Id: httpx.ParseUUIDOrZero(caseFile), Body: evidenceBody(&sent),

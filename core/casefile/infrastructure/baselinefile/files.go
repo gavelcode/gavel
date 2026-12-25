@@ -72,7 +72,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 }
 
 func unreadable(projectName, name string, cause error) error {
-	return fmt.Errorf("%w: .gavel/baseline/%s/%s: %v; fix it or restore it from git", baseline.ErrBaselineUnreadable, projectName, name, cause)
+	return fmt.Errorf("%w: .gavel/baseline/%s/%s: %w; fix it or restore it from git", baseline.ErrBaselineUnreadable, projectName, name, cause)
 }
 
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {

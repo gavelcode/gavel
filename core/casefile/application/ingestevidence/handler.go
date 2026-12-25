@@ -86,15 +86,15 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 }
 
 func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command, alreadyHeld []bool) error {
-	for index, e := range cmd.Evidences() {
-		if e.Coverage == nil || len(e.Coverage.ByFile) == 0 {
+	for index, received := range cmd.Evidences() {
+		if received.Coverage == nil || len(received.Coverage.ByFile) == 0 {
 			continue
 		}
 		save := h.fileCoverage.Save
 		if alreadyHeld[index] {
 			save = h.fileCoverage.SaveMissing
 		}
-		if err := save(ctx, cmd.CaseFileID(), e.Coverage.ByFile); err != nil {
+		if err := save(ctx, cmd.CaseFileID(), received.Coverage.ByFile); err != nil {
 			return fmt.Errorf("save file coverage: %w", err)
 		}
 	}

@@ -336,7 +336,7 @@
 
 - **Fixed: the failing-project card and the coverage trend show only the state
   of the project**, not absolute runs; a finding that was not compared reads
-  `not compared`; a pleading without a verdict is Pending, not failed.
+  `not compared`; a pull request without a verdict is Pending, not failed.
 - **Fixed: every list can be read to the end.** Case files, pull requests,
   findings and gavelspaces stopped at the first page; they now show how
   many are loaded and offer "Load more".

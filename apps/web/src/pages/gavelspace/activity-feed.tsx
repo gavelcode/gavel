@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { CaseFile } from "@/entities/casefile/model";
+import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { timeAgo } from "@/shared/lib/format";
 
@@ -24,6 +25,7 @@ export function ActivityFeed({ casefiles }: ActivityFeedProps) {
           >
             <div className="flex min-w-0 items-center gap-3">
               <VerdictBadge outcome={cf.verdictOutcome} />
+              <AbsoluteBadge absolute={cf.absolute} />
               <code className="text-xs text-muted-foreground">
                 {cf.commitSha ? cf.commitSha.slice(0, 7) : "—"}
               </code>

@@ -49,7 +49,7 @@ export function PRCheckDetailPage() {
   const conditionCount = conditions.length;
   const passedCount = conditions.filter((c) => c.passed).length;
   const gateDescription = !hasGate
-    ? "The quality gate has no verdict for this pleading yet."
+    ? "The quality gate has no verdict for this pull request yet."
     : conditionCount > 0
     ? `${passedCount} of ${conditionCount} conditions met.`
     : "No conditions evaluated.";

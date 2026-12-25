@@ -65,6 +65,7 @@ describe("PRCheckDetailPage conditions without numbers", () => {
     renderDetail();
 
     const title = await screen.findByText("Pending");
+    expect(screen.getByText("The quality gate has no verdict for this pull request yet.")).toBeInTheDocument();
 
     const banner = title.closest("div[class*='rounded-xl']")!;
     expect(banner).not.toHaveClass("border-danger/30");

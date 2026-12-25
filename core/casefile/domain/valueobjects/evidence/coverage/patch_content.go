@@ -48,6 +48,10 @@ func NewPatchContent(coveredLines, coverableLines int, opts ...PatchOption) (Pat
 	for _, opt := range opts {
 		opt(&content)
 	}
+	if coverableLines-coveredLines < len(content.unmeasuredFiles) {
+		return PatchContent{}, fmt.Errorf("%w: %d files were not measured but only %d lines are uncovered",
+			ErrInvalidPatchContent, len(content.unmeasuredFiles), coverableLines-coveredLines)
+	}
 	return content, nil
 }
 

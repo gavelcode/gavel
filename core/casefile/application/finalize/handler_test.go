@@ -229,7 +229,7 @@ func mustCaseFileWithFindings(t *testing.T, projectID projectvo.ProjectID, branc
 	caseF, err := casefileagg.NewCaseFile(testTenant, projectID, commitSHA2, branch2, now, now, opts...)
 	require.NoError(t, err)
 
-	if len(fingerprints) > 0 {
+	{
 		var findings []finding.Finding
 		for _, fp := range fingerprints {
 			fpID, err := finding.NewFingerprintID(fp)

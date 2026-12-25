@@ -75,6 +75,13 @@ func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFil
 	require.NoError(tb, err)
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(tb, err)
+	if len(stored.Evidences()) == 0 {
+		content, err := finding.NewContent(evidence.SubtypeCodeQuality, nil)
+		require.NoError(tb, err)
+		submitted, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, Source(tb, "tool"), content, stored.StartedAt())
+		require.NoError(tb, err)
+		require.NoError(tb, stored.AddEvidence(submitted, stored.StartedAt()))
+	}
 	_, _, err = stored.Judge(gate, circumstances.New(), stored.StartedAt().Add(time.Minute))
 	require.NoError(tb, err)
 	require.NoError(tb, subject.Repository.Save(tb.Context(), stored))

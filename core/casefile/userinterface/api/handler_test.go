@@ -814,6 +814,7 @@ func TestFinalizeCaseFile_FinalizingAgainAnswersTheSameVerdict(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	request := gen.FinalizeCaseFileRequestObject{
 		Id: httpx.ParseUUIDOrZero(cfID), Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
 	}
@@ -844,6 +845,7 @@ func TestFinalizeCaseFile_ABaselineThatCouldNotBeRecordedIsAnError(t *testing.T)
 	})
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	baselines.failing = true
 
 	_, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
@@ -1176,6 +1178,51 @@ func newHandlerOver(cfRepo casefilerepo.CaseFileRepository, projRepo *memproject
 	})
 }
 
+func ingestNoFindings(t *testing.T, handler *casefile.Handler, cfID string) {
+	t.Helper()
+	none := []gen.IngestFinding{}
+	resp, err := handler.IngestCaseFileEvidence(authContext(), gen.IngestCaseFileEvidenceRequestObject{
+		Id: httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.IngestEvidenceRequest{
+			Subtype: gen.CodeQuality, Source: "lint",
+			CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Findings: &none,
+		},
+	})
+	require.NoError(t, err)
+	require.IsType(t, gen.IngestCaseFileEvidence201JSONResponse{}, resp)
+}
+
+func TestFinalizeCaseFile_ACaseFileWithoutEvidenceIsNotJudgedAndAnswers409(t *testing.T) {
+	cfRepo := memcf.NewCaseFileRepository()
+	projRepo := memproject.NewProjectRepository()
+	handler := newHandlerOver(cfRepo, projRepo)
+	p := seedProject(t, projRepo)
+	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+
+	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
+		Id:   httpx.ParseUUIDOrZero(cfID),
+		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.FinalizeCaseFile409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "no evidence")
+	owner, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), owner, mustCaseFileID(t, cfID))
+	require.NoError(t, err)
+	_, judged := stored.Verdict()
+	assert.False(t, judged)
+}
+
+func mustCaseFileID(t *testing.T, raw string) casefilevo.CaseFileID {
+	t.Helper()
+	id, err := casefilevo.ParseCaseFileID(raw)
+	require.NoError(t, err)
+	return id
+}
+
 func evidenceBody(evidenceID *string) *gen.IngestEvidenceRequest {
 	findings := []gen.IngestFinding{{
 		Tool: "golangci-lint", RuleId: "errcheck", Severity: "warning", FilePath: "main.go",
@@ -1191,6 +1238,7 @@ func TestIngestCaseFileEvidence_AfterTheVerdictReturns409(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	finalized, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),
 		Body: &gen.FinalizeCaseFileRequest{Tests: gen.Passed},
@@ -1306,6 +1354,7 @@ func TestFinalizeCaseFile_ConcurrentChangeReturns409WithItsOwnText(t *testing.T)
 	handler := newHandlerOver(cfRepo, projRepo)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 	cfRepo.failing = true
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
@@ -1324,6 +1373,7 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	handler, _, projRepo := newMutationHandler(t)
 	p := seedProject(t, projRepo)
 	cfID := createCaseFileViaHandler(t, handler, p.ID().String())
+	ingestNoFindings(t, handler, cfID)
 
 	resp, err := handler.FinalizeCaseFile(authContext(), gen.FinalizeCaseFileRequestObject{
 		Id:   httpx.ParseUUIDOrZero(cfID),

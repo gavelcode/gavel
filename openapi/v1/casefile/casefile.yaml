@@ -224,7 +224,9 @@ paths:
         The body reports only what the server cannot see in the evidence:
         the outcome of the test run and why coverage or new-code coverage
         could not be measured. Any rule of the gate fails when no
-        evidence of its subject was submitted.
+        evidence of its subject was submitted. A case file without any
+        evidence is not judged: the answer is 409 and the run stays open,
+        so nothing is approved without looking at anything.
 
         The case file is judged once and the baseline moves with the
         verdict. Finalizing it again is safe: it does not judge again, it
@@ -261,7 +263,9 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: Case file was changed by another request while it was being judged.
+          description: >-
+            Case file was changed by another request while it was being judged,
+            or it holds no evidence to judge.
           content:
             application/json:
               schema:

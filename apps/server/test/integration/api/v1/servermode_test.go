@@ -600,11 +600,35 @@ func TestServerMode_WhatTheClientCouldNotMeasureFailsTheRulesThatNeedIt(t *testi
 	rule := sendtoserver.GateRule{Subtype: "coverage", Strategy: "min_percentage", Thresholds: map[string]float64{"min": 80}}
 	project := newProject(t, cli, "unmeasured", "", rule)
 
-	run := submitRun(t, cli, project, runSpec{report: sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed"}})
+	run := submitRun(t, cli, project, runSpec{evidences: []evidencedto.Evidence{findings("error")}, report: sendtoserver.Report{Tests: "failed", CoverageGap: "tests_failed"}})
 
 	assert.Equal(t, "fail", run.Verdict.Outcome)
 	assert.Contains(t, rulingOf(t, run, "coverage").Detail, "coverage was not measured")
 	assert.Equal(t, "tests failed", rulingOf(t, run, "tests").Detail)
+}
+
+func TestServerMode_ARunWithoutEvidenceIsNotApproved(t *testing.T) {
+	testServer, token, cli := serverUp(t)
+	project := newProject(t, cli, "nothing", "")
+	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false)
+	require.NoError(t, err)
+	finalize := func() *http.Response {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewBufferString(`{"tests":"passed"}`))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := testServer.Client().Do(req)
+		require.NoError(t, err)
+		return resp
+	}
+
+	first := finalize()
+	defer closeBody(t, first.Body)
+	again := finalize()
+	defer closeBody(t, again.Body)
+
+	assert.Equal(t, http.StatusConflict, first.StatusCode)
+	assert.Equal(t, http.StatusConflict, again.StatusCode)
 }
 
 func TestServerMode_ABodyFromAnOutdatedCLIIsRefusedWithAnExplanation(t *testing.T) {

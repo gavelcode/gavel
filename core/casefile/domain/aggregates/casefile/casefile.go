@@ -171,6 +171,10 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)
 	}
 
+	if len(cf.evidences) == 0 {
+		return verdict.Result{}, nil, fmt.Errorf("%w: submit the evidence before finalizing", ErrNothingToJudge)
+	}
+
 	held, err := dossier.Of(cf.contents())
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)

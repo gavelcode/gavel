@@ -142,7 +142,7 @@ func TestJudgeCarriesTheCountsOfAPassingCodeQualityRule(t *testing.T) {
 }
 
 func TestJudgeGivesNoNumbersToWhatWasNotMeasured(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	unmeasured := circumstances.New().WithoutCoverage(casefilevo.CoverageNoTests)
 
 	result, _, err := caseF.Judge(coverageRule(t, 90), unmeasured, testTime)
@@ -152,7 +152,7 @@ func TestJudgeGivesNoNumbersToWhatWasNotMeasured(t *testing.T) {
 }
 
 func TestJudgeGivesNoNumbersToARuleWithoutEvidence(t *testing.T) {
-	caseF := mustNewCaseFile(t)
+	caseF := mustNewJudgeableCaseFile(t)
 	rule, err := qualitygate.NewRule(evidence.SubtypeSAST, qualitygate.NewZeroTolerance())
 	require.NoError(t, err)
 	gate, err := qualitygate.NewGate([]qualitygate.Rule{rule})

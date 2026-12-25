@@ -9,6 +9,7 @@ import (
 
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -23,7 +24,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 	wrap := &gen.ServerInterfaceWrapper{
 		Handler: gen.NewStrictHandlerWithOptions(server, nil, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestErrorHandler,
-			ResponseErrorHandlerFunc: httpx.ResponseErrorHandler(logger),
+			ResponseErrorHandlerFunc: httpx.ResponseErrorHandler(logger, database.IsUnstorableText),
 		}),
 		ErrorHandlerFunc: badRequestProblem,
 	}

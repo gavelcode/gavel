@@ -12,7 +12,10 @@ import (
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
-const statusClientClosedRequest = 499
+const (
+	statusClientClosedRequest = 499
+	unstorableTextDetail      = "the request has text that cannot be stored: NUL characters and bytes that are not valid UTF-8 are not accepted"
+)
 
 func StatusOf(err error) (int, string, bool) {
 	kind, reason, ok := apperr.ReasonOf(err)
@@ -34,12 +37,20 @@ func StatusOf(err error) (int, string, bool) {
 	return 0, "", false
 }
 
-func ResponseErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
+func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool) func(http.ResponseWriter, *http.Request, error) {
 	requireLogger(logger)
+	if isUnstorableText == nil {
+		panic("httpx: the question about unstorable text is required")
+	}
 	return func(writer http.ResponseWriter, req *http.Request, err error) {
 		if status, detail, ok := StatusOf(err); ok {
 			logger.Warn("request refused", "status", status, "method", req.Method, "path", req.URL.Path, "err", err)
 			WriteProblem(writer, status, detail)
+			return
+		}
+		if isUnstorableText(err) {
+			logger.Warn("request refused", "status", http.StatusBadRequest, "method", req.Method, "path", req.URL.Path, "err", err)
+			WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail)
 			return
 		}
 		if errors.Is(err, context.Canceled) && req.Context().Err() != nil {

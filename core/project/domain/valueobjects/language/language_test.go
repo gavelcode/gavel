@@ -74,3 +74,25 @@ func TestLanguageEqual(t *testing.T) {
 	assert.False(t, goLanguage.Equal(pythonLanguage))
 	assert.False(t, goLanguage.Equal(language.Language{}))
 }
+
+func TestNewLanguageRefusesWhatIsNotPrintable(t *testing.T) {
+	for _, input := range []string{"go\x00", "g\x00o", "g\no", "g\to", "go\xff", "py\x1bthon"} {
+		t.Run(input, func(t *testing.T) {
+			lang, err := language.NewLanguage(input)
+
+			require.Error(t, err)
+			require.ErrorIs(t, err, language.ErrInvalidLanguage)
+			assert.True(t, lang.IsZero())
+		})
+	}
+}
+
+func TestNewLanguageAcceptsNamesWithAccentsAndSpaces(t *testing.T) {
+	for _, input := range []string{"go\n", "می\u200cخواهم", "👨\u200d👩\u200d👧", "c++", "objective c", "ñandú", "Gö"} {
+		t.Run(input, func(t *testing.T) {
+			_, err := language.NewLanguage(input)
+
+			require.NoError(t, err)
+		})
+	}
+}

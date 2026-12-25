@@ -16,6 +16,7 @@ go_library(
         "//core/iam/domain/valueobjects/apitoken",
         "//core/iam/domain/valueobjects/user",
         "//core/iam/userinterface/api",
+        "//core/platform/infrastructure/database",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",

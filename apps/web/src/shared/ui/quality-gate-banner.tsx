@@ -1,4 +1,4 @@
-import { Check, AlertTriangle, X } from "lucide-react";
+import { Check, AlertTriangle, Clock, X } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
 interface Stat {
@@ -8,7 +8,7 @@ interface Stat {
 }
 
 interface QualityGateBannerProps {
-  status: "pass" | "warn" | "fail";
+  status: "pass" | "warn" | "fail" | "pending";
   title: string;
   description: string;
   stats?: Stat[];
@@ -29,6 +29,13 @@ const statusConfig = {
     bg: "bg-warning/5",
     iconBg: "bg-warning/20",
     iconColor: "text-warning",
+  },
+  pending: {
+    icon: Clock,
+    border: "border-border",
+    bg: "bg-muted/30",
+    iconBg: "bg-muted",
+    iconColor: "text-muted-foreground",
   },
   fail: {
     icon: X,

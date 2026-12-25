@@ -19,6 +19,16 @@ describe("QualityGateBanner", () => {
     expect(screen.getByText("2 of 3 conditions met.")).toBeInTheDocument();
   });
 
+  it("renders a pending status in a neutral tone, not as a failure", () => {
+    renderApp(
+      <QualityGateBanner status="pending" title="Pending" description="No verdict yet." />,
+    );
+    const banner = screen.getByText("Pending").closest("div[class*='rounded-xl']")!;
+    expect(banner).not.toHaveClass("border-danger/30");
+    expect(banner).not.toHaveClass("bg-danger/5");
+    expect(banner).toHaveClass("border-border");
+  });
+
   it("renders warn status", () => {
     renderApp(
       <QualityGateBanner status="warn" title="Warning" description="Coverage is low." />,

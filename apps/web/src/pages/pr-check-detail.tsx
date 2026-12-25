@@ -38,9 +38,9 @@ export function PRCheckDetailPage() {
   }
 
   const hasGate = !!pr.gateResult;
-  const gateStatus = hasGate && pr.gateResult!.passed ? "pass" : "fail";
+  const gateStatus = !hasGate ? "pending" : pr.gateResult!.passed ? "pass" : "fail";
   const gateTitle = !hasGate
-    ? "No quality gate result"
+    ? "Pending"
     : pr.gateResult!.passed
       ? "Quality gate passed"
       : "Quality gate failed";
@@ -48,7 +48,9 @@ export function PRCheckDetailPage() {
   const conditions = pr.gateResult?.conditions ?? [];
   const conditionCount = conditions.length;
   const passedCount = conditions.filter((c) => c.passed).length;
-  const gateDescription = conditionCount > 0
+  const gateDescription = !hasGate
+    ? "The quality gate has no verdict for this pleading yet."
+    : conditionCount > 0
     ? `${passedCount} of ${conditionCount} conditions met.`
     : "No conditions evaluated.";
 

@@ -28,7 +28,7 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	if branch.Equal(defaultBranch) {
 		return started, nil
 	}
-	fallback, err := SeedFromRun(tenantID, projectID, defaultBranch, first, standsFor)
+	fallback, err := Seed(tenantID, projectID, defaultBranch, first)
 	if err != nil {
 		return FirstRunBaselines{}, err
 	}

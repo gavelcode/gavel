@@ -145,6 +145,11 @@
   answered 201 and kept the first, while the per-file coverage of the second
   was saved. It now answers 409 and stores nothing; the same evidence again,
   whatever its `collected_at`, is still accepted without effect.
+- **Fixed: a feature branch no longer hides the first run of the default
+  branch.** The baseline it started for the default branch stood for the
+  moment of the feature's commit, so the first run of the default branch,
+  if its commit had been seen earlier, was ignored. That baseline now stands
+  for no commit, and the first run of the default branch replaces it.
 - **Fixed: the same finding, or the same violation, counts once.** An evidence
   that repeated a finding made a rule with a maximum count it twice, while two
   evidences with it counted it once. Findings with one fingerprint, and

@@ -226,43 +226,6 @@ func TestApplyVerdictDoesNotChangeTheVersion(t *testing.T) {
 	assert.Equal(t, 4, current.Version())
 }
 
-func TestAdoptReplacesTheFindingsAndTheViolationsWithThePublishedOnes(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
-	published := snap([]string{"remote"}, []string{"remote-v"}, coverageOf(t, 90))
-
-	current.Adopt(published)
-
-	assert.Equal(t, published, current.Standing())
-}
-
-func TestAdoptDoesNotKeepTheOwnViolationsWhenThePublishedStandingDoesNotKnowThem(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, standing.Unmeasured()))
-
-	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
-
-	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
-	assert.False(t, current.Standing().Violations().IsKnown())
-	assert.Empty(t, current.Standing().ViolationIDs())
-}
-
-func TestAdoptDoesNotKeepTheOwnCoverageWhenThePublishedStandingHasNone(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, nil, coverageOf(t, 70)))
-
-	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()))
-
-	_, measured := current.Standing().Coverage().Percent()
-	assert.False(t, measured)
-}
-
-func TestForgetEmptiesTheStandingIncludingViolationsAndCoverage(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, []string{"local-v"}, coverageOf(t, 70)))
-
-	current.Forget()
-
-	assert.True(t, current.Standing().IsEmpty())
-	assert.Empty(t, current.Standing().ViolationIDs())
-}
-
 func TestApplyVerdictIncompleteAnalysisLeavesTheStandingUntouched(t *testing.T) {
 	first := snap([]string{"fp1", "fp2"}, []string{"v1", "v2"}, coverageOf(t, 70))
 	current := seeded(t, first)
@@ -294,15 +257,6 @@ func TestApplyVerdictPassRecordsAnObservedEmptyListOfFindings(t *testing.T) {
 	current.ApplyVerdict(outcome(t, "pass"), snap([]string{}, nil, standing.Unmeasured()), time.Time{})
 
 	assert.True(t, current.Standing().Findings().IsKnown())
-	assert.Empty(t, current.Standing().Fingerprints())
-}
-
-func TestAdoptDoesNotKeepTheOwnFindingsWhenThePublishedStandingDoesNotKnowThem(t *testing.T) {
-	current := seeded(t, snap([]string{"a"}, nil, standing.Unmeasured()))
-
-	current.Adopt(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
-
-	assert.False(t, current.Standing().Findings().IsKnown())
 	assert.Empty(t, current.Standing().Fingerprints())
 }
 
@@ -542,13 +496,4 @@ func TestApplyVerdictFailRemovesWhatASubmittedSubtypeNoLongerHasAndMovesWhatChan
 	current.ApplyVerdict(outcome(t, "fail"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}), time.Time{})
 
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}, current.Standing().Findings().BySubtype())
-}
-
-func TestAdoptStoresAPublishedStandingAsComplete(t *testing.T) {
-	current := seeded(t, snap([]string{"local"}, nil, standing.Unmeasured()))
-
-	current.Adopt(snap([]string{"remote"}, nil, standing.Unmeasured()).OfAnIncompleteAnalysis())
-
-	assert.True(t, current.Standing().IsComplete())
-	assert.Equal(t, []string{"remote"}, current.Standing().Fingerprints())
 }

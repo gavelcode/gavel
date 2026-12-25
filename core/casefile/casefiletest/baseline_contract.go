@@ -95,11 +95,11 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		started := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch, Standing([]string{"x"}, nil))
 		later := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		later.ApplyVerdict(passingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour))
+		later.ApplyVerdict(PassingVerdict(t), Standing([]string{}, nil), started.Add(time.Hour))
 		require.NoError(t, subject.Repository.Save(t.Context(), later))
 
 		earlier := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		earlier.ApplyVerdict(passingVerdict(t), Standing([]string{"x"}, nil), started)
+		earlier.ApplyVerdict(PassingVerdict(t), Standing([]string{"x"}, nil), started)
 
 		assert.Empty(t, earlier.Standing().Fingerprints())
 	})
@@ -158,7 +158,7 @@ func VerifyBaselineFindingsBySubtype(t *testing.T, newSubject func(t *testing.T)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,
 			standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}), standing.UnknownViolations(), standing.Unmeasured()))
 		stored := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
-		stored.ApplyVerdict(passingVerdict(t), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+		stored.ApplyVerdict(PassingVerdict(t), standing.New(FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
 		require.NoError(t, subject.Repository.Save(t.Context(), stored))
 
 		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
@@ -174,7 +174,7 @@ func outcomeVerdict(t *testing.T, outcome string) verdict.Result {
 	return result
 }
 
-func passingVerdict(t *testing.T) verdict.Result {
+func PassingVerdict(t *testing.T) verdict.Result {
 	t.Helper()
 	result, err := verdict.ReconstituteResult("pass", nil, time.Date(2025, 6, 15, 10, 0, 0, 0, time.UTC))
 	require.NoError(t, err)

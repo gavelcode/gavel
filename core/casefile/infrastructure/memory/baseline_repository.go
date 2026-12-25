@@ -49,8 +49,21 @@ func (r *BaselineRepository) Save(_ context.Context, toSave baseline.Baseline) e
 	return nil
 }
 
-func (r *BaselineRepository) Stage(ctx context.Context, staged baseline.Baseline) error {
-	return r.Save(ctx, staged)
+func (r *BaselineRepository) Stage(_ context.Context, staged baseline.Baseline) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	key := baselineKey{tenantID: staged.TenantID().String(), projectID: staged.ProjectID().String(), branch: staged.Branch().String()}
+	version := 1
+	if current, exists := r.stored[key]; exists {
+		version = current.Version() + 1
+	}
+	next, err := baseline.Reconstitute(staged.TenantID(), staged.ProjectID(), staged.Branch(), staged.Standing(), staged.StandsFor(), version)
+	if err != nil {
+		return fmt.Errorf("stage baseline: %w", err)
+	}
+	r.stored[key] = next
+	return nil
 }
 
 func (r *BaselineRepository) FindByBranch(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {

@@ -41,11 +41,6 @@ func (standing Standing) OfAnIncompleteAnalysis() Standing {
 	return standing
 }
 
-func (standing Standing) Recorded() Standing {
-	standing.incomplete = false
-	return standing
-}
-
 func (standing Standing) WithCoverage(coverage Coverage) Standing {
 	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete}
 }
@@ -57,13 +52,6 @@ func (standing Standing) SpokenAboutBy(current Standing) Standing {
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}
-}
-
-func (standing Standing) KeepingFindingsOf(previous Standing) Standing {
-	if standing.findings.IsKnown() {
-		return standing
-	}
-	return Standing{findings: previous.findings, violations: standing.violations, coverage: standing.coverage, incomplete: standing.incomplete}
 }
 
 func (standing Standing) KeepingCoverageOf(previous Standing) Standing {

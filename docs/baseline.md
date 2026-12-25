@@ -39,9 +39,9 @@ nothing counts as fixed.
 A file that exists but cannot be read stops the run before it analyses
 anything: `coverage.json` that is not valid JSON or has a coverage the gate
 refuses, or `findings` or `architecture` left with merge conflict markers.
-The message names the file; fix it or restore it from git. With a server a broken
-local file does not stop the run: the baseline of the server is the one
-that counts.
+The message names the file; fix it or restore it from git. With a server the
+local files are not read at all, so a broken one does not matter: the baseline
+of the server is the one that counts.
 
 An entry written before the violations carried their packages is
 `rule:sourceLayer:targetLayer`. It stays valid: a violation between those two
@@ -150,10 +150,10 @@ server's default branch is the reference for every branch, including
 it; the first complete run of any branch seeds it when it has none. A run that could not analyse everything (a `tool_execution` failure) fails
 and leaves it alone. `--absolute` judges everything and updates nothing.
 
-A run with a server does not write `.gavel/baseline/`, never compares against
-it (it adopts the baseline of the server as published, and what the server does
-not know stays unknown), and the server being unreachable fails the command instead of falling back
-to the local baseline.
+A run with a server does not write `.gavel/baseline/`, never reads or compares
+against it (it takes the baseline of the server as published, and what the
+server does not know stays unknown), and the server being unreachable fails the
+command instead of falling back to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
 nothing; with a server configured they compare against the server's baseline
 too, and a server that has none (no project, no run) means no baseline, as the

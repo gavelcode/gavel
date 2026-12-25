@@ -442,22 +442,6 @@ func TestSavingClearsWhatTheNewStandingNoLongerHas(t *testing.T) {
 	assert.False(t, env.exists("coverage.json"))
 }
 
-func TestAdoptingAServerBaselineWithOnlyFingerprintsDropsTheArchitectureFileAndTheCoverage(t *testing.T) {
-	env := newFixture(t)
-	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))))
-	loaded, err := env.find(t, repo, "main")
-	require.NoError(t, err)
-
-	loaded.Adopt(plain([]string{"fp-server"}, nil))
-	require.NoError(t, repo.Save(context.Background(), loaded))
-
-	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
-	assert.False(t, env.exists("architecture"))
-	assert.False(t, env.exists("coverage"))
-	assert.False(t, env.exists("coverage.json"))
-}
-
 func (env fixture) stage(t *testing.T, repo *baselinefile.Repository, staged baseline.Baseline) error {
 	t.Helper()
 	if err := repo.Stage(context.Background(), staged); err != nil {
@@ -470,12 +454,11 @@ func TestStagingOnTheDefaultBranchLeavesTheFilesUntouched(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
 	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
-	loaded, err := env.find(t, repo, "main")
-	require.NoError(t, err)
 	before := map[string]string{"findings": env.read(t, "findings"), "architecture": env.read(t, "architecture"), "coverage": env.read(t, "coverage")}
 
-	loaded.Adopt(standing.New(casefiletest.KnownFindings([]string{"fp-server"}), standing.UnknownViolations(), standing.Unmeasured()))
-	require.NoError(t, env.stage(t, repo, loaded))
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), standing.New(casefiletest.KnownFindings([]string{"fp-server"}), standing.UnknownViolations(), standing.Unmeasured()))
+	require.NoError(t, err)
+	require.NoError(t, env.stage(t, repo, seeded))
 
 	for name, content := range before {
 		assert.Equal(t, content, env.read(t, name), name)
@@ -507,37 +490,54 @@ func TestAStagedBaselineIsWhatTheRunFinds(t *testing.T) {
 	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
 }
 
-func TestSavingAfterStagingWritesTheMergedStandingToTheFiles(t *testing.T) {
+func TestStagingTwiceInARowKeepsTheLastAndTouchesNoFile(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50))))
-	staged, err := env.find(t, repo, "main")
+	for _, fingerprint := range []string{"first", "second"} {
+		seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{fingerprint}, nil))
+		require.NoError(t, err)
+		require.NoError(t, env.stage(t, repo, seeded))
+	}
+
+	found, err := env.find(t, repo, "main")
+
 	require.NoError(t, err)
-	staged.Adopt(plain([]string{"fp-server"}, nil))
-	require.NoError(t, env.stage(t, repo, staged))
+	assert.Equal(t, []string{"second"}, found.Standing().Fingerprints())
+	assert.False(t, env.exists("findings"))
+}
+
+func TestStagingOverALoadedBaselineReplacesItWhateverItsVersion(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp-local"}, []string{"arch-local"})))
+	loaded, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+
+	require.NoError(t, env.stage(t, repo, seeded))
+
+	found, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
+	assert.False(t, found.Standing().Violations().IsKnown())
+	assert.Equal(t, "fp-local\n", env.read(t, "findings"))
+	err = repo.Save(context.Background(), loaded)
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+}
+
+func TestAStagedBaselineCanBeSavedByACopyLoadedAfterwards(t *testing.T) {
+	env := newFixture(t)
+	repo := env.repository()
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+	require.NoError(t, env.stage(t, repo, seeded))
 	current, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(context.Background(), current))
 
 	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
-	assert.False(t, env.exists("architecture"))
-	assert.False(t, env.exists("coverage"))
-}
-
-func TestAStaleCopyCannotBeStaged(t *testing.T) {
-	env := newFixture(t)
-	repo := env.repository()
-	require.NoError(t, env.seed(t, repo, "main", plain([]string{"fp1"}, nil)))
-	first, err := env.find(t, repo, "main")
-	require.NoError(t, err)
-	second, err := env.find(t, repo, "main")
-	require.NoError(t, err)
-
-	require.NoError(t, env.stage(t, repo, first))
-	err = env.stage(t, repo, second)
-
-	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
 }
 
 func TestSavingNoFingerprintsWritesAnEmptyFindingsFile(t *testing.T) {
@@ -547,7 +547,7 @@ func TestSavingNoFingerprintsWritesAnEmptyFindingsFile(t *testing.T) {
 	loaded, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	loaded.Adopt(plain(nil, []string{"v1"}))
+	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), plain(nil, []string{"v1"}), time.Time{})
 	require.NoError(t, repo.Save(context.Background(), loaded))
 
 	assert.Equal(t, "", env.read(t, "findings"))
@@ -626,8 +626,8 @@ func TestAStaleCopyCannotOverwriteTheDefaultBranch(t *testing.T) {
 	second, err := env.find(t, repo, "main")
 	require.NoError(t, err)
 
-	first.Adopt(plain([]string{"from-first"}, nil))
-	second.Adopt(plain([]string{"from-second"}, nil))
+	first.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"from-first"}, nil), time.Time{})
+	second.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"from-second"}, nil), time.Time{})
 	require.NoError(t, repo.Save(context.Background(), first))
 	err = repo.Save(context.Background(), second)
 

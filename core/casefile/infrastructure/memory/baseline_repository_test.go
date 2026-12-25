@@ -105,7 +105,7 @@ func TestBaselineRepositoryUpdateBumpsTheVersion(t *testing.T) {
 	loaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	loaded.Adopt(standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.UnknownViolations(), standing.Unmeasured()))
+	loaded.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"fp-2"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
 	require.NoError(t, repo.Save(ctx, loaded))
 
 	reloaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
@@ -123,8 +123,8 @@ func TestBaselineRepositoryRejectsAnUpdateFromAStaleCopy(t *testing.T) {
 	second, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
 	require.NoError(t, err)
 
-	first.Adopt(standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()))
-	second.Adopt(standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()))
+	first.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-first"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
+	second.ApplyVerdict(casefiletest.PassingVerdict(t), standing.New(casefiletest.KnownFindings([]string{"from-second"}), standing.UnknownViolations(), standing.Unmeasured()), time.Time{})
 	require.NoError(t, repo.Save(ctx, first))
 	err = repo.Save(ctx, second)
 
@@ -156,4 +156,59 @@ func TestBaselineRepositoryKeepsFindingsBySubtype(t *testing.T) {
 		t.Helper()
 		return casefiletest.BaselineSubject{Repository: memory.NewBaselineRepository(), TenantID: testTenantID, ProjectID: baselineProject, Branch: "main"}
 	})
+}
+
+func TestStageStoresWhatItReceivesWhenTheRepositoryHoldsNothing(t *testing.T) {
+	repo := memory.NewBaselineRepository()
+	ctx := context.Background()
+
+	require.NoError(t, repo.Stage(ctx, seedOf(t, "main", "fp-server")))
+
+	found, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
+}
+
+func TestStageReplacesALoadedBaselineWhateverItsVersion(t *testing.T) {
+	repo := memory.NewBaselineRepository()
+	ctx := context.Background()
+	require.NoError(t, repo.Save(ctx, seedOf(t, "main", "fp-local")))
+	loaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	require.Equal(t, 1, loaded.Version())
+
+	require.NoError(t, repo.Stage(ctx, seedOf(t, "main", "fp-server")))
+
+	found, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-server"}, found.Standing().Fingerprints())
+	assert.Equal(t, 2, found.Version())
+}
+
+func TestStageTwiceInARowKeepsTheLast(t *testing.T) {
+	repo := memory.NewBaselineRepository()
+	ctx := context.Background()
+
+	require.NoError(t, repo.Stage(ctx, seedOf(t, "main", "first")))
+	require.NoError(t, repo.Stage(ctx, seedOf(t, "main", "second")))
+
+	found, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"second"}, found.Standing().Fingerprints())
+}
+
+func TestSavingACopyLoadedBeforeAStageIsStillRefused(t *testing.T) {
+	repo := memory.NewBaselineRepository()
+	ctx := context.Background()
+	require.NoError(t, repo.Save(ctx, seedOf(t, "main", "fp-local")))
+	loaded, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	require.NoError(t, repo.Stage(ctx, seedOf(t, "main", "fp-server")))
+
+	err = repo.Save(ctx, loaded)
+
+	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
+	current, err := repo.FindByBranch(ctx, testTenantID, baselineProject, baselineBranch(t, "main"))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, current))
 }

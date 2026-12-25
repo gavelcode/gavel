@@ -279,33 +279,6 @@ func TestRetainingOnlyStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
 	assert.False(t, got.Violations().IsKnown())
 }
 
-func TestKeepingFindingsOfTakesThePreviousWhenTheOwnAreUnknown(t *testing.T) {
-	own := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), measured(t, 50))
-	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
-
-	got := own.KeepingFindingsOf(previous)
-
-	assert.True(t, got.Findings().IsKnown())
-	assert.Equal(t, []string{"a", "b"}, got.Fingerprints())
-	assert.True(t, got.Coverage().IsMeasured())
-}
-
-func TestKeepingFindingsOfKeepsTheOwnWhenKnownEvenIfEmpty(t *testing.T) {
-	own := standing.New(casefiletest.KnownFindings(nil), standing.UnknownViolations(), standing.Unmeasured())
-	previous := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured())
-
-	got := own.KeepingFindingsOf(previous)
-
-	assert.True(t, got.Findings().IsKnown())
-	assert.Empty(t, got.Fingerprints())
-}
-
-func TestKeepingFindingsOfStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
-	got := standing.Standing{}.KeepingFindingsOf(standing.Standing{})
-
-	assert.False(t, got.Findings().IsKnown())
-}
-
 func TestRetainingOnlyKeepsTheOwnFindingsWhenTheCurrentOnesAreUnknown(t *testing.T) {
 	previous := standing.New(casefiletest.KnownFindings([]string{"a", "b"}), standing.UnknownViolations(), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())

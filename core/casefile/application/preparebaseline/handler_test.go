@@ -234,7 +234,7 @@ func TestExecuteAdoptingAServerBaselineDropsTheOwnCoverage(t *testing.T) {
 	assert.False(t, measured, "a run with a server never compares coverage with the local baseline")
 }
 
-func TestExecuteReportsTheAdoptedBaselineEvenWhenStagingFails(t *testing.T) {
+func TestExecuteFailsWhenTheServerBaselineCannotBeStaged(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))
 	baselines.StageErr = errors.New("disk full")
@@ -244,13 +244,46 @@ func TestExecuteReportsTheAdoptedBaselineEvenWhenStagingFails(t *testing.T) {
 		},
 	}
 
-	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
 
-	result, err := handler.Execute(context.Background(), command(t, "core"))
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "core")
+	assert.ErrorContains(t, err, "disk full")
+}
+
+func TestExecuteFailsWhenTheServerFiledFingerprintsUnderASubtypeThatCarriesNone(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeArchitecture: {"x"}}, HasPrevious: true},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
+	require.Error(t, err)
+	assert.Zero(t, baselines.StageCalls["main"])
+}
+
+func TestExecuteFailsWhenTheEmptyBaselineOfARunWithAServerCannotBeStaged(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	baselines.StageErr = errors.New("disk full")
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(&fakeFetcher{}), preparebaseline.WithOnlyTheServerBaseline())
+
+	_, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "disk full")
+}
+
+func TestExecuteWithAServerNeverLoadsTheLocalBaseline(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	baselines.FindErr = errors.New("must not be read")
+	fetcher := &fakeFetcher{baselines: map[string]*preparebaseline.RemoteBaseline{"core|main": {Fingerprints: filedAsQuality("fp-server"), HasPrevious: true}}}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
 	require.NoError(t, err)
-
-	assert.Empty(t, result.Baselines[0].ArchIDs)
-	assert.Equal(t, 1, result.Baselines[0].FingerprintCount)
 }
 
 func TestExecuteAdoptingAServerBaselineStagesItAndNeverSavesIt(t *testing.T) {
@@ -352,24 +385,6 @@ func TestExecuteNoBaselineFirstRun(t *testing.T) {
 	assert.False(t, result.Baselines[0].HasPrevious)
 	assert.Zero(t, result.Baselines[0].FingerprintCount)
 	assert.Equal(t, 0, baselines.SaveAttempts["main"])
-}
-
-func TestExecuteRemoteBaselineStageErrorLogsWarning(t *testing.T) {
-	baselines := casefiletest.NewBaselines()
-	baselines.StageErr = errors.New("disk full")
-	fetcher := &fakeFetcher{
-		baselines: map[string]*preparebaseline.RemoteBaseline{
-			"core|main": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true},
-		},
-	}
-
-	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher))
-
-	result, err := handler.Execute(context.Background(), command(t, "core"))
-	require.NoError(t, err)
-
-	require.Len(t, result.Baselines, 1)
-	assert.Equal(t, "server", result.Baselines[0].Source)
 }
 
 func TestExecuteRemoteBaselineSkipsInvalidFingerprints(t *testing.T) {

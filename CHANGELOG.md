@@ -66,11 +66,12 @@
 
 ### CLI
 
-- **Fixed: adopting the baseline of a server no longer keeps the local
-  violations or findings.** A run with a server never compares against
-  `.gavel/baseline/`, but when the server did not know its violations or
-  findings the local ones were kept, so a local run could accept what the
-  server rejects. What the server does not know stays unknown.
+- **Fixed: a run with a server no longer reads `.gavel/baseline/`.** It took
+  the baseline of the server but kept the local violations or findings when
+  the server did not know them, so a local run could accept what the server
+  rejects, and a broken local file could still stop it. The baseline of the
+  server is used as published, what it does not know stays unknown, and a
+  baseline that cannot be staged fails the command.
 - **Fixed: a baseline that cannot be read stops the run.** `coverage.json`
   that is not valid JSON or holds a coverage the gate refuses, and `findings`
   or `architecture` left with merge conflict markers, used to be read as

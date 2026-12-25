@@ -22,7 +22,7 @@ func (f fakeCoverageSources) ExecutableLinesOf(file string) []int {
 }
 
 func pathsOf(files []coverage.File) []string {
-	var paths []string
+	paths := make([]string, 0, len(files))
 	for _, file := range files {
 		paths = append(paths, file.Path())
 	}

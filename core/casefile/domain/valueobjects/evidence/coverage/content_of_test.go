@@ -29,7 +29,7 @@ func TestContentOfGroupsByLanguageSorted(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	var names []string
+	names := make([]string, 0, len(content.ByLanguage()))
 	totals := map[string]int{}
 	for _, stats := range content.ByLanguage() {
 		names = append(names, stats.Language().String())

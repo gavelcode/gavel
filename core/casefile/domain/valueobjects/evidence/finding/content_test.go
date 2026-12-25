@@ -72,3 +72,63 @@ func TestContentMergeIsTheConcatenationThroughNewContent(t *testing.T) {
 	assert.Equal(t, mustContent(t, first, repeated, later, last), merged)
 	assert.Equal(t, []finding.Finding{first, repeated, last}, merged.(finding.Content).Findings())
 }
+
+func severeFinding(t *testing.T, fingerprint string, severity finding.Severity, message string) finding.Finding {
+	t.Helper()
+	fp, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	fnd, err := finding.NewFinding("tool", "rule", severity, "a.go", 1, message, fp)
+	require.NoError(t, err)
+	return fnd
+}
+
+func TestNewContentKeepsTheWorstSeverityOfOneFingerprint(t *testing.T) {
+	tests := []struct {
+		name  string
+		first finding.Severity
+		later finding.Severity
+		want  finding.Severity
+	}{
+		{"a worse one later wins", finding.SeverityNote, finding.SeverityError, finding.SeverityError},
+		{"a worse one first stays", finding.SeverityError, finding.SeverityNote, finding.SeverityError},
+		{"warning loses to error", finding.SeverityWarning, finding.SeverityError, finding.SeverityError},
+		{"note loses to warning", finding.SeverityWarning, finding.SeverityNote, finding.SeverityWarning},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			content := mustContent(t,
+				severeFinding(t, "fp-1", test.first, "first"),
+				severeFinding(t, "fp-1", test.later, "later"),
+			)
+
+			kept := content.Findings()
+
+			require.Len(t, kept, 1)
+			assert.Equal(t, test.want, kept[0].Severity())
+		})
+	}
+}
+
+func TestNewContentKeepsTheFirstOfTwoFindingsWithTheSameSeverity(t *testing.T) {
+	content := mustContent(t,
+		severeFinding(t, "fp-1", finding.SeverityWarning, "first"),
+		severeFinding(t, "fp-1", finding.SeverityWarning, "later"),
+	)
+
+	kept := content.Findings()
+
+	require.Len(t, kept, 1)
+	assert.Equal(t, "first", kept[0].Message())
+}
+
+func TestContentMergeKeepsTheWorstSeverityOfOneFingerprint(t *testing.T) {
+	left := mustContent(t, severeFinding(t, "fp-1", finding.SeverityNote, "left"))
+	right := mustContent(t, severeFinding(t, "fp-1", finding.SeverityError, "right"))
+
+	merged, err := left.Merge(right)
+
+	require.NoError(t, err)
+	kept := merged.(finding.Content).Findings()
+	require.Len(t, kept, 1)
+	assert.Equal(t, finding.SeverityError, kept[0].Severity())
+}

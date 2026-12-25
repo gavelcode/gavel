@@ -30,6 +30,22 @@ func (s Severity) String() string {
 	return s.value
 }
 
+func (s Severity) rank() int {
+	switch s {
+	case SeverityError:
+		return 3
+	case SeverityWarning:
+		return 2
+	case SeverityNote:
+		return 1
+	}
+	return 0
+}
+
+func (s Severity) IsWorseThan(other Severity) bool {
+	return s.rank() > other.rank()
+}
+
 func (s Severity) Equal(other Severity) bool {
 	return s.value == other.value
 }

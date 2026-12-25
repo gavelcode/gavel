@@ -18,13 +18,16 @@ func NewContent(subtype evidence.Subtype, findings []Finding) (Content, error) {
 	}
 
 	kept := make([]Finding, 0, len(findings))
-	seen := make(map[string]struct{}, len(findings))
+	position := make(map[string]int, len(findings))
 	for _, candidate := range findings {
 		fingerprint := candidate.ID().Value()
-		if _, repeated := seen[fingerprint]; repeated {
+		if at, repeated := position[fingerprint]; repeated {
+			if candidate.Severity().IsWorseThan(kept[at].Severity()) {
+				kept[at] = candidate
+			}
 			continue
 		}
-		seen[fingerprint] = struct{}{}
+		position[fingerprint] = len(kept)
 		kept = append(kept, candidate)
 	}
 

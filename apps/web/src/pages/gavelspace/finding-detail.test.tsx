@@ -39,6 +39,24 @@ describe("FindingDetailPage (Phase 25)", () => {
     );
   });
 
+  it("says `not compared` for a finding of a run that was not compared", async () => {
+    server.use(
+      http.get("/api/v1/findings", () =>
+        HttpResponse.json({
+          items: [
+            { tool: "pmd", rule_id: "Rule", severity: "warning", file_path: "a.go", line: 1, message: "m", fingerprint: "fp-nc", status: "not_compared", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj" },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+
+    renderFindingDetail("/gavelspaces/alpha/findings/fp-nc");
+
+    expect((await screen.findAllByText("not compared")).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("not_compared")).not.toBeInTheDocument();
+  });
+
   it("renders the viewer for the matching finding when deep-linked cold", async () => {
     renderFindingDetail("/gavelspaces/alpha/findings/fp1");
 

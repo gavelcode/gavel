@@ -462,7 +462,8 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 
 func (c *Client) listRunsPage(ctx context.Context, projectKey, branch string, limit int, cursor *string) ([]listserverruns.RunView, *string, error) {
 	lim := gavelapi.Limit(limit)
-	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim, Cursor: cursor}
+	onlyState := true
+	params := &gavelapi.ListProjectCaseFilesParams{Limit: &lim, Cursor: cursor, OnlyState: &onlyState}
 	if branch != "" {
 		params.Branch = &branch
 	}

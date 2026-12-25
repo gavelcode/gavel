@@ -23,6 +23,15 @@ paths:
           required: false
           schema:
             type: string
+        - name: only_state
+          in: query
+          required: false
+          description: |
+            When true, keeps only the runs that are the state of the project:
+            judged runs that are not absolute. Without it, or false, every run
+            is listed.
+          schema:
+            type: boolean
       responses:
         "200":
           description: Casefiles, newest first. With `branch`, by the commit order of that branch; without it, by `started_at`.
@@ -152,6 +161,15 @@ paths:
           required: false
           schema:
             type: string
+        - name: only_state
+          in: query
+          required: false
+          description: |
+            When true, keeps only the runs that are the state of the project:
+            judged runs that are not absolute. Without it, or false, every run
+            is listed.
+          schema:
+            type: boolean
       responses:
         "200":
           description: Case files, newest first. With `branch`, by the commit order of that branch; without it, by `started_at`.

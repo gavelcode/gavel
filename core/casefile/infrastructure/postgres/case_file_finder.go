@@ -105,6 +105,9 @@ func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters)
 		conditions = append(conditions, "c.branch = ?")
 		args = append(args, filters.Branch.String())
 	}
+	if filters.OnlyState {
+		conditions = append(conditions, runThatIsTheStateOfTheProject)
+	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
 

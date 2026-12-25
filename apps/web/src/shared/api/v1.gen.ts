@@ -1565,6 +1565,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 cursor?: components["parameters"]["Cursor"];
                 branch?: string;
+                only_state?: boolean;
             };
             header?: never;
             path: {
@@ -1754,6 +1755,7 @@ export interface operations {
                 project_id?: string;
                 gavelspace?: string;
                 branch?: string;
+                only_state?: boolean;
             };
             header?: never;
             path?: never;

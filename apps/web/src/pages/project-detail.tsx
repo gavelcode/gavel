@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as projectApi from "@/entities/project/api";
 import * as casefileApi from "@/entities/casefile/api";
 import * as findingApi from "@/entities/finding/api";
+import { findingStatusText } from "@/entities/finding/status-text";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { Severity } from "@/shared/ui/severity";
@@ -58,7 +59,7 @@ export function ProjectDetailPage() {
 
   const { data: trendData } = useQuery({
     queryKey: ["casefiles-trend", { projectId: key, branch: project?.defaultBranch }],
-    queryFn: () => casefileApi.listCaseFiles({ limit: 20, projectId: project!.id, branch: project!.defaultBranch }),
+    queryFn: () => casefileApi.listCaseFiles({ limit: 20, projectId: project!.id, branch: project!.defaultBranch, onlyState: true }),
     enabled: !!project,
   });
 
@@ -300,7 +301,7 @@ export function ProjectDetailPage() {
                     </p>
                   </div>
                   <Badge tone={findingTone(f.status)}>
-                    {f.status.replace("_", " ")}
+                    {findingStatusText(f.status)}
                   </Badge>
                 </div>
               ))}

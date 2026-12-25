@@ -690,6 +690,23 @@ func TestListRuns_AsksForEveryBranchWhenNoneIsGiven(t *testing.T) {
 	assert.False(t, query.Has("branch"))
 }
 
+func TestListRuns_AsksOnlyForTheRunsThatAreTheStateOfTheProject(t *testing.T) {
+	var query url.Values
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": nil}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", "main", 5)
+
+	require.NoError(t, err)
+	assert.Equal(t, "true", query.Get("only_state"))
+}
+
 func TestDefaultBranch_IsTheOneTheServerHasForTheProject(t *testing.T) {
 	srv := jsonServer(t, func(req *http.Request, _ map[string]any) (int, any) {
 		assert.Equal(t, "/api/v1/projects/core", req.URL.Path)

@@ -19,6 +19,22 @@ function renderFindingsTab(route: string) {
   );
 }
 
+describe("FindingsTab — status of a finding", () => {
+  it("says `not compared` for a finding of a run that was not compared, in the list and in the details", async () => {
+    server.use(
+      pagedHandler(
+        "/api/v1/findings",
+        wireFindings(1).map((finding) => ({ ...finding, status: "not_compared", fingerprint: "fp-nc" })),
+      ),
+    );
+
+    renderFindingsTab("/gavelspaces/alpha/findings/fp-nc");
+
+    expect((await screen.findAllByText("not compared")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("not_compared")).not.toBeInTheDocument();
+  });
+});
+
 describe("FindingsTab (Phase 11)", () => {
   it("shows findings scoped to the current gavelspace", async () => {
     renderFindingsTab("/gavelspaces/alpha/findings");

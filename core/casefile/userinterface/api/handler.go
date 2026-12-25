@@ -70,7 +70,7 @@ func (h *Handler) ListCaseFiles(ctx context.Context, req gen.ListCaseFilesReques
 	if projectID == "" && gavelspace == "" {
 		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("project_id or gavelspace is required")}, nil
 	}
-	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Gavelspace: gavelspace, Branch: httpx.Deref(req.Params.Branch)}, limit, offset)
+	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Gavelspace: gavelspace, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if err != nil {
 		return gen.ListCaseFiles400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -157,7 +157,7 @@ func (h *Handler) ListProjectCaseFiles(ctx context.Context, req gen.ListProjectC
 		return nil, err
 	}
 	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
-	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Branch: httpx.Deref(req.Params.Branch)}, limit, offset)
+	q, err := casefilelist.NewQuery(principal.TenantID, casefilelist.Criteria{ProjectID: projectID, Branch: httpx.Deref(req.Params.Branch), OnlyState: req.Params.OnlyState != nil && *req.Params.OnlyState}, limit, offset)
 	if err != nil {
 		return nil, err
 	}

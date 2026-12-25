@@ -913,6 +913,8 @@ type ListCaseFilesParams struct {
 	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
 	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 	Branch     *string             `form:"branch,omitempty" json:"branch,omitempty"`
+
+	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 }
 
 type CreateCaseFileParams struct {
@@ -975,6 +977,8 @@ type GetProjectBaselineParams struct {
 
 type ListProjectCaseFilesParams struct {
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
+	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1334,6 +1338,17 @@ func (siw *ServerInterfaceWrapper) ListCaseFiles(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
+		}
+		return
+	}
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "only_state", r.URL.Query(), &params.OnlyState, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "only_state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "only_state", Err: err})
 		}
 		return
 	}
@@ -2325,6 +2340,17 @@ func (siw *ServerInterfaceWrapper) ListProjectCaseFiles(w http.ResponseWriter, r
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
+		}
+		return
+	}
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "only_state", r.URL.Query(), &params.OnlyState, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "only_state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "only_state", Err: err})
 		}
 		return
 	}

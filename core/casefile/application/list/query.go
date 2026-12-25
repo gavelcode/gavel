@@ -41,6 +41,7 @@ func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, 
 			return Query{}, fmt.Errorf("%w: branch: %w", ErrInvalidQuery, err)
 		}
 	}
+	filters.OnlyState = criteria.OnlyState
 	if limit <= 0 {
 		return Query{}, fmt.Errorf("%w: limit must be greater than zero", ErrInvalidQuery)
 	}

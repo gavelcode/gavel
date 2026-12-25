@@ -4,6 +4,8 @@ go_library(
     name = "services",
     srcs = [
         "baseline_of.go",
+        "covered_files.go",
+        "executable_changes.go",
         "judging_policies.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/services",
@@ -12,6 +14,7 @@ go_library(
         "//core/casefile/domain/aggregates/baseline",
         "//core/casefile/domain/repositories",
         "//core/casefile/domain/valueobjects",
+        "//core/casefile/domain/valueobjects/evidence/coverage",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",

@@ -335,6 +335,8 @@ type Baseline struct {
 
 	ArchitectureKnown *bool `json:"architecture_known,omitempty"`
 
+	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
+
 	Fingerprints []string `json:"fingerprints"`
 
 	FingerprintsBySubtype *map[string][]string `json:"fingerprints_by_subtype,omitempty"`

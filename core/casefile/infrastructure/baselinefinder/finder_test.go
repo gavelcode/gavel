@@ -52,6 +52,30 @@ func TestFindSaysWhenTheViolationsWereNeverEvaluated(t *testing.T) {
 	assert.False(t, found.ArchKnown)
 }
 
+func TestFindPublishesTheCoverageOfTheBaseline(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	stored := standing.New(casefiletest.KnownFindings([]string{"fp1"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", stored)
+
+	found, ok, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, found.CoveragePercent)
+	assert.InDelta(t, 82.5, *found.CoveragePercent, 0.001)
+}
+
+func TestFindPublishesNoCoverageWhenTheBaselineDoesNotKnowIt(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp1"}, nil))
+
+	found, ok, err := baselinefinder.New(baselines).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Nil(t, found.CoveragePercent)
+}
+
 func TestFindReportsNothingStoredWithoutAnError(t *testing.T) {
 	_, ok, err := baselinefinder.New(casefiletest.NewBaselines()).Find(context.Background(), testTenant, testProjectID, casefiletest.Branch(t, "main"))
 

@@ -18,7 +18,15 @@ type RemoteBaseline struct {
 	ArchViolationIDs []string
 
 	ArchViolationsKnown bool
+	CoveragePercent     *float64
 	HasPrevious         bool
+}
+
+func (remote RemoteBaseline) coverage() (standing.Coverage, error) {
+	if remote.CoveragePercent == nil {
+		return standing.Unmeasured(), nil
+	}
+	return standing.NewCoverage(*remote.CoveragePercent, nil)
 }
 
 func (remote RemoteBaseline) archViolations() standing.Violations {

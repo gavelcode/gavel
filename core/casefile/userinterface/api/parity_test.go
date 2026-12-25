@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path"
 	"testing"
 	"time"
@@ -13,14 +14,19 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/measurenewcode"
+	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	evidencevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -85,13 +91,30 @@ func judgeLocally(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.
 func judgeOnTheServer(t *testing.T, gate gatepolicy.Policy, evidences []evidencedto.Evidence, tests gen.FinalizeCaseFileRequestTests) judged {
 	t.Helper()
 	handler, _, projects := newMutationHandler(t)
+	project := saveProjectWithGate(t, projects, gate)
+	return runOnTheServer(t, handler, project.ID().String(), "abc123", evidences, tests)
+}
+
+func saveProjectWithGate(t *testing.T, projects *memproject.ProjectRepository, gate gatepolicy.Policy) aggregates.Project {
+	t.Helper()
 	tenantID, err := tenant.ParseTenantID(testTenant)
 	require.NoError(t, err)
 	project, err := aggregates.NewProject(tenantID, projecttest.Key(t, "core"), projecttest.Name(t, "Core"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
 	require.NoError(t, err)
 	project.EnforceGate(gate, time.Now().UTC())
 	require.NoError(t, projects.Save(context.Background(), project))
-	caseFileID := createCaseFileViaHandler(t, handler, project.ID().String())
+	return project
+}
+
+func runOnTheServer(t *testing.T, handler *casefilev1.Handler, projectID, commitSHA string, evidences []evidencedto.Evidence, tests gen.FinalizeCaseFileRequestTests) judged {
+	t.Helper()
+	created, err := handler.CreateCaseFile(authContext(), gen.CreateCaseFileRequestObject{
+		Body: &gen.CreateCaseFileRequest{ProjectId: httpx.ParseUUIDOrZero(projectID), CommitSha: commitSHA, Branch: "main"},
+	})
+	require.NoError(t, err)
+	opened, ok := created.(gen.CreateCaseFile201JSONResponse)
+	require.True(t, ok, "expected 201, got %T", created)
+	caseFileID := opened.CaseFileId.String()
 
 	for _, evidence := range evidences {
 		encoded, err := json.Marshal(gavelserver.EvidenceToWire(evidence))
@@ -169,4 +192,91 @@ func TestARuleNobodySubmittedEvidenceForFailsTheSameLocallyAndOnTheServer(t *tes
 	assert.Equal(t, "fail", local.Outcome)
 	assert.Equal(t, local, server)
 	assert.Equal(t, "no architecture evidence was submitted", server.Rulings["architecture"].Detail)
+}
+
+type baselineOfTheHandler struct {
+	handler *casefilev1.Handler
+}
+
+func (published baselineOfTheHandler) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
+	resp, err := published.handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: gen.ProjectKey(projectKey), Params: gen.GetProjectBaselineParams{Branch: &branch}})
+	if err != nil {
+		return nil, fmt.Errorf("get the baseline of %s: %w", projectKey, err)
+	}
+	baseline, ok := resp.(gen.GetProjectBaseline200JSONResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected response %T", resp)
+	}
+	filed := map[evidencevo.Subtype][]string{}
+	if baseline.FingerprintsBySubtype != nil {
+		for name, fingerprints := range *baseline.FingerprintsBySubtype {
+			subtype, err := evidencevo.NewSubtype(name)
+			if err != nil {
+				return nil, fmt.Errorf("subtype %s: %w", name, err)
+			}
+			filed[subtype] = fingerprints
+		}
+	}
+	return &preparebaseline.RemoteBaseline{
+		Fingerprints:        filed,
+		ArchViolationIDs:    baseline.ArchitectureIds,
+		ArchViolationsKnown: baseline.ArchitectureKnown != nil && *baseline.ArchitectureKnown,
+		CoveragePercent:     baseline.CoveragePercent,
+		HasPrevious:         baseline.HasPrevious,
+	}, nil
+}
+
+func coverageEvidence(covered, total int) evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     "coverage",
+		Source:      "lcov",
+		CollectedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		Coverage:    &evidencedto.Coverage{TotalLines: total, CoveredLines: covered},
+	}
+}
+
+func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, "coverage", gatepolicy.StrategyMinPercentage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 0), gatepolicy.WithMinDelta(-5)))
+	projects := memproject.NewProjectRepository()
+	project := saveProjectWithGate(t, projects, gate)
+	cfRepo := memcf.NewCaseFileRepository()
+	serverBaselines := memcf.NewBaselineRepository()
+	policies := judgingPolicies(projects)
+	server := casefilev1.New(casefilev1.Deps{
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
+		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+	first := runOnTheServer(t, server, project.ID().String(), "c1", []evidencedto.Evidence{coverageEvidence(80, 100)}, gen.Passed)
+	require.Equal(t, "pass", first.Outcome)
+
+	localBaselines := casefiletest.NewBaselines()
+	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
+	require.NoError(t, err)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	require.NoError(t, err)
+	localCaseFiles := memcf.NewCaseFileRepository()
+	submitter := submit.NewHandler(
+		createcasefile.NewHandler(localCaseFiles, policies),
+		ingestevidence.NewHandler(localCaseFiles, ingestevidence.DiscardedFileCoverage{}),
+		finalize.NewHandler(localCaseFiles, policies, localBaselines, recordbaseline.NewHandler(localCaseFiles, policies, localBaselines)),
+	)
+	fell := []evidencedto.Evidence{coverageEvidence(70, 100)}
+
+	onTheServer := runOnTheServer(t, server, project.ID().String(), "c2", fell, gen.Passed)
+	command, err := submit.NewCommand(testTenant, project.ID().String(), "c2", "main", fell, finalize.Reported{Tests: "passed"}, nil, false, false, time.Now().UTC())
+	require.NoError(t, err)
+	result, err := submitter.Execute(context.Background(), command.WithoutBaselineUpdate(true))
+	require.NoError(t, err)
+	local := judged{Outcome: result.Verdict.Outcome, Rulings: map[string]judgedRuling{}}
+	for _, ruling := range result.Verdict.Rulings {
+		local.Rulings[ruling.Subtype] = judgedRuling{Passed: ruling.Passed, Detail: ruling.Detail}
+	}
+
+	assert.Equal(t, "fail", onTheServer.Outcome)
+	assert.Equal(t, onTheServer, local)
+	assert.Contains(t, onTheServer.Rulings["coverage"].Detail, "coverage delta")
 }

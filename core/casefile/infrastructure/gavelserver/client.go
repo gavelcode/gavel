@@ -287,6 +287,7 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey, branch string) (
 		Fingerprints:        fingerprints,
 		ArchViolationIDs:    payload.ArchitectureIds,
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
+		CoveragePercent:     payload.CoveragePercent,
 		HasPrevious:         payload.HasPrevious,
 	}, nil
 }

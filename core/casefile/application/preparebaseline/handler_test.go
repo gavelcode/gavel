@@ -234,6 +234,41 @@ func TestExecuteAdoptingAServerBaselineDropsTheOwnCoverage(t *testing.T) {
 	assert.False(t, measured, "a run with a server never compares coverage with the local baseline")
 }
 
+func TestExecuteAdoptingAServerBaselineStagesItsCoverage(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	percent := 82.5
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core|main": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, HasPrevious: true},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+	require.NoError(t, err)
+
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	got, measured := stored.Standing().Coverage().Percent()
+	require.True(t, measured)
+	assert.InDelta(t, 82.5, got, 0.001)
+}
+
+func TestExecuteFailsWhenTheServerPublishedACoverageThatIsNotAPercentage(t *testing.T) {
+	for _, percent := range []float64{-1, 100.5} {
+		baselines := casefiletest.NewBaselines()
+		fetcher := &fakeFetcher{
+			baselines: map[string]*preparebaseline.RemoteBaseline{
+				"core|main": {Fingerprints: filedAsQuality("fp-server"), CoveragePercent: &percent, HasPrevious: true},
+			},
+		}
+
+		_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "core")
+		assert.Zero(t, baselines.StageCalls["main"])
+	}
+}
+
 func TestExecuteFailsWhenTheServerBaselineCannotBeStaged(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, []string{"arch-local"}))

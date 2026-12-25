@@ -625,6 +625,13 @@ components:
             True when the baseline records the project's architecture
             violations (an empty `architecture_ids` then means there are
             none). False or absent when it does not know them.
+        coverage_percent:
+          type: number
+          format: double
+          nullable: true
+          description: |
+            The coverage percentage the baseline stands for. Absent or null
+            when the baseline does not know it.
         has_previous:
           type: boolean
 

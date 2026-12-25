@@ -1059,6 +1059,19 @@ func TestGetProjectBaseline_SendsAnEmptyObjectWhenTheFindingsAreNotKnown(t *test
 	assert.Empty(t, *jsonResp.FingerprintsBySubtype)
 }
 
+func TestGetProjectBaseline_PublishesTheCoverageOfTheBaseline(t *testing.T) {
+	jsonResp := getBaselineResponse(t, standing.New(casefiletest.KnownFindings([]string{"fp"}), standing.UnknownViolations(), casefiletest.Measured(t, 82.5)))
+
+	require.NotNil(t, jsonResp.CoveragePercent)
+	assert.InDelta(t, 82.5, *jsonResp.CoveragePercent, 0.001)
+}
+
+func TestGetProjectBaseline_PublishesNoCoverageWhenTheBaselineDoesNotKnowIt(t *testing.T) {
+	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, nil))
+
+	assert.Nil(t, jsonResp.CoveragePercent)
+}
+
 func TestGetProjectBaseline_ReportsTheKnownViolationsAsKnown(t *testing.T) {
 	jsonResp := getBaselineResponse(t, casefiletest.Standing([]string{"fp"}, []string{}))
 

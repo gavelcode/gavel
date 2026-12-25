@@ -204,6 +204,7 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 		FingerprintsBySubtype: &res.FingerprintsBySubtype,
 		ArchitectureIds:       res.ArchIDs,
 		ArchitectureKnown:     &res.ArchKnown,
+		CoveragePercent:       res.CoveragePercent,
 		HasPrevious:           res.HasPrevious,
 	}, nil
 }

@@ -183,6 +183,26 @@ func TestFetchBaseline_ASubtypeThatIsNotValidIsAnError(t *testing.T) {
 	assert.Contains(t, err.Error(), "nonsense")
 }
 
+func TestFetchBaseline_ReadsTheCoverageOfTheBaseline(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": 82.5, "has_previous": true,
+	})
+
+	require.NotNil(t, baseline.CoveragePercent)
+	assert.InDelta(t, 82.5, *baseline.CoveragePercent, 0.001)
+}
+
+func TestFetchBaseline_ABaselineWithoutCoverageHasNone(t *testing.T) {
+	for name, resp := range map[string]map[string]any{
+		"absent": {"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true},
+		"null":   {"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "coverage_percent": nil, "has_previous": true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Nil(t, fetchBaselineFrom(t, resp).CoveragePercent)
+		})
+	}
+}
+
 func TestFetchBaseline_ViolationsAreKnownWhenTheFlagSaysSo(t *testing.T) {
 	baseline := fetchBaselineFrom(t, map[string]any{
 		"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "architecture_known": true, "has_previous": true,

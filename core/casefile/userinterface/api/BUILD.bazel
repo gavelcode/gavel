@@ -48,6 +48,7 @@ go_test(
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
         "//core/casefile/application/measurenewcode",
+        "//core/casefile/application/preparebaseline",
         "//core/casefile/application/recordbaseline",
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",

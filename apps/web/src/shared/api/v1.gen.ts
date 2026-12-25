@@ -759,6 +759,7 @@ export interface components {
             };
             architecture_ids: string[];
             architecture_known?: boolean;
+            coverage_percent?: number | null;
             has_previous: boolean;
         };
         FinalizeCaseFileRequest: {

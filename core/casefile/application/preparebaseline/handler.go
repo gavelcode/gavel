@@ -103,7 +103,11 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 	if err != nil {
 		return ProjectBaseline{}, fmt.Errorf("file the baseline of project %s published by the server: %w", input.Name, err)
 	}
-	published := standing.New(filed, remote.archViolations(), standing.Unmeasured())
+	coverage, err := remote.coverage()
+	if err != nil {
+		return ProjectBaseline{}, fmt.Errorf("read the coverage of the baseline of project %s published by the server: %w", input.Name, err)
+	}
+	published := standing.New(filed, remote.archViolations(), coverage)
 	if err := h.stage(ctx, tenantID, projectID, branch, published); err != nil {
 		return ProjectBaseline{}, fmt.Errorf("stage the baseline of project %s published by the server: %w", input.Name, err)
 	}

@@ -71,7 +71,7 @@
   or `architecture` left with merge conflict markers, used to be read as
   "nothing measured" or as extra entries, and the run then overwrote them.
   Now the run fails before it analyses, naming the file: fix it or restore
-  it from git. With a server the local files are not read.
+  it from git. With a server a broken local file does not stop the run.
 - **Fixed: a violation counts once whatever the files that break it.** Two
   files of a package that imported the same package gave two violations to
   `max_violations` and to the counts of `gavel judge`, and one to the

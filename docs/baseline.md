@@ -39,8 +39,9 @@ nothing counts as fixed.
 A file that exists but cannot be read stops the run before it analyses
 anything: `coverage.json` that is not valid JSON or has a coverage the gate
 refuses, or `findings` or `architecture` left with merge conflict markers.
-The message names the file; fix it or restore it from git. With a server the
-local files play no part, so they are not read.
+The message names the file; fix it or restore it from git. With a server a broken
+local file does not stop the run: the baseline of the server is the one
+that counts.
 
 An entry written before the violations carried their packages is
 `rule:sourceLayer:targetLayer`. It stays valid: a violation between those two

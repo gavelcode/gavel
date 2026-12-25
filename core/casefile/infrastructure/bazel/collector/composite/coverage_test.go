@@ -20,15 +20,17 @@ type fakeCoverageCollector struct {
 	tests   collectevidence.TestOutcome
 	err     error
 	options collectevidence.CoverageOptions
+	calls   int
 }
 
 func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	f.options = options
+	f.calls++
 	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err
 }
 
 func TestCompositePrimaryReturnsData(t *testing.T) {
-	lcov := []byte("SF:main.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
+	lcov := []byte("SF:src/main.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record\n")
 	primary := &fakeCoverageCollector{data: lcov}
 	fallback := &fakeCoverageCollector{data: []byte("should not be used")}
 
@@ -38,6 +40,83 @@ func TestCompositePrimaryReturnsData(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, lcov, res.Data)
+}
+
+const (
+	goLCOV         = "SF:server/main.go\nDA:1,1\nLF:1\nLH:1\nend_of_record\n"
+	typeScriptLCOV = "SF:web/src/app.tsx\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n"
+)
+
+func collectOverGoAndTypeScript(t *testing.T, primary, fallback *fakeCoverageCollector) collectevidence.CoverageResult {
+	t.Helper()
+	res, err := composite.NewCoverageCollector(primary, fallback).CollectCoverage(context.Background(), "/ws", []string{"//..."}, []string{"go", "typescript"}, nil, collectevidence.CoverageOptions{})
+	require.NoError(t, err)
+	return res
+}
+
+func TestCompositeRunsVitestToo_WhenBazelMeasuredNoTypeScriptFile(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte(goLCOV)}
+	fallback := &fakeCoverageCollector{data: []byte(typeScriptLCOV)}
+
+	res := collectOverGoAndTypeScript(t, primary, fallback)
+
+	assert.Equal(t, 1, fallback.calls)
+	assert.Contains(t, string(res.Data), "SF:server/main.go")
+	assert.Contains(t, string(res.Data), "SF:web/src/app.tsx")
+}
+
+func TestCompositeDoesNotRunVitestWhenBazelMeasuredALineOfAScriptFile(t *testing.T) {
+	for _, extension := range []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"} {
+		t.Run(extension, func(t *testing.T) {
+			primary := &fakeCoverageCollector{data: []byte("SF:web/src/app" + extension + "\nDA:1,1\nend_of_record\n")}
+			fallback := &fakeCoverageCollector{data: []byte("should not be used")}
+
+			res := collectOverGoAndTypeScript(t, primary, fallback)
+
+			assert.Zero(t, fallback.calls)
+			assert.Equal(t, primary.data, res.Data)
+		})
+	}
+}
+
+func TestCompositeRunsVitestWhenBazelListedAScriptFileWithoutMeasuringALine(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte(goLCOV + "SF:web/src/empty.ts\nLF:0\nLH:0\nend_of_record\n")}
+	fallback := &fakeCoverageCollector{data: []byte(typeScriptLCOV)}
+
+	res := collectOverGoAndTypeScript(t, primary, fallback)
+
+	assert.Equal(t, 1, fallback.calls)
+	assert.Contains(t, string(res.Data), "SF:web/src/app.tsx")
+}
+
+func TestCompositeTakesTheWorstTestOutcomeOfBazelAndVitestOverGoAndTypeScript(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte(goLCOV), tests: collectevidence.TestsPassed}
+	fallback := &fakeCoverageCollector{data: []byte(typeScriptLCOV), tests: collectevidence.TestsFailed, warning: collectevidence.CoverageWarningTestsFailed}
+
+	res := collectOverGoAndTypeScript(t, primary, fallback)
+
+	assert.Equal(t, collectevidence.TestsFailed, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningTestsFailed, res.Warning)
+}
+
+func TestCompositeKeepsTheWarningOfBazelWhenVitestHasNone(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte(goLCOV), tests: collectevidence.TestsIncomplete, warning: collectevidence.CoverageWarningPartial}
+	fallback := &fakeCoverageCollector{data: []byte(typeScriptLCOV), tests: collectevidence.TestsPassed}
+
+	res := collectOverGoAndTypeScript(t, primary, fallback)
+
+	assert.Equal(t, collectevidence.TestsIncomplete, res.Tests)
+	assert.Equal(t, collectevidence.CoverageWarningPartial, res.Warning)
+}
+
+func TestCompositeKeepsTheReportOfBazelWhenVitestHasNothingToSay(t *testing.T) {
+	primary := &fakeCoverageCollector{data: []byte(goLCOV), tests: collectevidence.TestsPassed}
+	fallback := &fakeCoverageCollector{}
+
+	res := collectOverGoAndTypeScript(t, primary, fallback)
+
+	assert.Equal(t, primary.data, res.Data)
+	assert.Equal(t, collectevidence.TestsPassed, res.Tests)
 }
 
 func TestCompositeFallbackWhenPrimaryEmpty(t *testing.T) {

@@ -23,11 +23,7 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 		return collectevidence.CoverageResult{}, fmt.Errorf("primary coverage: %w", err)
 	}
 
-	if hasUsefulCoverage(primary.Data) {
-		return primary, nil
-	}
-
-	if !hasTypeScript(languages) || c.fallback == nil {
+	if !hasTypeScript(languages) || c.fallback == nil || measuresAScriptFile(primary.Data) {
 		return primary, nil
 	}
 
@@ -40,15 +36,22 @@ func (c *CoverageCollector) CollectCoverage(ctx context.Context, workspace strin
 	}
 
 	tests := primary.Tests.Worst(fallback.Tests)
-	if fallback.Data != nil {
+	if fallback.Data == nil {
+		primary.Tests = tests
+		if primary.Warning == collectevidence.CoverageWarningNone && degrades(fallback.Tests) {
+			primary.Warning = fallback.Warning
+		}
+		return primary, nil
+	}
+	if !hasUsefulCoverage(primary.Data) {
 		fallback.Tests = tests
 		return fallback, nil
 	}
-	primary.Tests = tests
-	if primary.Warning == collectevidence.CoverageWarningNone && degrades(fallback.Tests) {
-		primary.Warning = fallback.Warning
+	warning := primary.Warning
+	if warning == collectevidence.CoverageWarningNone {
+		warning = fallback.Warning
 	}
-	return primary, nil
+	return collectevidence.CoverageResult{Data: joined(primary.Data, fallback.Data), Warning: warning, Tests: tests}, nil
 }
 
 func degrades(outcome collectevidence.TestOutcome) bool {
@@ -74,4 +77,36 @@ func hasTypeScript(languages []string) bool {
 		}
 	}
 	return false
+}
+
+var scriptExtensions = []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"}
+
+func measuresAScriptFile(data []byte) bool {
+	script := false
+	for _, line := range strings.Split(string(data), "\n") {
+		switch {
+		case strings.HasPrefix(line, "SF:"):
+			script = isScriptFile(strings.TrimPrefix(line, "SF:"))
+		case script && strings.HasPrefix(line, "DA:"):
+			return true
+		}
+	}
+	return false
+}
+
+func isScriptFile(path string) bool {
+	for _, extension := range scriptExtensions {
+		if strings.HasSuffix(strings.TrimSpace(path), extension) {
+			return true
+		}
+	}
+	return false
+}
+
+func joined(first, second []byte) []byte {
+	together := append([]byte(nil), first...)
+	if len(together) > 0 && together[len(together)-1] != '\n' {
+		together = append(together, '\n')
+	}
+	return append(together, second...)
 }

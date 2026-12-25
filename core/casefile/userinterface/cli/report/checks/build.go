@@ -23,15 +23,17 @@ type Options struct {
 	CheckName string
 	HeadSHA   string
 	NewOnly   bool
+
+	Unreadable []string
 }
 
 func Build(verdicts []outputjson.Verdict, opts Options) reportchecks.CheckRun {
 	return reportchecks.CheckRun{
 		Name:        checkName(opts.CheckName),
 		HeadSHA:     headSHA(opts.HeadSHA, verdicts),
-		Conclusion:  conclusion(verdicts),
-		Title:       title(conclusion(verdicts)),
-		Summary:     summary(verdicts),
+		Conclusion:  conclusion(verdicts, opts.Unreadable),
+		Title:       title(conclusion(verdicts, opts.Unreadable)),
+		Summary:     summary(verdicts, opts.Unreadable),
 		Annotations: annotations(verdicts, opts.NewOnly),
 	}
 }
@@ -53,7 +55,10 @@ func headSHA(override string, verdicts []outputjson.Verdict) string {
 	return ""
 }
 
-func conclusion(verdicts []outputjson.Verdict) string {
+func conclusion(verdicts []outputjson.Verdict, unreadable []string) string {
+	if len(unreadable) > 0 {
+		return reportchecks.ConclusionFailure
+	}
 	for _, verdict := range verdicts {
 		if verdict.Verdict != verdictPass {
 			return reportchecks.ConclusionFailure
@@ -122,7 +127,7 @@ func findingTitle(finding outputjson.VerdictFinding) string {
 	}
 }
 
-func summary(verdicts []outputjson.Verdict) string {
+func summary(verdicts []outputjson.Verdict, unreadable []string) string {
 	var builder strings.Builder
 	builder.WriteString("## Gavel verdict\n\n")
 	builder.WriteString("| Project | Verdict | New | Fixed | Coverage |\n")
@@ -137,7 +142,19 @@ func summary(verdicts []outputjson.Verdict) string {
 			verdict.Name, verdictMark(verdict.Verdict), newCount, fixedCount, coverageCell(verdict.CoveragePercent))
 	}
 	writeViolations(&builder, verdicts)
+	writeUnreadable(&builder, unreadable)
 	return builder.String()
+}
+
+func writeUnreadable(builder *strings.Builder, unreadable []string) {
+	if len(unreadable) == 0 {
+		return
+	}
+	builder.WriteString("\n### Verdicts that could not be read\n\n")
+	for _, name := range unreadable {
+		fmt.Fprintf(builder, "- `%s`\n", name)
+	}
+	builder.WriteString("\nRun `gavel judge` again.\n")
 }
 
 func verdictMark(verdict string) string {

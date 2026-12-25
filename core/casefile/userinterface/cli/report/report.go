@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -57,10 +58,10 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 	}
 
 	verdicts, skipped, err := outputjson.Load(workspace)
-	if errors.Is(err, outputjson.ErrNoResults) {
+	if errors.Is(err, outputjson.ErrNoResults) && len(skipped) == 0 {
 		return errors.New("nothing to report: run `gavel judge` first")
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, outputjson.ErrNoResults) {
 		return err
 	}
 	for _, path := range skipped {
@@ -69,19 +70,22 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		}
 	}
 
+	unreadable := unreadableProjects(skipped)
 	if opts.Project != "" {
 		verdicts = filterByProject(verdicts, opts.Project)
-		if len(verdicts) == 0 {
+		unreadable = filterNames(unreadable, opts.Project)
+		if len(verdicts) == 0 && len(unreadable) == 0 {
 			return fmt.Errorf("no cached verdict for project %q", opts.Project)
 		}
 	} else {
-		verdicts = latestRun(verdicts)
+		verdicts = commitOfNewestRun(verdicts)
 	}
 
 	checkRun := checks.Build(verdicts, checks.Options{
-		CheckName: opts.CheckName,
-		HeadSHA:   opts.Commit,
-		NewOnly:   opts.NewOnly,
+		CheckName:  opts.CheckName,
+		HeadSHA:    opts.Commit,
+		NewOnly:    opts.NewOnly,
+		Unreadable: unreadable,
 	})
 	if checkRun.HeadSHA == "" {
 		return errors.New("no commit SHA to attach the check run to: pass --commit, " +
@@ -104,17 +108,37 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 	return nil
 }
 
-func latestRun(verdicts []outputjson.Verdict) []outputjson.Verdict {
-	latest := ""
-	for _, verdict := range verdicts {
-		if verdict.StartedAt > latest {
-			latest = verdict.StartedAt
+func commitOfNewestRun(verdicts []outputjson.Verdict) []outputjson.Verdict {
+	newest := ""
+	commit := ""
+	for position, verdict := range verdicts {
+		if position == 0 || verdict.StartedAt > newest {
+			newest = verdict.StartedAt
+			commit = verdict.CommitSHA
 		}
 	}
 	filtered := make([]outputjson.Verdict, 0, len(verdicts))
 	for _, verdict := range verdicts {
-		if verdict.StartedAt == latest {
+		if verdict.CommitSHA == commit {
 			filtered = append(filtered, verdict)
+		}
+	}
+	return filtered
+}
+
+func unreadableProjects(paths []string) []string {
+	names := make([]string, 0, len(paths))
+	for _, path := range paths {
+		names = append(names, filepath.Base(filepath.Dir(path)))
+	}
+	return names
+}
+
+func filterNames(names []string, wanted string) []string {
+	filtered := make([]string, 0, len(names))
+	for _, name := range names {
+		if name == wanted {
+			filtered = append(filtered, name)
 		}
 	}
 	return filtered

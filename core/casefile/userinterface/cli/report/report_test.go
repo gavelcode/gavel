@@ -122,6 +122,61 @@ func TestReportReportsOnlyTheLatestRun(t *testing.T) {
 	assert.Equal(t, "c2", publisher.received.HeadSHA)
 }
 
+func TestReportReportsEveryProjectOfTheCommitOfTheNewestRun(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "old", `{"name":"old","verdict":"fail","commit_sha":"c0","started_at":"2026-07-04T09:00:00Z"}`)
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"fail","commit_sha":"c1","started_at":"2026-07-04T10:00:00Z"}`)
+	writeVerdict(t, workspace, "cli", `{"name":"cli","verdict":"pass","commit_sha":"c1","started_at":"2026-07-04T10:00:07Z"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion, "a failed project of the commit must not end in a green check")
+	assert.Contains(t, publisher.received.Summary, "core")
+	assert.Contains(t, publisher.received.Summary, "cli")
+	assert.NotContains(t, publisher.received.Summary, "old")
+	assert.Contains(t, output, "Reported 2 project(s)")
+}
+
+func TestReportFailsTheCheckWhenAVerdictCannotBeRead(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	writeVerdict(t, workspace, "web", `{ not json`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
+	assert.Contains(t, publisher.received.Summary, "web")
+	assert.Contains(t, publisher.received.Summary, "gavel judge")
+}
+
+func TestReportWithAProjectIgnoresTheUnreadableVerdictOfAnother(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	writeVerdict(t, workspace, "web", `{ not json`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--project=core", "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionSuccess, publisher.received.Conclusion)
+}
+
+func TestReportWithAProjectWhoseVerdictCannotBeReadFailsTheCheck(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "web", `{ not json`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--project=web", "--commit=c1", "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
+	assert.Contains(t, publisher.received.Summary, "web")
+}
+
 func TestReportWarnsAboutSkippedFiles(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)

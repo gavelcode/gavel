@@ -29,6 +29,14 @@ func TestConclusionIsSuccessWhenEveryProjectPasses(t *testing.T) {
 	assert.Equal(t, reportchecks.ConclusionSuccess, run.Conclusion)
 }
 
+func TestAVerdictThatCouldNotBeReadFailsTheCheckAndIsNamed(t *testing.T) {
+	run := checks.Build([]outputjson.Verdict{{Name: "core", Verdict: "pass"}}, checks.Options{Unreadable: []string{"web"}})
+
+	assert.Equal(t, reportchecks.ConclusionFailure, run.Conclusion)
+	assert.Contains(t, run.Summary, "`web`")
+	assert.Contains(t, run.Summary, "gavel judge")
+}
+
 func TestConclusionIsFailureForUnknownVerdict(t *testing.T) {
 	run := checks.Build([]outputjson.Verdict{
 		{Name: "core", Verdict: "pass"},

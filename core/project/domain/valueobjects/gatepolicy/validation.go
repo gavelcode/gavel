@@ -2,13 +2,12 @@ package gatepolicy
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 )
 
 const maxPercentage = 100
-
-var severityThresholds = []string{ThresholdMaxError, ThresholdMaxWarning, ThresholdMaxNote}
 
 func (rule Rule) validate() error {
 	if !slices.Contains(subjects, rule.subtype) {
@@ -21,6 +20,9 @@ func (rule Rule) validate() error {
 		return fmt.Errorf("%w: strategy %q does not apply to subject %q", ErrInvalidRule, rule.strategy, rule.subtype)
 	}
 	if err := rule.validateConditions(); err != nil {
+		return err
+	}
+	if err := rule.validateParameters(); err != nil {
 		return err
 	}
 	switch rule.strategy {
@@ -54,8 +56,20 @@ func (rule Rule) validateConditions() error {
 	return nil
 }
 
+func (rule Rule) validateParameters() error {
+	for _, name := range slices.Sorted(maps.Keys(rule.thresholds)) {
+		if !slices.Contains(strategyThresholds[rule.strategy], name) {
+			return fmt.Errorf("%w: strategy %q does not use threshold %q", ErrInvalidRule, rule.strategy, name)
+		}
+	}
+	if len(rule.forbidden) > 0 && rule.strategy != StrategyForbiddenList {
+		return fmt.Errorf("%w: strategy %q does not use a forbidden list", ErrInvalidRule, rule.strategy)
+	}
+	return nil
+}
+
 func (rule Rule) validateSeverityCounts() error {
-	for _, name := range severityThresholds {
+	for _, name := range strategyThresholds[StrategyCountBySeverity] {
 		value, found := rule.thresholds[name]
 		if !found {
 			continue

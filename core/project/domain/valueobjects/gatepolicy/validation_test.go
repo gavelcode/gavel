@@ -150,3 +150,40 @@ func TestNewRuleNamesTheConditionAndTheSubjectItRefuses(t *testing.T) {
 	assert.Contains(t, err.Error(), "min_delta")
 	assert.Contains(t, err.Error(), "sast")
 }
+
+func TestNewRuleRefusesAParameterItsStrategyDoesNotUse(t *testing.T) {
+	forbidden := gatepolicy.WithForbidden([]string{"GPL-3.0"})
+	tests := []struct {
+		name     string
+		subtype  string
+		strategy string
+		opts     []gatepolicy.RuleOption
+		named    string
+	}{
+		{name: "threshold on zero tolerance", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50)}, named: `"min"`},
+		{name: "unknown threshold on count by severity", subtype: "sast", strategy: gatepolicy.StrategyCountBySeverity,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMaxError, 0), threshold("max_error", 0)}, named: `"max_error"`},
+		{name: "max on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMax, 90)}, named: `"max"`},
+		{name: "max on min new code coverage", subtype: "new_code_coverage", strategy: gatepolicy.StrategyMinNewCodeCoverage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), threshold(gatepolicy.ThresholdMax, 90)}, named: `"max"`},
+		{name: "min on max violations", subtype: "architecture", strategy: gatepolicy.StrategyMaxViolations,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMax, 1), threshold(gatepolicy.ThresholdMin, 0)}, named: `"min"`},
+		{name: "threshold on forbidden list", subtype: "license", strategy: gatepolicy.StrategyForbiddenList,
+			opts: []gatepolicy.RuleOption{forbidden, threshold(gatepolicy.ThresholdMax, 1)}, named: `"max"`},
+		{name: "forbidden list on zero tolerance", subtype: "sast", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{forbidden}, named: "forbidden list"},
+		{name: "forbidden list on min percentage", subtype: "coverage", strategy: gatepolicy.StrategyMinPercentage,
+			opts: []gatepolicy.RuleOption{threshold(gatepolicy.ThresholdMin, 50), forbidden}, named: "forbidden list"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := gatepolicy.NewRule(tcase.subtype, tcase.strategy, tcase.opts...)
+
+			require.ErrorIs(t, err, gatepolicy.ErrInvalidRule)
+			assert.Contains(t, err.Error(), tcase.named)
+			assert.Contains(t, err.Error(), tcase.strategy)
+		})
+	}
+}

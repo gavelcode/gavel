@@ -74,29 +74,33 @@ func Load(workspace string) ([]Verdict, []string, error) {
 		return nil, nil, fmt.Errorf("read results dir: %w", err)
 	}
 
-	var verdicts []Verdict
-	var skipped []string
+	var verdictPaths []string
 	walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return fmt.Errorf("read %s: %w", path, walkErr)
 		}
-		if entry.Name() != verdictFile {
-			return nil
+		if entry.Name() == verdictFile {
+			verdictPaths = append(verdictPaths, path)
 		}
+		return nil
+	})
+	if walkErr != nil {
+		return nil, nil, fmt.Errorf("walk the results of %s: %w", dir, walkErr)
+	}
+
+	var verdicts []Verdict
+	var skipped []string
+	for _, path := range verdictPaths {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", path, err)
+			return nil, nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		var dto projectDTO
 		if err := encjson.Unmarshal(data, &dto); err != nil {
 			skipped = append(skipped, path)
-			return nil
+			continue
 		}
 		verdicts = append(verdicts, toVerdict(dto))
-		return nil
-	})
-	if walkErr != nil {
-		return nil, nil, walkErr
 	}
 
 	if len(verdicts) == 0 {

@@ -68,7 +68,7 @@ func addUntrackedFiles(ctx context.Context, workspace string, changed map[string
 	return nil
 }
 
-func linesOfTextFile(path string) ([]int, error) {
+func linesOfTextFile(path string) (lines []int, err error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, fmt.Errorf("read untracked file %s: %w", path, err)
@@ -80,7 +80,11 @@ func linesOfTextFile(path string) ([]int, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open untracked file %s: %w", path, err)
 	}
-	defer func() { _ = file.Close() }()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close untracked file %s: %w", path, closeErr)
+		}
+	}()
 
 	reader := bufio.NewReader(file)
 	head, err := reader.Peek(binarySniffBytes)
@@ -111,7 +115,7 @@ func linesOfTextFile(path string) ([]int, error) {
 	if total > 0 && last != '\n' {
 		count++
 	}
-	lines := make([]int, count)
+	lines = make([]int, count)
 	for index := range lines {
 		lines[index] = index + 1
 	}

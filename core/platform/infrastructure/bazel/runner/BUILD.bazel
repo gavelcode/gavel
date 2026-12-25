@@ -29,7 +29,7 @@ go_test(
     srcs = [
         "affected_test.go",
         "analysis_test.go",
-        "baseline_report_test.go",
+        "baseline_report_internal_test.go",
         "bindir_test.go",
         "bridge_test.go",
         "collector_test.go",

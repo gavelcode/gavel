@@ -253,13 +253,16 @@ func TestChangedLinesRejectsBaseRefsThatAreNotBranches(t *testing.T) {
 func TestChangedLinesCountsWhatIsNotCommittedYet(t *testing.T) {
 	cases := map[string]func(t *testing.T, dir string){
 		"not staged": func(t *testing.T, dir string) {
+			t.Helper()
 			writeFile(t, dir, "a.go", "one\ntwo\n")
 		},
 		"staged": func(t *testing.T, dir string) {
+			t.Helper()
 			writeFile(t, dir, "a.go", "one\ntwo\n")
 			runGit(t, dir, "add", "a.go")
 		},
 		"staged and edited again": func(t *testing.T, dir string) {
+			t.Helper()
 			writeFile(t, dir, "a.go", "one\ntwo\n")
 			runGit(t, dir, "add", "a.go")
 			writeFile(t, dir, "a.go", "one\ntwo\nthree\n")

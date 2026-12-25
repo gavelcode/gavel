@@ -134,8 +134,9 @@ func TestTheNameOfAnUnreadableVerdictIsItsPathBelowTheResults(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdictFixture(t, workspace, "payments/api", `{ not json`)
 
-	_, skipped, _ := outputjson.Load(workspace)
+	_, skipped, err := outputjson.Load(workspace)
 
+	require.ErrorIs(t, err, outputjson.ErrNoResults)
 	require.Len(t, skipped, 1)
 	assert.Equal(t, "payments/api", outputjson.ProjectOf(workspace, skipped[0]))
 }

@@ -2,6 +2,11 @@
 
 ### Breaking
 
+- **A package that no test touches counts as 0 % coverage.** The coverage run
+  asks Bazel for `--combined_report=lcov` and adds the files it lists to the
+  measure, so a package without tests lowers the percentage. The coverage by
+  file of the Vitest projects shows as new once, because its paths are now
+  those of the workspace.
 - **A file of the project that no test runs counts as 0 % coverage.** Gavel
   now tells Bazel to instrument what the project analyses (its `pattern` minus
   its `exclude`, unless `coverage_options.instrumentation_filter` says
@@ -66,6 +71,20 @@
 
 ### CLI
 
+- **Fixed: `gavel report` reads the verdict of every project**, also of one
+  whose name has a slash; before, a failing one could leave the check green.
+- **Fixed: new code counts before it is committed.** Changed lines are those
+  of the working tree against the merge base, with the untracked files that
+  git does not ignore.
+- **Fixed: a tool that analysed nothing in a project fails it as degraded.**
+  The text names it once; `unanalyzed_tools` stays.
+- **Fixed: the first run of a branch keeps a refused finding as new.** A
+  finding that the verdict refused does not enter the baseline when the
+  branch becomes the default one.
+- **Fixed: a run with a server compares with the default branch of the
+  server**, whatever `gavel.yaml` says.
+- **Fixed: `gavel watch` fingerprints like `gavel judge`,** fails when a report
+  cannot be read and emits `tool_failed` for the tools that failed.
 - **Fixed: the server learns when the analysis started.** The run sends
   `started_at`, so a slow run of an older commit no longer moves the baseline
   back over a newer one.
@@ -156,6 +175,9 @@
 
 ### Server
 
+- **`only_state=true` on `GET /casefiles` and `GET /projects/{key}/casefiles`**
+  lists only the judged runs that are not absolute; `gavel trends` and the MCP
+  ask for it.
 - **Fixed: text that cannot be stored answers `400`, not `500`.** A body, a
   path or a filter with a NUL character or bytes that are not UTF-8 is a
   mistake of the request; the answer says so and the server logs it as a
@@ -311,6 +333,9 @@
 
 ### Web
 
+- **Fixed: the failing-project card and the coverage trend show only the state
+  of the project**, not absolute runs; a finding that was not compared reads
+  `not compared`; a pleading without a verdict is Pending, not failed.
 - **Fixed: every list can be read to the end.** Case files, pull requests,
   findings and gavelspaces stopped at the first page; they now show how
   many are loaded and offer "Load more".

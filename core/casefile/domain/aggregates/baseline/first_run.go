@@ -6,6 +6,7 @@ import (
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -15,11 +16,11 @@ type FirstRunBaselines struct {
 	defaultBranch *Baseline
 }
 
-func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch, defaultBranch casefilevo.Branch, observed, reference standing.Standing, standsFor time.Time) (FirstRunBaselines, error) {
+func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch, defaultBranch casefilevo.Branch, judged verdict.Result, observed, reference standing.Standing, standsFor time.Time) (FirstRunBaselines, error) {
 	if defaultBranch.IsZero() {
 		return FirstRunBaselines{}, fmt.Errorf("%w: the default branch must not be empty", ErrInvalidBaseline)
 	}
-	first := observed.KeepingUnknownOf(reference)
+	first := startingStanding(judged, observed, reference)
 	own, err := SeedFromRun(tenantID, projectID, branch, first, standsFor)
 	if err != nil {
 		return FirstRunBaselines{}, err
@@ -34,6 +35,19 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	}
 	started.defaultBranch = &fallback
 	return started, nil
+}
+
+func startingStanding(judged verdict.Result, observed, reference standing.Standing) standing.Standing {
+	if reference.IsEmpty() {
+		return observed.KeepingUnknownOf(reference)
+	}
+	if !judged.AnalysisCompleted() {
+		return reference
+	}
+	if judged.Outcome().ShouldRecordAsBaseline() {
+		return observed.KeepingUnknownOf(reference)
+	}
+	return reference.RatchetedBy(observed)
 }
 
 func (started FirstRunBaselines) Own() Baseline { return started.own }

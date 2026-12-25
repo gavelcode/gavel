@@ -56,6 +56,13 @@ below threshold), the baseline is seeded with the current state so that
 delta tracking works from the second run onward. A run whose analysis did not
 complete (see below) seeds nothing.
 
+That holds when nothing is known yet. When the default branch already has a
+baseline and another branch has its first run, the baseline of that branch
+starts from the one of the default branch, by the same rule as every later run
+(next section): a passing run replaces it with what it saw, a failing run only
+takes out what it resolved. What a failing first run refused does not become
+existing when that branch is later made the default one.
+
 ## When it is updated
 
 The update behavior depends on the verdict:

@@ -21,7 +21,7 @@ func (h *Handler) record(
 ) (recording, error) {
 	own, err := h.baselines.FindByBranch(ctx, caseFile.TenantID(), caseFile.ProjectID(), branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
-		return h.startBaselines(ctx, caseFile, branch, defaultBranch, current, reference)
+		return h.startBaselines(ctx, caseFile, branch, defaultBranch, judged, current, reference)
 	}
 	if err != nil {
 		return recording{}, fmt.Errorf("load baseline of %s: %w", branch, err)
@@ -37,9 +37,10 @@ func (h *Handler) startBaselines(
 	ctx context.Context,
 	caseFile casefileagg.CaseFile,
 	branch, defaultBranch casefilevo.Branch,
+	judged verdict.Result,
 	current, reference standing.Standing,
 ) (recording, error) {
-	started, err := baseline.OfFirstRun(caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, current, reference, caseFile.CommitSeenAt())
+	started, err := baseline.OfFirstRun(caseFile.TenantID(), caseFile.ProjectID(), branch, defaultBranch, judged, current, reference, caseFile.CommitSeenAt())
 	if err != nil {
 		return recording{}, fmt.Errorf("start the baseline of %s: %w", branch, err)
 	}

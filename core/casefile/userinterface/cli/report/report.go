@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -70,7 +69,7 @@ func run(ctx context.Context, writer io.Writer, opts Options, resolveWorkspace W
 		}
 	}
 
-	unreadable := unreadableProjects(skipped)
+	unreadable := unreadableProjects(workspace, skipped)
 	if opts.Project != "" {
 		verdicts = filterByProject(verdicts, opts.Project)
 		unreadable = filterNames(unreadable, opts.Project)
@@ -126,10 +125,10 @@ func commitOfNewestRun(verdicts []outputjson.Verdict) []outputjson.Verdict {
 	return filtered
 }
 
-func unreadableProjects(paths []string) []string {
+func unreadableProjects(workspace string, paths []string) []string {
 	names := make([]string, 0, len(paths))
 	for _, path := range paths {
-		names = append(names, filepath.Base(filepath.Dir(path)))
+		names = append(names, outputjson.ProjectOf(workspace, path))
 	}
 	return names
 }

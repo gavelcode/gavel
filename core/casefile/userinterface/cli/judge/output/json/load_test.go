@@ -113,6 +113,33 @@ func TestLoadSkipsUnparseableFilesAndReportsThem(t *testing.T) {
 	assert.Contains(t, skipped[0], "web")
 }
 
+func TestLoadReadsTheVerdictOfAProjectWhoseNameHasASlash(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "core", `{"name":"core","verdict":"pass"}`)
+	writeVerdictFixture(t, workspace, "payments/api", `{"name":"payments/api","verdict":"fail"}`)
+	writeVerdictFixture(t, workspace, "payments/deep/worker", `{"name":"payments/deep/worker","verdict":"pass"}`)
+
+	verdicts, skipped, err := outputjson.Load(workspace)
+
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+	names := make([]string, 0, len(verdicts))
+	for _, verdict := range verdicts {
+		names = append(names, verdict.Name)
+	}
+	assert.ElementsMatch(t, []string{"core", "payments/api", "payments/deep/worker"}, names)
+}
+
+func TestTheNameOfAnUnreadableVerdictIsItsPathBelowTheResults(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdictFixture(t, workspace, "payments/api", `{ not json`)
+
+	_, skipped, _ := outputjson.Load(workspace)
+
+	require.Len(t, skipped, 1)
+	assert.Equal(t, "payments/api", outputjson.ProjectOf(workspace, skipped[0]))
+}
+
 func TestLoadReturnsErrNoResultsWhenEveryFileCorrupt(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdictFixture(t, workspace, "web", `{ not json`)

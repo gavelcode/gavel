@@ -4,6 +4,7 @@ import (
 	encjson "encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -55,10 +56,18 @@ type VerdictDelta struct {
 	ExistingCount int
 }
 
+func ProjectOf(workspace, verdictPath string) string {
+	results := filepath.Join(workspace, gavelDir, resultsDir)
+	name, err := filepath.Rel(results, filepath.Dir(verdictPath))
+	if err != nil {
+		return filepath.ToSlash(filepath.Dir(verdictPath))
+	}
+	return filepath.ToSlash(name)
+}
+
 func Load(workspace string) ([]Verdict, []string, error) {
 	dir := filepath.Join(workspace, gavelDir, resultsDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if _, err := os.ReadDir(dir); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil, ErrNoResults
 		}
@@ -67,24 +76,27 @@ func Load(workspace string) ([]Verdict, []string, error) {
 
 	var verdicts []Verdict
 	var skipped []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+	walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return fmt.Errorf("read %s: %w", path, walkErr)
 		}
-		path := filepath.Join(dir, entry.Name(), verdictFile)
+		if entry.Name() != verdictFile {
+			return nil
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return nil, nil, fmt.Errorf("read %s: %w", path, err)
+			return fmt.Errorf("read %s: %w", path, err)
 		}
 		var dto projectDTO
 		if err := encjson.Unmarshal(data, &dto); err != nil {
 			skipped = append(skipped, path)
-			continue
+			return nil
 		}
 		verdicts = append(verdicts, toVerdict(dto))
+		return nil
+	})
+	if walkErr != nil {
+		return nil, nil, walkErr
 	}
 
 	if len(verdicts) == 0 {

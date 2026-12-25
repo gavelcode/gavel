@@ -148,10 +148,12 @@ With `--server URL` the server judges the run, against its own baseline and
 its own quality gate. The CLI sends what it collected; the baseline of the
 server's default branch is the reference for every branch, including
 `min_resolved` and `min_delta`, and only a passing run on that branch updates
-it; the first complete run of any branch seeds it when it has none. A run that could not analyse everything (a `tool_execution` failure) fails
-and leaves it alone. `--absolute` judges everything and updates nothing. On the server an absolute
-run is kept apart from the normal ones: it replaces only earlier absolute runs of
-its commit, and it is never the state of a project, a commit or a pull request.
+it; the first complete run of any branch seeds it when it has none. A run that
+could not analyse everything (a `tool_execution` failure) fails and leaves it
+alone. `--absolute` judges everything and updates nothing. On the server an
+absolute run is kept apart from the normal ones: it replaces only earlier
+absolute runs of its commit, and it is never the state of a project, a commit
+or a pull request.
 
 A run with a server does not write `.gavel/baseline/`, never reads or compares
 against it (it takes the baseline of the server as published, and what the

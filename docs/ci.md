@@ -104,8 +104,9 @@ on the server, enabling the web dashboard to show PR-level quality data.
 merge-blocking pass/fail with new findings annotated inline on the
 pull-request diff. It reads the verdict `gavel judge` caches under
 `.gavel/results/` and never re-runs analysis, so it runs as a **separate
-step after `judge`**. Without `--project` it reports every project judged
-on the commit of the newest run, and a verdict it cannot read fails the check. Its flags and defaults are defined in
+step after `judge`**. Without `--project` it reports every project judged on
+the commit of the newest run, and a verdict it cannot read fails the check. Its
+flags and defaults are defined in
 [`clispec/v1/clispec.yaml`](../clispec/v1/clispec.yaml).
 
 In GitHub Actions the built-in `GITHUB_TOKEN` already carries the

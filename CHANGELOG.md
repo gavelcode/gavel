@@ -80,7 +80,6 @@
   limits the check to that project.
 - **Fixed: TypeScript in a project with other languages.** When Bazel measured
   no TypeScript or JavaScript file, vitest runs too and its coverage is merged.
-
 - **Fixed: a run with a server no longer reads `.gavel/baseline/`.** It took
   the baseline of the server but kept the local violations or findings when
   the server did not know them, so a local run could accept what the server

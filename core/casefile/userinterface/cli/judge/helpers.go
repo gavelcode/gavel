@@ -106,8 +106,7 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 		return preparebaseline.Result{}, fmt.Errorf("the baseline on the server %s could not be read: %w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run compares against .gavel/baseline", serverURL, err)
 	}
 	if err != nil {
-		deps.log.Warn("baseline preparation failed", "error", err)
-		return preparebaseline.Result{}, nil
+		return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
 	}
 	return result, nil
 }

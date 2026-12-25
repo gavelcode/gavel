@@ -2,12 +2,15 @@ package baselinefile
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -32,13 +35,22 @@ func baselineDir(workspace, projectName string) string {
 	return filepath.Join(workspace, ".gavel", "baseline", projectName)
 }
 
-func readFiles(workspace, projectName string) (standing.Standing, bool) {
+func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	dir := baselineDir(workspace, projectName)
-	fingerprints, hasFindings := readLines(filepath.Join(dir, "findings"))
-	violationIDs, hasArchitecture := readLines(filepath.Join(dir, "architecture"))
-	percent, files, hasPercent := readCoverageJSON(filepath.Join(dir, "coverage.json"))
+	fingerprints, hasFindings, err := readLines(dir, projectName, "findings")
+	if err != nil {
+		return standing.Standing{}, false, err
+	}
+	violationIDs, hasArchitecture, err := readLines(dir, projectName, "architecture")
+	if err != nil {
+		return standing.Standing{}, false, err
+	}
+	percent, files, hasPercent, err := readCoverageJSON(dir, projectName)
+	if err != nil {
+		return standing.Standing{}, false, err
+	}
 	if !hasFindings && !hasArchitecture && !hasPercent {
-		return standing.Standing{}, false
+		return standing.Standing{}, false, nil
 	}
 	violations := standing.UnknownViolations()
 	if hasArchitecture {
@@ -46,15 +58,21 @@ func readFiles(workspace, projectName string) (standing.Standing, bool) {
 	}
 	coverage := standing.Unmeasured()
 	if hasPercent {
-		if measured, err := standing.NewCoverage(percent, files); err == nil {
-			coverage = measured
+		measured, err := standing.NewCoverage(percent, files)
+		if err != nil {
+			return standing.Standing{}, false, unreadable(projectName, "coverage.json", err)
 		}
+		coverage = measured
 	}
 	findings := standing.UnknownFindings()
 	if hasFindings {
 		findings = standing.KnownFindings(fingerprints)
 	}
-	return standing.New(findings, violations, coverage), true
+	return standing.New(findings, violations, coverage), true, nil
+}
+
+func unreadable(projectName, name string, cause error) error {
+	return fmt.Errorf("%w: .gavel/baseline/%s/%s: %v; fix it or restore it from git", baseline.ErrBaselineUnreadable, projectName, name, cause)
 }
 
 func writeFiles(workspace, projectName string, toWrite standing.Standing) error {
@@ -138,34 +156,57 @@ func removeIfExists(path string) error {
 	return nil
 }
 
-func readCoverageJSON(path string) (float64, []standing.FileCoverage, bool) {
-	data, err := os.ReadFile(path)
+func readCoverageJSON(dir, projectName string) (float64, []standing.FileCoverage, bool, error) {
+	const name = "coverage.json"
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil, false, nil
+	}
 	if err != nil {
-		return 0, nil, false
+		return 0, nil, false, unreadable(projectName, name, err)
 	}
 	var parsed coverageJSON
-	if err := json.Unmarshal(data, &parsed); err != nil || !parsed.CountsUntestedFiles {
-		return 0, nil, false
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		return 0, nil, false, unreadable(projectName, name, err)
 	}
-	var files []standing.FileCoverage
+	if !parsed.CountsUntestedFiles {
+		return 0, nil, false, nil
+	}
+	files := make([]standing.FileCoverage, 0, len(parsed.ByFile))
 	for _, entry := range parsed.ByFile {
 		file, err := standing.NewFileCoverage(entry.FilePath, entry.Covered, entry.Uncovered)
 		if err != nil {
-			continue
+			return 0, nil, false, unreadable(projectName, name, fmt.Errorf("file %q: %w", entry.FilePath, err))
 		}
 		files = append(files, file)
 	}
-	return parsed.Percent, files, true
+	return parsed.Percent, files, true, nil
 }
 
-func readLines(path string) ([]string, bool) {
-	data, err := os.ReadFile(path)
+func readLines(dir, projectName, name string) ([]string, bool, error) {
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
 	if err != nil {
-		return nil, false
+		return nil, false, unreadable(projectName, name, err)
 	}
 	content := strings.TrimSpace(string(data))
 	if content == "" {
-		return nil, true
+		return nil, true, nil
 	}
-	return strings.Split(content, "\n"), true
+	lines := strings.Split(content, "\n")
+	for number, line := range lines {
+		if isConflictMarker(line) {
+			return nil, false, unreadable(projectName, name, fmt.Errorf("line %d is a merge conflict marker", number+1))
+		}
+	}
+	return lines, true, nil
+}
+
+func isConflictMarker(line string) bool {
+	return line == "=======" ||
+		strings.HasPrefix(line, "<<<<<<< ") ||
+		strings.HasPrefix(line, ">>>>>>> ") ||
+		strings.HasPrefix(line, "||||||| ")
 }

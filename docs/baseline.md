@@ -36,6 +36,12 @@ analysed and had none. A file that does not exist means the baseline never
 measured it, which is not the same thing: nothing is compared against it and
 nothing counts as fixed.
 
+A file that exists but cannot be read stops the run before it analyses
+anything: `coverage.json` that is not valid JSON or has a coverage the gate
+refuses, or `findings` or `architecture` left with merge conflict markers.
+The message names the file; fix it or restore it from git. With a server the
+local files play no part, so they are not read.
+
 An entry written before the violations carried their packages is
 `rule:sourceLayer:targetLayer`. It stays valid: a violation between those two
 layers is existing, whatever its packages, until the first complete run of the

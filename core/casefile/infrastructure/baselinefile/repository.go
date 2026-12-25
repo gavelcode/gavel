@@ -53,8 +53,10 @@ func (r *Repository) persist(ctx context.Context, toSave baseline.Baseline, reco
 		}
 		return nil
 	}
-	if err := r.hydrate(ctx, toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), projectName); err != nil {
-		return fmt.Errorf("load baseline files: %w", err)
+	if record {
+		if err := r.hydrate(ctx, toSave.TenantID(), toSave.ProjectID(), toSave.Branch(), projectName); err != nil {
+			return fmt.Errorf("load baseline files: %w", err)
+		}
 	}
 	if err := r.process.Save(ctx, toSave); err != nil {
 		return fmt.Errorf("save baseline: %w", err)
@@ -108,7 +110,10 @@ func (r *Repository) hydrate(ctx context.Context, tenantID tenant.TenantID, proj
 	if !errors.Is(err, baseline.ErrBaselineNotFound) {
 		return fmt.Errorf("find baseline: %w", err)
 	}
-	stored, found := readFiles(r.workspace, projectName)
+	stored, found, err := readFiles(r.workspace, projectName)
+	if err != nil {
+		return fmt.Errorf("read baseline files of %s: %w", projectName, err)
+	}
 	if !found {
 		return nil
 	}

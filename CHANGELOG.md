@@ -66,6 +66,12 @@
 
 ### CLI
 
+- **Fixed: a baseline that cannot be read stops the run.** `coverage.json`
+  that is not valid JSON or holds a coverage the gate refuses, and `findings`
+  or `architecture` left with merge conflict markers, used to be read as
+  "nothing measured" or as extra entries, and the run then overwrote them.
+  Now the run fails before it analyses, naming the file: fix it or restore
+  it from git. With a server the local files are not read.
 - **Fixed: a package archtest could not analyse fails `tool_execution`**, for
   instance one that two layers of `.gavel/architecture.yml` claim equally. It
   used to pass with `architecture: PASS`. The ruling of a failed tool names

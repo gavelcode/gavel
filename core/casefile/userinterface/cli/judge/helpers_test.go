@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -353,6 +354,16 @@ func TestPrepareBaselines_ARunJudgedByTheServerOnlyWarnsWhenTheBaselineCannotBeR
 
 	require.NoError(t, err)
 	assert.False(t, result.Baselines[0].HasPrevious)
+}
+
+func TestPrepareBaselines_WithoutAServerAnUnreadableLocalBaselineStopsTheRun(t *testing.T) {
+	dependencies := helperDeps()
+	dependencies.baselines.(*casefiletest.Baselines).FindErr = fmt.Errorf(".gavel/baseline/core/findings: %w", baseline.ErrBaselineUnreadable)
+
+	_, err := prepareBaselines(context.Background(), dependencies, localTenantID, coreProjects(), false, "")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
+	assert.Contains(t, err.Error(), "core")
 }
 
 func TestPrepareBaselines_WithoutAServerTheLocalBaselineStillCounts(t *testing.T) {

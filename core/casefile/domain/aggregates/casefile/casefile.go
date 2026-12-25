@@ -157,6 +157,15 @@ func (cf *CaseFile) AddEvidence(received Evidence, occurredAt time.Time) error {
 	return nil
 }
 
+func (cf *CaseFile) HoldsEvidence(evidenceID EvidenceID) bool {
+	for _, held := range cf.evidences {
+		if held.ID().Equal(evidenceID) {
+			return true
+		}
+	}
+	return false
+}
+
 func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstances.Circumstances, evaluatedAt time.Time) (verdict.Result, *comparison.Comparison, error) {
 	if cf.verdict != nil {
 		return verdict.Result{}, nil, fmt.Errorf("%w: cannot judge twice", ErrAlreadyJudged)

@@ -17,11 +17,16 @@ import (
 
 type FileCoverageStore interface {
 	Save(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
+	SaveMissing(ctx context.Context, caseFileID valueobjects.CaseFileID, entries []evidencedto.FileCoverage) error
 }
 
 type DiscardedFileCoverage struct{}
 
 func (DiscardedFileCoverage) Save(context.Context, valueobjects.CaseFileID, []evidencedto.FileCoverage) error {
+	return nil
+}
+
+func (DiscardedFileCoverage) SaveMissing(context.Context, valueobjects.CaseFileID, []evidencedto.FileCoverage) error {
 	return nil
 }
 
@@ -62,9 +67,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var lastConflict error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		events, err := h.attach(ctx, tenantID, caseFileID, collected)
+		events, alreadyHeld, err := h.attach(ctx, tenantID, caseFileID, collected)
 		if err == nil {
-			if err := h.saveFileCoverage(ctx, cmd); err != nil {
+			if err := h.saveFileCoverage(ctx, cmd, alreadyHeld); err != nil {
 				return Result{}, err
 			}
 			return Result{EvidenceIDs: ids, Events: events}, nil
@@ -80,12 +85,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{}, lastConflict
 }
 
-func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command) error {
-	for _, e := range cmd.Evidences() {
+func (h *Handler) saveFileCoverage(ctx context.Context, cmd Command, alreadyHeld []bool) error {
+	for index, e := range cmd.Evidences() {
 		if e.Coverage == nil || len(e.Coverage.ByFile) == 0 {
 			continue
 		}
-		if err := h.fileCoverage.Save(ctx, cmd.CaseFileID(), e.Coverage.ByFile); err != nil {
+		save := h.fileCoverage.Save
+		if alreadyHeld[index] {
+			save = h.fileCoverage.SaveMissing
+		}
+		if err := save(ctx, cmd.CaseFileID(), e.Coverage.ByFile); err != nil {
 			return fmt.Errorf("save file coverage: %w", err)
 		}
 	}
@@ -101,16 +110,18 @@ func pauseBeforeRetry(ctx context.Context) error {
 	}
 }
 
-func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) ([]event.Event, error) {
+func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFileID valueobjects.CaseFileID, collected []casefileagg.Evidence) ([]event.Event, []bool, error) {
 	caseFile, err := h.caseFiles.FindByID(ctx, tenantID, caseFileID)
 	if err != nil {
-		return nil, fmt.Errorf("load case file: %w", err)
+		return nil, nil, fmt.Errorf("load case file: %w", err)
 	}
 
 	now := time.Now().UTC()
+	alreadyHeld := make([]bool, 0, len(collected))
 	for index, ev := range collected {
+		alreadyHeld = append(alreadyHeld, caseFile.HoldsEvidence(ev.ID()))
 		if err := caseFile.AddEvidence(ev, now); err != nil {
-			return nil, fmt.Errorf("evidence[%d]: %w", index, err)
+			return nil, nil, fmt.Errorf("evidence[%d]: %w", index, err)
 		}
 	}
 
@@ -118,7 +129,7 @@ func (h *Handler) attach(ctx context.Context, tenantID tenant.TenantID, caseFile
 	caseFile.ClearEvents()
 
 	if err := h.caseFiles.Save(ctx, caseFile); err != nil {
-		return nil, fmt.Errorf("save case file: %w", err)
+		return nil, nil, fmt.Errorf("save case file: %w", err)
 	}
-	return event.EventsFromDomain(events), nil
+	return event.EventsFromDomain(events), alreadyHeld, nil
 }

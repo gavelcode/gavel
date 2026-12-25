@@ -26,6 +26,18 @@ func NewFileCoverageStore(db *database.DB) *FileCoverageStore {
 }
 
 func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+	return s.store(ctx, caseFileID, entries, `
+			ON CONFLICT (casefile_id, file_path) DO UPDATE SET
+				covered_lines = EXCLUDED.covered_lines,
+				uncovered_lines = EXCLUDED.uncovered_lines`)
+}
+
+func (s *FileCoverageStore) SaveMissing(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage) error {
+	return s.store(ctx, caseFileID, entries, `
+			ON CONFLICT (casefile_id, file_path) DO NOTHING`)
+}
+
+func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.CaseFileID, entries []evidencedto.FileCoverage, onConflict string) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -38,11 +50,8 @@ func (s *FileCoverageStore) Save(ctx context.Context, caseFileID casefilevo.Case
 	for _, entry := range entries {
 		_, err := transaction.ExecContext(ctx, `
 			INSERT INTO casefile_file_coverage (casefile_id, file_path, covered_lines, uncovered_lines)
-			VALUES (?, ?, ?::integer[], ?::integer[])
-			ON CONFLICT (casefile_id, file_path) DO UPDATE SET
-				covered_lines = EXCLUDED.covered_lines,
-				uncovered_lines = EXCLUDED.uncovered_lines
-		`, caseFileID.String(), entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
+			VALUES (?, ?, ?::integer[], ?::integer[])`+onConflict,
+			caseFileID.String(), entry.FilePath, formatPgArray(entry.Covered), formatPgArray(entry.Uncovered))
 		if err != nil {
 			return fmt.Errorf("upsert file coverage %s: %w", entry.FilePath, err)
 		}

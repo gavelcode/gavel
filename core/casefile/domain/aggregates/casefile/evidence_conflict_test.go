@@ -76,3 +76,12 @@ func TestAddingAnEvidenceWithTheIdOfAnotherThatSaysSomethingElseIsAConflict(t *t
 		})
 	}
 }
+
+func TestACaseFileTellsWhetherItHoldsAnEvidenceId(t *testing.T) {
+	caseF := mustNewCaseFile(t)
+	held := evidenceWithID(t, casefileagg.NewEvidenceID(uuid.New()), evidence.SubtypeCodeQuality, "pmd", findingsContentOf(t, "a"), testTime)
+	require.NoError(t, caseF.AddEvidence(held, testTime))
+
+	assert.True(t, caseF.HoldsEvidence(held.ID()))
+	assert.False(t, caseF.HoldsEvidence(casefileagg.NewEvidenceID(uuid.New())))
+}

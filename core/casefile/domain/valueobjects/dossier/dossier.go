@@ -13,10 +13,9 @@ import (
 )
 
 type Dossier struct {
-	contents          map[evidence.Subtype]evidence.Content
-	findings          []finding.Finding
-	bySubtype         map[evidence.Subtype][]string
-	findingsSubmitted bool
+	contents  map[evidence.Subtype]evidence.Content
+	findings  []finding.Finding
+	bySubtype map[evidence.Subtype][]string
 }
 
 func Of(held []evidence.Content) (Dossier, error) {
@@ -37,7 +36,6 @@ func Of(held []evidence.Content) (Dossier, error) {
 		if !submitted {
 			continue
 		}
-		made.findingsSubmitted = true
 		if _, filed := made.bySubtype[subtype]; !filed {
 			made.bySubtype[subtype] = nil
 		}
@@ -91,9 +89,9 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		}
 		observed = percent
 	}
-	findings, err := d.observedFindings()
+	findings, err := standing.KnownFindings(d.bySubtype)
 	if err != nil {
-		return standing.Standing{}, err
+		return standing.Standing{}, fmt.Errorf("file the observed findings: %w", err)
 	}
 	seen := standing.New(findings, violations, observed)
 	if len(d.ToolFailures()) > 0 {
@@ -102,23 +100,11 @@ func (d Dossier) Standing() (standing.Standing, error) {
 	return seen, nil
 }
 
-func (d Dossier) observedFindings() (standing.Findings, error) {
-	if !d.findingsSubmitted {
-		return standing.UnknownFindings(), nil
-	}
-	filed, err := standing.KnownFindings(d.bySubtype)
-	if err != nil {
-		return standing.Findings{}, fmt.Errorf("file the observed findings: %w", err)
-	}
-	return filed, nil
-}
-
 func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) {
 	narrowed := Dossier{
-		contents:          make(map[evidence.Subtype]evidence.Content, len(d.contents)),
-		findings:          d.findings,
-		bySubtype:         d.bySubtype,
-		findingsSubmitted: d.findingsSubmitted,
+		contents:  make(map[evidence.Subtype]evidence.Content, len(d.contents)),
+		findings:  d.findings,
+		bySubtype: d.bySubtype,
 	}
 	for subtype, content := range d.contents {
 		switch typed := content.(type) {

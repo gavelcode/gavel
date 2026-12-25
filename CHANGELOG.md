@@ -160,6 +160,10 @@
   path or a filter with a NUL character or bytes that are not UTF-8 is a
   mistake of the request; the answer says so and the server logs it as a
   refused request.
+  Names and languages of projects stored before with a line break, a tab or
+  another control character are cleaned when the server migrates (each run
+  becomes one space, the ends are trimmed, an empty name becomes the key of
+  the project), so those projects load again.
 - **Fixed: an absolute run does not replace the normal one.** It replaces only
   earlier absolute runs of its commit and is never the state of a project, a
   commit or a pull request; `CaseFile` carries `absolute` and the web marks it.

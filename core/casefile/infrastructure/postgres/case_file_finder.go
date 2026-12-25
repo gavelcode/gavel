@@ -32,7 +32,7 @@ func NewCaseFileFinder(db *database.DB) *CaseFileFinder {
 func (q *CaseFileFinder) List(ctx context.Context, tenantID tenant.TenantID, filters casefilelist.Filters, limit, offset int) ([]casefilelist.CaseFileSummary, int, error) {
 	var items []casefilelist.CaseFileSummary
 	var total int
-	err := readInOneView(ctx, q.db, "the list of case files", func(transaction *database.Tx) error {
+	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listCaseFilesIn(ctx, transaction, tenantID, filters, limit, offset)
 		return err
@@ -110,7 +110,7 @@ func buildCaseFileFilter(tenantID tenant.TenantID, filters casefilelist.Filters)
 
 func (q *CaseFileFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID) (*casefileget.CaseFileDetail, error) {
 	var found *casefileget.CaseFileDetail
-	err := readInOneView(ctx, q.db, "case file "+caseFileID.String(), func(transaction *database.Tx) error {
+	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
 		var err error
 		found, err = getCaseFileIn(ctx, transaction, tenantID, caseFileID)
 		return err

@@ -39,7 +39,16 @@ func NewRepository(db *database.DB) *Repository {
 }
 
 func (r *Repository) inTransaction(ctx context.Context, work func(transaction *database.Tx) error) error {
-	transaction, err := r.db.BeginTx(ctx, nil)
+	return inTransactionWith(ctx, r.db, nil, work)
+}
+
+func readInOneView(ctx context.Context, db *database.DB, read func(transaction *database.Tx) error) error {
+	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	return inTransactionWith(ctx, db, oneView, read)
+}
+
+func inTransactionWith(ctx context.Context, db *database.DB, options *sql.TxOptions, work func(transaction *database.Tx) error) error {
+	transaction, err := db.BeginTx(ctx, options)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
@@ -50,22 +59,6 @@ func (r *Repository) inTransaction(ctx context.Context, work func(transaction *d
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
-}
-
-func readInOneView(ctx context.Context, db *database.DB, what string, read func(transaction *database.Tx) error) error {
-	oneView := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	transaction, err := db.BeginTx(ctx, oneView)
-	if err != nil {
-		return fmt.Errorf("begin read of %s: %w", what, err)
-	}
-
-	if err := read(transaction); err != nil {
-		return errors.Join(err, transaction.Rollback())
-	}
-	if err := transaction.Commit(); err != nil {
-		return fmt.Errorf("end read of %s: %w", what, err)
 	}
 	return nil
 }
@@ -430,7 +423,7 @@ func (r *Repository) CommitSeenAt(ctx context.Context, tenantID tenant.TenantID,
 
 func (r *Repository) FindByID(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var found casefileagg.CaseFile
-	err := readInOneView(ctx, r.db, "case file "+caseFileID.String(), func(transaction *database.Tx) error {
+	err := readInOneView(ctx, r.db, func(transaction *database.Tx) error {
 		var err error
 		found, err = reading{transaction: transaction}.caseFile(ctx, tenantScope, caseFileID)
 		return err

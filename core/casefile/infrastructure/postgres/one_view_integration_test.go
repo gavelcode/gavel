@@ -154,3 +154,29 @@ func TestTheListOfFindingsCountsWhatItPages(t *testing.T) {
 	assert.Equal(t, read.total, read.items, "the total counts what the page shows")
 	assert.Contains(t, []int{1, 2}, read.items)
 }
+
+func TestAReadCancelledWhileItWaitsAnswersTheCancellationAloneNotTheEndOfTheTransaction(t *testing.T) {
+	testDB := setupDB(t)
+	project := insertTestProject(t, testDB)
+	repo := casefilepostgres.NewRepository(testDB)
+	finder := casefilepostgres.NewCaseFileFinder(testDB)
+	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
+	require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
+	judged, err := judgedCaseFile(t, repo, caseFile, newTestVerdict(t))
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), judged))
+	lockingTable(t, testDB, "rulings")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := finder.GetByID(ctx, testTenantID, judged.ID())
+		done <- err
+	}()
+	require.Eventually(t, func() bool { return readerWaitsOn(context.Background(), testDB, "FROM rulings") }, 5*time.Second, 10*time.Millisecond)
+
+	cancel()
+
+	err = awaitRead(t, done)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotContains(t, err.Error(), "transaction has already been")
+}

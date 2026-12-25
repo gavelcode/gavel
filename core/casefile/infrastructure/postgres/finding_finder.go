@@ -27,7 +27,7 @@ func (q *FindingFinder) List(ctx context.Context, tenantID tenant.TenantID, filt
 	}
 	var items []findinglist.FindingView
 	var total int
-	err := readInOneView(ctx, q.db, "the list of findings", func(transaction *database.Tx) error {
+	err := readInOneView(ctx, q.db, func(transaction *database.Tx) error {
 		var err error
 		items, total, err = listFindingsIn(ctx, transaction, tenantID, filters, limit, offset)
 		return err

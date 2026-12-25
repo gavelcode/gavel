@@ -66,6 +66,11 @@
 
 ### CLI
 
+- **Fixed: adopting the baseline of a server no longer keeps the local
+  violations or findings.** A run with a server never compares against
+  `.gavel/baseline/`, but when the server did not know its violations or
+  findings the local ones were kept, so a local run could accept what the
+  server rejects. What the server does not know stays unknown.
 - **Fixed: a baseline that cannot be read stops the run.** `coverage.json`
   that is not valid JSON or holds a coverage the gate refuses, and `findings`
   or `architecture` left with merge conflict markers, used to be read as
@@ -136,6 +141,14 @@
 
 ### Server
 
+- **Fixed: the baseline knows the kind of each finding.** A run that submitted
+  only one kind of findings (`code_quality`, `sast`, …) replaced the whole
+  baseline, so the other kinds came back as new in the next run, and
+  `min_resolved` of one kind was met by findings of another that had gone
+  away. A run now speaks only about the kinds it submitted, and `min_resolved`
+  counts the findings of its own kind. The baseline is stored by kind
+  (migration `00020`); `GET /projects/{key}/baseline` adds
+  `fingerprints_by_subtype`. Update the CLI and the server together.
 - **Fixed: a case file is read as it was at one moment.** A read that met the
   judgment of the run, or its replacement by a later run, could answer a
   verdict without its rulings, or the opposite. The case file, its lists and

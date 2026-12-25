@@ -234,7 +234,8 @@ A tool that fails still fails the run.
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified, defaults to zero tolerance (no new findings
 allowed). Optional `min_resolved` requires a minimum number of findings
-to be resolved per run. Only a run that looked at the whole project and
+of that kind to be resolved per run: findings of another kind that disappeared
+do not count. Only a run that looked at the whole project and
 completed its analysis counts resolved findings: a run with a tool failure
 counts 0, and `gavel lint --target-file` does not evaluate `min_resolved`.
 

@@ -267,7 +267,10 @@ commands:
                           description: Net change in total findings (positive = regression).
                         coverage_delta:
                           type: float
-                          description: Change in coverage percentage (positive = improvement).
+                          nullable: true
+                          description: >
+                            Change in coverage percentage (positive = improvement).
+                            Omitted when there was nothing to compare with.
                         violations_delta:
                           type: int
                           description: Net change in architecture violations.

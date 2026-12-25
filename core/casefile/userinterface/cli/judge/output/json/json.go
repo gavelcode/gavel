@@ -53,7 +53,7 @@ type deltaDTO struct {
 	FixedCount              int     `json:"fixed_count"`
 	ExistingCount           int     `json:"existing_count"`
 	FindingsDelta           int     `json:"findings_delta"`
-	CoverageDelta           float64 `json:"coverage_delta"`
+	CoverageDelta           *float64 `json:"coverage_delta,omitempty"`
 	ViolationsDelta         int     `json:"violations_delta"`
 	NewViolationsCount      int     `json:"new_violations_count,omitempty"`
 	FixedViolationsCount    int     `json:"fixed_violations_count,omitempty"`
@@ -179,7 +179,7 @@ func toFileCoverageDTOs(result pipeline.Result) []fileCoverageDTO {
 			Covered:      fileCov.Covered,
 			Uncovered:    fileCov.Uncovered,
 		}
-		applyCoverageDiff(&dto, result.Delta.HasPrevious, previous, percent)
+		applyCoverageDiff(&dto, len(previous) > 0, previous, percent)
 		out = append(out, dto)
 	}
 	return out

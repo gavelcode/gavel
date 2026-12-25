@@ -48,11 +48,12 @@ func RunLocal(
 	return result, nil
 }
 
-func coverageDelta(current float64, previous *float64, quick bool) float64 {
+func coverageDelta(current float64, previous *float64, quick bool) *float64 {
 	if quick || previous == nil {
-		return 0
+		return nil
 	}
-	return current - *previous
+	change := current - *previous
+	return &change
 }
 
 func newViolationsOf(collected collectevidence.Result, delta finalize.Delta, absolute bool) ([]evidencedto.Violation, int) {

@@ -97,8 +97,11 @@ func formatCoverageDiff(resp judgeResponse) string {
 }
 
 func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
-	var changed bool
+	var changed, compared bool
 	for _, file := range byFile {
+		if file.IsNew || file.CoverageDelta != nil {
+			compared = true
+		}
 		switch {
 		case file.IsNew:
 			fmt.Fprintf(builder, "  %s — %.1f%% (new)\n", file.FilePath, file.Percent)
@@ -107,6 +110,10 @@ func writeCoverageDiff(builder *strings.Builder, byFile []judgeFileCoverage) {
 			fmt.Fprintf(builder, "  %s — %.1f%% (%+.1f%% from baseline %.1f%%)\n", file.FilePath, file.Percent, *file.CoverageDelta, *file.PreviousPercent)
 			changed = true
 		}
+	}
+	if !compared {
+		builder.WriteString("The baseline has no coverage by file, so no file could be compared.\n")
+		return
 	}
 	if !changed {
 		builder.WriteString("No coverage changes since baseline.\n")

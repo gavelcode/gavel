@@ -188,7 +188,7 @@ func TestFindingQueryListFilterByStatus(t *testing.T) {
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
 		CaseFileID: caseFile.ID(),
-		Status:     "new",
+		Status:     "not_compared",
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
@@ -196,7 +196,7 @@ func TestFindingQueryListFilterByStatus(t *testing.T) {
 
 	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
 		CaseFileID: caseFile.ID(),
-		Status:     "resolved",
+		Status:     "new",
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 0, total)

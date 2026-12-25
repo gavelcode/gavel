@@ -110,3 +110,29 @@ describe("Project Detail — findings", () => {
     expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
   });
 });
+
+describe("Project Detail — finding status", () => {
+  it("says a finding of a run that was not compared is `not compared`, in the neutral tone", async () => {
+    server.use(
+      pagedHandler("/api/v1/findings", wireFindings(1).map((finding) => ({ ...finding, status: "not_compared" }))),
+    );
+    renderDetailPage();
+
+    const badge = await screen.findByText("not compared");
+
+    expect(badge).toHaveClass("bg-muted");
+  });
+
+  it("keeps new in the danger tone and existing in the warning one", async () => {
+    server.use(
+      pagedHandler("/api/v1/findings", [
+        ...wireFindings(1).map((finding) => ({ ...finding, status: "new" })),
+        ...wireFindings(1, "pmd", 1).map((finding) => ({ ...finding, status: "existing" })),
+      ]),
+    );
+    renderDetailPage();
+
+    expect(await screen.findByText("new")).toHaveClass("text-danger");
+    expect(await screen.findByText("existing")).toHaveClass("text-warning");
+  });
+});

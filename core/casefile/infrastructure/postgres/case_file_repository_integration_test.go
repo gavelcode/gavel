@@ -762,7 +762,7 @@ func TestCaseFileRepoSaveWithNothingNewMarksEveryFindingExisting(t *testing.T) {
 	assert.Equal(t, map[string]string{"fp-aaa": "existing", "fp-bbb": "existing"}, findingStatuses(t, conn, judged.ID().String()))
 }
 
-func TestCaseFileRepoSaveWithoutAComparisonLeavesTheStatusesAndTheCounters(t *testing.T) {
+func TestCaseFileRepoSaveWithoutAComparisonMarksTheFindingsNotCompared(t *testing.T) {
 	conn := setupDB(t)
 	project := insertTestProject(t, conn)
 	repo := casefilepostgres.NewRepository(conn)
@@ -771,11 +771,47 @@ func TestCaseFileRepoSaveWithoutAComparisonLeavesTheStatusesAndTheCounters(t *te
 
 	judged := casefiletest.JudgeAgainst(t, subject, run, circumstances.New())
 
-	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "new"}, findingStatuses(t, conn, judged.ID().String()))
+	assert.Equal(t, map[string]string{"fp-aaa": "not_compared", "fp-bbb": "not_compared"}, findingStatuses(t, conn, judged.ID().String()))
 	detail, err := casefilepostgres.NewCaseFileFinder(conn).GetByID(context.Background(), testTenantID, judged.ID())
 	require.NoError(t, err)
 	assert.Zero(t, detail.NewFindings)
 	assert.Zero(t, detail.ExistingFindings)
+}
+
+func TestCaseFileRepoSaveOfAnAbsoluteRunMarksTheFindingsNotCompared(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := newCaseFileAt(t, project.ID(), "absolute", "main", casefiletest.Epoch, casefileagg.Absolute())
+	require.NoError(t, run.AddEvidence(newFindingsEvidence(t), casefiletest.Epoch))
+
+	judged := casefiletest.JudgeAgainst(t, subject, run, circumstances.New().ComparedWith(casefiletest.Standing([]string{"fp-aaa"}, nil)))
+
+	assert.Equal(t, map[string]string{"fp-aaa": "not_compared", "fp-bbb": "not_compared"}, findingStatuses(t, conn, judged.ID().String()))
+}
+
+func TestCaseFileRepoSaveBeforeTheJudgmentMarksTheFindingsNotCompared(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "not-judged", "fp-aaa", "fp-bbb")
+
+	assert.Equal(t, map[string]string{"fp-aaa": "not_compared", "fp-bbb": "not_compared"}, findingStatuses(t, conn, run.ID().String()))
+}
+
+func TestCaseFileRepoSaveOfAFirstRunWithoutABaselineMarksTheFindingsNew(t *testing.T) {
+	conn := setupDB(t)
+	project := insertTestProject(t, conn)
+	repo := casefilepostgres.NewRepository(conn)
+	subject := casefiletest.CaseFileSubject{Repository: repo, TenantID: testTenantID}
+	run := casefiletest.RunWithFindings(t, subject, project.ID(), "first-run", "fp-aaa", "fp-bbb")
+
+	judged := judgedWithChanges(t, repo, run)
+
+	assert.Equal(t, map[string]string{"fp-aaa": "new", "fp-bbb": "new"}, findingStatuses(t, conn, judged.ID().String()))
 }
 
 func TestCaseFileRepoSaveHandlesThousandsOfNewFingerprints(t *testing.T) {

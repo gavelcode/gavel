@@ -176,10 +176,13 @@ func findingStatusesOf(caseFile casefileagg.CaseFile) findingStatuses {
 }
 
 func (statuses findingStatuses) of(fingerprint string) string {
-	if statuses.compared && !statuses.found.IsNew(fingerprint) {
-		return "existing"
+	if !statuses.compared {
+		return "not_compared"
 	}
-	return "new"
+	if statuses.found.IsNew(fingerprint) {
+		return "new"
+	}
+	return "existing"
 }
 
 func (r *Repository) ReplaceEarlierRuns(ctx context.Context, judged casefileagg.CaseFile) error {

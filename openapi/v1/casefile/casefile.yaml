@@ -334,6 +334,8 @@ paths:
         - name: status
           in: query
           required: false
+          description: |
+            `new`, `existing` or `not_compared`. See `status` of a finding.
           schema:
             type: string
         - name: file_path
@@ -545,6 +547,11 @@ components:
           type: string
         status:
           type: string
+          description: |
+            `new` or `existing` for a run that was compared with the baseline
+            (the first run without one included: all its findings are `new`).
+            `not_compared` for a run that was not compared: an absolute run,
+            or one that has no verdict yet.
         source:
           type: string
         commit_sha:

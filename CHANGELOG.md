@@ -150,6 +150,12 @@
   moment of the feature's commit, so the first run of the default branch,
   if its commit had been seen earlier, was ignored. That baseline now stands
   for no commit, and the first run of the default branch replaces it.
+- **Fixed: the findings of a run that was not compared are `not_compared`,
+  not `new`.** An absolute run, or a case file without a verdict, listed its
+  findings as `new` while its counters said `new_findings: 0`. The status
+  `new` or `existing` is now only for a compared run, a first run without a
+  baseline included, and the web shows `not compared`. The migration marks
+  the findings already stored.
 - **Fixed: the same finding, or the same violation, counts once.** An evidence
   that repeated a finding made a rule with a maximum count it twice, while two
   evidences with it counted it once. Findings with one fingerprint, and

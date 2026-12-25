@@ -27,6 +27,19 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+function findingTone(status: string): "danger" | "success" | "neutral" | "warning" {
+  switch (status) {
+    case "new":
+      return "danger";
+    case "resolved":
+      return "success";
+    case "not_compared":
+      return "neutral";
+    default:
+      return "warning";
+  }
+}
+
 export function ProjectDetailPage() {
   const { key } = useParams();
 
@@ -284,8 +297,8 @@ export function ProjectDetailPage() {
                       {f.filePath}:{f.line}
                     </p>
                   </div>
-                  <Badge tone={f.status === "new" ? "danger" : f.status === "resolved" ? "success" : "warning"}>
-                    {f.status}
+                  <Badge tone={findingTone(f.status)}>
+                    {f.status.replace("_", " ")}
                   </Badge>
                 </div>
               ))}

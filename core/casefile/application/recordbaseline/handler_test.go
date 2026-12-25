@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -490,4 +491,28 @@ func TestExecuteWithoutArchitectureInformationKeepsTheViolationsOfTheBaseline(t 
 			assert.Equal(t, []string{"a:s:t"}, world.stored(t, "main").ViolationIDs())
 		})
 	}
+}
+
+func TestExecuteOfARunOfOneSubtypeKeepsWhatTheBaselineHasOfTheOthers(t *testing.T) {
+	for _, outcome := range []string{passes, fails} {
+		world := newWorld()
+		world.seed(t, "main", bySubtype(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q2"}, evidence.SubtypeSAST: {"s1"}}))
+		id := world.judged(t, run{findings: []string{"q1"}, outcome: outcome})
+
+		_, err := world.record(t, id)
+
+		require.NoError(t, err)
+		assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}, world.stored(t, "main").Findings().BySubtype(), outcome)
+	}
+}
+
+func TestExecuteOfARunThatSubmittedASubtypeWithoutFindingsClearsOnlyThatSubtype(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", bySubtype(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}))
+	id := world.judged(t, run{findings: []string{"q1"}, sast: []string{}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}, world.stored(t, "main").Findings().BySubtype())
 }

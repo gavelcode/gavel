@@ -15,11 +15,12 @@ import (
 type Dossier struct {
 	contents          map[evidence.Subtype]evidence.Content
 	findings          []finding.Finding
+	bySubtype         map[evidence.Subtype][]string
 	findingsSubmitted bool
 }
 
 func Of(held []evidence.Content) (Dossier, error) {
-	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content)}
+	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content), bySubtype: make(map[evidence.Subtype][]string)}
 	seen := make(map[string]struct{})
 	for _, each := range held {
 		subtype := each.Subtype()
@@ -37,6 +38,9 @@ func Of(held []evidence.Content) (Dossier, error) {
 			continue
 		}
 		made.findingsSubmitted = true
+		if _, filed := made.bySubtype[subtype]; !filed {
+			made.bySubtype[subtype] = nil
+		}
 		for _, reported := range content.Findings() {
 			fingerprint := reported.ID().Value()
 			if _, duplicate := seen[fingerprint]; duplicate {
@@ -44,6 +48,7 @@ func Of(held []evidence.Content) (Dossier, error) {
 			}
 			seen[fingerprint] = struct{}{}
 			made.findings = append(made.findings, reported)
+			made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
 		}
 	}
 	return made, nil
@@ -101,11 +106,7 @@ func (d Dossier) observedFindings() (standing.Findings, error) {
 	if !d.findingsSubmitted {
 		return standing.UnknownFindings(), nil
 	}
-	fingerprints := make([]string, 0, len(d.findings))
-	for _, each := range d.findings {
-		fingerprints = append(fingerprints, each.ID().Value())
-	}
-	filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: fingerprints})
+	filed, err := standing.KnownFindings(d.bySubtype)
 	if err != nil {
 		return standing.Findings{}, fmt.Errorf("file the observed findings: %w", err)
 	}
@@ -116,6 +117,7 @@ func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) 
 	narrowed := Dossier{
 		contents:          make(map[evidence.Subtype]evidence.Content, len(d.contents)),
 		findings:          d.findings,
+		bySubtype:         d.bySubtype,
 		findingsSubmitted: d.findingsSubmitted,
 	}
 	for subtype, content := range d.contents {

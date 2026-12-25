@@ -12,6 +12,7 @@ type Comparison struct {
 	current      standing.Standing
 	fingerprints tracking.IdentifierResult
 	violations   tracking.IdentifierResult
+	resolved     map[evidence.Subtype]int
 	partial      bool
 	doubted      bool
 }
@@ -28,13 +29,17 @@ func OverPartOfTheProject() Option {
 func Between(reference, current standing.Standing, doubts ...Option) Comparison {
 	reference = reference.RenamedAfter(current)
 	var fingerprints tracking.IdentifierResult
+	var resolved map[evidence.Subtype]int
 	if current.Findings().IsKnown() {
-		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), reference.Fingerprints())
+		answered := reference.SpokenAboutBy(current)
+		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), answered.Fingerprints())
+		resolved = resolvedBySubtype(answered, current)
 	}
 	compared := Comparison{
 		reference:    reference,
 		current:      current,
 		fingerprints: fingerprints,
+		resolved:     resolved,
 		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), reference.Violations().IDs()),
 	}
 	for _, doubt := range doubts {
@@ -45,9 +50,26 @@ func Between(reference, current standing.Standing, doubts ...Option) Comparison 
 	}
 	if compared.doubted {
 		compared.fingerprints = compared.fingerprints.WithoutResolved()
+		compared.resolved = nil
 		compared.violations = compared.violations.WithoutResolved()
 	}
 	return compared
+}
+
+func resolvedBySubtype(answered, current standing.Standing) map[evidence.Subtype]int {
+	seen := make(map[string]struct{})
+	for _, fingerprint := range current.Fingerprints() {
+		seen[fingerprint] = struct{}{}
+	}
+	resolved := make(map[evidence.Subtype]int)
+	for subtype, fingerprints := range answered.Findings().BySubtype() {
+		for _, fingerprint := range fingerprints {
+			if _, present := seen[fingerprint]; !present {
+				resolved[subtype]++
+			}
+		}
+	}
+	return resolved
 }
 
 func (comparison Comparison) HasPrevious() bool { return !comparison.reference.IsEmpty() }
@@ -85,7 +107,7 @@ func (comparison Comparison) Resolved(subtype evidence.Subtype) int {
 		}
 		return comparison.violations.ResolvedCount()
 	}
-	return comparison.fingerprints.ResolvedCount()
+	return comparison.resolved[subtype]
 }
 
 func (comparison Comparison) CoverageChange() (float64, bool) {

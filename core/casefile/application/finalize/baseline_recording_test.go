@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 )
@@ -230,4 +231,15 @@ func TestExecuteLogsWhatItDidNotRecordOfAReplacedRun(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, logged.String(), "replaced by a later run")
+}
+
+func TestExecuteKeepsInTheBaselineWhatTheRunDidNotSubmit(t *testing.T) {
+	run := openRunWithFindings(t, "q1")
+	run.env.baselineFiling(t, run.project, "main", map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q0"}, evidence.SubtypeSAST: {"s1"}})
+
+	result, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.NoError(t, result.BaselineFailure)
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}, run.env.loaded(t, run.project, "main").Standing().Findings().BySubtype())
 }

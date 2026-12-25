@@ -513,3 +513,31 @@ func TestTheCompleteRunThatFollowsADegradedOneFindsNothingNewUnderAFormerName(t 
 
 	assert.Equal(t, []string{"r:ui/a->infra/x", "r:ui/b->infra/y"}, current.Standing().ViolationIDs())
 }
+
+func filedUnder(filed map[evidence.Subtype][]string) standing.Standing {
+	return standing.New(casefiletest.FindingsOf(filed), standing.UnknownViolations(), standing.Unmeasured())
+}
+
+func TestApplyVerdictPassOfARunOfOneSubtypeKeepsWhatTheOthersHad(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}))
+
+	current.ApplyVerdict(outcome(t, "pass"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q2"}, evidence.SubtypeSAST: {"s1"}}, current.Standing().Findings().BySubtype())
+}
+
+func TestApplyVerdictFailOfARunOfOneSubtypeRemovesNothingOfTheOthers(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q2"}, evidence.SubtypeSAST: {"s1"}}))
+
+	current.ApplyVerdict(outcome(t, "fail"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}}, current.Standing().Findings().BySubtype())
+}
+
+func TestApplyVerdictFailRemovesWhatASubmittedSubtypeNoLongerHasAndMovesWhatChangedKind(t *testing.T) {
+	current := seeded(t, filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1", "moved"}}))
+
+	current.ApplyVerdict(outcome(t, "fail"), filedUnder(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}), time.Time{})
+
+	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}, evidence.SubtypeSAST: nil}, current.Standing().Findings().BySubtype())
+}

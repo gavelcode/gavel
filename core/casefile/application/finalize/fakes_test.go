@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -104,6 +105,12 @@ func (e *environment) baseline(t *testing.T, project projectagg.Project, branch 
 		coverage = casefiletest.Measured(t, *coveragePercent, files...)
 	}
 	casefiletest.SeedBaseline(t, e.baselines, testTenant, project.ID(), branch, standing.New(casefiletest.Findings(fingerprints), casefiletest.Violations(violationIDs), coverage))
+	e.baselines.SaveAttempts = make(map[string]int)
+}
+
+func (e *environment) baselineFiling(t *testing.T, project projectagg.Project, branch string, filed map[evidence.Subtype][]string) {
+	t.Helper()
+	casefiletest.SeedBaseline(t, e.baselines, testTenant, project.ID(), branch, standing.New(casefiletest.FindingsOf(filed), standing.UnknownViolations(), standing.Unmeasured()))
 	e.baselines.SaveAttempts = make(map[string]int)
 }
 

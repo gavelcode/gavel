@@ -33,6 +33,59 @@ func standingOf(fingerprints []string, violations standing.Violations, coverage 
 	return standing.New(casefiletest.KnownFindings(fingerprints), violations, coverage)
 }
 
+func standingFiling(filed map[evidence.Subtype][]string) standing.Standing {
+	return standing.New(casefiletest.FindingsOf(filed), standing.UnknownViolations(), standing.Unmeasured())
+}
+
+func TestARunSpeaksOnlyAboutTheSubtypesItSubmitted(t *testing.T) {
+	reference := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1", "q2"}, evidence.SubtypeSAST: {"s1"}})
+	current := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}})
+
+	compared := comparison.Between(reference, current)
+
+	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Zero(t, compared.Resolved(evidence.SubtypeSAST))
+	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
+}
+
+func TestASubtypeSubmittedWithoutFindingsResolvesWhatTheReferenceHadUnderIt(t *testing.T) {
+	reference := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1", "s2"}})
+	current := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil})
+
+	compared := comparison.Between(reference, current)
+
+	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeSAST))
+	assert.Equal(t, 2, compared.Fingerprints().ResolvedCount())
+}
+
+func TestAFindingFiledUnderAnotherSubtypeIsExistingAndResolvesNothing(t *testing.T) {
+	reference := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeSAST: {"moved"}})
+	current := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"moved"}})
+
+	compared := comparison.Between(reference, current)
+
+	assert.False(t, compared.FindingIsNew(findingWith(t, "moved").ID()))
+	assert.Equal(t, 1, compared.Fingerprints().ExistingCount())
+	assert.Zero(t, compared.Resolved(evidence.SubtypeSAST))
+	assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
+}
+
+func TestADoubtedRunResolvesNothingOfAnySubtype(t *testing.T) {
+	reference := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: {"s1"}})
+	current := standingFiling(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: nil, evidence.SubtypeSAST: nil})
+
+	partial := comparison.Between(reference, current, comparison.OverPartOfTheProject())
+	incomplete := comparison.Between(reference, current.OfAnIncompleteAnalysis())
+
+	for _, compared := range []comparison.Comparison{partial, incomplete} {
+		assert.Zero(t, compared.Resolved(evidence.SubtypeCodeQuality))
+		assert.Zero(t, compared.Resolved(evidence.SubtypeSAST))
+		assert.Zero(t, compared.Fingerprints().ResolvedCount())
+	}
+}
+
 func TestBetweenClassifiesTheFindingsAgainstTheReference(t *testing.T) {
 	reference := standingOf([]string{"kept", "gone"}, standing.UnknownViolations(), standing.Unmeasured())
 	current := standingOf([]string{"kept", "added"}, standing.UnknownViolations(), standing.Unmeasured())
@@ -99,7 +152,7 @@ func TestEveryViolationIsNewWhenTheReferenceDoesNotKnowThem(t *testing.T) {
 	assert.Equal(t, 2, violations.NewCount())
 }
 
-func TestResolvedCountsViolationsForArchitectureAndFindingsForTheRest(t *testing.T) {
+func TestResolvedCountsViolationsForArchitectureAndFindingsOfItsOwnSubtypeForTheRest(t *testing.T) {
 	reference := standingOf([]string{"f1", "f2"}, standing.KnownViolations([]string{"v1", "v2", "v3"}), standing.Unmeasured())
 	current := standingOf([]string{"f1"}, standing.KnownViolations([]string{"v1"}), standing.Unmeasured())
 
@@ -107,7 +160,7 @@ func TestResolvedCountsViolationsForArchitectureAndFindingsForTheRest(t *testing
 
 	assert.Equal(t, 2, compared.Resolved(evidence.SubtypeArchitecture))
 	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeCodeQuality))
-	assert.Equal(t, 1, compared.Resolved(evidence.SubtypeSAST))
+	assert.Zero(t, compared.Resolved(evidence.SubtypeSAST))
 }
 
 func TestResolvedViolationsAreZeroWhenArchitectureWasNotEvaluated(t *testing.T) {

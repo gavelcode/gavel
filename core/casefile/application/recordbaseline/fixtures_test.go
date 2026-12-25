@@ -112,6 +112,7 @@ type run struct {
 	startedAt  time.Time
 	seenAt     time.Time
 	findings   []string
+	sast       []string
 	violations []string
 	between    []architecture.Violation
 	coverage   *float64
@@ -144,7 +145,8 @@ func (world *world) judged(t *testing.T, spec run) string {
 	}
 	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, spec.startedAt, spec.startedAt, opts...)
 	require.NoError(t, err)
-	addFindings(t, &caseFile, spec.findings)
+	addFindings(t, &caseFile, evidence.SubtypeCodeQuality, spec.findings)
+	addFindings(t, &caseFile, evidence.SubtypeSAST, spec.sast)
 	addViolations(t, &caseFile, spec.violations)
 	addViolationValues(t, &caseFile, spec.between)
 	addCoverage(t, &caseFile, spec.coverage)
@@ -180,7 +182,7 @@ func (world *world) judged(t *testing.T, spec run) string {
 	return caseFile.ID().String()
 }
 
-func addFindings(t *testing.T, caseFile *casefileagg.CaseFile, fingerprints []string) {
+func addFindings(t *testing.T, caseFile *casefileagg.CaseFile, subtype evidence.Subtype, fingerprints []string) {
 	t.Helper()
 	if fingerprints == nil {
 		return
@@ -193,9 +195,9 @@ func addFindings(t *testing.T, caseFile *casefileagg.CaseFile, fingerprints []st
 		require.NoError(t, err)
 		found = append(found, one)
 	}
-	content, err := finding.NewContent(evidence.SubtypeCodeQuality, found)
+	content, err := finding.NewContent(subtype, found)
 	require.NoError(t, err)
-	collected, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "tool"), content, epoch)
+	collected, err := casefileagg.NewEvidence(subtype, casefiletest.Source(t, "tool-"+subtype.String()), content, epoch)
 	require.NoError(t, err)
 	require.NoError(t, caseFile.AddEvidence(collected, epoch))
 }
@@ -280,4 +282,8 @@ func (world *world) record(t *testing.T, caseFileID string, opts ...recordbaseli
 
 func measuring(fingerprints ...string) standing.Standing {
 	return standing.New(casefiletest.KnownFindings(fingerprints), standing.UnknownViolations(), standing.Unmeasured())
+}
+
+func bySubtype(findings map[evidence.Subtype][]string) standing.Standing {
+	return standing.New(casefiletest.FindingsOf(findings), standing.UnknownViolations(), standing.Unmeasured())
 }

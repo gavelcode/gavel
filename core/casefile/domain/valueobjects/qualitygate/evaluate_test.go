@@ -118,6 +118,18 @@ func TestEvaluateFailsCoverageRulesWhenCoverageCouldNotBeMeasured(t *testing.T) 
 	}
 }
 
+func TestEvaluateFailsACoverageRuleWhoseEvidenceMeasuredNoLine(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent))
+
+	rulings := gate.Evaluate(dossierOf(t, coverageOf(t, 0, 0)), nil, circumstances.New())
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCoverage)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "coverage was not measured: "+string(casefilevo.CoverageNoData), ruling.Detail())
+}
+
 func TestEvaluateFailsOnlyTheNewCodeRuleWhenOnlyThatCoverageCouldNotBeMeasured(t *testing.T) {
 	minPercent, err := qualitygate.NewMinPercentage(50)
 	require.NoError(t, err)

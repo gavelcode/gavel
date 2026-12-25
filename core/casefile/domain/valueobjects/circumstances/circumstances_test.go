@@ -127,6 +127,25 @@ func TestACircumstanceIsJudgedOnAllTheEvidenceUnlessItIsOnTheEvidenceAtHand(t *t
 	assert.True(t, circumstances.New().OnTheEvidenceAtHand().OnlyOnTheEvidenceAtHand())
 }
 
+func TestTheCoverageOfARunMayBecomeTheBaselineByDefault(t *testing.T) {
+	assert.True(t, circumstances.New().CoverageMayBecomeTheBaseline())
+	assert.True(t, circumstances.New().WithTests(casefilevo.TestsPassed).CoverageMayBecomeTheBaseline())
+	assert.True(t, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined).CoverageMayBecomeTheBaseline())
+}
+
+func TestTheCoverageOfARunMayNotBecomeTheBaselineWhenItHasAGapFailedOrIncompleteTestsOrOnlyTheEvidenceAtHand(t *testing.T) {
+	for name, circumstance := range map[string]circumstances.Circumstances{
+		"a gap":            circumstances.New().WithoutCoverage(casefilevo.CoverageNoData),
+		"failed tests":     circumstances.New().WithTests(casefilevo.TestsFailed),
+		"incomplete tests": circumstances.New().WithTests(casefilevo.TestsIncomplete),
+		"evidence at hand": circumstances.New().OnTheEvidenceAtHand(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.False(t, circumstance.CoverageMayBecomeTheBaseline())
+		})
+	}
+}
+
 func TestWhatWasSeenMayBecomeTheBaselineUnlessTheRunWasOverPartOfTheProject(t *testing.T) {
 	assert.True(t, circumstances.New().WhatWasSeenMayBecomeTheBaseline())
 	assert.True(t, circumstances.New().WithTests(casefilevo.TestsFailed).WhatWasSeenMayBecomeTheBaseline())

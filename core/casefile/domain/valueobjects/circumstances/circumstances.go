@@ -56,6 +56,13 @@ func (circumstances Circumstances) WhatWasSeenMayBecomeTheBaseline() bool {
 	return !circumstances.partial
 }
 
+func (circumstances Circumstances) CoverageMayBecomeTheBaseline() bool {
+	if circumstances.coverageGap != "" || circumstances.atHand {
+		return false
+	}
+	return circumstances.tests != casefilevo.TestsFailed && circumstances.tests != casefilevo.TestsIncomplete
+}
+
 func (circumstances Circumstances) Standing() (standing.Standing, bool) {
 	return circumstances.reference, circumstances.compared
 }

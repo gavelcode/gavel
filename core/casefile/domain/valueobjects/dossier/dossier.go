@@ -82,7 +82,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 		violations = standing.KnownViolations(ids).FormerlyKnownAs(former)
 	}
 	observed := standing.Unmeasured()
-	if content, measured := d.contents[evidence.SubtypeCoverage].(coverage.Content); measured {
+	if content, held := d.contents[evidence.SubtypeCoverage].(coverage.Content); held && content.Measured() {
 		percent, err := standing.NewCoverage(content.Percent(), nil)
 		if err != nil {
 			return standing.Standing{}, fmt.Errorf("observed coverage: %w", err)

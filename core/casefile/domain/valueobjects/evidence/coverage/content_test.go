@@ -9,6 +9,16 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
+func TestContentMeasuredSomethingOnlyWhenItHasSomeLine(t *testing.T) {
+	nothing, err := coverage.NewContent(0, 0, nil)
+	require.NoError(t, err)
+	uncovered, err := coverage.NewContent(10, 0, nil)
+	require.NoError(t, err)
+
+	assert.False(t, nothing.Measured())
+	assert.True(t, uncovered.Measured())
+}
+
 func TestContentRemembersTheFilesWithoutAnyTestSortedAndWithoutRepeats(t *testing.T) {
 	content, err := coverage.NewContent(10, 5, nil, coverage.Untested("b.go", "a.go", "b.go"))
 

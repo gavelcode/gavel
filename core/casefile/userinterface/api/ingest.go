@@ -114,11 +114,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 	if req.Body.NewCodeGap != nil {
 		reported.NewCodeGap = *req.Body.NewCodeGap
 	}
-	var options []finalize.Option
-	if reported.CoverageUnmeasured() {
-		options = append(options, finalize.WithUnmeasuredCoverage())
-	}
-	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported, options...)
+	cmd, err := finalize.NewCommand(principal.TenantID, req.Id.String(), reported)
 	if err != nil {
 		return gen.FinalizeCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}

@@ -65,6 +65,10 @@ func (cc Content) CoveredLines() int {
 	return cc.coveredLines
 }
 
+func (cc Content) Measured() bool {
+	return cc.totalLines > 0
+}
+
 func (cc Content) Percent() float64 {
 	if cc.totalLines == 0 {
 		return 0

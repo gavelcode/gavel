@@ -77,9 +77,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Quick() {
 		finalized = append(finalized, finalize.OnTheEvidenceAtHand())
 	}
-	if cmd.Quick() || cmd.Reported().CoverageUnmeasured() {
-		finalized = append(finalized, finalize.WithUnmeasuredCoverage())
-	}
 	if cmd.NoBaselineUpdate() {
 		finalized = append(finalized, finalize.WithoutBaseline())
 	}

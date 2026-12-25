@@ -40,7 +40,12 @@ func openRunWithFindings(t *testing.T, fingerprints ...string) openRun {
 
 func (run openRun) finalize(t *testing.T, opts ...finalize.Option) (finalize.Result, error) {
 	t.Helper()
-	cmd, err := finalize.NewCommand(testTenant.String(), run.caseF.ID().String(), finalize.Reported{Tests: "not_run"}, opts...)
+	return run.finalizeReporting(t, finalize.Reported{Tests: "not_run"}, opts...)
+}
+
+func (run openRun) finalizeReporting(t *testing.T, reported finalize.Reported, opts ...finalize.Option) (finalize.Result, error) {
+	t.Helper()
+	cmd, err := finalize.NewCommand(testTenant.String(), run.caseF.ID().String(), reported, opts...)
 	require.NoError(t, err)
 	result, err := newHandler(run.cfRepo, run.env).Execute(context.Background(), cmd)
 	if err != nil {
@@ -85,15 +90,29 @@ func TestExecuteGivesTheFileCoverageToTheBaseline(t *testing.T) {
 	assert.Equal(t, "file.go", files[0].Path())
 }
 
-func TestExecuteRecordsTheCoverageAsUnmeasuredWhenAskedTo(t *testing.T) {
-	run := openRunWithFindings(t, "fp-1")
-	require.NoError(t, run.caseF.AddEvidence(coverageEvidence(t, 3, 2), time.Now().UTC()))
-	run.cfRepo.store[run.caseF.ID().String()] = run.caseF
+func TestExecuteRecordsTheCoverageOnlyWhenTheCircumstancesLetIt(t *testing.T) {
+	cases := map[string]struct {
+		reported finalize.Reported
+		recorded bool
+	}{
+		"tests passed":     {reported: finalize.Reported{Tests: "passed"}, recorded: true},
+		"tests not run":    {reported: finalize.Reported{Tests: "not_run"}, recorded: true},
+		"tests failed":     {reported: finalize.Reported{Tests: "failed"}},
+		"tests incomplete": {reported: finalize.Reported{Tests: "incomplete"}},
+		"a gap":            {reported: finalize.Reported{Tests: "passed", CoverageGap: "no_data"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			run := openRunWithFindings(t, "fp-1")
+			require.NoError(t, run.caseF.AddEvidence(coverageEvidence(t, 3, 2), time.Now().UTC()))
+			run.cfRepo.store[run.caseF.ID().String()] = run.caseF
 
-	_, err := run.finalize(t, finalize.WithUnmeasuredCoverage())
+			_, err := run.finalizeReporting(t, tc.reported)
 
-	require.NoError(t, err)
-	assert.False(t, run.env.loaded(t, run.project, "main").Standing().Coverage().IsMeasured())
+			require.NoError(t, err)
+			assert.Equal(t, tc.recorded, run.env.loaded(t, run.project, "main").Standing().Coverage().IsMeasured())
+		})
+	}
 }
 
 func TestExecuteSaysWhenTheBaselineCouldNotBeRecordedAndKeepsTheVerdict(t *testing.T) {

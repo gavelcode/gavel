@@ -18,7 +18,6 @@ go_test(
         ":changes",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/comparison",
-        "//core/casefile/domain/valueobjects/evidence/finding",
         "//core/casefile/domain/valueobjects/standing",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

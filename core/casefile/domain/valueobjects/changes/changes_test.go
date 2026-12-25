@@ -9,18 +9,8 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
-	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
-
-func findingWith(t *testing.T, fingerprint string) finding.Finding {
-	t.Helper()
-	id, err := finding.NewFingerprintID(fingerprint)
-	require.NoError(t, err)
-	found, err := finding.NewFinding("tool", "rule", finding.SeverityError, "file.go", 1, "message", id)
-	require.NoError(t, err)
-	return found
-}
 
 func TestNewKeepsTheDistinctNewFingerprintsInOrder(t *testing.T) {
 	found, err := changes.New([]string{"b", "a", "b"}, 2, 1)

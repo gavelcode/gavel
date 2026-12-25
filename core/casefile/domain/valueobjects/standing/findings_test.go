@@ -12,6 +12,8 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
+const overwritten = "changed"
+
 type bySubtype = map[evidence.Subtype][]string
 
 func quality(fingerprints ...string) standing.Standing {
@@ -92,7 +94,7 @@ func TestKnownFindingsDoesNotShareWhatItWasGiven(t *testing.T) {
 	given := bySubtype{evidence.SubtypeCodeQuality: {"a", "b"}}
 	findings := casefiletest.FindingsOf(given)
 
-	given[evidence.SubtypeCodeQuality][0] = "changed"
+	given[evidence.SubtypeCodeQuality][0] = overwritten
 	given[evidence.SubtypeSAST] = []string{"s"}
 
 	assert.Equal(t, []string{"a", "b"}, findings.Fingerprints())
@@ -102,9 +104,9 @@ func TestKnownFindingsDoesNotShareWhatItWasGiven(t *testing.T) {
 func TestFindingsDoNotShareWhatTheyReturn(t *testing.T) {
 	findings := casefiletest.FindingsOf(bySubtype{evidence.SubtypeCodeQuality: {"a"}})
 
-	findings.Fingerprints()[0] = "changed"
+	findings.Fingerprints()[0] = overwritten
 	copied := findings.BySubtype()
-	copied[evidence.SubtypeCodeQuality][0] = "changed"
+	copied[evidence.SubtypeCodeQuality][0] = overwritten
 	copied[evidence.SubtypeSAST] = []string{"s"}
 
 	assert.Equal(t, bySubtype{evidence.SubtypeCodeQuality: {"a"}}, findings.BySubtype())

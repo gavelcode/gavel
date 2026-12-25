@@ -832,13 +832,6 @@ func mustNewJudgeableCaseFile(t *testing.T) *casefileagg.CaseFile {
 	return caseF
 }
 
-func mustNewJudgeableAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
-	t.Helper()
-	caseF := mustNewAbsoluteCaseFile(t)
-	require.NoError(t, caseF.AddEvidence(mustToolExecutionEvidence(t, "bootstrap", testTime, nil), testTime))
-	return caseF
-}
-
 func mustNewAbsoluteCaseFile(t *testing.T) *casefileagg.CaseFile {
 	t.Helper()
 	caseF, err := casefileagg.NewCaseFile(testTenant, mustProjectID(t), mustCommitSHA(t, "abc123"), mustBranch(t, "main"), testTime, testTime, casefileagg.Absolute())

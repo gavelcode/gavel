@@ -198,8 +198,8 @@ type baselineOfTheHandler struct {
 	handler *casefilev1.Handler
 }
 
-func (published baselineOfTheHandler) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	resp, err := published.handler.GetProjectBaseline(authContext(), gen.GetProjectBaselineRequestObject{Key: gen.ProjectKey(projectKey), Params: gen.GetProjectBaselineParams{Branch: &branch}})
+func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
+	resp, err := published.handler.GetProjectBaseline(authContextFrom(ctx), gen.GetProjectBaselineRequestObject{Key: gen.ProjectKey(projectKey), Params: gen.GetProjectBaselineParams{Branch: &branch}})
 	if err != nil {
 		return nil, fmt.Errorf("get the baseline of %s: %w", projectKey, err)
 	}

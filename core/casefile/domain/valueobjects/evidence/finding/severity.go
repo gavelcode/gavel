@@ -30,20 +30,19 @@ func (s Severity) String() string {
 	return s.value
 }
 
+var worstFirst = []Severity{SeverityError, SeverityWarning, SeverityNote}
+
 func (s Severity) rank() int {
-	switch s {
-	case SeverityError:
-		return 3
-	case SeverityWarning:
-		return 2
-	case SeverityNote:
-		return 1
+	for position, known := range worstFirst {
+		if s == known {
+			return position
+		}
 	}
-	return 0
+	return len(worstFirst)
 }
 
 func (s Severity) IsWorseThan(other Severity) bool {
-	return s.rank() > other.rank()
+	return s.rank() < other.rank()
 }
 
 func (s Severity) Equal(other Severity) bool {

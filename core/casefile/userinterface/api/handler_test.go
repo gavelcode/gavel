@@ -67,7 +67,11 @@ const clientEvidenceID = "44444444-4444-4444-4444-444444444444"
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 func authContext() context.Context {
-	return auth.WithPrincipal(context.Background(), &auth.Principal{TenantID: testTenant})
+	return authContextFrom(context.Background())
+}
+
+func authContextFrom(ctx context.Context) context.Context {
+	return auth.WithPrincipal(ctx, &auth.Principal{TenantID: testTenant})
 }
 
 func TestListCaseFiles_MissingProjectAndGavelspace(t *testing.T) {

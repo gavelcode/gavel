@@ -2,6 +2,7 @@ package preparebaseline
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/repositories"
@@ -26,7 +27,11 @@ func (remote RemoteBaseline) coverage() (standing.Coverage, error) {
 	if remote.CoveragePercent == nil {
 		return standing.Unmeasured(), nil
 	}
-	return standing.NewCoverage(*remote.CoveragePercent, nil)
+	measured, err := standing.NewCoverage(*remote.CoveragePercent, nil)
+	if err != nil {
+		return standing.Coverage{}, fmt.Errorf("coverage %v is not a percentage: %w", *remote.CoveragePercent, err)
+	}
+	return measured, nil
 }
 
 func (remote RemoteBaseline) archViolations() standing.Violations {

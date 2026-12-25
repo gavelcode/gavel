@@ -264,7 +264,7 @@ func TestExecuteFailsWhenTheServerPublishedACoverageThatIsNotAPercentage(t *test
 		_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
 
 		require.Error(t, err)
-		assert.ErrorContains(t, err, "core")
+		require.ErrorContains(t, err, "core")
 		assert.Zero(t, baselines.StageCalls["main"])
 	}
 }

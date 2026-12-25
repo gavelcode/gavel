@@ -101,16 +101,16 @@ func TestExecuteRecordsTheCoverageOnlyWhenTheCircumstancesLetIt(t *testing.T) {
 		"tests incomplete": {reported: finalize.Reported{Tests: "incomplete"}},
 		"a gap":            {reported: finalize.Reported{Tests: "passed", CoverageGap: "no_data"}},
 	}
-	for name, tc := range cases {
+	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			run := openRunWithFindings(t, "fp-1")
 			require.NoError(t, run.caseF.AddEvidence(coverageEvidence(t, 3, 2), time.Now().UTC()))
 			run.cfRepo.store[run.caseF.ID().String()] = run.caseF
 
-			_, err := run.finalizeReporting(t, tc.reported)
+			_, err := run.finalizeReporting(t, scenario.reported)
 
 			require.NoError(t, err)
-			assert.Equal(t, tc.recorded, run.env.loaded(t, run.project, "main").Standing().Coverage().IsMeasured())
+			assert.Equal(t, scenario.recorded, run.env.loaded(t, run.project, "main").Standing().Coverage().IsMeasured())
 		})
 	}
 }

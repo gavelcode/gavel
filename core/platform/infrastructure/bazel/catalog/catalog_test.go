@@ -463,3 +463,29 @@ func TestParseCatalog_AbsentCommonIsFine(t *testing.T) {
 
 	assert.NoError(t, err)
 }
+
+func TestToolNameOfAspect_IsTheNameGavelYamlGivesTheTool(t *testing.T) {
+	cases := map[string]string{
+		"go_golangci_lint_submission_aspect":    "golangci-lint",
+		"java_error_prone_submission_aspect":    "error-prone",
+		"typescript_eslint_submission_aspect":   "eslint",
+		"rust_clippy_submission_aspect":         "clippy",
+		"go_archtest_submission_aspect":         "archtest",
+		"nocomments_submission_aspect":          "nocomments",
+		"python_pycompile_submission_aspect":    "pycompile",
+		"java_archtest_submission_aspect":       "archtest",
+		"typescript_archtest_submission_aspect": "archtest",
+	}
+	for aspect, want := range cases {
+		got, known := catalog.ToolNameOfAspect(aspect)
+		assert.True(t, known, aspect)
+		assert.Equal(t, want, got, aspect)
+	}
+}
+
+func TestToolNameOfAspect_AnAspectTheCatalogDoesNotKnowIsNotNamed(t *testing.T) {
+	name, known := catalog.ToolNameOfAspect("go_mystery_submission_aspect")
+
+	assert.False(t, known)
+	assert.Empty(t, name)
+}

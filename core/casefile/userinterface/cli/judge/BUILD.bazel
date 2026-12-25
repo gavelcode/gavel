@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/declaredworkspace",
+        "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/sendtoserver",

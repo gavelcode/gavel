@@ -81,5 +81,20 @@ func (c *BazelFindingsCollector) CollectFindings(ctx context.Context, workspace 
 	if result.BuildWarning != nil {
 		buildWarning = result.BuildWarning.Error()
 	}
-	return evidences, rawFiles, buildWarning, runner.ToolsWithoutSubmissions(result, lintAspects), nil
+	return evidences, rawFiles, buildWarning, toolNames(runner.ToolsWithoutSubmissions(result, lintAspects)), nil
+}
+
+func toolNames(aspectNames []string) []string {
+	if aspectNames == nil {
+		return nil
+	}
+	named := make([]string, 0, len(aspectNames))
+	for _, aspect := range aspectNames {
+		if tool, known := catalog.ToolNameOfAspect(aspect); known {
+			named = append(named, tool)
+			continue
+		}
+		named = append(named, aspect)
+	}
+	return named
 }

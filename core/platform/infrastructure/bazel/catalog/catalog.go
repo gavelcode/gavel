@@ -228,6 +228,17 @@ func (c *Catalog) aspectForTool(language, name string, deps Deps) (Aspect, bool)
 	return Aspect{}, false
 }
 
+func (c *Catalog) toolNameOfAspect(aspect string) (string, bool) {
+	for _, tools := range c.languages {
+		for _, tool := range tools {
+			if tool.Aspect == aspect {
+				return tool.Name, true
+			}
+		}
+	}
+	return "", false
+}
+
 func (c *Catalog) toolNames(language string) []string {
 	names := make([]string, 0, len(c.languages[language]))
 	for _, tool := range c.languages[language] {

@@ -112,6 +112,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var evidences []evidencedto.Evidence
 	evidences = append(evidences, findingsEvidences...)
 	evidences = h.appendToolExecutionEvidence(evidences, catalogSARIF)
+	if len(cmd.ScopedTargets()) == 0 {
+		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
+	}
 
 	var covPercent float64
 	var coverageByFile []evidencedto.FileCoverage
@@ -285,6 +288,29 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []st
 	*evidences = append(*evidences, covRes.Evidence)
 	return covRes.Percent, covRes.Evidence.Coverage.ByFile, data, collected.Warning, collected.Tests, nil
 }
+
+func appendUnanalyzedTools(evidences []evidencedto.Evidence, tools []string) []evidencedto.Evidence {
+	if len(tools) == 0 {
+		return evidences
+	}
+	failures := make([]evidencedto.ToolFailure, 0, len(tools))
+	for _, tool := range tools {
+		failures = append(failures, evidencedto.ToolFailure{
+			Tool:       tool,
+			Reason:     unanalyzedToolReason,
+			Degraded:   true,
+			Provenance: evidence.ProvenanceCatalog.String(),
+		})
+	}
+	return append(evidences, evidencedto.Evidence{
+		Subtype:       evidence.SubtypeToolExecution.String(),
+		Source:        "bazel",
+		CollectedAt:   time.Now(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: failures},
+	})
+}
+
+const unanalyzedToolReason = "analysed nothing in this project: check that its targets exist, or take it out of tooling"
 
 func failedBuildEvidence() evidencedto.Evidence {
 	return evidencedto.Evidence{

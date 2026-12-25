@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,6 +80,9 @@ if [ "$1" = "info" ]; then
   echo "$GAVEL_FAKE_TESTLOGS"
   exit 0
 fi
+if [ "$1" = "coverage" ]; then
+  echo "INFO: LCOV coverage report is located at $GAVEL_FAKE_COVERAGE_DIR/_coverage_report.dat" >&2
+fi
 for arg in "$@"; do
   case "$arg" in
     --build_event_json_file=*)
@@ -101,6 +105,9 @@ func withFakeBazel(t *testing.T, workspace, lcov string) string {
 	bep := `{"id":{"testResult":{"label":"//app:app_test","run":1,"shard":1,"attempt":1}},"testResult":{"testActionOutput":[{"name":"test.lcov","uri":"file://` + lcovPath + `"}]}}` + "\n"
 	bepPath := filepath.Join(scratch, "bep.json")
 	writeFile(t, bepPath, bep)
+	coverageDir := filepath.Join(scratch, "_coverage")
+	writeFile(t, filepath.Join(coverageDir, "_baseline_report.dat"), instrumentedFilesOf(lcov))
+	writeFile(t, filepath.Join(coverageDir, "_coverage_report.dat"), lcov)
 	binDir := filepath.Join(scratch, "bin")
 	writeFile(t, filepath.Join(binDir, "bazel"), fakeBazel)
 	require.NoError(t, os.Chmod(filepath.Join(binDir, "bazel"), 0o755))
@@ -109,7 +116,18 @@ func withFakeBazel(t *testing.T, workspace, lcov string) string {
 	t.Setenv("GAVEL_FAKE_BAZEL_LOG", logPath)
 	t.Setenv("GAVEL_FAKE_BEP", bepPath)
 	t.Setenv("GAVEL_FAKE_TESTLOGS", scratch)
+	t.Setenv("GAVEL_FAKE_COVERAGE_DIR", coverageDir)
 	return logPath
+}
+
+func instrumentedFilesOf(lcov string) string {
+	var listed strings.Builder
+	for _, line := range strings.Split(lcov, "\n") {
+		if strings.HasPrefix(line, "SF:") || line == "end_of_record" {
+			listed.WriteString(line + "\n")
+		}
+	}
+	return listed.String()
 }
 
 func TestVersionIsPrintedWithExitCodeZero(t *testing.T) {

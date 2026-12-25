@@ -526,7 +526,7 @@ func TestStagingOverALoadedBaselineReplacesItWhateverItsVersion(t *testing.T) {
 	require.ErrorIs(t, err, baseline.ErrConcurrentUpdate)
 }
 
-func TestAStagedBaselineCanBeSavedByACopyLoadedAfterwards(t *testing.T) {
+func TestAStagedBaselineCanBeSavedByACopyLoadedAfterwardsAndStaysInTheProcess(t *testing.T) {
 	env := newFixture(t)
 	repo := env.repository()
 	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
@@ -534,10 +534,37 @@ func TestAStagedBaselineCanBeSavedByACopyLoadedAfterwards(t *testing.T) {
 	require.NoError(t, env.stage(t, repo, seeded))
 	current, err := env.find(t, repo, "main")
 	require.NoError(t, err)
+	current.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{})
 
 	require.NoError(t, repo.Save(context.Background(), current))
 
-	assert.Equal(t, "fp-server\n", env.read(t, "findings"))
+	found, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-run"}, found.Standing().Fingerprints())
+	assert.False(t, env.exists("findings"))
+}
+
+func TestSavingAStagedBaselineTouchesNoFile(t *testing.T) {
+	env := newFixture(t)
+	own := standing.New(casefiletest.KnownFindings([]string{"fp-local"}), standing.KnownViolations([]string{"arch-local"}), measured(t, 50, fileOf(t, "a.go", []int{1}, nil)))
+	require.NoError(t, env.seed(t, env.repository(), "main", own))
+	before := map[string]string{}
+	for _, name := range []string{"findings", "architecture", "coverage", "coverage.json"} {
+		before[name] = env.read(t, name)
+	}
+	repo := env.repository()
+	seeded, err := baseline.Seed(testTenant, env.project, branchOf(t, "main"), plain([]string{"fp-server"}, nil))
+	require.NoError(t, err)
+	require.NoError(t, env.stage(t, repo, seeded))
+	current, err := env.find(t, repo, "main")
+	require.NoError(t, err)
+	current.ApplyVerdict(casefiletest.PassingVerdict(t), plain([]string{"fp-run"}, nil), time.Time{})
+
+	require.NoError(t, repo.Save(context.Background(), current))
+
+	for name, content := range before {
+		assert.Equal(t, content, env.read(t, name), name)
+	}
 }
 
 func TestSavingNoFingerprintsWritesAnEmptyFindingsFile(t *testing.T) {

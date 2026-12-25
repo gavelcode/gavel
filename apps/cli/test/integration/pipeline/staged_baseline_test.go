@@ -106,15 +106,22 @@ func TestAdoptingTheServerBaselineDoesNotTouchTheFilesWhenTheBaselineIsNotUpdate
 	assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))
 }
 
-func TestAPassingVerdictOnTheDefaultBranchUpdatesTheFilesAfterAdoptingTheServerBaseline(t *testing.T) {
-	fix := newFileFixture(t)
-	proj := mustSeedProject(t, fix.projRepo, "staged")
-	fix.writeOwn(t, "fp-local\n", "arch-local\n")
+func TestAPassingVerdictOnTheDefaultBranchLeavesTheFilesAloneAfterAdoptingTheServerBaseline(t *testing.T) {
+	for name, options := range map[string]pipeline.Options{"full": {}, "quick": {Quick: true}} {
+		t.Run(name, func(t *testing.T) {
+			fix := newFileFixture(t)
+			proj := mustSeedProject(t, fix.projRepo, "staged")
+			fix.writeOwn(t, "fp-local\n", "arch-local\n")
+			require.NoError(t, os.WriteFile(filepath.Join(fix.dir, "coverage"), []byte("70.0\n"), 0o644))
 
-	fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
-	fix.run(t, proj.ID().String(), proj.Name().String(), "main", pipeline.Options{})
+			fix.adoptServerBaseline(t, proj.ID().String(), proj.Name().String())
+			fix.run(t, proj.ID().String(), proj.Name().String(), "main", options)
 
-	assert.Equal(t, "fp-current\n", fix.read(t, "findings"))
+			assert.Equal(t, "fp-local\n", fix.read(t, "findings"))
+			assert.Equal(t, "arch-local\n", fix.read(t, "architecture"))
+			assert.Equal(t, "70.0\n", fix.read(t, "coverage"))
+		})
+	}
 }
 
 func TestAdoptingTheServerBaselineDoesNotTouchTheFilesOnAFeatureBranch(t *testing.T) {

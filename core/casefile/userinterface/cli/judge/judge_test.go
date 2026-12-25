@@ -34,6 +34,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
@@ -2025,6 +2026,47 @@ func TestRun_ALocalRunNeverComparesAgainstTheLocalBaselineWhenAServerIsConfigure
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "no previous baseline")
 	assert.NotContains(t, out.String(), "baseline (local)")
+}
+
+func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}}
+	dependencies := newRunDeps(t, finder)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	projects := projectmemory.NewProjectRepository()
+	require.NoError(t, projects.Save(context.Background(), proj))
+	policies := judgingPolicies(projects)
+	baselines := baselinefile.NewRepository(workspace, getpolicy.NewHandler(projects))
+	caseFiles := casefilememory.NewCaseFileRepository()
+	dependencies.baselines = baselines
+	dependencies.submitH = submit.NewHandler(
+		createcasefile.NewHandler(caseFiles, policies),
+		ingestevidence.NewHandler(caseFiles, ingestevidence.DiscardedFileCoverage{}),
+		finalize.NewHandler(caseFiles, policies, baselines, recordbaseline.NewHandler(caseFiles, policies, baselines)),
+	)
+	directory := filepath.Join(workspace, ".gavel", "baseline", "core")
+	require.NoError(t, os.MkdirAll(directory, 0o755))
+	own := map[string]string{"findings": "fp-local\n", "coverage": "70.0\n", "coverage.json": "{\"measured\":true}\n"}
+	for name, content := range own {
+		require.NoError(t, os.WriteFile(filepath.Join(directory, name), []byte(content), 0o644))
+	}
+	server := &judgingServer{hasGate: true}
+	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	var out bytes.Buffer
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(nil)
+
+	require.NoError(t, cmd.Execute())
+
+	for name, content := range own {
+		written, err := os.ReadFile(filepath.Join(directory, name))
+		require.NoError(t, err, name)
+		assert.Equal(t, content, string(written), name)
+	}
 }
 
 func TestRun_ALocalRunFailsWhenTheBaselineOfTheServerCannotBeRead(t *testing.T) {

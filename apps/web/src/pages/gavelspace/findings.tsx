@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Finding, FindingFilters, Severity as SeverityType } from "@/entities/finding/model";
 import * as findingApi from "@/entities/finding/api";
+import { findingStatusText } from "@/entities/finding/status-text";
 import { Badge } from "@/shared/ui/badge";
 import { Severity } from "@/shared/ui/severity";
 import { Card } from "@/shared/ui/card";
@@ -56,7 +57,7 @@ function IssueDetail({ finding }: { finding: Finding }) {
           <Severity level={finding.severity} />
           <Badge tone="neutral">{finding.ruleId}</Badge>
           <Badge tone="neutral">{finding.tool}</Badge>
-          <Badge tone={finding.status === "new" ? "accent" : "neutral"}>{finding.status}</Badge>
+          <Badge tone={finding.status === "new" ? "accent" : "neutral"}>{findingStatusText(finding.status)}</Badge>
         </div>
         <h2 className="mb-1.5 text-xl font-semibold tracking-tight">{finding.message}</h2>
         <div className="mt-1.5 font-mono text-xs text-muted-foreground">
@@ -74,7 +75,7 @@ function IssueDetail({ finding }: { finding: Finding }) {
           <dt className="text-muted-foreground">Severity</dt>
           <dd>{finding.severity}</dd>
           <dt className="text-muted-foreground">Status</dt>
-          <dd>{finding.status}</dd>
+          <dd>{findingStatusText(finding.status)}</dd>
           <dt className="text-muted-foreground">File</dt>
           <dd className="truncate font-mono">{finding.filePath}</dd>
           <dt className="text-muted-foreground">Line</dt>

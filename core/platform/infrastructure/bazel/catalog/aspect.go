@@ -48,6 +48,10 @@ func AspectFor(language, tool string, deps Deps) (Aspect, bool) {
 	return active().aspectForTool(language, tool, deps)
 }
 
+func ToolNameOfAspect(aspect string) (string, bool) {
+	return active().toolNameOfAspect(aspect)
+}
+
 func ToolNamesForLanguage(language string) []string {
 	return active().toolNames(language)
 }

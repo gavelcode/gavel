@@ -75,6 +75,20 @@ func TestEmitterProducesLineDelimitedJSON(t *testing.T) {
 	assert.Equal(t, "stopped", got["event"])
 }
 
+func TestEmitterSaysWhichToolFailed(t *testing.T) {
+	var buf bytes.Buffer
+	emit := watch.NewEmitter(&buf)
+
+	require.NoError(t, emit.ToolFailed("//pkg/a:lib", "golangci-lint", "56 compile errors prevented analysis", true))
+
+	got := decode(t, strings.TrimSpace(buf.String()))
+	assert.Equal(t, "tool_failed", got["event"])
+	assert.Equal(t, "//pkg/a:lib", got["target"])
+	assert.Equal(t, "golangci-lint", got["tool"])
+	assert.Equal(t, "56 compile errors prevented analysis", got["reason"])
+	assert.Equal(t, true, got["degraded"])
+}
+
 func TestEmitterIsConcurrencySafe(t *testing.T) {
 	var buf bytes.Buffer
 	emit := watch.NewEmitter(&buf)

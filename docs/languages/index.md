@@ -69,7 +69,12 @@ imports.
 ## Coverage
 
 Coverage is Bazel's native `bazel coverage --combined_report=lcov`, parsed into
-per-project percentages. A project that declares TypeScript also runs vitest
+per-project percentages. The lines come from the `coverage.dat` of each test
+that ran. The files come from the list Bazel writes next to the report it names
+in its output (`_baseline_report.dat`): every instrumented file of the targets it
+built, including the ones no test depends on, which count as 0 %. A Bazel that
+does not say where it wrote that report is used anyway, with a warning in the
+log, and then only the files a test touched are in the coverage. A project that declares TypeScript also runs vitest
 whenever Bazel measured no line of a TypeScript or JavaScript file: the coverage
 is both reports together and the tests are the worst of both. A project whose
 Bazel report already measures such a file does not run vitest.

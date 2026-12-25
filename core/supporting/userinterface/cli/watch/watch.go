@@ -113,6 +113,11 @@ func analyzeAndEmit(ctx context.Context, handler *analyzetarget.Handler, workspa
 			return err
 		}
 	}
+	for _, failed := range result.ToolFailures {
+		if err := emit.ToolFailed(target, failed.Tool, failed.Reason, failed.Degraded); err != nil {
+			return err
+		}
+	}
 	return emit.AnalysisDone(target, len(result.Findings), result.Duration)
 }
 

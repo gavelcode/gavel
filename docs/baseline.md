@@ -56,6 +56,13 @@ below threshold), the baseline is seeded with the current state so that
 delta tracking works from the second run onward. A run whose analysis did not
 complete (see below) seeds nothing.
 
+That holds when nothing is known yet. When the default branch already has a
+baseline and another branch has its first run, the baseline of that branch
+starts from the one of the default branch, by the same rule as every later run
+(next section): a passing run replaces it with what it saw, a failing run only
+takes out what it resolved. What a failing first run refused does not become
+existing when that branch is later made the default one.
+
 ## When it is updated
 
 The update behavior depends on the verdict:
@@ -162,4 +169,6 @@ command instead of falling back to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
 nothing; with a server configured they compare against the server's baseline
 too, and a server that has none (no project, no run) means no baseline, as the
-first run on the server. Any other failure to read it fails the command.
+first run on the server. Any other failure to read it fails the command. The
+baseline asked for is always the one of the default branch the server follows
+for the project, not the `default_branch` of `gavel.yaml`.

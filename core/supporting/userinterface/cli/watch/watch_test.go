@@ -289,6 +289,41 @@ func TestRunReportsTheBazelVersion(t *testing.T) {
 	}
 }
 
+func TestRunSaysWhichToolFailedBeforeSayingTheAnalysisIsDone(t *testing.T) {
+	dir := t.TempDir()
+	setupFakeBazel(t, `echo "Build label: 7.0.0"`)
+	analyzer := &fakeTargetAnalyzer{failures: []analyzetarget.ToolFailure{{Tool: "golangci-lint", Reason: "56 compile errors prevented analysis"}}}
+	buf, cancel, errCh := startRun(t, dir, analyzer, &fakeTargetResolver{targets: []string{"//pkg:lib"}})
+	defer cancel()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trigger.go"), []byte("package x"), 0o644))
+	require.Eventually(t, func() bool { return strings.Contains(buf.String(), `"event":"analysis_done"`) }, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	<-errCh
+
+	output := buf.String()
+	failed := strings.Index(output, `"event":"tool_failed"`)
+	require.GreaterOrEqual(t, failed, 0, output)
+	assert.Less(t, failed, strings.Index(output, `"event":"analysis_done"`))
+	assert.Contains(t, output, `"tool":"golangci-lint"`)
+	assert.Contains(t, output, "56 compile errors prevented analysis")
+	assert.Contains(t, output, `"target":"//pkg:lib"`)
+}
+
+func TestRunSaysNothingAboutToolsWhenNoneFailed(t *testing.T) {
+	dir := t.TempDir()
+	setupFakeBazel(t, `echo "Build label: 7.0.0"`)
+	buf, cancel, errCh := startRun(t, dir, &fakeTargetAnalyzer{}, &fakeTargetResolver{targets: []string{"//pkg:lib"}})
+	defer cancel()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "trigger.go"), []byte("package x"), 0o644))
+	require.Eventually(t, func() bool { return strings.Contains(buf.String(), `"event":"analysis_done"`) }, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	<-errCh
+
+	assert.NotContains(t, buf.String(), "tool_failed")
+}
+
 func TestRunSaysWhichAnalysisFailed(t *testing.T) {
 	dir := t.TempDir()
 	setupFakeBazel(t, `echo "Build label: 7.0.0"`)

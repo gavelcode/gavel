@@ -33,6 +33,7 @@ go_test(
     srcs = [
         "fakes_test.go",
         "findings_history_test.go",
+        "first_run_branch_test.go",
         "handler_test.go",
         "parity_test.go",
     ],

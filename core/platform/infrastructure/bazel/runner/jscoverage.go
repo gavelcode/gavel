@@ -84,7 +84,7 @@ func runJSCoverage(ctx context.Context, cmd CommandRunner, workspace, targetPatt
 	}
 	output := string(stdout) + string(stderr)
 
-	run := JSCoverageRun{Data: readCoverage(coverageDir)}
+	run := JSCoverageRun{Data: inWorkspaceNames(readCoverage(coverageDir), workspace, projectDir)}
 	run.Tests, run.Warning = vitestOutcome(runErr, reportPath, output, onlyThresholdsFailed(output, string(stderr)))
 	if run.Tests == TestsFailed || run.Tests == TestsIncomplete {
 		log.WarnContext(ctx, "vitest did not pass", "outcome", outcomeName(run.Tests), "detail", lastLines(output, vitestTailLines)+describe(runErr))
@@ -141,6 +141,39 @@ func readCoverage(coverageDir string) []byte {
 		return nil
 	}
 	return data
+}
+
+func inWorkspaceNames(data []byte, workspace, projectDir string) []byte {
+	if len(data) == 0 {
+		return data
+	}
+	roots := []string{filepath.Clean(workspace)}
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil && resolved != roots[0] {
+		roots = append(roots, resolved)
+	}
+	lines := strings.Split(string(data), "\n")
+	for index, line := range lines {
+		name, isFile := strings.CutPrefix(line, "SF:")
+		if !isFile {
+			continue
+		}
+		lines[index] = "SF:" + workspaceName(name, roots, projectDir)
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+func workspaceName(name string, roots []string, projectDir string) string {
+	located := name
+	if !filepath.IsAbs(located) {
+		located = filepath.Join(projectDir, filepath.FromSlash(located))
+	}
+	for _, root := range roots {
+		relative, err := filepath.Rel(root, located)
+		if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return filepath.ToSlash(relative)
+		}
+	}
+	return name
 }
 
 func lastLines(output string, count int) string {

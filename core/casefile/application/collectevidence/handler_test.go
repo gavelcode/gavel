@@ -210,6 +210,68 @@ func TestExecute_PropagatesUnanalyzedTools(t *testing.T) {
 	assert.Equal(t, []string{"typescript_eslint_submission_aspect"}, result.UnanalyzedTools)
 }
 
+func toolFailuresOf(result collectevidence.Result) []evidencedto.ToolFailure {
+	var failures []evidencedto.ToolFailure
+	for _, collected := range result.Evidences {
+		if collected.ToolExecution != nil {
+			failures = append(failures, collected.ToolExecution.Failures...)
+		}
+	}
+	return failures
+}
+
+func TestExecute_AToolThatAnalysedNothingIsADegradedToolFailure(t *testing.T) {
+	findings := &fakeFindingsCollector{
+		evidences:       []evidencedto.Evidence{{Subtype: "code_quality"}},
+		unanalyzedTools: []string{"golangci-lint", "eslint"},
+	}
+	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	failures := toolFailuresOf(result)
+	require.Len(t, failures, 2)
+	assert.Equal(t, "golangci-lint", failures[0].Tool)
+	assert.Equal(t, "eslint", failures[1].Tool)
+	for _, failed := range failures {
+		assert.True(t, failed.Degraded)
+		assert.Equal(t, "analysed nothing in this project: check that its targets exist, or take it out of tooling", failed.Reason)
+	}
+	assert.Equal(t, []string{"golangci-lint", "eslint"}, result.UnanalyzedTools)
+}
+
+func TestExecute_ARunOverPartOfTheProjectDoesNotBlameTheToolsThatHadNothingToDo(t *testing.T) {
+	findings := &fakeFindingsCollector{
+		evidences:       []evidencedto.Evidence{{Subtype: "code_quality"}},
+		unanalyzedTools: []string{"golangci-lint"},
+	}
+	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true,
+		collectevidence.WithScopedTargets([]string{"//core/a:a"}))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, toolFailuresOf(result))
+	assert.Equal(t, []string{"golangci-lint"}, result.UnanalyzedTools)
+}
+
+func TestExecute_NoToolFailureWhenEveryToolAnalysedSomething(t *testing.T) {
+	findings := &fakeFindingsCollector{evidences: []evidencedto.Evidence{{Subtype: "code_quality"}}}
+	handler := newHandler(findings, &fakeCoverageCollector{}, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, toolFailuresOf(result))
+}
+
 func TestExecute_NoBuildWarning_WhenCleanBuild(t *testing.T) {
 	findings := &fakeFindingsCollector{
 		evidences: []evidencedto.Evidence{{Subtype: "code_quality"}},

@@ -49,6 +49,30 @@ describe("PRCheckDetailPage", () => {
 });
 
 describe("PRCheckDetailPage conditions without numbers", () => {
+  it("says Pending in a neutral banner when the pleading has no verdict, not that the gate failed", async () => {
+    server.use(
+      http.get("/api/v1/pleadings/:id", () =>
+        HttpResponse.json({
+          id: "pr-aaa-111", project_id: "proj-aaa-111", number: 482,
+          title: "Use parameterized queries in posting pipeline",
+          petitioner: "Marek Novák", source_branch: "fix/posting-sql", target_branch: "main",
+          commit_sha: "e8c1d2f4a3b", status: "open",
+          created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
+          gate_result: null,
+        }),
+      ),
+    );
+    renderDetail();
+
+    const title = await screen.findByText("Pending");
+    expect(screen.getByText("The quality gate has no verdict for this pull request yet.")).toBeInTheDocument();
+
+    const banner = title.closest("div[class*='rounded-xl']")!;
+    expect(banner).not.toHaveClass("border-danger/30");
+    expect(screen.queryByText(/failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("No quality gate result")).not.toBeInTheDocument();
+  });
+
   it("prints only the value of a condition with no operator and keeps rows of one rule apart", async () => {
     server.use(
       http.get("/api/v1/pleadings/:id", () =>

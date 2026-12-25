@@ -166,9 +166,11 @@ describe("OverviewTab — the card of a failing project", () => {
       const card = asked.find((query) => query.get("project_id") === "p1");
       expect(card?.get("branch")).toBe("trunk");
       expect(card?.get("limit")).toBe("2");
+      expect(card?.get("only_state")).toBe("true");
     });
     const activity = asked.find((query) => query.get("gavelspace") === "acme-corp");
     expect(activity?.get("branch")).toBeNull();
+    expect(activity?.get("only_state")).toBeNull();
   });
 });
 

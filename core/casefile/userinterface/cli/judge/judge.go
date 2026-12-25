@@ -15,6 +15,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
@@ -376,13 +377,27 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
-		if len(projResult.UnanalyzedTools) > 0 {
-			if _, err := fmt.Fprint(writer, ui.MissingTargetsWarning(projResult.Name, projResult.UnanalyzedTools)); err != nil {
+		if unsaid := toolsNotYetSaid(projResult.UnanalyzedTools, projResult.ToolFailures); len(unsaid) > 0 {
+			if _, err := fmt.Fprint(writer, ui.MissingTargetsWarning(projResult.Name, unsaid)); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
+	said := make(map[string]bool, len(failures))
+	for _, failed := range failures {
+		said[failed.Tool] = true
+	}
+	var unsaid []string
+	for _, tool := range unanalyzed {
+		if !said[tool] {
+			unsaid = append(unsaid, tool)
+		}
+	}
+	return unsaid
 }
 
 func coverageDisplay(result pipeline.Result) ui.CoverageDisplay {

@@ -110,7 +110,7 @@ func TestIngestEvidence_ARefusalSaysWhy(t *testing.T) {
 func TestFetchBaseline_ReturnsData(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		assert.Contains(t, req.URL.Path, "/baseline")
-		assert.Equal(t, "main", req.URL.Query().Get("branch"))
+		assert.False(t, req.URL.Query().Has("branch"), "the server answers with the baseline of the default branch of the project")
 
 		resp := map[string]any{
 			"fingerprints":     []string{"fp-1", "fp-2"},
@@ -125,7 +125,7 @@ func TestFetchBaseline_ReturnsData(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	baseline, err := apiClient.FetchBaseline(context.Background(), "core", "main")
+	baseline, err := apiClient.FetchBaseline(context.Background(), "core")
 
 	require.NoError(t, err)
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-1", "fp-2"}}, baseline.Fingerprints)
@@ -143,7 +143,7 @@ func fetchBaselineFrom(t *testing.T, resp map[string]any) *preparebaseline.Remot
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	baseline, err := apiClient.FetchBaseline(context.Background(), "core", "main")
+	baseline, err := apiClient.FetchBaseline(context.Background(), "core")
 
 	require.NoError(t, err)
 	return baseline
@@ -177,7 +177,7 @@ func TestFetchBaseline_ASubtypeThatIsNotValidIsAnError(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+	_, err = apiClient.FetchBaseline(context.Background(), "core")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "nonsense")
@@ -246,7 +246,7 @@ func TestFetchBaseline_NotFound(t *testing.T) {
 	apiClient, err := gavelserver.New(testSrv.URL, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+	_, err = apiClient.FetchBaseline(context.Background(), "core")
 	require.ErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
 }
 
@@ -260,7 +260,7 @@ func TestFetchBaseline_AnythingElseIsNotAMissingBaseline(t *testing.T) {
 			apiClient, err := gavelserver.New(testSrv.URL, "tok")
 			require.NoError(t, err)
 
-			_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+			_, err = apiClient.FetchBaseline(context.Background(), "core")
 
 			require.Error(t, err)
 			require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
@@ -276,7 +276,7 @@ func TestFetchBaseline_UnreachableServerIsNotAMissingBaseline(t *testing.T) {
 	apiClient, err := gavelserver.New(url, "tok")
 	require.NoError(t, err)
 
-	_, err = apiClient.FetchBaseline(context.Background(), "core", "main")
+	_, err = apiClient.FetchBaseline(context.Background(), "core")
 
 	require.Error(t, err)
 	require.NotErrorIs(t, err, preparebaseline.ErrRemoteBaselineNotFound)
@@ -688,6 +688,23 @@ func TestListRuns_AsksForEveryBranchWhenNoneIsGiven(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, query.Has("branch"))
+}
+
+func TestListRuns_AsksOnlyForTheRunsThatAreTheStateOfTheProject(t *testing.T) {
+	var query url.Values
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		query = req.URL.Query()
+		writer.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"items": []any{}, "next_cursor": nil}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.ListRuns(context.Background(), "core", "main", 5)
+
+	require.NoError(t, err)
+	assert.Equal(t, "true", query.Get("only_state"))
 }
 
 func TestDefaultBranch_IsTheOneTheServerHasForTheProject(t *testing.T) {

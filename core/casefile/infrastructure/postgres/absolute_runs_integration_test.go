@@ -132,3 +132,23 @@ func mustID(t *testing.T, raw string) casefilevo.CaseFileID {
 	require.NoError(t, err)
 	return casefilevo.NewCaseFileID(parsed)
 }
+
+func TestCaseFileFinderListsOnlyTheRunsThatAreTheStateWhenAskedTo(t *testing.T) {
+	testDB := setupDB(t)
+	finder := casefilepostgres.NewCaseFileFinder(testDB)
+	project := insertProjectNamed(t, testDB, testTenantID, "alpha")
+	judged := saveJudged(t, testDB, project, "sha-judged", analysisEpoch, true)
+	saveAnalysis(t, testDB, project, "sha-unjudged", analysisEpoch.Add(time.Hour), false, finding.SeverityError)
+	saveAbsoluteRun(t, testDB, project, "sha-absolute", analysisEpoch.Add(2*time.Hour), finding.SeverityError)
+
+	state, total, err := finder.List(context.Background(), testTenantID, casefilelist.Filters{ProjectID: project.ID(), OnlyState: true}, 10, 0)
+	require.NoError(t, err)
+	everyRun, everyTotal, err := finder.List(context.Background(), testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+
+	require.Len(t, state, 1)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, judged, state[0].ID)
+	assert.Equal(t, 3, everyTotal)
+	assert.Len(t, everyRun, 3)
+}

@@ -8,16 +8,17 @@ export interface CaseFileFilters extends ListOptions {
   projectId?: string;
   gavelspace?: string;
   branch?: string;
+  onlyState?: boolean;
 }
 
 export async function listCaseFiles(
   filters: CaseFileFilters = {},
 ): Promise<PaginatedResponse<CaseFile>> {
-  const { projectId, gavelspace, branch, ...page } = filters;
+  const { projectId, gavelspace, branch, onlyState, ...page } = filters;
   return listResource<CaseFileDTO, CaseFile>(
     {
       subpath: "/casefiles",
-      extraQuery: { project_id: projectId, gavelspace, branch },
+      extraQuery: { project_id: projectId, gavelspace, branch, only_state: onlyState ? "true" : undefined },
     },
     toCaseFile,
     page,

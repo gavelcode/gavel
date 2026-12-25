@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import * as findingApi from "@/entities/finding/api";
+import { findingStatusText } from "@/entities/finding/status-text";
 import {
   fetchSource,
   fetchSourceWithContext,
@@ -110,7 +111,7 @@ export function FindingDetailPage() {
           <Badge tone="neutral">{finding.ruleId}</Badge>
           <Badge tone="neutral">{finding.tool}</Badge>
           <Badge tone={finding.status === "new" ? "accent" : "neutral"}>
-            {finding.status}
+            {findingStatusText(finding.status)}
           </Badge>
         </div>
         <h2 className="text-xl font-semibold tracking-tight">{finding.message}</h2>

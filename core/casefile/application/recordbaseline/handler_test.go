@@ -235,6 +235,42 @@ func TestExecuteSeedsTheDefaultBranchOnTheFirstRunOfAnotherBranch(t *testing.T) 
 	assert.Equal(t, []string{"fp-1"}, world.stored(t, "feature").Fingerprints())
 }
 
+func TestExecuteTheFirstRunOfABranchThatFailedStartsFromTheReferenceAndNotFromWhatItRefused(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-existing"))
+	id := world.judged(t, run{branch: "release", findings: []string{"fp-existing", "fp-refused"}, outcome: fails})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-existing"}, world.stored(t, "release").Fingerprints())
+	assert.Equal(t, []string{"fp-existing"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteTheFirstRunOfABranchThatFailedAgainstACleanReferenceStartsClean(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring())
+	id := world.judged(t, run{branch: "release", findings: []string{"fp-refused"}, outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Empty(t, world.stored(t, "release").Fingerprints())
+	assert.True(t, world.stored(t, "release").Findings().IsKnown())
+}
+
+func TestExecuteTheFirstRunOfABranchThatPassedStartsFromWhatItSawAgainstAReference(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-existing"))
+	id := world.judged(t, run{branch: "release", findings: []string{"fp-1"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-1"}, world.stored(t, "release").Fingerprints())
+}
+
 func TestExecuteTheFirstRunOfTheDefaultBranchReplacesTheBaselineAFeatureStartedEvenWhenItsCommitWasSeenEarlier(t *testing.T) {
 	world := newWorld()
 	feature := world.judged(t, run{branch: "feature", startedAt: epoch.Add(time.Hour), findings: []string{"fp-feature"}})

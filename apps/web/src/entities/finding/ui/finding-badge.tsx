@@ -1,4 +1,5 @@
 import type { Severity, FindingStatus } from "../model";
+import { findingStatusText } from "../status-text";
 
 const SEVERITY_COLORS: Record<Severity, string> = {
   error: "bg-danger/15 text-danger",
@@ -23,7 +24,7 @@ export function FindingBadge({ label, kind }: FindingBadgeProps) {
 
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${colorClass}`}>
-      {label}
+      {kind === "status" ? findingStatusText(label) : label}
     </span>
   );
 }

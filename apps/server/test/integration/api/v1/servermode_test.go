@@ -482,7 +482,7 @@ func TestServerMode_ASlowRunOfAnOlderCommitDoesNotMoveTheBaselineBack(t *testing
 	submitRun(t, cli, project, newer)
 	submitRun(t, cli, project, older)
 
-	baseline, err := cli.FetchBaseline(context.Background(), "slow", "main")
+	baseline, err := cli.FetchBaseline(context.Background(), "slow")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fp-newer"}, baseline.Fingerprints[evidencevo.SubtypeCodeQuality])
 }

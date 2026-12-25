@@ -3,7 +3,7 @@ package analyzetarget
 import "context"
 
 type TargetAnalyzer interface {
-	Analyze(ctx context.Context, workspace, target string, languages []string) ([]Finding, error)
+	Analyze(ctx context.Context, workspace, target string, languages []string) (Analysis, error)
 }
 
 type TargetResolver interface {

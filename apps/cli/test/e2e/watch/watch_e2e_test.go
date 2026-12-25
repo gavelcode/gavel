@@ -27,11 +27,11 @@ type fakeAnalyzer struct {
 	calls    []string
 }
 
-func (f *fakeAnalyzer) Analyze(_ context.Context, _, target string, _ []string) ([]analyzetarget.Finding, error) {
+func (f *fakeAnalyzer) Analyze(_ context.Context, _, target string, _ []string) (analyzetarget.Analysis, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, target)
-	return f.findings, f.err
+	return analyzetarget.Analysis{Findings: f.findings}, f.err
 }
 
 type fakeResolver struct {

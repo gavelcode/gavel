@@ -198,8 +198,8 @@ type baselineOfTheHandler struct {
 	handler *casefilev1.Handler
 }
 
-func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	resp, err := published.handler.GetProjectBaseline(authContextFrom(ctx), gen.GetProjectBaselineRequestObject{Key: gen.ProjectKey(projectKey), Params: gen.GetProjectBaselineParams{Branch: &branch}})
+func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
+	resp, err := published.handler.GetProjectBaseline(authContextFrom(ctx), gen.GetProjectBaselineRequestObject{Key: gen.ProjectKey(projectKey), Params: gen.GetProjectBaselineParams{}})
 	if err != nil {
 		return nil, fmt.Errorf("get the baseline of %s: %w", projectKey, err)
 	}
@@ -279,4 +279,39 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 	assert.Equal(t, "fail", onTheServer.Outcome)
 	assert.Equal(t, onTheServer, local)
 	assert.Contains(t, onTheServer.Rulings["coverage"].Detail, "coverage delta")
+}
+
+func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t *testing.T) {
+	projects := memproject.NewProjectRepository()
+	project := saveProjectWithGate(t, projects, gateOf(t))
+	cfRepo := memcf.NewCaseFileRepository()
+	serverBaselines := memcf.NewBaselineRepository()
+	policies := judgingPolicies(projects)
+	server := casefilev1.New(casefilev1.Deps{
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
+		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+	onMain := finalizeOnBranch(t, server, project.ID().String(), "main", "c1", coverageEvidence(60, 100), findingsOn("fp-main"))
+	require.Equal(t, gen.Pass, onMain.Verdict.Outcome)
+	followBranch(t, projects, project, "develop")
+	onDevelop := finalizeOnBranch(t, server, project.ID().String(), "develop", "c2", coverageEvidence(80, 100), findingsOn("fp-develop"))
+	require.Equal(t, gen.Pass, onDevelop.Verdict.Outcome)
+
+	localBaselines := casefiletest.NewBaselines()
+	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
+	require.NoError(t, err)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	require.NoError(t, err)
+
+	tenantID, err := tenant.ParseTenantID(testTenant)
+	require.NoError(t, err)
+	staged := casefiletest.LoadBaseline(t, localBaselines, tenantID, project.ID(), "main")
+	assert.Equal(t, []string{"fp-develop"}, staged.Standing().Fingerprints())
+	percent, measured := staged.Standing().Coverage().Percent()
+	require.True(t, measured)
+	assert.InDelta(t, 80, percent, 0.001)
 }

@@ -41,17 +41,18 @@ func (b *syncBuffer) String() string {
 
 type fakeTargetAnalyzer struct {
 	findings  []analyzetarget.Finding
+	failures  []analyzetarget.ToolFailure
 	err       error
 	called    atomic.Bool
 	onAnalyze func(ctx context.Context)
 }
 
-func (f *fakeTargetAnalyzer) Analyze(ctx context.Context, _, _ string, _ []string) ([]analyzetarget.Finding, error) {
+func (f *fakeTargetAnalyzer) Analyze(ctx context.Context, _, _ string, _ []string) (analyzetarget.Analysis, error) {
 	f.called.Store(true)
 	if f.onAnalyze != nil {
 		f.onAnalyze(ctx)
 	}
-	return f.findings, f.err
+	return analyzetarget.Analysis{Findings: f.findings, ToolFailures: f.failures}, f.err
 }
 
 type fakeTargetResolver struct {

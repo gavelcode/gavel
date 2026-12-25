@@ -36,6 +36,7 @@ go_test(
         "coverage_test.go",
         "fakes_test.go",
         "findings_test.go",
+        "runner_adapter_test.go",
         "vitest_test.go",
     ],
     deps = [

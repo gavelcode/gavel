@@ -27,8 +27,8 @@ func TestBazelFindingsCollector_NoReports_ReturnsEmpty(t *testing.T) {
 	assert.Empty(t, evidences)
 	assert.Empty(t, rawFiles)
 	assert.Empty(t, buildWarning)
-	assert.NotEmpty(t, unanalyzed,
-		"a configured tool that produced no SARIF must be reported as having analyzed nothing, not silently omitted")
+	assert.Equal(t, []string{"golangci-lint"}, unanalyzed,
+		"a configured tool that produced no SARIF must be reported as having analyzed nothing, named as gavel.yaml names it")
 }
 
 func TestBazelFindingsCollector_ParsesReports(t *testing.T) {

@@ -20,11 +20,11 @@ type fakeFetcher struct {
 	failures  map[string]error
 }
 
-func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey, branch string) (*preparebaseline.RemoteBaseline, error) {
-	if failure, ok := f.failures[projectKey+"|"+branch]; ok {
+func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
+	if failure, ok := f.failures[projectKey]; ok {
 		return nil, failure
 	}
-	bl, ok := f.baselines[projectKey+"|"+branch]
+	bl, ok := f.baselines[projectKey]
 	if !ok {
 		return nil, fmt.Errorf("status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
 	}

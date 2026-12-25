@@ -99,7 +99,9 @@ describe("Project Detail", () => {
     await waitFor(() => {
       expect(asked.find((query) => query.get("limit") === "20")?.get("branch")).toBe("main");
     });
+    expect(asked.find((query) => query.get("limit") === "20")?.get("only_state")).toBe("true");
     expect(asked.find((query) => query.get("limit") === "5")?.get("branch")).toBeNull();
+    expect(asked.find((query) => query.get("limit") === "5")?.get("only_state")).toBeNull();
   });
 
   it("should navigate to casefile detail on click", async () => {

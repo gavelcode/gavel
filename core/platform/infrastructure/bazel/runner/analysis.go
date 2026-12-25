@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"strings"
@@ -37,6 +38,7 @@ type AnalysisConfig struct {
 	TestTagFilters        string
 	BazelConfigs          []string
 	InstrumentationFilter string
+	Log                   *slog.Logger
 }
 
 type TestOutcome int
@@ -91,7 +93,7 @@ func runAnalysis(ctx context.Context, cmd CommandRunner, config AnalysisConfig) 
 	result := &AnalysisResult{SARIFFiles: sarifFiles}
 
 	if config.IncludeCoverage {
-		result.CoverageData, result.CoverageWarning = collectCoverage(ctx, cmd, config, bepPath, runErr)
+		result.CoverageData, result.CoverageWarning = collectCoverage(ctx, cmd, config, bepPath, runErr, output)
 		result.Tests = testOutcome(runErr)
 	}
 
@@ -190,6 +192,7 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 			"--test_size_filters="+sizeFilters,
 			"--local_resources="+coverageRAMBudget,
 			"--platform_suffix="+coveragePlatformSuffix,
+			"--combined_report=lcov",
 		)
 		if config.InstrumentationFilter != "" {
 			args = append(args, "--instrumentation_filter="+config.InstrumentationFilter)
@@ -372,12 +375,15 @@ func ToolsWithoutSubmissions(result *AnalysisResult, aspects []catalog.Aspect) [
 	return out
 }
 
-func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConfig, bepPath string, runErr error) ([]byte, error) {
+func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConfig, bepPath string, runErr error, output string) ([]byte, error) {
 	tests, err := reportedTestCoverage(bepPath)
 	if err != nil {
 		return coverageOutcome(nil, 0, err, runErr)
 	}
 	data, count, err := mergeReportedCoverage(ctx, cmd, config.Workspace, tests)
+	if err == nil && count > 0 {
+		data, err = withInstrumentedFiles(ctx, config.Log, data, output)
+	}
 	return coverageOutcome(data, count, err, runErr)
 }
 

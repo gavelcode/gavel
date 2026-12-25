@@ -2,6 +2,8 @@ package judge
 
 import (
 	"bytes"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +45,7 @@ func TestRun_CoverageLeftByEarlierRunsDoesNotSatisfyTheCoverageRuleWhenNoTestRan
 	finder.projects = append(finder.projects, proj)
 	dependencies := newRunDeps(t, finder)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-	bazel := collector.NewBatchRunner(collector.NewBazelRunner())
+	bazel := collector.NewBatchRunner(collector.NewBazelRunner(slog.New(slog.NewTextHandler(io.Discard, nil))))
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, collector.NewBazelCoverageCollector(bazel), nil,
 		testFindingsHandler(), testCoverageHandler(), nil,
@@ -70,7 +72,7 @@ func TestRun_ACoverageRunThatFailedToBuildStillGivesAVerdictWithItsReasons(t *te
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{projectWithCoverageRule(t)}}
 	dependencies := newRunDeps(t, finder)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
-	bazel := collector.NewBatchRunner(collector.NewBazelRunner())
+	bazel := collector.NewBatchRunner(collector.NewBazelRunner(slog.New(slog.NewTextHandler(io.Discard, nil))))
 	dependencies.collectEvH = collectevidence.NewHandler(
 		stubFindingsCollector{}, collector.NewBazelCoverageCollector(bazel), nil,
 		testFindingsHandler(), testCoverageHandler(), nil,

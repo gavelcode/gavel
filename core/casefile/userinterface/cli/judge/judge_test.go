@@ -1130,6 +1130,39 @@ func TestRun_BuildWarning(t *testing.T) {
 	assert.Contains(t, buf.String(), "some targets failed to build, so they were not analyzed")
 }
 
+type unanalyzedToolCollector struct{ tools []string }
+
+func (c unanalyzedToolCollector) CollectFindings(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {
+	return []evidencedto.Evidence{{
+		Subtype:     "code_quality",
+		Source:      "empty.sarif",
+		CollectedAt: time.Date(2025, 6, 20, 10, 0, 0, 0, time.UTC),
+		Findings:    []evidencedto.Finding{},
+	}}, nil, "", c.tools, nil
+}
+
+func TestRun_AToolThatAnalysedNothingIsSaidOnceInTheText(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.collectEvH = collectevidence.NewHandler(
+		unanalyzedToolCollector{tools: []string{"golangci-lint"}},
+		nil, nil, testFindingsHandler(), testCoverageHandler(), nil,
+	)
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs(nil)
+
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, buf.String(), "incomplete analysis")
+	assert.Equal(t, 1, strings.Count(buf.String(), "golangci-lint"), buf.String())
+}
+
 func TestRun_ServerURLFromConfig(t *testing.T) {
 	proj := newProject(t, "core", "//core/...")
 	gs := newGavelspace(t, "test")
@@ -1773,7 +1806,7 @@ func (s *judgingServer) UploadSource(context.Context, string, string, []sendtose
 	return nil
 }
 
-func (s *judgingServer) FetchBaseline(context.Context, string, string) (*preparebaseline.RemoteBaseline, error) {
+func (s *judgingServer) FetchBaseline(context.Context, string) (*preparebaseline.RemoteBaseline, error) {
 	if s.baseline != nil {
 		return nil, s.baseline
 	}

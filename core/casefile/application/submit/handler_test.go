@@ -186,6 +186,70 @@ func TestExecuteFileCoverageWithoutCoverageEvidenceLeavesTheBaselineWithoutCover
 	assert.Empty(t, baseline.Standing().Coverage().Files())
 }
 
+func degradedToolEvidence(tool, reason string) evidencedto.Evidence {
+	return evidencedto.Evidence{
+		Subtype:     "tool_execution",
+		Source:      "bazel",
+		CollectedAt: time.Now().UTC(),
+		ToolExecution: &evidencedto.ToolExecution{Failures: []evidencedto.ToolFailure{{
+			Tool: tool, Reason: reason, Degraded: true, Provenance: "catalog",
+		}}},
+	}
+}
+
+func findingsOfTool(tool string, fingerprints ...string) evidencedto.Evidence {
+	collected := findingsEvidence(fingerprints...)
+	collected.Source = tool
+	for index := range collected.Findings {
+		collected.Findings[index].Tool = tool
+	}
+	return collected
+}
+
+func submitAgain(t *testing.T, handler *submit.Handler, project aggregates.Project, commit string, evidences []evidencedto.Evidence) submit.Result {
+	t.Helper()
+	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), commit, "main", evidences, false))
+	require.NoError(t, err)
+	return result
+}
+
+func TestExecuteAToolThatAnalysedNothingResolvesNothingAndTheBaselineKeepsItsDebt(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
+	first := submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
+	require.Equal(t, "pass", first.Verdict.Outcome)
+
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{
+		findingsOfTool("golangci-lint", "fp-go"),
+		degradedToolEvidence("eslint", "analysed nothing in this project: check that its targets exist, or take it out of tooling"),
+	})
+
+	assert.Equal(t, "pass", second.Verdict.Outcome)
+	assert.Zero(t, second.Counters.ResolvedCount)
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.ElementsMatch(t, []string{"fp-debt", "fp-go"}, baseline.Standing().Fingerprints())
+}
+
+func TestExecuteAToolThatReportsNothingBecauseItIsCleanDoesResolveItsDebt(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
+	submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
+
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go")})
+
+	assert.Equal(t, 1, second.Counters.ResolvedCount)
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.Equal(t, []string{"fp-go"}, baseline.Standing().Fingerprints())
+}
+
 func TestExecuteInvalidCommandRejected(t *testing.T) {
 	_, err := submit.NewCommand("", "", "sha", "main", nil, finalize.Reported{Tests: "not_run"}, nil, false, false, time.Now())
 	assert.ErrorIs(t, err, submit.ErrInvalidCommand)

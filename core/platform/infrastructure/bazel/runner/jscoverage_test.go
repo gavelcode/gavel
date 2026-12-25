@@ -464,3 +464,66 @@ func TestRunJSCoverage_EmptyCoverageFileIsNoData(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, run.Data)
 }
+
+func vitestProjectIn(t *testing.T, folder string) string {
+	t.Helper()
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, filepath.FromSlash(folder))
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"devDependencies":{"vitest":"^5.0.0"}}`), 0o644))
+	return workspace
+}
+
+func coverageOfVitest(t *testing.T, workspace, target, lcov string) string {
+	t.Helper()
+	withNpx(t)
+	fake := &fakeRunner{results: []fakeResult{{}}, runHook: vitestWrites(t, jsonReport(0, 0, 4, 1), lcov)}
+	logger, _ := quietLogger()
+
+	run, err := runJSCoverage(t.Context(), fake, workspace, target, logger)
+
+	require.NoError(t, err)
+	return string(run.Data)
+}
+
+func TestRunJSCoverage_FilesOfAProjectInASubfolderAreNamedFromTheWorkspace(t *testing.T) {
+	workspace := vitestProjectIn(t, "apps/web")
+
+	data := coverageOfVitest(t, workspace, "//apps/web/...", "SF:src/app/App.tsx\nDA:1,1\nend_of_record\nSF:src/main.tsx\nDA:2,0\nend_of_record\n")
+
+	assert.Equal(t, "SF:apps/web/src/app/App.tsx\nDA:1,1\nend_of_record\nSF:apps/web/src/main.tsx\nDA:2,0\nend_of_record\n", data)
+}
+
+func TestRunJSCoverage_FilesOfAProjectInTheRootAreAsVitestWritesThem(t *testing.T) {
+	workspace := vitestWorkspace(t)
+
+	data := coverageOfVitest(t, workspace, "//...", "SF:src/app/App.tsx\nDA:1,1\nend_of_record\n")
+
+	assert.Equal(t, "SF:src/app/App.tsx\nDA:1,1\nend_of_record\n", data)
+}
+
+func TestRunJSCoverage_AnAbsoluteFileInsideTheWorkspaceIsMadeRelativeToIt(t *testing.T) {
+	workspace := vitestProjectIn(t, "apps/web")
+	absolute := filepath.Join(workspace, "apps", "web", "src", "a.ts")
+
+	data := coverageOfVitest(t, workspace, "//apps/web/...", "SF:"+absolute+"\nDA:1,1\nend_of_record\n")
+
+	assert.Equal(t, "SF:apps/web/src/a.ts\nDA:1,1\nend_of_record\n", data)
+}
+
+func TestRunJSCoverage_AFileOutsideTheWorkspaceIsLeftAsItIs(t *testing.T) {
+	workspace := vitestProjectIn(t, "apps/web")
+	outside := filepath.Join(t.TempDir(), "elsewhere.ts")
+
+	data := coverageOfVitest(t, workspace, "//apps/web/...", "SF:"+outside+"\nDA:1,1\nend_of_record\nSF:../../../outside.ts\nDA:1,1\nend_of_record\n")
+
+	assert.Equal(t, "SF:"+outside+"\nDA:1,1\nend_of_record\nSF:../../../outside.ts\nDA:1,1\nend_of_record\n", data)
+}
+
+func TestRunJSCoverage_OnlyTheNameOfTheFileChanges(t *testing.T) {
+	workspace := vitestProjectIn(t, "web")
+
+	data := coverageOfVitest(t, workspace, "//web/...", "TN:\nSF:src/a.ts\nFN:1,fn\nFNDA:1,fn\nDA:1,1\nLF:1\nLH:1\nend_of_record")
+
+	assert.Equal(t, "TN:\nSF:web/src/a.ts\nFN:1,fn\nFNDA:1,fn\nDA:1,1\nLF:1\nLH:1\nend_of_record", data)
+}

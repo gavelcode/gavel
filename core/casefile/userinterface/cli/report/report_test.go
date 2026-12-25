@@ -177,6 +177,48 @@ func TestReportWithAProjectWhoseVerdictCannotBeReadFailsTheCheck(t *testing.T) {
 	assert.Contains(t, publisher.received.Summary, "web")
 }
 
+func TestReportFailsTheCheckForAProjectWhoseNameHasASlash(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1","started_at":"2026-07-04T10:00:00Z"}`)
+	writeVerdict(t, workspace, "payments/api", `{"name":"payments/api","verdict":"fail","commit_sha":"c1","started_at":"2026-07-04T10:00:07Z"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	output, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
+	assert.Contains(t, publisher.received.Summary, "payments/api")
+	assert.Contains(t, output, "Reported 2 project(s)")
+}
+
+func TestReportPassesTheCheckWhenTheProjectWithASlashPasses(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	writeVerdict(t, workspace, "payments/api", `{"name":"payments/api","verdict":"pass","commit_sha":"c1"}`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionSuccess, publisher.received.Conclusion)
+}
+
+func TestReportNamesAnUnreadableVerdictOfAProjectWithASlashByItsPath(t *testing.T) {
+	workspace := t.TempDir()
+	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)
+	writeVerdict(t, workspace, "payments/api", `{ not json`)
+	publisher := &fakePublisher{result: reportchecks.Published{URL: "u"}}
+
+	_, err := runReport(workspace, publisher, "--repo=o/r", "--github-token=tok")
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
+	assert.Contains(t, publisher.received.Summary, "payments/api")
+
+	_, err = runReport(workspace, publisher, "--project=payments/api", "--commit=c1", "--repo=o/r", "--github-token=tok")
+	require.NoError(t, err)
+	assert.Equal(t, reportchecks.ConclusionFailure, publisher.received.Conclusion)
+}
+
 func TestReportWarnsAboutSkippedFiles(t *testing.T) {
 	workspace := t.TempDir()
 	writeVerdict(t, workspace, "core", `{"name":"core","verdict":"pass","commit_sha":"c1"}`)

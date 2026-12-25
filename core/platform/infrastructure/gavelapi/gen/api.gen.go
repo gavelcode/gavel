@@ -913,6 +913,8 @@ type ListCaseFilesParams struct {
 	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
 	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 	Branch     *string             `form:"branch,omitempty" json:"branch,omitempty"`
+
+	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 }
 
 type CreateCaseFileParams struct {
@@ -975,6 +977,8 @@ type GetProjectBaselineParams struct {
 
 type ListProjectCaseFilesParams struct {
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
+	OnlyState *bool `form:"only_state,omitempty" json:"only_state,omitempty"`
 
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1975,6 +1979,18 @@ func NewListCaseFilesRequest(server string, params *ListCaseFilesParams) (*http.
 		if params.Branch != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.OnlyState != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "only_state", *params.OnlyState, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3215,6 +3231,18 @@ func NewListProjectCaseFilesRequest(server string, key ProjectKey, params *ListP
 		if params.Branch != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.OnlyState != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "only_state", *params.OnlyState, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

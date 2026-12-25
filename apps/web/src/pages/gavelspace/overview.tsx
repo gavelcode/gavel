@@ -23,7 +23,7 @@ const HISTORY_DAYS = 7;
 function FailingProjectCard({ projectId, projectName, branch }: { projectId: string; projectName: string; branch: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["project-last-runs", projectId, branch],
-    queryFn: () => casefileApi.listCaseFiles({ projectId, branch, limit: 2 }),
+    queryFn: () => casefileApi.listCaseFiles({ projectId, branch, limit: 2, onlyState: true }),
   });
 
   if (isLoading) return <Spinner />;

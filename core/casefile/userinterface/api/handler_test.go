@@ -364,6 +364,36 @@ func TestListProjectCaseFiles_ABlankOrMissingBranchListsEveryBranch(t *testing.T
 	}
 }
 
+func TestListProjectCaseFiles_OnlyStateAsksTheFinderForTheRunsThatAreTheState(t *testing.T) {
+	yes, no := true, false
+	for name, tcase := range map[string]struct {
+		asked *bool
+		want  bool
+	}{"true": {&yes, true}, "false": {&no, false}, "missing": {nil, false}} {
+		t.Run(name, func(t *testing.T) {
+			finder := &fakeListFinder{}
+			handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{id: "11111111-1111-1111-1111-111111111111"})
+
+			_, err := handler.ListProjectCaseFiles(authContext(), gen.ListProjectCaseFilesRequestObject{Key: "core", Params: gen.ListProjectCaseFilesParams{OnlyState: tcase.asked}})
+
+			require.NoError(t, err)
+			assert.Equal(t, tcase.want, finder.filters.OnlyState)
+		})
+	}
+}
+
+func TestListCaseFiles_OnlyStateAsksTheFinderForTheRunsThatAreTheState(t *testing.T) {
+	yes := true
+	gavelspace := "acme"
+	finder := &fakeListFinder{}
+	handler := newQueryHandler(finder, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+
+	_, err := handler.ListCaseFiles(authContext(), gen.ListCaseFilesRequestObject{Params: gen.ListCaseFilesParams{Gavelspace: &gavelspace, OnlyState: &yes}})
+
+	require.NoError(t, err)
+	assert.True(t, finder.filters.OnlyState)
+}
+
 func TestListProjectCaseFiles_ProjectNotFoundReturns404(t *testing.T) {
 	handler := newQueryHandler(
 		&fakeListFinder{},

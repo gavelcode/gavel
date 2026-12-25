@@ -118,7 +118,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	finalizeHandler := finalize.NewHandler(caseFileRepo, judgingPolicies, baselineRepo, recordBaselineHandler, finalize.WithLogger(logger))
 	nccHandler := measurenewcode.NewHandler(lcovParser, sourceReader)
 
-	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner())
+	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
 	vitestCoverage := collector.NewVitestCoverageCollector(logger)
@@ -146,7 +146,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
-	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner))
+	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner), sarifParser)
 	analyzeHandler := analyzetarget.NewHandler(targetAnalyzer)
 
 	deps := app.Deps{

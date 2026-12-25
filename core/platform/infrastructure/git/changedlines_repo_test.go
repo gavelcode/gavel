@@ -249,3 +249,130 @@ func TestChangedLinesRejectsBaseRefsThatAreNotBranches(t *testing.T) {
 		})
 	}
 }
+
+func TestChangedLinesCountsWhatIsNotCommittedYet(t *testing.T) {
+	cases := map[string]func(t *testing.T, dir string){
+		"not staged": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, dir, "a.go", "one\ntwo\n")
+		},
+		"staged": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, dir, "a.go", "one\ntwo\n")
+			runGit(t, dir, "add", "a.go")
+		},
+		"staged and edited again": func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, dir, "a.go", "one\ntwo\n")
+			runGit(t, dir, "add", "a.go")
+			writeFile(t, dir, "a.go", "one\ntwo\nthree\n")
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+			change(t, dir)
+
+			got, err := changedLines(t, dir)
+
+			require.NoError(t, err)
+			if name == "staged and edited again" {
+				assert.Equal(t, map[string][]int{"a.go": {2, 3}}, got)
+				return
+			}
+			assert.Equal(t, map[string][]int{"a.go": {2}}, got)
+		})
+	}
+}
+
+func TestChangedLinesAddsCommittedAndUncommittedChanges(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n", "b.go": "one\n"})
+	writeFile(t, dir, "a.go", "one\ntwo\n")
+	commitAll(t, dir, "committed")
+	writeFile(t, dir, "b.go", "one\ntwo\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"a.go": {2}, "b.go": {2}}, got)
+}
+
+func TestChangedLinesCountsEveryLineOfAnUntrackedFile(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	writeFile(t, dir, "new.go", "one\ntwo\nthree\n")
+	writeFile(t, dir, "sub/deep/also.go", "one\ntwo")
+	writeFile(t, dir, "empty.go", "")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"new.go": {1, 2, 3}, "sub/deep/also.go": {1, 2}}, got)
+}
+
+func TestChangedLinesIgnoresUntrackedFilesThatGitIgnores(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{".gitignore": "ignored.go\nbuild/\n", "a.go": "one\n"})
+	writeFile(t, dir, "ignored.go", "one\ntwo\n")
+	writeFile(t, dir, "build/out.go", "one\n")
+	writeFile(t, dir, "kept.go", "one\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"kept.go": {1}}, got)
+}
+
+func TestChangedLinesSkipsABinaryUntrackedFile(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "image.png"), []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\nmore\nlines\n"), 0o644))
+	writeFile(t, dir, "text.go", "one\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"text.go": {1}}, got)
+}
+
+func TestChangedLinesNamesUntrackedFilesWithSpacesAndAccents(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	writeFile(t, dir, "my file.go", "one\ntwo\n")
+	writeFile(t, dir, "café/niño.go", "one\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"my file.go": {1, 2}, "café/niño.go": {1}}, got)
+}
+
+func TestChangedLinesDropsAFileDeletedFromTheWorkingTree(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"gone.go": "one\n", "kept.go": "one\n"})
+	require.NoError(t, os.Remove(filepath.Join(dir, "gone.go")))
+	writeFile(t, dir, "kept.go", "one\ntwo\n")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"kept.go": {2}}, got)
+}
+
+func TestChangedLinesOfAnUntrackedFileAreRelativeToTheWorkspaceSubfolder(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"sub/a.go": "one\n", "other/b.go": "one\n"})
+	writeFile(t, dir, "sub/new.go", "one\ntwo\n")
+	writeFile(t, dir, "other/new.go", "one\n")
+
+	got, err := changedLines(t, filepath.Join(dir, "sub"))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"new.go": {1, 2}}, got)
+}
+
+func TestChangedLinesOfACleanCheckoutAreThoseOfTheCommits(t *testing.T) {
+	dir := repoWithBase(t, map[string]string{"a.go": "one\n"})
+	writeFile(t, dir, "a.go", "one\ntwo\n")
+	writeFile(t, dir, "new.go", "one\n")
+	commitAll(t, dir, "change")
+
+	got, err := changedLines(t, dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]int{"a.go": {2}, "new.go": {1}}, got)
+}

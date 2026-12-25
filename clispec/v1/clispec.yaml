@@ -723,6 +723,21 @@ commands:
                 fingerprint:
                   type: string
                   description: Stable ID for deduplication.
+            - name: tool_failed
+              description: Emitted for each analyzer that failed or ran incompletely for a target, before analysis_done.
+              fields:
+                target:
+                  type: string
+                  description: Bazel target label.
+                tool:
+                  type: string
+                  description: Analyzer name (e.g. golangci-lint).
+                reason:
+                  type: string
+                  description: Why the analyzer failed.
+                degraded:
+                  type: bool
+                  description: True when the analyzer ran but its results are incomplete.
             - name: analysis_done
               description: Emitted when analysis completes for a target.
               fields:
@@ -735,7 +750,7 @@ commands:
                   type: int
                   description: Analysis duration in milliseconds.
             - name: analysis_failed
-              description: Emitted when analysis fails for a target.
+              description: Emitted when analysis fails for a target, also when a report of an analyzer cannot be read.
               fields:
                 target:
                   type: string

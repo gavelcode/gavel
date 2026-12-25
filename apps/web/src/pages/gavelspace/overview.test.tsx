@@ -125,4 +125,11 @@ describe("ActivityFeed", () => {
     expect(rows[0].textContent ?? "").toContain("aaaaaaa".slice(0, 7));
     expect(rows[1].textContent ?? "").toContain("bbbbbbb".slice(0, 7));
   });
+
+  it("marks the absolute run, so it is not read as the state of the project", () => {
+    renderApp(<ActivityFeed casefiles={[{ ...casefiles[0], absolute: true }, { ...casefiles[1], absolute: false }]} />);
+    const rows = screen.getAllByTestId("activity-feed-row");
+    expect(rows[0]).toHaveTextContent("absolute");
+    expect(rows[1]).not.toHaveTextContent("absolute");
+  });
 });

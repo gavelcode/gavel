@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
+	"github.com/usegavel/gavel/core/casefile/domain/services"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
@@ -49,29 +50,18 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 	return Result{Evidence: evidence, Percent: patch.Percent()}, nil
 }
 
+type changedSourcesIn struct {
+	workspace string
+	code      SourceCode
+}
+
+func (s changedSourcesIn) LanguageOf(file string) string { return s.code.LanguageOf(file) }
+func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
+	return s.code.ExecutableLines(s.workspace, file, lines)
+}
+
 func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) map[string][]int {
-	measured := make(map[string]bool)
-	for file := range perLine {
-		if language := h.code.LanguageOf(file); language != "" {
-			measured[language] = true
-		}
-	}
 	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
-	changed := make(map[string][]int)
-	for file, lines := range query.ChangedLines() {
-		if _, known := perLine[file]; known {
-			changed[file] = lines
-			continue
-		}
-		if !query.Scope().HasFile(file, owner) {
-			continue
-		}
-		if language := h.code.LanguageOf(file); language == "" || !measured[language] {
-			continue
-		}
-		if kept := h.code.ExecutableLines(query.Workspace(), file, lines); len(kept) > 0 {
-			changed[file] = kept
-		}
-	}
-	return changed
+	belongsToProject := func(file string) bool { return query.Scope().HasFile(file, owner) }
+	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine)
 }

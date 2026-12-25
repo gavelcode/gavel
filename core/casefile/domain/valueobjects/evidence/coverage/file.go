@@ -1,0 +1,73 @@
+package coverage
+
+import "maps"
+
+const unknownLanguage = "other"
+
+type File struct {
+	path         string
+	language     string
+	lines        map[int]int
+	totalLines   int
+	coveredLines int
+}
+
+func NewFile(path, language string, hitsByLine map[int]int) File {
+	return File{path: path, language: language, lines: maps.Clone(hitsByLine)}
+}
+
+func NewSummarizedFile(path, language string, totalLines, coveredLines int) File {
+	return File{path: path, language: language, totalLines: totalLines, coveredLines: coveredLines}
+}
+
+func (f File) Path() string { return f.path }
+
+func (f File) Language() string {
+	if f.path == "" {
+		return ""
+	}
+	if f.language == "" {
+		return unknownLanguage
+	}
+	return f.language
+}
+
+func (f File) HasLines() bool {
+	return len(f.lines) > 0 || f.totalLines > 0
+}
+
+func (f File) TotalLines() int {
+	if len(f.lines) > 0 {
+		return len(f.lines)
+	}
+	return f.totalLines
+}
+
+func (f File) CoveredLines() int {
+	if len(f.lines) == 0 {
+		return f.coveredLines
+	}
+	covered := 0
+	for _, hits := range f.lines {
+		if hits > 0 {
+			covered++
+		}
+	}
+	return covered
+}
+
+func (f File) NotRunByAnyTest() bool {
+	return f.path != "" && f.TotalLines() > 0 && f.CoveredLines() == 0
+}
+
+func (f File) Lines() map[int]int {
+	return maps.Clone(f.lines)
+}
+
+func (f File) WithoutCoverage(executableLines []int) File {
+	lines := make(map[int]int, len(executableLines))
+	for _, line := range executableLines {
+		lines[line] = 0
+	}
+	return File{path: f.path, language: f.language, lines: lines}
+}

@@ -49,13 +49,15 @@ func TestParseKeepsTheSummaryOfAFileThatCameWithoutLines(t *testing.T) {
 	assert.Equal(t, 5, files["src/index.ts"].TotalLines)
 }
 
-func TestParseReportsAFileWithNothingAtAllAsWithoutLines(t *testing.T) {
+func TestParseReportsAFileWithNothingAtAllWithoutLinesNorTotals(t *testing.T) {
 	files := parseData(t, []byte("SF:cmd/main.go\nend_of_record\nSF:a.go\nDA:1,1\nend_of_record\nSF:b.go\nLF:0\nLH:0\nend_of_record\n"))
 
 	require.Len(t, files, 3)
-	assert.False(t, files["cmd/main.go"].HasLines())
-	assert.False(t, files["b.go"].HasLines())
-	assert.True(t, files["a.go"].HasLines())
+	for _, path := range []string{"cmd/main.go", "b.go"} {
+		assert.Empty(t, files[path].Lines, path)
+		assert.Zero(t, files[path].TotalLines, path)
+	}
+	assert.Equal(t, map[int]int{1: 1}, files["a.go"].Lines)
 }
 
 func TestParseMalformedCountRejected(t *testing.T) {

@@ -1,0 +1,78 @@
+package coverage_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+)
+
+func TestFileWithLinesCountsByHits(t *testing.T) {
+	file := coverage.NewFile("a.go", "go", map[int]int{1: 3, 2: 0, 3: 1})
+
+	assert.Equal(t, 3, file.TotalLines())
+	assert.Equal(t, 2, file.CoveredLines())
+	assert.True(t, file.HasLines())
+	assert.False(t, file.NotRunByAnyTest())
+}
+
+func TestFileWithLinesIgnoresItsSummary(t *testing.T) {
+	file := coverage.NewFile("a.go", "go", map[int]int{1: 0})
+
+	assert.Equal(t, 1, file.TotalLines())
+	assert.Equal(t, 0, file.CoveredLines())
+}
+
+func TestSummarizedFileCountsByItsTotals(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.go", "go", 10, 4)
+
+	assert.Equal(t, 10, file.TotalLines())
+	assert.Equal(t, 4, file.CoveredLines())
+	assert.True(t, file.HasLines())
+	assert.Empty(t, file.Lines())
+}
+
+func TestFileWithoutLinesNorTotalsHasNoLines(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.go", "go", 0, 0)
+
+	assert.False(t, file.HasLines())
+	assert.False(t, file.NotRunByAnyTest())
+}
+
+func TestFileWithCountableLinesAndNoneCoveredIsNotRunByAnyTest(t *testing.T) {
+	assert.True(t, coverage.NewFile("a.go", "go", map[int]int{1: 0, 2: 0}).NotRunByAnyTest())
+	assert.True(t, coverage.NewSummarizedFile("a.go", "go", 5, 0).NotRunByAnyTest())
+	assert.False(t, coverage.NewSummarizedFile("a.go", "go", 5, 1).NotRunByAnyTest())
+}
+
+func TestFileWithoutPathIsNeverNotRunByAnyTest(t *testing.T) {
+	assert.False(t, coverage.NewFile("", "", map[int]int{1: 0}).NotRunByAnyTest())
+	assert.False(t, coverage.NewSummarizedFile("", "", 5, 0).NotRunByAnyTest())
+}
+
+func TestFileLanguage(t *testing.T) {
+	assert.Equal(t, "go", coverage.NewFile("a.go", "go", nil).Language())
+	assert.Equal(t, "other", coverage.NewFile("a.xyz", "", nil).Language())
+	assert.Equal(t, "", coverage.NewFile("", "", nil).Language())
+	assert.Equal(t, "", coverage.NewFile("", "go", nil).Language())
+}
+
+func TestFileCopiesItsLinesInAndOut(t *testing.T) {
+	lines := map[int]int{1: 1}
+	file := coverage.NewFile("a.go", "go", lines)
+	lines[2] = 1
+	file.Lines()[3] = 1
+
+	assert.Equal(t, map[int]int{1: 1}, file.Lines())
+}
+
+func TestFileWithoutCoverageHasAllItsExecutableLinesAtZero(t *testing.T) {
+	file := coverage.NewSummarizedFile("a.go", "go", 9, 9).WithoutCoverage([]int{4, 7})
+
+	assert.Equal(t, "a.go", file.Path())
+	assert.Equal(t, "go", file.Language())
+	assert.Equal(t, map[int]int{4: 0, 7: 0}, file.Lines())
+	assert.Equal(t, 2, file.TotalLines())
+	assert.Equal(t, 0, file.CoveredLines())
+}

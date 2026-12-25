@@ -4,7 +4,9 @@ go_library(
     name = "coverage",
     srcs = [
         "content.go",
+        "content_of.go",
         "errors.go",
+        "file.go",
         "language_stats.go",
         "patch_content.go",
     ],
@@ -20,8 +22,10 @@ go_library(
 go_test(
     name = "coverage_test",
     srcs = [
+        "content_of_test.go",
         "content_test.go",
         "equal_test.go",
+        "file_test.go",
         "language_stats_test.go",
         "patch_content_test.go",
     ],

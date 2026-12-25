@@ -32,6 +32,7 @@ go_library(
         "migrations/00018_violation_layers.sql",
         "migrations/00019_findings_not_compared.sql",
         "migrations/00020_baseline_findings_by_subtype.sql",
+        "migrations/00021_stored_names_without_control_characters.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -74,6 +75,7 @@ go_test(
         "migrations/00018_violation_layers.sql",
         "migrations/00019_findings_not_compared.sql",
         "migrations/00020_baseline_findings_by_subtype.sql",
+        "migrations/00021_stored_names_without_control_characters.sql",
     ],
     deps = [
         ":database",
@@ -88,6 +90,7 @@ go_test(
         "//core/iam/infrastructure/argon2",
         "//core/platform/infrastructure/database/testkit",
         "//core/project/domain/valueobjects",
+        "//core/project/infrastructure/postgres",
         "@com_github_google_uuid//:uuid",
         "@com_github_jackc_pgx_v5//pgconn",
         "@com_github_pressly_goose_v3//:goose",

@@ -24,6 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 )
 
 //go:embed migrations/*.sql
@@ -35,6 +36,7 @@ const (
 	commitSeenMigrationDatabase  = "test_commit_seen_migration"
 	notComparedMigrationDatabase = "test_not_compared_migration"
 	bySubtypeMigrationDatabase   = "test_by_subtype_migration"
+	storedNamesMigrationDatabase = "test_stored_names_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -332,4 +334,75 @@ func TestBaselineFingerprintsAreFiledUnderTheSubtypeOfTheirLatestFinding(t *test
 			`SELECT fingerprints::text FROM project_baselines WHERE project_id = $1 AND branch = $2`, each.project, each.branch).Scan(&got))
 		assert.JSONEq(t, each.want, got, each.branch)
 	}
+}
+
+func TestStoredNamesAndLanguagesWithControlCharactersAreCleanedAndTheProjectLoads(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, storedNamesMigrationDatabase)
+	_, err := provider.UpTo(ctx, 20)
+	require.NoError(t, err)
+	repository := projectpostgres.NewRepository(migrated)
+	const untouched = "2026-01-01T10:00:00Z"
+	cases := []struct {
+		slug          string
+		tenant        uuid.UUID
+		project       uuid.UUID
+		storedName    string
+		wantName      string
+		storedLangs   []string
+		wantLanguages []string
+	}{
+		{"n1", uuid.MustParse("99999999-0000-0000-0000-000000000001"), uuid.MustParse("99999999-0000-0000-0000-0000000000a1"),
+			"My service\n", "My service", []string{"go"}, []string{"go"}},
+		{"n2", uuid.MustParse("99999999-0000-0000-0000-000000000002"), uuid.MustParse("99999999-0000-0000-0000-0000000000a2"),
+			"Tab\tinside\r\n\x0b\x01after", "Tab inside after", []string{"ru\tst", "c\u0085++"}, []string{"c ++", "ru st"}},
+		{"n3", uuid.MustParse("99999999-0000-0000-0000-000000000003"), uuid.MustParse("99999999-0000-0000-0000-0000000000a3"),
+			"\x01\x1f\x7f\u0085\u009f", "n3", []string{"\x01\u0085", "\t\n", "go"}, []string{"go"}},
+		{"n4", uuid.MustParse("99999999-0000-0000-0000-000000000004"), uuid.MustParse("99999999-0000-0000-0000-0000000000a4"),
+			"Café ☕ 🚀 ñandú", "Café ☕ 🚀 ñandú", []string{"zig", "go", "go\n", "go\t\t", "ts\r\n", "ts\n", "\x7fjava"}, []string{"go", "java", "ts", "zig"}},
+	}
+	for _, each := range cases {
+		insertTenantWithProject(t, migrated.DB, each.tenant, each.project, each.slug)
+		_, err = migrated.DB.ExecContext(ctx, `UPDATE projects SET name = $1, updated_at = $2, target_pattern = '//...' WHERE id = $3`, each.storedName, untouched, each.project)
+		require.NoError(t, err)
+		for _, stored := range each.storedLangs {
+			_, err = migrated.DB.ExecContext(ctx, `INSERT INTO project_languages (project_id, language) VALUES ($1, $2)`, each.project, stored)
+			require.NoError(t, err)
+		}
+	}
+	_, err = repository.FindByID(ctx, tenant.NewTenantID(cases[0].tenant), projectvo.NewProjectID(cases[0].project))
+	require.ErrorContains(t, err, "name:", "the stored name cannot be read before the migration")
+
+	_, err = provider.UpTo(ctx, 21)
+	require.NoError(t, err)
+
+	for _, each := range cases {
+		var name, updatedAt string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT name, updated_at FROM projects WHERE id = $1`, each.project).Scan(&name, &updatedAt))
+		assert.Equal(t, each.wantName, name, each.slug)
+		assert.Equal(t, untouched, updatedAt, each.slug)
+
+		languages := storedLanguages(t, migrated.DB, each.project)
+		assert.Equal(t, each.wantLanguages, languages, each.slug)
+
+		loaded, findErr := repository.FindByID(ctx, tenant.NewTenantID(each.tenant), projectvo.NewProjectID(each.project))
+		require.NoError(t, findErr, each.slug)
+		assert.Equal(t, each.wantName, loaded.Name().String(), each.slug)
+		assert.Len(t, loaded.Languages(), len(each.wantLanguages), each.slug)
+	}
+}
+
+func storedLanguages(t *testing.T, db *sql.DB, projectID uuid.UUID) []string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), `SELECT language FROM project_languages WHERE project_id = $1 ORDER BY language`, projectID)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var languages []string
+	for rows.Next() {
+		var stored string
+		require.NoError(t, rows.Scan(&stored))
+		languages = append(languages, stored)
+	}
+	require.NoError(t, rows.Err())
+	return languages
 }

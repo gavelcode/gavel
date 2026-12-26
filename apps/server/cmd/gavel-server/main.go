@@ -65,7 +65,6 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
@@ -215,20 +214,15 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	if err != nil {
 		return err
 	}
-	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
-	if err != nil {
-		return err
-	}
-
 	foundTenant, err := tenants.BySlug(ctx, slug)
 	switch {
 	case err == nil:
-		_, lookupErr := users.ByEmail(ctx, foundTenant.ID(), email)
-		if lookupErr == nil {
-			return nil
+		people, countErr := users.CountByTenant(ctx, foundTenant.ID())
+		if countErr != nil {
+			return fmt.Errorf("check default admin: %w", countErr)
 		}
-		if !errors.Is(lookupErr, user.ErrUserNotFound) {
-			return fmt.Errorf("check default admin: %w", lookupErr)
+		if people > 0 {
+			return nil
 		}
 		return seedDefaultAdmin(ctx, dbConn, foundTenant.ID(), cfg, logger)
 	case errors.Is(err, tenant.ErrTenantNotFound):

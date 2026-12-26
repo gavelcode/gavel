@@ -33,9 +33,12 @@ createdb gavel
 | `GAVEL_ADDR` | `:8080` | HTTP listen address |
 | `GAVEL_DATABASE_URL` | `postgres://localhost:5432/gavel?sslmode=disable` | PostgreSQL connection string |
 | `GAVEL_ADMIN_PASSWORD` | *(generated)* | Initial admin password, used only on first boot. If unset, a strong random one is generated and logged once. |
-| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration |
+| `GAVEL_SESSION_TTL_HOURS` | `168` (7 days) | Session expiration, a whole number of at least 1 |
 | `GAVEL_SECURE_COOKIES` | `false` | Set to `true` in production (requires HTTPS) |
 | `GAVEL_DATA_DIR` | `./data` | Data directory for file storage |
+
+A setting that cannot be read stops the server at start, with a message that
+names the variable and the value; nothing falls back to a default silently.
 
 ## Start
 
@@ -57,8 +60,8 @@ the admin credential. Both are idempotent and safe to re-run.
 ## First boot
 
 On a fresh database, `gavel-server serve` applies the versioned migrations under
-`migrations/` (starting with `00001_bootstrap.sql`) and then, only when no user
-exists yet, seeds:
+`migrations/` (starting with `00001_bootstrap.sql`) and then, only when the `default` tenant has no
+user yet, seeds:
 
 1. The `default` tenant
 2. An admin user `admin@gavel.local` with `must_change_password=true`
@@ -67,9 +70,9 @@ The admin's password comes from `GAVEL_ADMIN_PASSWORD`. If you don't set it,
 `gavel-server` generates a strong random one and logs it **once** at startup
 (`admin_password=…`) — copy it, log in, and change it. No known credential is
 ever shipped, and the password is hashed with a per-install random Argon2id salt
-before it reaches the database. Seeding only fires when the `iam_users` table is
-empty, so as long as any user remains it never runs again — a deliberately
-removed admin is not resurrected while other users exist.
+before it reaches the database. Seeding only fires when that tenant has no user, so as long as any user
+remains it never runs again — a deliberately removed or renamed admin is not
+resurrected while other users exist.
 
 ## Resetting a password
 

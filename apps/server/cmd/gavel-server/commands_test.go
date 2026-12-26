@@ -654,3 +654,19 @@ func TestSettingAPasswordPrintsTheNameOfATokenQuotedSoItCannotMoveTheCursor(t *t
 	assert.NotContains(t, output, "\x1b")
 	assert.Contains(t, output, `"ci\x1b[2Jbot"`)
 }
+
+func TestServeDoesNotAddAnAdministratorToATenantThatAlreadyHasPeople(t *testing.T) {
+	env := configured(t)
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_tenants CASCADE")
+	require.NoError(t, err)
+	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, "someone@default.test", "someone-secret-1"))
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "surprise-admin-secret")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	surprise := login(t, env, "", bootstrap.DefaultAdminEmail, "surprise-admin-secret")
+	owner := login(t, env, "", "someone@default.test", "someone-secret-1")
+
+	assert.Equal(t, http.StatusUnauthorized, surprise.status, "no administrator nobody asked for")
+	assert.Equal(t, http.StatusOK, owner.status, owner.body)
+}

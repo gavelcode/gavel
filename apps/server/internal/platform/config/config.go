@@ -39,8 +39,16 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("create sarif dir: %w", err)
 	}
 
-	ttlHours, _ := strconv.Atoi(getenv("GAVEL_SESSION_TTL_HOURS", "168"))
-	secure, _ := strconv.ParseBool(getenv("GAVEL_SECURE_COOKIES", "false"))
+	ttlText := getenv("GAVEL_SESSION_TTL_HOURS", "168")
+	ttlHours, err := strconv.Atoi(ttlText)
+	if err != nil || ttlHours < 1 {
+		return nil, fmt.Errorf("GAVEL_SESSION_TTL_HOURS %q is not a whole number of hours of at least 1", ttlText)
+	}
+	secureText := getenv("GAVEL_SECURE_COOKIES", "false")
+	secure, err := strconv.ParseBool(secureText)
+	if err != nil {
+		return nil, fmt.Errorf("GAVEL_SECURE_COOKIES %q is not true or false", secureText)
+	}
 
 	return &Config{
 		Addr:           getenv("GAVEL_ADDR", ":8080"),

@@ -86,20 +86,50 @@ func TestCountedFilesAddsAFileWithoutLinesOfADeclaredLanguage(t *testing.T) {
 	assert.Equal(t, []string{"a.go", "m.py"}, pathsOf(services.CountedFiles(code, reported, []string{"python"})))
 }
 
-func TestCountedFilesNeverAddsTypeScriptNorJavaScriptWithoutLines(t *testing.T) {
+func TestCountedFilesAddsATypeScriptOrJavaScriptFileWithoutLinesOfADeclaredLanguageAtZero(t *testing.T) {
 	code := fakeCoverageSources{
-		languages:  map[string]string{"a.ts": "typescript", "b.js": "javascript"},
-		executable: map[string][]int{"a.ts": {1}, "b.js": {1}},
+		languages:  map[string]string{"a.ts": "typescript", "b.js": "javascript", "t.ts": "typescript"},
+		executable: map[string][]int{"a.ts": {1, 3}, "b.js": {2}},
+	}
+	reported := []coverage.File{
+		coverage.NewFile("c.rs", "rust", map[int]int{1: 1}),
+		coverage.NewSummarizedFile("a.ts", "typescript", 0, 0),
+		coverage.NewSummarizedFile("b.js", "javascript", 0, 0),
+		coverage.NewSummarizedFile("t.ts", "typescript", 0, 0),
+	}
+
+	counted := services.CountedFiles(code, reported, []string{"rust", "typescript", "javascript"})
+
+	assert.Equal(t, []string{"c.rs", "a.ts", "b.js"}, pathsOf(counted))
+	assert.Equal(t, map[int]int{1: 0, 3: 0}, counted[1].Lines())
+	assert.True(t, counted[1].NotRunByAnyTest())
+	assert.True(t, counted[2].NotRunByAnyTest())
+}
+
+func TestCountedFilesAddsATypeScriptFileWithoutLinesWhenTypeScriptWasMeasuredEvenIfNotDeclared(t *testing.T) {
+	code := fakeCoverageSources{
+		languages:  map[string]string{"a.ts": "typescript", "c.ts": "typescript"},
+		executable: map[string][]int{"a.ts": {1}},
 	}
 	reported := []coverage.File{
 		coverage.NewFile("c.ts", "typescript", map[int]int{1: 1}),
 		coverage.NewSummarizedFile("a.ts", "typescript", 0, 0),
-		coverage.NewSummarizedFile("b.js", "javascript", 0, 0),
 	}
 
-	counted := services.CountedFiles(code, reported, []string{"typescript", "javascript"})
+	assert.Equal(t, []string{"c.ts", "a.ts"}, pathsOf(services.CountedFiles(code, reported, nil)))
+}
 
-	assert.Equal(t, []string{"c.ts"}, pathsOf(counted))
+func TestCountedFilesIgnoresATypeScriptFileWithoutLinesWhenTypeScriptIsNeitherDeclaredNorMeasured(t *testing.T) {
+	code := fakeCoverageSources{
+		languages:  map[string]string{"a.ts": "typescript"},
+		executable: map[string][]int{"a.ts": {1}},
+	}
+	reported := []coverage.File{
+		coverage.NewFile("c.rs", "rust", map[int]int{1: 1}),
+		coverage.NewSummarizedFile("a.ts", "typescript", 0, 0),
+	}
+
+	assert.Equal(t, []string{"c.rs"}, pathsOf(services.CountedFiles(code, reported, []string{"rust"})))
 }
 
 func TestCountedFilesAddsNothingWhenTheReportMeasuredNothing(t *testing.T) {

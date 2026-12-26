@@ -251,8 +251,8 @@ func TestFilesOfAMeasuredLanguageAreAddedEvenIfTheProjectDoesNotDeclareIt(t *tes
 	assert.Equal(t, 2, result.Evidence.Coverage.TotalLines)
 }
 
-func TestAFileOfTypeScriptOrJavaScriptWithoutLinesAddsNothing(t *testing.T) {
-	for _, language := range []string{"typescript", "javascript"} {
+func TestAFileOfTypeScriptOrJavaScriptWithoutLinesIsAddedAtZeroLikeAnyOtherLanguage(t *testing.T) {
+	for language, file := range map[string]string{"typescript": "web/a.ts", "javascript": "web/a.js"} {
 		t.Run(language+" declared only", func(t *testing.T) {
 			code := newFakeSourceCode()
 			code.executable["web/a.ts"] = []int{1, 2}
@@ -261,8 +261,8 @@ func TestAFileOfTypeScriptOrJavaScriptWithoutLinesAddsNothing(t *testing.T) {
 
 			result := execute(t, code, query, withLines("a.go", 1), withoutLines("web/a.ts"), withoutLines("web/a.js"))
 
-			assert.Equal(t, 1, result.Evidence.Coverage.TotalLines)
-			assert.Empty(t, result.Evidence.Coverage.UntestedFiles)
+			assert.Equal(t, 3, result.Evidence.Coverage.TotalLines)
+			assert.Equal(t, []string{file}, result.Evidence.Coverage.UntestedFiles)
 		})
 	}
 	t.Run("measured", func(t *testing.T) {
@@ -272,9 +272,8 @@ func TestAFileOfTypeScriptOrJavaScriptWithoutLinesAddsNothing(t *testing.T) {
 
 		result := execute(t, code, query, withLines("web/a.ts", 1), withoutLines("web/b.ts"))
 
-		assert.Equal(t, 1, result.Evidence.Coverage.TotalLines)
-		assert.Empty(t, result.Evidence.Coverage.UntestedFiles)
-		assert.Empty(t, code.reads)
+		assert.Equal(t, 3, result.Evidence.Coverage.TotalLines)
+		assert.Equal(t, []string{"web/b.ts"}, result.Evidence.Coverage.UntestedFiles)
 	})
 }
 

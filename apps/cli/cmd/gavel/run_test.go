@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -261,6 +262,18 @@ projects:
         min: 50
 `
 
+const fullstackGavelYAML = `name: small
+projects:
+  - name: shop
+    pattern: //...
+    tooling:
+      rust: [clippy]
+      typescript: [eslint]
+    quality_gate:
+      coverage:
+        min: 90
+`
+
 func withFakeNodeTools(t *testing.T) string {
 	t.Helper()
 	binDir := t.TempDir()
@@ -289,6 +302,28 @@ func TestATypeScriptProjectThatDeclaresVitestIsMeasuredOnlyThroughBazel(t *testi
 		require.NoError(t, err)
 	}
 	assert.Empty(t, string(launched), "gavel must launch bazel and git, not the tools of a language")
+}
+
+func TestATypeScriptFileThatNoTestRunsCountsAsNotCoveredNextToAMeasuredRustCrate(t *testing.T) {
+	workspace := workspaceWith(t, fullstackGavelYAML)
+	var rust, rustReport strings.Builder
+	for line := 1; line <= 18; line++ {
+		rust.WriteString("pub fn f" + strconv.Itoa(line) + "() -> u32 { " + strconv.Itoa(line) + " }\n")
+		hits := 1
+		if line == 18 {
+			hits = 0
+		}
+		rustReport.WriteString("DA:" + strconv.Itoa(line) + "," + strconv.Itoa(hits) + "\n")
+	}
+	writeFile(t, filepath.Join(workspace, "backend", "src", "lib.rs"), rust.String())
+	writeFile(t, filepath.Join(workspace, "frontend", "src", "checkout.ts"), "export const total = (a: number, b: number) => {\n  return a + b;\n};\n")
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:backend/src/lib.rs\n"+rustReport.String()+"end_of_record\nSF:frontend/src/checkout.ts\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
+	assert.Contains(t, got.stdout, "not run by any test: frontend/src/checkout.ts")
 }
 
 type fixedKeys struct{}

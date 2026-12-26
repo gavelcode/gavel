@@ -242,6 +242,10 @@
   as any wrong login, also for the right password; `POST /me/password` counts
   too. Tokens keep working after a password change and `user set-password`
   lists them (`--revoke-tokens`). A store failure is a `500`, not a `401`.
+- **A session belongs to the password it was opened with,** and a start that
+  stopped before the first administrator had a password finishes it at the next
+  `serve`. Only a wrong password counts as a failure, so right ones are not
+  refused while somebody guesses.
 - **Fixed: changing the default branch keeps what was accepted.** The project
   remembers the branches it followed before, and while the new default branch
   has no baseline the reference is theirs. Before, everything was new once and
@@ -416,8 +420,9 @@
 
 ### Web
 
-- **Who must change the password is taken to that form first,** and to the
-  login once it is changed.
+- **Who must change the password is taken to that form first,** and anybody who
+  changes it is taken to the login, which says so: the server ends every
+  session when the password changes.
 - **"Project info" shows what the project analyses.** The target pattern and
   the excludes are those of the latest run that is the state of the default
   branch; the pattern of the project only when no run says it. The page of a

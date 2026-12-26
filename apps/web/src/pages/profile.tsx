@@ -19,7 +19,7 @@ const DENSITY_OPTIONS: { value: Density; label: string; description: string }[] 
 ];
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, sessionEnded } = useAuth();
   const navigate = useNavigate();
   const mustChange = user?.mustChangePassword ?? false;
   const { density, setDensity } = useDensity();
@@ -27,7 +27,6 @@ export function ProfilePage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { data: workingTokens = 0 } = useQuery({
     queryKey: ["tokens", "working"],
@@ -38,7 +37,6 @@ export function ProfilePage() {
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuccess("");
 
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match");
@@ -52,15 +50,9 @@ export function ProfilePage() {
     setSubmitting(true);
     try {
       await userApi.changePassword(currentPassword, newPassword);
-      if (mustChange) {
-        await logout();
-        void navigate("/login");
-        return;
-      }
-      setSuccess("Password changed successfully");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      sessionEnded();
+      void navigate("/login", { state: { passwordChanged: true } });
+      return;
     } catch (err) {
       if (err instanceof ApiErrorResponse) {
         setError(err.message);
@@ -139,11 +131,6 @@ export function ProfilePage() {
             {error && (
               <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {error}
-              </div>
-            )}
-            {success && (
-              <div className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
-                {success}
               </div>
             )}
             <div className="space-y-2">

@@ -1,10 +1,15 @@
+import { useState } from "react";
 import { screen } from "@testing-library/react";
+import { AuthContext, type AuthState } from "@/entities/user/use-auth";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/msw-server";
 import { Routes, Route } from "react-router-dom";
+import { LoginPage } from "./login";
 import { ProfilePage } from "./profile";
+
+const settled = { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false };
 
 describe("Profile — Change Password", () => {
   it("should show current user info (email, name, role)", () => {
@@ -38,16 +43,41 @@ describe("Profile — Change Password", () => {
     expect(screen.getByText("New password must be at least 8 characters")).toBeInTheDocument();
   });
 
-  it("should show success message after change", async () => {
+  it("should end the session and go to the login that says the password changed", async () => {
+    const sessionEnded = vi.fn();
+    const logout = vi.fn(async () => {});
     const user = userEvent.setup();
-    renderApp(<ProfilePage />);
+    function Providing() {
+      const [who, setWho] = useState<typeof settled | null>(settled);
+      const value: AuthState = {
+        user: who,
+        loading: false,
+        login: async () => {},
+        logout,
+        sessionEnded: () => {
+          sessionEnded();
+          setWho(null);
+        },
+      };
+      return (
+        <AuthContext.Provider value={value}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+          </Routes>
+        </AuthContext.Provider>
+      );
+    }
+    renderApp(<Providing />, { route: "/profile" });
 
     await user.type(screen.getByLabelText("Current password"), "oldpass12");
     await user.type(screen.getByLabelText("New password"), "newpass123");
     await user.type(screen.getByLabelText("Confirm new password"), "newpass123");
     await user.click(screen.getByRole("button", { name: /change password/i }));
 
-    expect(await screen.findByText("Password changed successfully")).toBeInTheDocument();
+    expect(await screen.findByText("Password changed. Sign in with the new one.")).toBeInTheDocument();
+    expect(sessionEnded).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it("should show error on API failure", async () => {
@@ -66,21 +96,6 @@ describe("Profile — Change Password", () => {
     await user.click(screen.getByRole("button", { name: /change password/i }));
 
     expect(await screen.findByText("Current password is incorrect")).toBeInTheDocument();
-  });
-
-  it("should clear form after successful change", async () => {
-    const user = userEvent.setup();
-    renderApp(<ProfilePage />);
-
-    await user.type(screen.getByLabelText("Current password"), "oldpass12");
-    await user.type(screen.getByLabelText("New password"), "newpass123");
-    await user.type(screen.getByLabelText("Confirm new password"), "newpass123");
-    await user.click(screen.getByRole("button", { name: /change password/i }));
-
-    await screen.findByText("Password changed successfully");
-    expect(screen.getByLabelText("Current password")).toHaveValue("");
-    expect(screen.getByLabelText("New password")).toHaveValue("");
-    expect(screen.getByLabelText("Confirm new password")).toHaveValue("");
   });
 });
 
@@ -158,15 +173,16 @@ describe("Profile — who must change the password", () => {
     expect(screen.getByText(/you must change your password before you can continue/i)).toBeInTheDocument();
   });
 
-  it("should end the session and go to the login after the password is changed", async () => {
+  it("should go to the login after the password is changed, without asking the server to end a session it already ended", async () => {
     const logout = vi.fn(async () => {});
+    const sessionEnded = vi.fn();
     const user = userEvent.setup();
     renderApp(
       <Routes>
         <Route path="/login" element={<div>Login page</div>} />
         <Route path="/profile" element={<ProfilePage />} />
       </Routes>,
-      { auth: { user: mustChange, logout }, route: "/profile" },
+      { auth: { user: mustChange, logout, sessionEnded }, route: "/profile" },
     );
 
     await user.type(screen.getByLabelText("Current password"), "temporary1");
@@ -175,7 +191,8 @@ describe("Profile — who must change the password", () => {
     await user.click(screen.getByRole("button", { name: /change password/i }));
 
     expect(await screen.findByText("Login page")).toBeInTheDocument();
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(sessionEnded).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it("should stay on the form when the change fails", async () => {

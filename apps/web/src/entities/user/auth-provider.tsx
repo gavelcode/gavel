@@ -30,8 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const sessionEnded = useCallback(() => setUser(null), []);
+
   return (
-    <AuthContext value={{ user, loading, login, logout }}>
+    <AuthContext value={{ user, loading, login, logout, sessionEnded }}>
       {children}
     </AuthContext>
   );

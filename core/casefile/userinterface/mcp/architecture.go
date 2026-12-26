@@ -57,8 +57,9 @@ func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResource
 	if data.ArchitectureError != "" {
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{
-				URI:  "gavel://architecture",
-				Text: "The architecture policy .gavel/architecture.yml exists but cannot be used, so no architecture rule is enforced: " + data.ArchitectureError,
+				URI: "gavel://architecture",
+				Text: "The architecture policy .gavel/architecture.yml exists but cannot be used: " + data.ArchitectureError +
+					"\nNothing is measured with it, and a quality gate with an architecture rule fails until it is corrected.",
 			}},
 		}, nil
 	}

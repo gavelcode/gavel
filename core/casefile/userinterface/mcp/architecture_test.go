@@ -52,6 +52,7 @@ func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing
 	require.NoError(t, err)
 	text := result.Contents[0].Text
 	assert.Contains(t, text, "cannot be used")
+	assert.Contains(t, text, "a quality gate with an architecture rule fails until it is corrected")
 	assert.Contains(t, text, `unknown layer "domein"`)
 	assert.NotContains(t, text, "No architecture policy")
 	assert.NotContains(t, text, "Create .gavel/architecture.yml")

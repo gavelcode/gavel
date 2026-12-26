@@ -1621,6 +1621,35 @@ func TestDeclareGavelspace_PostsTheKeysToTheEncodedName(t *testing.T) {
 	assert.Equal(t, []string{"core", "cli"}, body.ProjectKeys)
 }
 
+func TestDeclareGavelspace_SendsNoMoreProjectsAtOnceThanTheServerAccepts(t *testing.T) {
+	const accepted = 100
+	keys := make([]string, 0, 2*accepted+1)
+	for index := range 2*accepted + 1 {
+		keys = append(keys, fmt.Sprintf("project-%d", index))
+	}
+	var sizes []int
+	var received []string
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		var body struct {
+			ProjectKeys []string `json:"project_keys"`
+		}
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		sizes = append(sizes, len(body.ProjectKeys))
+		received = append(received, body.ProjectKeys...)
+		writer.Header().Set("Content-Type", "application/json")
+		writeBody(t, writer, `{"created":false,"added":[]}`)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.DeclareGavelspace(context.Background(), "mono", keys)
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{accepted, accepted, 1}, sizes)
+	assert.Equal(t, keys, received)
+}
+
 func TestDeclareGavelspace_ATokenThatMayNotIsForbidden(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/problem+json")

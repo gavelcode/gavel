@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 const (
 	finalizeRetries      = 2
 	defaultFinalizePause = 500 * time.Millisecond
+	projectsPerRequest   = 100
 )
 
 type Client struct {
@@ -97,6 +99,15 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, de
 }
 
 func (c *Client) DeclareGavelspace(ctx context.Context, gavelspace string, projectKeys []string) error {
+	for batch := range slices.Chunk(projectKeys, projectsPerRequest) {
+		if err := c.declareBatch(ctx, gavelspace, batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKeys []string) error {
 	resp, err := c.api.DeclareGavelspaceWithResponse(ctx, gavelspace, gavelapi.DeclareGavelspaceJSONRequestBody{ProjectKeys: projectKeys})
 	if err != nil {
 		return fmt.Errorf("request: %w", err)

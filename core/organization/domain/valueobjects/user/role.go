@@ -38,3 +38,18 @@ func (role Role) String() string { return role.value }
 func (role Role) Equal(other Role) bool { return role.value == other.value }
 
 func (role Role) IsAdmin() bool { return role.value == RoleAdmin.value }
+
+func (role Role) Permissions() Permissions {
+	switch role.value {
+	case RoleViewer.value:
+		return NewPermissions(PermissionViewResults, PermissionReadForJudging, PermissionManageOwnCredentials)
+	case RoleMaintainer.value:
+		return NewPermissions(PermissionViewResults, PermissionReadForJudging, PermissionManageOwnCredentials, PermissionSubmitResults)
+	case RoleAdmin.value:
+		return NewPermissions(AllPermissions()...)
+	default:
+		return Permissions{}
+	}
+}
+
+func (role Role) May(permission Permission) bool { return role.Permissions().Contains(permission) }

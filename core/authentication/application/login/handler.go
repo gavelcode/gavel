@@ -105,6 +105,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 	switch checked.Result() {
 	case passwordcheck.AttemptsRefused:
+		if checked.Verified() {
+			return Result{}, ErrInvalidCredentials
+		}
 		return h.refuse(ctx, cmd)
 	case passwordcheck.WrongPassword:
 		return Result{}, ErrInvalidCredentials
@@ -113,7 +116,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	verified := checked.Credential()
 	verdict = services.AdmitLogin(member.Admitted, verified, cmd.OccurredAt())
 	if verdict == services.Refused {
-		return h.refuse(ctx, cmd)
+		return Result{}, ErrInvalidCredentials
 	}
 
 	sessionToken, err := h.secrets.NewSessionToken()

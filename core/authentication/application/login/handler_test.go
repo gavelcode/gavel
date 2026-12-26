@@ -295,6 +295,7 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, world *setup)
+		during  func(t *testing.T, world *setup)
 		tenant  string
 		email   string
 		plain   string
@@ -317,6 +318,33 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 				u.ClearEvents()
 				require.NoError(t, world.users.Save(context.Background(), u))
 			}},
+		{name: "tenant suspended", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			prepare: func(t *testing.T, world *setup) {
+				t.Helper()
+				found := world.tenant
+				require.NoError(t, found.Suspend(testTime))
+				found.ClearEvents()
+				require.NoError(t, world.tenants.Save(context.Background(), found))
+			}},
+		{name: "locked while the password is verified", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			during: func(t *testing.T, world *setup) {
+				t.Helper()
+				c := storedCredential(t, world)
+				for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
+					require.NoError(t, c.RecordFailure(testClock.Now()))
+				}
+				require.NoError(t, world.credentials.Save(context.Background(), c))
+			}},
+		{name: "password changed while it is verified", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			during: func(t *testing.T, world *setup) {
+				t.Helper()
+				c := storedCredential(t, world)
+				other, err := world.hasher.Hash(context.Background(), mustPassword(t, "brand-new-pass"))
+				require.NoError(t, err)
+				require.NoError(t, c.Change(other, testTime.Add(time.Second)))
+				c.ClearEvents()
+				require.NoError(t, world.credentials.Save(context.Background(), c))
+			}},
 		{name: "credential refusing attempts", tenant: "acme", email: "alice@example.com", plain: "hunter22",
 			prepare: func(t *testing.T, world *setup) {
 				t.Helper()
@@ -334,6 +362,12 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 				testCase.prepare(t, world)
 			}
 			hasher := &countingHasher{FakeHasher: world.hasher}
+			if testCase.during != nil {
+				hasher.whileVerifying = func() {
+					hasher.whileVerifying = nil
+					testCase.during(t, world)
+				}
+			}
 			handler := world.handlerWith(hasher)
 			hasher.verifications = 0
 			cmd, err := login.NewCommand(testCase.tenant, testCase.email, testCase.plain, testTime.Add(time.Minute), time.Hour)

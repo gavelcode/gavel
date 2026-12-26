@@ -25,9 +25,12 @@ const (
 type Outcome struct {
 	result     CheckResult
 	credential passwordcredential.PasswordCredential
+	verified   bool
 }
 
 func (o Outcome) Result() CheckResult { return o.result }
+
+func (o Outcome) Verified() bool { return o.verified }
 
 func (o Outcome) Credential() passwordcredential.PasswordCredential { return o.credential }
 
@@ -69,10 +72,10 @@ func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string) (
 		}
 		at := c.now()
 		if !current.Hash().Equal(first.Hash()) || current.RefusesAttemptsAt(at) {
-			return Outcome{result: AttemptsRefused}, nil
+			return Outcome{result: AttemptsRefused, verified: true}, nil
 		}
 		if right && current.FailedAttempts() == 0 {
-			return Outcome{result: RightPassword, credential: current}, nil
+			return Outcome{result: RightPassword, credential: current, verified: true}, nil
 		}
 		if right {
 			current.ClearAttempts()
@@ -87,16 +90,16 @@ func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string) (
 			return Outcome{}, fmt.Errorf("save the attempts of the password: %w", err)
 		}
 		if !right {
-			return Outcome{result: WrongPassword}, nil
+			return Outcome{result: WrongPassword, verified: true}, nil
 		}
 		saved, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
 			return Outcome{}, fmt.Errorf("read the password credential after clearing the failures: %w", err)
 		}
 		if !saved.Hash().Equal(first.Hash()) {
-			return Outcome{result: AttemptsRefused}, nil
+			return Outcome{result: AttemptsRefused, verified: true}, nil
 		}
-		return Outcome{result: RightPassword, credential: saved}, nil
+		return Outcome{result: RightPassword, credential: saved, verified: true}, nil
 	}
-	return Outcome{result: AttemptsRefused}, nil
+	return Outcome{result: AttemptsRefused, verified: true}, nil
 }

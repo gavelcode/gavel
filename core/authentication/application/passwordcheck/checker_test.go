@@ -268,13 +268,13 @@ func TestThirtyRightPasswordsAtOnceAllEnter(t *testing.T) {
 	checker := fixture.checker()
 	outcomes := make([]passwordcheck.CheckResult, 30)
 	var group sync.WaitGroup
-	for i := range outcomes {
+	for index := range outcomes {
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			outcome, err := checker.Check(context.Background(), fixture.userID, checkedPassword)
 			assert.NoError(t, err)
-			outcomes[i] = outcome.Result()
+			outcomes[index] = outcome.Result()
 		}()
 	}
 	group.Wait()

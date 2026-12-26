@@ -70,8 +70,8 @@ func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string) (
 		if err != nil {
 			return Outcome{}, fmt.Errorf("read the password credential again: %w", err)
 		}
-		at := c.now()
-		if !current.Hash().Equal(first.Hash()) || current.RefusesAttemptsAt(at) {
+		moment := c.now()
+		if !current.Hash().Equal(first.Hash()) || current.RefusesAttemptsAt(moment) {
 			return Outcome{result: AttemptsRefused, verified: true}, nil
 		}
 		if right && current.FailedAttempts() == 0 {
@@ -79,7 +79,7 @@ func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string) (
 		}
 		if right {
 			current.ClearAttempts()
-		} else if err := current.RecordFailure(at); err != nil {
+		} else if err := current.RecordFailure(moment); err != nil {
 			return Outcome{}, fmt.Errorf("record the failure: %w", err)
 		}
 		err = c.credentials.Save(ctx, current)

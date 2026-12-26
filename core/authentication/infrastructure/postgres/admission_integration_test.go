@@ -31,7 +31,7 @@ import (
 )
 
 type admission struct {
-	db          *database.DB
+	store       *database.DB
 	login       *login.Handler
 	change      *changepassword.Handler
 	resolve     *resolveprincipal.Handler
@@ -51,7 +51,7 @@ func newAdmission(t *testing.T, pool *database.DB) admission {
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)
 	return admission{
-		db: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
+		store: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
 		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now),
 		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now),
 		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens),
@@ -70,17 +70,17 @@ func (adm admission) logIn(t *testing.T, email, plain string, at time.Time) (log
 }
 
 func TestTheOldPasswordNeverComesBackWhileItIsBeingChangedAmongRightAndWrongOnes(t *testing.T) {
-	db := setupDB(t)
-	tenant := seedTenant(t, db, "acme")
-	a := newAdmission(t, db)
+	store := setupDB(t)
+	tenant := seedTenant(t, store, "acme")
+	world := newAdmission(t, store)
 	const loops, wrongPerRound = 6, 6
 	for round := 0; round < 10; round++ {
 		email := "round" + string(rune('a'+round)) + "@example.com"
-		member := seedUser(t, db, tenant.ID(), email)
-		authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "old-password", false, testTime)
+		member := seedUser(t, store, tenant.ID(), email)
+		authenticationtest.Credential(t, world.credentials, world.hasher, member.ID(), "old-password", false, testTime)
 		var stop atomic.Bool
 		var wrongSent atomic.Int32
-		var mu sync.Mutex
+		var lock sync.Mutex
 		var opened []string
 		var group sync.WaitGroup
 		for worker := 0; worker < loops; worker++ {
@@ -92,11 +92,11 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChangedAmongRightAndWrongOnes
 					if turn%2 == 1 && wrongSent.Add(1) <= wrongPerRound {
 						plain = "not-the-password"
 					}
-					result, err := a.logIn(t, email, plain, time.Now().UTC())
+					result, err := world.logIn(t, email, plain, time.Now().UTC())
 					if err == nil {
-						mu.Lock()
+						lock.Lock()
 						opened = append(opened, result.SessionToken)
-						mu.Unlock()
+						lock.Unlock()
 					}
 				}
 			}()
@@ -104,36 +104,36 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChangedAmongRightAndWrongOnes
 		time.Sleep(10 * time.Millisecond)
 		cmd, err := changepassword.NewCommand(member.ID().String(), "old-password", "brand-new-password", time.Now().UTC())
 		require.NoError(t, err)
-		_, err = a.change.Execute(context.Background(), cmd)
+		_, err = world.change.Execute(context.Background(), cmd)
 		require.NoError(t, err, "round %d: the change must go through", round)
 		time.Sleep(30 * time.Millisecond)
 		stop.Store(true)
 		group.Wait()
 
-		_, err = a.logIn(t, email, "old-password", time.Now().UTC())
+		_, err = world.logIn(t, email, "old-password", time.Now().UTC())
 		require.ErrorIs(t, err, login.ErrInvalidCredentials, "round %d", round)
 		for _, token := range opened {
 			query, qErr := resolveprincipal.NewQuery(token, "", time.Now().UTC().Add(time.Minute))
 			require.NoError(t, qErr)
-			_, err = a.resolve.Execute(context.Background(), query)
+			_, err = world.resolve.Execute(context.Background(), query)
 			assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated, "round %d: a session opened with the old password lives", round)
 		}
 	}
 }
 
 func TestASessionIsAdmittedWhenThePasswordWasSetAtATimeWithNanoseconds(t *testing.T) {
-	db := setupDB(t)
-	tenant := seedTenant(t, db, "acme")
-	member := seedUser(t, db, tenant.ID(), "alice@example.com")
-	a := newAdmission(t, db)
+	store := setupDB(t)
+	tenant := seedTenant(t, store, "acme")
+	member := seedUser(t, store, tenant.ID(), "alice@example.com")
+	world := newAdmission(t, store)
 	setAt := testTime.Add(123456789 * time.Nanosecond)
-	authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "hunter22", false, setAt)
-	opened, err := a.logIn(t, "alice@example.com", "hunter22", setAt.Add(time.Minute))
+	authenticationtest.Credential(t, world.credentials, world.hasher, member.ID(), "hunter22", false, setAt)
+	opened, err := world.logIn(t, "alice@example.com", "hunter22", setAt.Add(time.Minute))
 	require.NoError(t, err)
 
 	query, err := resolveprincipal.NewQuery(opened.SessionToken, "", setAt.Add(2*time.Minute))
 	require.NoError(t, err)
-	_, err = a.resolve.Execute(context.Background(), query)
+	_, err = world.resolve.Execute(context.Background(), query)
 
 	require.NoError(t, err)
 }

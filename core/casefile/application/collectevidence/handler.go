@@ -267,7 +267,7 @@ func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []st
 	if h.coverage == nil {
 		return 0, nil, nil, CoverageWarningNone, TestsNotRun, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.Languages(), cmd.BazelConfigs(), coverageOptionsOf(cmd))
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd))
 	if err != nil {
 		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
 	}

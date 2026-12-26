@@ -2,7 +2,6 @@ package collectevidence
 
 import (
 	"context"
-	"slices"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
@@ -29,19 +28,6 @@ const (
 	TestsIncomplete TestOutcome = "incomplete"
 )
 
-func (o TestOutcome) Worst(other TestOutcome) TestOutcome {
-	if other.severity() > o.severity() {
-		return other
-	}
-	return o
-}
-
-var testOutcomesBestFirst = []TestOutcome{TestsNotRun, TestsPassed, TestsIncomplete, TestsFailed}
-
-func (o TestOutcome) severity() int {
-	return slices.Index(testOutcomesBestFirst, o)
-}
-
 type CoverageResult struct {
 	Data    []byte
 	Warning CoverageWarning
@@ -55,7 +41,7 @@ type CoverageOptions struct {
 }
 
 type CoverageCollector interface {
-	CollectCoverage(ctx context.Context, workspace string, targets []string, languages []string, bazelConfigs []string, options CoverageOptions) (CoverageResult, error)
+	CollectCoverage(ctx context.Context, workspace string, targets []string, bazelConfigs []string, options CoverageOptions) (CoverageResult, error)
 }
 
 type ArchitectureRun struct {

@@ -28,7 +28,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/bazel/collector/composite"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
@@ -121,14 +120,12 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	bazelRunner := collector.NewBatchRunner(collector.NewBazelRunner(logger))
 	findingsCollector := collector.NewBazelFindingsCollector(bazelRunner, findingsHandler)
 	bazelCoverage := collector.NewBazelCoverageCollector(bazelRunner)
-	vitestCoverage := collector.NewVitestCoverageCollector(logger)
-	coverageCollector := composite.NewCoverageCollector(bazelCoverage, vitestCoverage)
 	archCollector := collector.NewBazelArchitectureCollector(bazelRunner)
 	bridgeCollector := collector.NewBazelBridgeCollector(bazelRunner, findingsHandler)
 	sourceContext := git.NewSourceContext()
 
 	collectEvHandler := collectevidence.NewHandler(
-		findingsCollector, coverageCollector, archCollector,
+		findingsCollector, bazelCoverage, archCollector,
 		findingsHandler, coverageHandler,
 		nccHandler,
 		collectevidence.WithChangedLinesSource(sourceContext),

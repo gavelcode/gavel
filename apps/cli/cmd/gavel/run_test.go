@@ -250,6 +250,47 @@ func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
 	assert.NotContains(t, string(log), "--instrumentation_filter=^//app[/:]")
 }
 
+const webGavelYAML = `name: small
+projects:
+  - name: web
+    pattern: //web/...
+    tooling:
+      typescript: [eslint]
+    quality_gate:
+      coverage:
+        min: 50
+`
+
+func withFakeNodeTools(t *testing.T) string {
+	t.Helper()
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "node-tools.log")
+	for _, name := range []string{"npx", "npm", "pnpm", "yarn", "node", "vitest"} {
+		writeFile(t, filepath.Join(binDir, name), "#!/bin/sh\necho \""+name+" $*\" >> \""+logPath+"\"\nexit 0\n")
+		require.NoError(t, os.Chmod(filepath.Join(binDir, name), 0o755))
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return logPath
+}
+
+func TestATypeScriptProjectThatDeclaresVitestIsMeasuredOnlyThroughBazel(t *testing.T) {
+	workspace := workspaceWith(t, webGavelYAML)
+	writeFile(t, filepath.Join(workspace, "web", "package.json"), `{"devDependencies":{"vitest":"^3.0.0"}}`)
+	writeFile(t, filepath.Join(workspace, "web", "node_modules", ".bin", "vitest"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(workspace, "web", "src", "app.ts"), "export const add = (a: number, b: number) => {\n  return a + b;\n};\n")
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:web/src/app.ts\nend_of_record\n")
+	nodeLog := withFakeNodeTools(t)
+
+	gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	launched, err := os.ReadFile(nodeLog)
+	if !os.IsNotExist(err) {
+		require.NoError(t, err)
+	}
+	assert.Empty(t, string(launched), "gavel must launch bazel and git, not the tools of a language")
+}
+
 type fixedKeys struct{}
 
 func (fixedKeys) KeyOf(context.Context, string) (string, bool, error) { return "key", true, nil }

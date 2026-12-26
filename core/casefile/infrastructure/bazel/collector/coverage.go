@@ -17,7 +17,7 @@ func NewBazelCoverageCollector(r AnalysisRunner) *BazelCoverageCollector {
 	return &BazelCoverageCollector{runner: r}
 }
 
-func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, _ []string, bazelConfigs []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+func (c *BazelCoverageCollector) CollectCoverage(ctx context.Context, workspace string, targets []string, bazelConfigs []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	config := runner.AnalysisConfig{
 		Workspace:             workspace,
 		Targets:               targets,

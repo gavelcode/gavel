@@ -14,9 +14,9 @@ import (
 
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/setpassword"
-	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -70,7 +70,7 @@ func setPasswordCmd() *cobra.Command {
 				logger.Warn("generated a one-time password; it must be changed at the next login", "password", chosen)
 			}
 			logger.Info("password set", "tenant", tenantSlug, "email", email, "user_id", result.UserID)
-			return reportTokens(cmd.Context(), cmd.OutOrStdout(), dbConn, result.UserID, revokeTokens)
+			return reportTokens(cmd.Context(), cmd.OutOrStdout(), dbConn, result.TenantID, result.UserID, revokeTokens)
 		},
 	}
 	command.Flags().StringVar(&tenantSlug, "tenant", "", "slug of the tenant (required)")
@@ -83,7 +83,7 @@ func setPasswordCmd() *cobra.Command {
 
 const tokenPageSize = 100
 
-func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, userID string, revoke bool) error {
+func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, tenantID, userID string, revoke bool) error {
 	working, err := workingTokens(ctx, dbConn, userID)
 	if err != nil {
 		return err
@@ -110,40 +110,40 @@ func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, userI
 		}
 		return nil
 	}
-	return revokeAll(ctx, out, revoketoken.NewHandler(pgauth.NewAPITokenRepo(dbConn)), userID, working, time.Now().UTC())
+	revoker := revokealltokens.NewHandler(
+		newMembers(dbConn), listmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn)), revoketoken.NewHandler(pgauth.NewAPITokenRepo(dbConn)))
+	return revokeAll(ctx, out, revoker, tenantID, userID, time.Now().UTC())
 }
 
 type tokenRevoker interface {
-	Execute(ctx context.Context, command revoketoken.Command) (revoketoken.Result, error)
+	Execute(ctx context.Context, command revokealltokens.Command) (revokealltokens.Result, error)
 }
 
-func revokeAll(ctx context.Context, out io.Writer, revoker tokenRevoker, userID string, working []listmytokens.TokenSummary, at time.Time) error {
-	var failed []error
-	var notRevoked []string
-	done := 0
-	for _, token := range working {
-		command, err := revoketoken.NewCommand(token.ID, userID, at)
-		if err == nil {
-			_, err = revoker.Execute(ctx, command)
-		}
-		if err != nil && !errors.Is(err, apitokenvo.ErrAlreadyRevoked) {
-			quoted := strconv.QuoteToGraphic(token.Name)
-			failed = append(failed, fmt.Errorf("revoke token %s: %w", quoted, err))
-			notRevoked = append(notRevoked, quoted)
-			continue
-		}
-		done++
+func revokeAll(ctx context.Context, out io.Writer, revoker tokenRevoker, tenantID, userID string, at time.Time) error {
+	command, err := revokealltokens.NewCommand(tenantID, userID, at)
+	if err != nil {
+		return fmt.Errorf("build the command to revoke the tokens: %w", err)
 	}
-	if len(failed) == 0 {
-		if _, err := fmt.Fprintf(out, "revoked %s\n", plural(done, "token", "tokens")); err != nil {
-			return fmt.Errorf("write the result: %w", err)
+	result, err := revoker.Execute(ctx, command)
+	if len(result.NotRevoked) == 0 {
+		if err != nil {
+			return fmt.Errorf("revoke the tokens: %w", err)
+		}
+		if _, writeErr := fmt.Fprintf(out, "revoked %s\n", plural(result.Revoked, "token", "tokens")); writeErr != nil {
+			return fmt.Errorf("write the result: %w", writeErr)
 		}
 		return nil
 	}
-	if _, err := fmt.Fprintf(out, "revoked %d of %s; not revoked: %s\n", done, plural(len(working), "token", "tokens"), strings.Join(notRevoked, ", ")); err != nil {
-		failed = append(failed, fmt.Errorf("write the result: %w", err))
+	notRevoked := make([]string, 0, len(result.NotRevoked))
+	for _, token := range result.NotRevoked {
+		notRevoked = append(notRevoked, strconv.QuoteToGraphic(token.Name))
 	}
-	return errors.Join(failed...)
+	failures := []error{err}
+	if _, writeErr := fmt.Fprintf(out, "revoked %d of %s; not revoked: %s\n", result.Revoked,
+		plural(result.Revoked+len(result.NotRevoked), "token", "tokens"), strings.Join(notRevoked, ", ")); writeErr != nil {
+		failures = append(failures, fmt.Errorf("write the result: %w", writeErr))
+	}
+	return errors.Join(failures...)
 }
 
 func workingTokens(ctx context.Context, dbConn *database.DB, userID string) ([]listmytokens.TokenSummary, error) {

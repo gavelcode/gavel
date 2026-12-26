@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "listtokens",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/listtokens",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/application/listmytokens",
+        "//core/authentication/application/members",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "listtokens_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":listtokens",
+        "//core/authentication/application/listmytokens",
+        "//core/authentication/application/members",
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/infrastructure/memory",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/user",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

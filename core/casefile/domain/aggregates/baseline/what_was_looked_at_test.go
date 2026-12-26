@@ -9,7 +9,9 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/dossier"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -115,4 +117,50 @@ func TestTheFirstRunOfABranchKeepsWhatTheReferenceHasOfAToolTakenOut(t *testing.
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"typed"}, first.Own().Standing().Fingerprints())
+}
+
+func observedOf(t *testing.T, pattern string, findings ...finding.Finding) standing.Standing {
+	t.Helper()
+	content, err := findingContent(findings)
+	require.NoError(t, err)
+	made, err := dossier.Of([]dossier.Submission{dossier.Submitted(casefiletest.Source(t, "golangci-lint"), content)})
+	require.NoError(t, err)
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(parsed, nil)
+	require.NoError(t, err)
+	observed, err := made.LookingAt(scope).Standing()
+	require.NoError(t, err)
+	return observed
+}
+
+func findingContent(findings []finding.Finding) (evidence.Content, error) {
+	return finding.NewContent(evidence.SubtypeCodeQuality, findings)
+}
+
+func findingIn(t *testing.T, fingerprint, file string) finding.Finding {
+	t.Helper()
+	id, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	made, err := finding.NewFinding("golangci-lint", "rule", finding.SeverityWarning, file, 1, "msg", id)
+	require.NoError(t, err)
+	return made
+}
+
+func TestAFindingOutsideTheScopeOfTheRunThatSawItIsResolvedWhenItIsGone(t *testing.T) {
+	learned := observedOf(t, "//apps/server/...", findingIn(t, "web", "apps/web/x.go"), findingIn(t, "server", "apps/server/a.go"))
+	later := observedOf(t, "//apps/server/...", findingIn(t, "server", "apps/server/a.go"))
+
+	compared := comparison.Between(learned, later)
+
+	assert.Equal(t, 1, compared.Fingerprints().ResolvedCount())
+}
+
+func TestAFindingLearnedWithAWiderPatternStaysWhenThePatternGetsNarrower(t *testing.T) {
+	learned := observedOf(t, "//apps/...", findingIn(t, "web", "apps/web/x.go"), findingIn(t, "server", "apps/server/a.go"))
+	later := observedOf(t, "//apps/server/...", findingIn(t, "server", "apps/server/a.go"))
+
+	compared := comparison.Between(learned, later)
+
+	assert.Zero(t, compared.Fingerprints().ResolvedCount())
 }

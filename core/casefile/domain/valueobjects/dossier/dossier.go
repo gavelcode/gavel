@@ -121,6 +121,20 @@ func (d Dossier) ToolFailures() []toolexecution.Failure {
 	return executions.Failures()
 }
 
+func (d Dossier) placesInScope(origins map[string]standing.Origin, within func(string) bool) map[string]standing.Origin {
+	if d.scope.Pattern().IsZero() {
+		return origins
+	}
+	kept := make(map[string]standing.Origin, len(origins))
+	for key, origin := range origins {
+		if place, known := origin.Place(); known && !within(place) {
+			origin = origin.WithoutPlace()
+		}
+		kept[key] = origin
+	}
+	return kept
+}
+
 func (d Dossier) Standing() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := d.contents[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
@@ -131,7 +145,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 				former[violation.ID()] = formerID.String()
 			}
 		}
-		violations = standing.KnownViolations(ids).FormerlyKnownAs(former).WithOrigins(d.violationFrom).SubmittedBy(d.architectedBy)
+		violations = standing.KnownViolations(ids).FormerlyKnownAs(former).WithOrigins(d.placesInScope(d.violationFrom, d.scope.HasPackage)).SubmittedBy(d.architectedBy)
 	}
 	observed := standing.Unmeasured()
 	if content, held := d.contents[evidence.SubtypeCoverage].(coverage.Content); held && content.Measured() {
@@ -145,7 +159,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("file the observed findings: %w", err)
 	}
-	seen := standing.New(findings.WithOrigins(d.origins).SubmittedBy(d.submittedBy), violations, observed).LookingAt(d.scope)
+	seen := standing.New(findings.WithOrigins(d.placesInScope(d.origins, d.scope.HasFile)).SubmittedBy(d.submittedBy), violations, observed).LookingAt(d.scope)
 	if len(d.ToolFailures()) > 0 {
 		seen = seen.OfAnIncompleteAnalysis()
 	}

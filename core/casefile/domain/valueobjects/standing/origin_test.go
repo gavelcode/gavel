@@ -232,3 +232,13 @@ func TestWhatASourceNoLongerSeesCountsAsResolvedOnlyForItsOwnSource(t *testing.T
 
 	assert.Equal(t, []string{"rust"}, answered.Fingerprints())
 }
+
+func TestAnOriginWithoutItsPlaceKeepsItsSource(t *testing.T) {
+	origin := standing.NewOrigin(casefiletest.Source(t, "eslint"), "apps/web/x.ts").WithoutPlace()
+
+	source, knownSource := origin.Source()
+	_, knownPlace := origin.Place()
+	assert.True(t, knownSource)
+	assert.Equal(t, "eslint", source.String())
+	assert.False(t, knownPlace)
+}

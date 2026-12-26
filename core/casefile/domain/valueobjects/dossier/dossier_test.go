@@ -401,3 +401,50 @@ func TestTheObservationSaysTheScopeItLookedAt(t *testing.T) {
 	_, scoped = unscoped.Scope()
 	assert.False(t, scoped)
 }
+
+func scopeOver(t *testing.T, pattern string) projectvo.Scope {
+	t.Helper()
+	parsed, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(parsed, nil)
+	require.NoError(t, err)
+	return scope
+}
+
+func TestAFindingOutsideTheScopeOfTheRunThatSawItHasNoKnownPlaceButKeepsItsSource(t *testing.T) {
+	content := qualityOf(t, foundIn(t, "inside", "apps/server/a.go"), foundIn(t, "outside", "apps/web/x.go"))
+
+	observed, err := ofEvidences(t, content).LookingAt(scopeOver(t, "//apps/server/...")).Standing()
+
+	require.NoError(t, err)
+	tool := casefiletest.Source(t, "tool")
+	assert.Equal(t, map[string]standing.Origin{
+		"inside":  standing.NewOrigin(tool, "apps/server/a.go"),
+		"outside": standing.NewOrigin(tool, ""),
+	}, observed.Findings().Origins())
+}
+
+func TestAFindingKeepsItsPlaceWhenTheRunSaysNoScope(t *testing.T) {
+	observed, err := ofEvidences(t, qualityOf(t, foundIn(t, "a", "apps/web/x.go"))).Standing()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "tool"), "apps/web/x.go")}, observed.Findings().Origins())
+}
+
+func TestAViolationOutsideTheScopeOfTheRunThatSawItHasNoKnownDirectoryButKeepsItsSource(t *testing.T) {
+	inside, err := architecture.NewViolation("r", "apps/server/core", "apps/server/infra", "m")
+	require.NoError(t, err)
+	outside, err := architecture.NewViolation("r", "apps/web/ui", "apps/web/infra", "m")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{inside, outside})
+	require.NoError(t, err)
+
+	observed, err := ofEvidences(t, content).LookingAt(scopeOver(t, "//apps/server/...")).Standing()
+
+	require.NoError(t, err)
+	tool := casefiletest.Source(t, "tool")
+	assert.Equal(t, map[string]standing.Origin{
+		inside.ID():  standing.NewOrigin(tool, "apps/server/core"),
+		outside.ID(): standing.NewOrigin(tool, ""),
+	}, observed.Violations().Origins())
+}

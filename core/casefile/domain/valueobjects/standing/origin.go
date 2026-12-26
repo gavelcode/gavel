@@ -28,6 +28,8 @@ func (origin Origin) IsUnknown() bool { return origin.source == "" && origin.pla
 
 func (origin Origin) Equal(other Origin) bool { return origin == other }
 
+func (origin Origin) WithoutPlace() Origin { return Origin{source: origin.source} }
+
 func (origin Origin) seenAgainAs(current Origin) Origin {
 	if current.IsUnknown() {
 		return origin

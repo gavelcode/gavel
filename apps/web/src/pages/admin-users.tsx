@@ -1,16 +1,14 @@
 import { useState, type FormEvent } from "react";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
 import { mayDo } from "@/entities/user/model";
 import * as userApi from "@/entities/user/api";
 import * as personApi from "@/entities/person/api";
 import { ROLES, type Person } from "@/entities/person/model";
-import {
-  PersonActionPanel,
-  type PersonAction,
-  type PersonOutcome,
-} from "@/entities/person/ui/person-action-panel";
+import { PersonActionPanel, type PersonAction, type PersonOutcome } from "@/entities/person/ui/person-action-panel";
 import { TemporaryPasswordReveal } from "@/entities/person/ui/temporary-password-reveal";
+import type { PaginatedResponse } from "@/shared/api/types";
 import { ApiErrorResponse } from "@/shared/api/client";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 import { TopBar } from "@/shared/ui/top-bar";
@@ -28,7 +26,11 @@ const selectClass =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-raised focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function tokensRevoked(count: number) {
@@ -37,7 +39,8 @@ function tokensRevoked(count: number) {
 }
 
 export function AdminUsersPage() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -48,8 +51,10 @@ export function AdminUsersPage() {
   const [typed, setTyped] = useState("");
   const [searched, setSearched] = useState("");
   const [action, setAction] = useState<PersonAction | null>(null);
-  const [changed, setChanged] = useState<Record<string, Person>>({});
-  const [revealed, setRevealed] = useState<{ name: string; password: string } | null>(null);
+  const [revealed, setRevealed] = useState<{
+    name: string;
+    password: string;
+  } | null>(null);
   const [notice, setNotice] = useState("");
 
   const allowed = mayDo(user, "manage_people");
@@ -93,6 +98,8 @@ export function AdminUsersPage() {
     }
   };
 
+  const isOneself = (person: Person) => String(user?.id) === person.id;
+
   const begin = (next: PersonAction) => {
     setNotice("");
     setRevealed(null);
@@ -102,9 +109,23 @@ export function AdminUsersPage() {
   const finish = (outcome: PersonOutcome) => {
     setAction(null);
     if (outcome.kind === "changed") {
-      setChanged((previous) => ({ ...previous, [outcome.person.id]: outcome.person }));
+      queryClient.setQueriesData<InfiniteData<PaginatedResponse<Person>>>(
+        { queryKey: ["people"] },
+        (cached) =>
+          cached && {
+            ...cached,
+            pages: cached.pages.map((page) => ({
+              ...page,
+              items: page.items.map((item) => (item.id === outcome.person.id ? outcome.person : item)),
+            })),
+          },
+      );
+      if (isOneself(outcome.person)) void refresh();
     } else if (outcome.kind === "password") {
-      setRevealed({ name: outcome.person.displayName, password: outcome.password });
+      setRevealed({
+        name: outcome.person.displayName,
+        password: outcome.password,
+      });
     } else {
       setNotice(tokensRevoked(outcome.revoked));
     }
@@ -116,7 +137,7 @@ export function AdminUsersPage() {
     setSearched(typed.trim());
   };
 
-  const rows = people.items.map((person) => changed[person.id] ?? person);
+  const rows = people.items;
 
   return (
     <div className="flex flex-col">
@@ -158,7 +179,10 @@ export function AdminUsersPage() {
             ) : people.failed ? (
               <LoadError what="people" onRetry={people.reload} />
             ) : rows.length === 0 ? (
-              <EmptyState title="Nobody found" description={searched ? "Nobody matches that search." : "There are no people yet."} />
+              <EmptyState
+                title="Nobody found"
+                description={searched ? "Nobody matches that search." : "There are no people yet."}
+              />
             ) : (
               <table className="w-full text-sm">
                 <thead>
@@ -172,7 +196,15 @@ export function AdminUsersPage() {
                 </thead>
                 <tbody>
                   {rows.map((person) => (
-                    <PersonRows key={person.id} person={person} action={action} onBegin={begin} onDone={finish} onCancel={() => setAction(null)} />
+                    <PersonRows
+                      key={person.id}
+                      person={person}
+                      oneself={isOneself(person)}
+                      action={action}
+                      onBegin={begin}
+                      onDone={finish}
+                      onCancel={() => setAction(null)}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -194,12 +226,8 @@ export function AdminUsersPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={(e) => void handleSubmit(e)} className="max-w-sm space-y-4">
-              {error && (
-                <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>
-              )}
-              {success && (
-                <div className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{success}</div>
-              )}
+              {error && <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+              {success && <div className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{success}</div>}
               <div className="space-y-2">
                 <Label htmlFor="user-email">Email</Label>
                 <Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -241,13 +269,14 @@ export function AdminUsersPage() {
 
 interface PersonRowsProps {
   person: Person;
+  oneself: boolean;
   action: PersonAction | null;
   onBegin: (action: PersonAction) => void;
   onDone: (outcome: PersonOutcome) => void;
   onCancel: () => void;
 }
 
-function PersonRows({ person, action, onBegin, onDone, onCancel }: PersonRowsProps) {
+function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: PersonRowsProps) {
   const open = action?.person.id === person.id ? action : null;
   return (
     <>
@@ -293,14 +322,16 @@ function PersonRows({ person, action, onBegin, onDone, onCancel }: PersonRowsPro
                 Activate
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label={`Temporary password for ${person.displayName}`}
-              onClick={() => onBegin({ kind: "password", person })}
-            >
-              Temporary password
-            </Button>
+            {!oneself && (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Temporary password for ${person.displayName}`}
+                onClick={() => onBegin({ kind: "password", person })}
+              >
+                Temporary password
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"

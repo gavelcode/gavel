@@ -32,8 +32,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sessionEnded = useCallback(() => setUser(null), []);
 
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await userApi.me());
+    } catch (e) {
+      if (e instanceof ApiErrorResponse && e.status === 401) setUser(null);
+    }
+  }, []);
+
   return (
-    <AuthContext value={{ user, loading, login, logout, sessionEnded }}>
+    <AuthContext value={{ user, loading, login, logout, sessionEnded, refresh }}>
       {children}
     </AuthContext>
   );

@@ -7,7 +7,7 @@ import { pagedHandler } from "@/test/paged-handler";
 import { server } from "@/test/msw-server";
 
 import { AdminUsersPage } from "./admin-users";
-import { viewerPermissions } from "@/test/permissions";
+import { adminPermissions, viewerPermissions } from "@/test/permissions";
 
 describe("AdminUsersPage", () => {
   beforeEach(() => {
@@ -157,13 +157,35 @@ const cora = {
   created_at: "2025-05-03T10:00:00Z",
 };
 
+function workingTokens(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
+    name: `token-${index}`,
+    prefix: "gav_abc",
+    scopes: ["read"],
+    created_at: "2025-01-01T00:00:00Z",
+    is_revoked: false,
+    is_expired: false,
+  }));
+}
+
+function spentTokens() {
+  return [
+    { ...workingTokens(1)[0], id: "99999999-0000-0000-0000-000000000001", is_revoked: true },
+    { ...workingTokens(1)[0], id: "99999999-0000-0000-0000-000000000002", is_expired: true },
+  ];
+}
+
 function rowOf(email: string) {
   return screen.getByRole("row", { name: new RegExp(email) });
 }
 
 describe("AdminUsersPage — the people of the organization", () => {
   beforeEach(() => {
-    server.use(pagedHandler("/api/v1/admin/users", [ana, ben, cora]));
+    server.use(
+      pagedHandler("/api/v1/admin/users", [ana, ben, cora]),
+      http.get("/api/v1/admin/users/:id/tokens", () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
   });
 
   it("lists who they are, their role, whether they are active and since when", async () => {
@@ -416,45 +438,187 @@ describe("AdminUsersPage — the people of the organization", () => {
     expect(screen.queryByText(/won't be shown again/i)).not.toBeInTheDocument();
   });
 
-  it("revokes the tokens after confirming and says how many", async () => {
-    server.use(http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ revoked: 3 })));
+  it("says how many tokens still work before revoking them, and how many it revoked", async () => {
+    server.use(
+      http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: [...workingTokens(3), ...spentTokens()], next_cursor: null })),
+      http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ revoked: 3 })),
+    );
     const user = userEvent.setup();
     renderApp(<AdminUsersPage />);
     await screen.findByText("ben@example.com");
 
     await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
-    expect(screen.getByText(/revoke every token of ben viewer that still works/i)).toBeInTheDocument();
+    expect(await screen.findByText(/revoke the 3 tokens of ben viewer that still work/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /confirm/i }));
 
     expect(await screen.findByText("Revoked 3 tokens.")).toBeInTheDocument();
   });
 
-  it("says so when there was no token to revoke, and speaks in singular for one", async () => {
-    server.use(http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ revoked: 1 })));
-    server.use(http.delete(`/api/v1/admin/users/${ana.id}/tokens`, () => HttpResponse.json({ revoked: 0 })));
+  it("speaks in singular for one token that still works", async () => {
+    server.use(
+      http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: workingTokens(1), next_cursor: null })),
+      http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ revoked: 1 })),
+    );
     const user = userEvent.setup();
     renderApp(<AdminUsersPage />);
     await screen.findByText("ben@example.com");
 
     await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
+    expect(await screen.findByText(/revoke the token of ben viewer that still works/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /confirm/i }));
-    expect(await screen.findByText("Revoked 1 token.")).toBeInTheDocument();
 
-    await user.click(within(rowOf("ana@example.com")).getByRole("button", { name: /revoke tokens of ana/i }));
-    await user.click(screen.getByRole("button", { name: /confirm/i }));
-    expect(await screen.findByText("They had no token that still works.")).toBeInTheDocument();
+    expect(await screen.findByText("Revoked 1 token.")).toBeInTheDocument();
+  });
+
+  it("says there is nothing to revoke and has nothing to confirm", async () => {
+    let revoked = false;
+    server.use(
+      http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: spentTokens(), next_cursor: null })),
+      http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => {
+        revoked = true;
+        return HttpResponse.json({ revoked: 0 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
+
+    expect(await screen.findByText(/ben viewer has no token that still works/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /confirm/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /close/i }));
+    expect(revoked).toBe(false);
+  });
+
+  it("counts the tokens over every page", async () => {
+    server.use(pagedHandler(`/api/v1/admin/users/${ben.id}/tokens`, workingTokens(120)));
+    renderApp(<AdminUsersPage />);
+    const user = userEvent.setup();
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
+
+    expect(await screen.findByText(/revoke the 120 tokens of ben viewer that still work/i)).toBeInTheDocument();
+  });
+
+  it("does not offer to revoke when the tokens cannot be counted", async () => {
+    server.use(http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ title: "boom" }, { status: 500 })));
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not count/i);
+    expect(screen.queryByRole("button", { name: /confirm/i })).not.toBeInTheDocument();
   });
 
   it("shows the error when the tokens cannot be revoked", async () => {
-    server.use(http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ title: "Internal Server Error" }, { status: 500 })));
+    server.use(
+      http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: workingTokens(2), next_cursor: null })),
+      http.delete(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ title: "Internal Server Error" }, { status: 500 })),
+    );
     const user = userEvent.setup();
     renderApp(<AdminUsersPage />);
     await screen.findByText("ben@example.com");
 
     await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /revoke tokens of ben/i }));
+    await screen.findByText(/revoke the 2 tokens/i);
     await user.click(screen.getByRole("button", { name: /confirm/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/internal server error/i);
+  });
+
+  it("says how many tokens will stop working when deactivating, when there are any", async () => {
+    server.use(http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: workingTokens(2), next_cursor: null })));
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /deactivate ben/i }));
+
+    expect(await screen.findByText("They have 2 tokens that still work.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /confirm/i })).toBeEnabled();
+  });
+
+  it("says nothing about tokens when deactivating somebody who has none", async () => {
+    server.use(http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ items: [], next_cursor: null })));
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /deactivate ben/i }));
+
+    await screen.findByText(/their sessions and tokens stop working now/i);
+    await waitFor(() => expect(screen.queryByText(/that still work/i)).not.toBeInTheDocument());
+  });
+
+  it("goes on with the deactivation when the tokens cannot be counted", async () => {
+    server.use(http.get(`/api/v1/admin/users/${ben.id}/tokens`, () => HttpResponse.json({ title: "boom" }, { status: 500 })));
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+
+    await user.click(within(rowOf("ben@example.com")).getByRole("button", { name: /deactivate ben/i }));
+
+    expect(screen.getByRole("button", { name: /confirm/i })).toBeEnabled();
+  });
+
+  it("asks who is signed in again after changing one's own role, and leaves one's own row without a temporary password", async () => {
+    const refresh = vi.fn(async () => {});
+    server.use(http.patch(`/api/v1/admin/users/${ana.id}`, () => HttpResponse.json({ ...ana, role: "viewer" })));
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />, { auth: { user: { id: ana.id, email: ana.email, displayName: ana.display_name, role: "admin", mustChangePassword: false, permissions: adminPermissions }, refresh } });
+    await screen.findByText("ana@example.com");
+    expect(within(rowOf("ana@example.com")).queryByRole("button", { name: /temporary password/i })).not.toBeInTheDocument();
+    expect(within(rowOf("ben@example.com")).getByRole("button", { name: /temporary password/i })).toBeInTheDocument();
+
+    await user.selectOptions(within(rowOf("ana@example.com")).getByLabelText(/role of ana/i), "viewer");
+    await user.click(screen.getByRole("button", { name: /confirm/i }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("asks who is signed in again after deactivating oneself, but not after changing somebody else", async () => {
+    const refresh = vi.fn(async () => {});
+    server.use(
+      http.patch(`/api/v1/admin/users/${ana.id}`, () => HttpResponse.json({ ...ana, is_active: false })),
+      http.patch(`/api/v1/admin/users/${ben.id}`, () => HttpResponse.json({ ...ben, role: "maintainer" })),
+    );
+    const user = userEvent.setup();
+    renderApp(<AdminUsersPage />, { auth: { user: { id: ana.id, email: ana.email, displayName: ana.display_name, role: "admin", mustChangePassword: false, permissions: adminPermissions }, refresh } });
+    await screen.findByText("ben@example.com");
+
+    await user.selectOptions(within(rowOf("ben@example.com")).getByLabelText(/role of ben/i), "maintainer");
+    await user.click(screen.getByRole("button", { name: /confirm/i }));
+    await waitFor(() => expect(within(rowOf("ben@example.com")).getByLabelText(/role of ben/i)).toHaveValue("maintainer"));
+    expect(refresh).not.toHaveBeenCalled();
+
+    await user.click(within(rowOf("ana@example.com")).getByRole("button", { name: /deactivate ana/i }));
+    await user.click(screen.getByRole("button", { name: /confirm/i }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows what another administrator changed since, not what this page changed before", async () => {
+    let current = { ...ben };
+    server.use(
+      pagedHandler("/api/v1/admin/users", () => [ana, current, cora]),
+      http.patch(`/api/v1/admin/users/${ben.id}`, () => HttpResponse.json({ ...ben, role: "maintainer" })),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderApp(<AdminUsersPage />);
+    await screen.findByText("ben@example.com");
+    await user.selectOptions(within(rowOf("ben@example.com")).getByLabelText(/role of ben/i), "maintainer");
+    await user.click(screen.getByRole("button", { name: /confirm/i }));
+    await waitFor(() => expect(within(rowOf("ben@example.com")).getByLabelText(/role of ben/i)).toHaveValue("maintainer"));
+
+    current = { ...ben, role: "admin", is_active: false };
+    await queryClient.invalidateQueries({ queryKey: ["people"] });
+
+    await waitFor(() => expect(within(rowOf("ben@example.com")).getByLabelText(/role of ben/i)).toHaveValue("admin"));
+    expect(within(rowOf("ben@example.com")).getByText("Inactive")).toBeInTheDocument();
   });
 
   it("says when the list cannot be loaded and tries again on request", async () => {

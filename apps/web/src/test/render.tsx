@@ -22,6 +22,7 @@ const defaultAuth: AuthState = {
   login: async () => {},
   logout: async () => {},
   sessionEnded: () => {},
+  refresh: async () => {},
 };
 
 interface AppRenderOptions extends Omit<RenderOptions, "wrapper"> {

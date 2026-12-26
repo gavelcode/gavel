@@ -7,6 +7,7 @@ export interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   sessionEnded: () => void;
+  refresh: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthState>({
@@ -15,6 +16,7 @@ export const AuthContext = createContext<AuthState>({
   login: async () => {},
   logout: async () => {},
   sessionEnded: () => {},
+  refresh: async () => {},
 });
 
 export function useAuth() {

@@ -1,18 +1,12 @@
 import { request } from "@/shared/api/client";
-import { listResource, type ListOptions } from "@/shared/api/pagination";
+import { listAll, listResource, type ListOptions } from "@/shared/api/pagination";
 import { v1Path, type PaginatedResponse } from "@/shared/api/types";
 import type { Person } from "./model";
+import { toToken, type TokenDTO } from "@/entities/token/mappers";
 import { type PersonDTO, toPerson } from "./mappers";
 
-export async function listPeople(
-  text: string,
-  options: ListOptions = {},
-): Promise<PaginatedResponse<Person>> {
-  return listResource<PersonDTO, Person>(
-    { subpath: "/admin/users", extraQuery: { q: text } },
-    toPerson,
-    options,
-  );
+export async function listPeople(text: string, options: ListOptions = {}): Promise<PaginatedResponse<Person>> {
+  return listResource<PersonDTO, Person>({ subpath: "/admin/users", extraQuery: { q: text } }, toPerson, options);
 }
 
 async function change(id: string, body: { role?: string; is_active?: boolean }): Promise<Person> {
@@ -43,4 +37,11 @@ export async function revokeTokens(id: string): Promise<number> {
     method: "DELETE",
   });
   return body.revoked;
+}
+
+export async function countWorkingTokens(id: string): Promise<number> {
+  const tokens = await listAll((cursor) =>
+    listResource<TokenDTO, ReturnType<typeof toToken>>({ subpath: `/admin/users/${id}/tokens` }, toToken, { cursor }),
+  );
+  return tokens.filter((token) => !token.isRevoked && !token.isExpired).length;
 }

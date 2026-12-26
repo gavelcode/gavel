@@ -233,6 +233,10 @@
 
 ### Server
 
+- **Administrators manage people through the API** (`/admin/users`, asking for
+  the permission to manage people, which `GET /me` lists). The last administrator
+  stays; activating someone again gives back their tokens, not their sessions
+  (migration `00026`). A maintainer's session may open a pull request.
 - **Organization and authentication are two contexts.** Who belongs where
   and with which role is separate from how someone proves who they are; the
   password has its own record (migration `00025`, which a server of before
@@ -420,6 +424,9 @@
 
 ### Web
 
+- **The Users page manages people:** search, change a role, deactivate or
+  activate, temporary password and revoking tokens, each with a confirmation. The
+  menu and the page ask for the permission, not for the role called admin.
 - **Who must change the password is taken to that form first,** and anybody who
   changes it is taken to the login, which says so: the server ends every
   session when the password changes.

@@ -91,6 +91,20 @@ must change it at the next login, and the sessions they had open end. API
 tokens stay valid when a password changes: the command lists the ones that
 still work, and `--revoke-tokens` revokes them.
 
+## People and roles
+
+An administrator manages the people of the organization from the Users page
+or the API: list, change a role, deactivate, activate, give a temporary
+password and revoke tokens. What each role may do is
+`Role.Permissions` in `core/organization/domain/valueobjects/user/role.go`;
+the routes and their refusals are in `openapi/v1/organization/organization.yaml`
+and `openapi/v1/authentication/authentication.yaml`. `GET /me` says what the
+role of the caller may do.
+
+The organization always keeps an administrator: the last one can be neither
+demoted nor deactivated. Activating somebody again does not give back the
+sessions they had, but their tokens work again: revoke them if they are leaving.
+
 ## Health checks
 
 | Endpoint | Purpose |

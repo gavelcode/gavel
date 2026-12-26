@@ -340,6 +340,12 @@
 - **Fixed: a project is read as it was at one moment.** Reading a project while
   another request saved it could mix its name with the languages or the gate
   of the other version; the server could then judge with that mix.
+- **A project accepts the branch names that its judgements accept.** A default
+  branch with a character nobody can see (zero-width space, byte order mark,
+  bidirectional marks, line separators) is now refused with `400` naming the
+  character, instead of being stored and breaking `GET /projects` for the
+  whole organization. The migration removes those characters from stored
+  names, and uses `main` when nothing valid is left.
 
 ### Web
 

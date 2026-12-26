@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -31,12 +32,13 @@ import (
 var migrationFiles embed.FS
 
 const (
-	baselineMigrationDatabase    = "test_baseline_migration"
-	coverageMigrationDatabase    = "test_coverage_migration"
-	commitSeenMigrationDatabase  = "test_commit_seen_migration"
-	notComparedMigrationDatabase = "test_not_compared_migration"
-	bySubtypeMigrationDatabase   = "test_by_subtype_migration"
-	storedNamesMigrationDatabase = "test_stored_names_migration"
+	baselineMigrationDatabase       = "test_baseline_migration"
+	coverageMigrationDatabase       = "test_coverage_migration"
+	commitSeenMigrationDatabase     = "test_commit_seen_migration"
+	notComparedMigrationDatabase    = "test_not_compared_migration"
+	bySubtypeMigrationDatabase      = "test_by_subtype_migration"
+	storedNamesMigrationDatabase    = "test_stored_names_migration"
+	storedBranchesMigrationDatabase = "test_stored_branches_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -405,4 +407,69 @@ func storedLanguages(t *testing.T, db *sql.DB, projectID uuid.UUID) []string {
 	}
 	require.NoError(t, rows.Err())
 	return languages
+}
+
+func TestStoredDefaultBranchesLoseTheCharactersThatAreNotPrintableAndTheProjectLoads(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, storedBranchesMigrationDatabase)
+	_, err := provider.UpTo(ctx, 21)
+	require.NoError(t, err)
+	repository := projectpostgres.NewRepository(migrated)
+	cases := []struct {
+		slug   string
+		stored string
+		want   string
+	}{
+		{"b01", "main", "main"},
+		{"b02", "feature/año-🚀", "feature/año-🚀"},
+		{"b03", "release/1.0", "release/1.0"},
+		{"b04", "main\u200b", "main"},
+		{"b05", "\ufeffmain", "main"},
+		{"b06", "re\u0085lease/1.0", "release/1.0"},
+		{"b07", "ma\u00adin", "main"},
+		{"b08", "dev\u2028\u2029", "dev"},
+		{"b09", "x\ue000y\uf8ffz", "xyz"},
+		{"b10", "a\U000F0000b\U0010FFFDc", "abc"},
+		{"b11", "a\U000E0020b\U000E007Fc\U000E0001", "abc"},
+		{"b12", "tag\u202e/\u2066x\u2069", "tag/x"},
+		{"b13", "k\u200b\u200c\u200d\u200e\u200f", "k"},
+		{"b14", "w\u2060\u2064z", "wz"},
+		{"b15", "f\u0600\u061c\u06dd\u070f\u180e", "f"},
+		{"b16", "re\x01l\x7f", "rel"},
+		{"b17", "\u200b\u200b", "main"},
+		{"b18", "\u200b-x", "main"},
+		{"b19", "\u200b/", "main"},
+		{"b20", "a\u200b..b", "main"},
+		{"b21", "a\u200b b", "main"},
+		{"b22", "x/\u200b.y", "main"},
+		{"b23", "\u200bHEAD", "main"},
+	}
+	for index, each := range cases {
+		tenantID, projectID := storedBranchIDs(index)
+		insertTenantWithProject(t, migrated.DB, tenantID, projectID, each.slug)
+		_, err = migrated.DB.ExecContext(ctx, `UPDATE projects SET default_branch = $1, target_pattern = '//...' WHERE id = $2`, each.stored, projectID)
+		require.NoError(t, err)
+	}
+	unreadableTenant, unreadableProject := storedBranchIDs(3)
+	_, err = repository.FindByID(ctx, tenant.NewTenantID(unreadableTenant), projectvo.NewProjectID(unreadableProject))
+	require.ErrorContains(t, err, "branch", "the stored branch cannot be read before the migration")
+
+	_, err = provider.UpTo(ctx, 22)
+	require.NoError(t, err)
+
+	for index, each := range cases {
+		tenantID, projectID := storedBranchIDs(index)
+		var stored string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT default_branch FROM projects WHERE id = $1`, projectID).Scan(&stored))
+		assert.Equal(t, each.want, stored, each.slug)
+
+		loaded, findErr := repository.FindByID(ctx, tenant.NewTenantID(tenantID), projectvo.NewProjectID(projectID))
+		require.NoError(t, findErr, each.slug)
+		assert.Equal(t, each.want, loaded.DefaultBranch().String(), each.slug)
+	}
+}
+
+func storedBranchIDs(index int) (uuid.UUID, uuid.UUID) {
+	suffix := fmt.Sprintf("%012d", index+1)
+	return uuid.MustParse("88888888-0000-0000-0001-" + suffix), uuid.MustParse("88888888-0000-0000-0002-" + suffix)
 }

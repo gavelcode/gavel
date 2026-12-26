@@ -18,7 +18,15 @@ func TestNewBranch(t *testing.T) {
 		{name: "plain", input: "main"},
 		{name: "with slash", input: "release/1.0"},
 		{name: "with dot, dash and accent", input: "feature/año-1.2_x"},
+		{name: "emoji", input: "feature/🚀"},
 		{name: "empty rejected", input: "", wantErr: true},
+		{name: "zero width space rejected", input: "main\u200b", wantErr: true},
+		{name: "byte order mark rejected", input: "\ufeffmain", wantErr: true},
+		{name: "next line rejected", input: "ma\u0085in", wantErr: true},
+		{name: "bidirectional override rejected", input: "main\u202e", wantErr: true},
+		{name: "soft hyphen rejected", input: "ma\u00adin", wantErr: true},
+		{name: "line separator rejected", input: "main\u2028", wantErr: true},
+		{name: "private use rejected", input: "main\ue000", wantErr: true},
 		{name: "whitespace rejected", input: "  ", wantErr: true},
 		{name: "inner space rejected", input: "my branch", wantErr: true},
 		{name: "control character rejected", input: "main\n", wantErr: true},
@@ -67,4 +75,11 @@ func TestBranchEqual(t *testing.T) {
 
 	assert.True(t, main.Equal(sameMain))
 	assert.False(t, main.Equal(develop))
+}
+
+func TestNewBranchSaysWhichCharacterItRefuses(t *testing.T) {
+	_, err := valueobjects.NewBranch("main\u200b")
+
+	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+	assert.Contains(t, err.Error(), "U+200B")
 }

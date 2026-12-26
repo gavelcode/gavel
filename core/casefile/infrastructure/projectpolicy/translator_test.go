@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
@@ -235,6 +236,51 @@ func TestForProjectAcceptsEveryPolicyTheProjectAccepts(t *testing.T) {
 		}
 	}
 	assert.Positive(t, accepted)
+}
+
+func TestEveryBranchNameTheProjectAcceptsIsOneTheCasefileAccepts(t *testing.T) {
+	names := []struct {
+		name           string
+		projectAccepts bool
+	}{
+		{"main", true},
+		{"release/1.0", true},
+		{"feature/año-1.2_x", true},
+		{"feature/🚀-launch", true},
+		{"fix/日本語", true},
+		{"a.b/c.d", true},
+		{"v1.2.3", true},
+		{"user/jorge+topic", true},
+		{"main\u200b", false},
+		{"\ufeffmain", false},
+		{"ma\u0085in", false},
+		{"main\u202e", false},
+		{"main\u200e", false},
+		{"ma\u00adin", false},
+		{"main\u2028", false},
+		{"main\u2029", false},
+		{"main\ue000", false},
+		{"main\x00", false},
+		{"main\n", false},
+		{"main\x7f", false},
+		{"my branch", false},
+		{"", false},
+	}
+	for _, each := range names {
+		t.Run(fmt.Sprintf("%q", each.name), func(t *testing.T) {
+			_, projectErr := projectvo.NewBranch(each.name)
+			_, casefileErr := casefilevo.NewBranch(each.name)
+
+			if each.projectAccepts {
+				require.NoError(t, projectErr)
+			} else {
+				require.ErrorIs(t, projectErr, projectvo.ErrInvalidProject)
+			}
+			if projectErr == nil {
+				require.NoError(t, casefileErr, "the project accepts a branch the casefile refuses")
+			}
+		})
+	}
 }
 
 func ruleOf(gate qualitygate.Gate, subtype evidence.Subtype) (qualitygate.Rule, bool) {

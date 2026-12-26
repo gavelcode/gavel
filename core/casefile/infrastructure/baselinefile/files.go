@@ -202,22 +202,25 @@ func readCoverageJSON(dir, projectName string) (float64, []standing.FileCoverage
 	return parsed.Percent, files, true, nil
 }
 
-const fieldSeparator = "\t"
+const (
+	fieldSeparator   = "\t"
+	fieldsWithOrigin = 3
+)
 
 func entriesOf(ids []string, origins map[string]standing.Origin) []string {
 	ordered := make([]string, len(ids))
 	copy(ordered, ids)
 	sort.Strings(ordered)
 	lines := make([]string, 0, len(ordered))
-	for _, id := range ordered {
-		origin, known := origins[id]
+	for _, entry := range ordered {
+		origin, known := origins[entry]
 		if !known || origin.IsUnknown() {
-			lines = append(lines, quoteField(id))
+			lines = append(lines, quoteField(entry))
 			continue
 		}
 		source, _ := origin.Source()
 		place, _ := origin.Place()
-		lines = append(lines, strings.Join([]string{quoteField(id), quoteField(source.String()), quoteField(place)}, fieldSeparator))
+		lines = append(lines, strings.Join([]string{quoteField(entry), quoteField(source.String()), quoteField(place)}, fieldSeparator))
 	}
 	return lines
 }
@@ -232,7 +235,7 @@ func readEntries(dir, projectName, name string) ([]string, map[string]standing.O
 	for number, line := range lines {
 		fields := strings.Split(line, fieldSeparator)
 		switch len(fields) {
-		case 1, 3:
+		case 1, fieldsWithOrigin:
 			unquoted := make([]string, len(fields))
 			for index, field := range fields {
 				text, err := unquoteField(field)

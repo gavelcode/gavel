@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
-	"github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
+	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 )
 
 const (

@@ -119,7 +119,7 @@ func initialize() {
 		initErr = err
 		return
 	}
-	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(seedPassword)
+	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(context.Background(), seedPassword)
 }
 
 func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {

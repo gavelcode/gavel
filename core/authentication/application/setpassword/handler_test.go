@@ -77,10 +77,10 @@ func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 	assert.True(t, testTime.Add(time.Hour).Equal(credential.ChangedAt()))
-	ok, err := s.hasher.Verify("Temporary-1", credential.Hash())
+	ok, err := s.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
-	old, err := s.hasher.Verify("OriginalPass1!", credential.Hash())
+	old, err := s.hasher.Verify(context.Background(), "OriginalPass1!", credential.Hash())
 	require.NoError(t, err)
 	assert.False(t, old)
 }

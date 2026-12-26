@@ -1,6 +1,7 @@
 package memory_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,14 +13,14 @@ import (
 
 func TestFakeHasherRoundTrip(t *testing.T) {
 	hasher := memauth.NewFakeHasher()
-	hash, err := hasher.Hash(secret(t, "hunter22"))
+	hash, err := hasher.Hash(context.Background(), secret(t, "hunter22"))
 	require.NoError(t, err)
 
-	matched, err := hasher.Verify("hunter22", hash)
+	matched, err := hasher.Verify(context.Background(), "hunter22", hash)
 	require.NoError(t, err)
 	assert.True(t, matched)
 
-	matched, err = hasher.Verify("wrong", hash)
+	matched, err = hasher.Verify(context.Background(), "wrong", hash)
 	require.NoError(t, err)
 	assert.False(t, matched)
 }

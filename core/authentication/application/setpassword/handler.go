@@ -53,7 +53,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("find the member whose password is set: %w", err)
 	}
-	hash, err := h.hasher.Hash(cmd.Temporary())
+	hash, err := h.hasher.Hash(ctx, cmd.Temporary())
 	if err != nil {
 		return Result{}, fmt.Errorf("hash temporary password: %w", err)
 	}

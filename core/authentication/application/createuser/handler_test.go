@@ -41,9 +41,9 @@ type countingHasher struct {
 	hashes int
 }
 
-func (h *countingHasher) Hash(plain password.Password) (password.PasswordHash, error) {
+func (h *countingHasher) Hash(ctx context.Context, plain password.Password) (password.PasswordHash, error) {
 	h.hashes++
-	return h.FakeHasher.Hash(plain)
+	return h.FakeHasher.Hash(ctx, plain)
 }
 
 func newSetup(t *testing.T) *setup {
@@ -91,7 +91,7 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 	assert.Equal(t, testTime, credential.ChangedAt())
-	ok, err := s.hasher.Verify("hunter22", credential.Hash())
+	ok, err := s.hasher.Verify(context.Background(), "hunter22", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
 }

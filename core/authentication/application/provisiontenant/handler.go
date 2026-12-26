@@ -64,7 +64,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, err
 	}
 
-	hash, err := h.hasher.Hash(cmd.AdminPassword())
+	hash, err := h.hasher.Hash(ctx, cmd.AdminPassword())
 	if err != nil {
 		return Result{}, fmt.Errorf("hash admin password: %w", err)
 	}

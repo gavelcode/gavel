@@ -1,6 +1,7 @@
 package argon2
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
@@ -29,7 +30,7 @@ var _ services.PasswordHasher = (*Hasher)(nil)
 func New(rng io.Reader) *Hasher                     { return &Hasher{cfg: DefaultConfig(), rng: rng} }
 func NewWithConfig(rng io.Reader, c Config) *Hasher { return &Hasher{cfg: c, rng: rng} }
 
-func (h *Hasher) Hash(plain password.Password) (password.PasswordHash, error) {
+func (h *Hasher) Hash(_ context.Context, plain password.Password) (password.PasswordHash, error) {
 	if h.cfg.SaltLen <= 0 || h.cfg.KeyLen == 0 {
 		return password.PasswordHash{}, fmt.Errorf("argon2: invalid config")
 	}
@@ -48,7 +49,7 @@ func (h *Hasher) Hash(plain password.Password) (password.PasswordHash, error) {
 
 const argon2HashParts = 6
 
-func (h *Hasher) Verify(attempt string, hash password.PasswordHash) (bool, error) {
+func (h *Hasher) Verify(_ context.Context, attempt string, hash password.PasswordHash) (bool, error) {
 	parts := strings.Split(hash.String(), "$")
 	if len(parts) != argon2HashParts {
 		return false, errInvalidHash

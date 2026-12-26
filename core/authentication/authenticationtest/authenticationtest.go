@@ -52,7 +52,7 @@ func Credential(
 	userID uservo.UserID, plain string, mustChange bool, at time.Time,
 ) passwordcredential.PasswordCredential {
 	tb.Helper()
-	hash, err := hasher.Hash(Password(tb, plain))
+	hash, err := hasher.Hash(context.Background(), Password(tb, plain))
 	require.NoError(tb, err)
 	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, at)
 	require.NoError(tb, err)

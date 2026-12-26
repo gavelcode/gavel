@@ -44,7 +44,7 @@ func TestSeed(t *testing.T) {
 
 		hash, err := password.NewPasswordHash(hashStr)
 		require.NoError(t, err)
-		ok, err := argon2.New(rand.Reader).Verify("changeme", hash)
+		ok, err := argon2.New(rand.Reader).Verify(context.Background(), "changeme", hash)
 		require.NoError(t, err)
 		require.True(t, ok, "seeded hash must validate the literal \"changeme\"")
 	})

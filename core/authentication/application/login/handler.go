@@ -74,7 +74,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if verdict == services.Refused {
 		return Result{}, ErrInvalidCredentials
 	}
-	ok, err := h.hasher.Verify(cmd.PlainPassword(), credential.Hash())
+	ok, err := h.hasher.Verify(ctx, cmd.PlainPassword(), credential.Hash())
 	if err != nil {
 		return Result{}, fmt.Errorf("verify password: %w", err)
 	}

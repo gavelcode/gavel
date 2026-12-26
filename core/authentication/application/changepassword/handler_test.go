@@ -41,7 +41,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 	userID := uservo.NewUserID(uuid.New())
 	initial, err := password.NewPassword("hunter22")
 	require.NoError(t, err)
-	hash, err := hasher.Hash(initial)
+	hash, err := hasher.Hash(context.Background(), initial)
 	require.NoError(t, err)
 	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, testTime)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestExecuteChangesPassword(t *testing.T) {
 	assert.False(t, got.MustChange(), "changing the password must clear must-change")
 	assert.Equal(t, testTime.Add(time.Minute), got.ChangedAt())
 
-	ok, _ := setup.hasher.Verify("newPassword!", got.Hash())
+	ok, _ := setup.hasher.Verify(context.Background(), "newPassword!", got.Hash())
 	assert.True(t, ok)
 
 	_, err = setup.sessions.ByTokenHash(context.Background(), sess.TokenHash())

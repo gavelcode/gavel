@@ -34,7 +34,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("find password credential: %w", err)
 	}
 
-	ok, err := h.hasher.Verify(cmd.Change().Current(), credential.Hash())
+	ok, err := h.hasher.Verify(ctx, cmd.Change().Current(), credential.Hash())
 	if err != nil {
 		return Result{}, fmt.Errorf("verify password: %w", err)
 	}
@@ -42,7 +42,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, ErrCurrentPasswordWrong
 	}
 
-	newHash, err := h.hasher.Hash(cmd.Change().New())
+	newHash, err := h.hasher.Hash(ctx, cmd.Change().New())
 	if err != nil {
 		return Result{}, fmt.Errorf("hash password: %w", err)
 	}

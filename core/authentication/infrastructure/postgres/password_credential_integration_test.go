@@ -63,7 +63,7 @@ func TestPasswordCredentialRepoSavingTheSameNewCredentialTwiceIsAConflict(t *tes
 	member := seedUser(t, database, tenant.ID(), "alice@example.com")
 	hasher := memauth.NewFakeHasher()
 	authenticationtest.Credential(t, repo, hasher, member.ID(), "hunter22", false, testTime)
-	hash, err := hasher.Hash(authenticationtest.Password(t, "another-pass"))
+	hash, err := hasher.Hash(context.Background(), authenticationtest.Password(t, "another-pass"))
 	require.NoError(t, err)
 	again, err := passwordcredential.NewPasswordCredential(member.ID(), hash, false, testTime)
 	require.NoError(t, err)

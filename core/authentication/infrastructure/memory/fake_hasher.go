@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -18,14 +19,14 @@ var _ services.PasswordHasher = (*FakeHasher)(nil)
 
 func NewFakeHasher() *FakeHasher { return &FakeHasher{} }
 
-func (h *FakeHasher) Hash(plain password.Password) (password.PasswordHash, error) {
+func (h *FakeHasher) Hash(_ context.Context, plain password.Password) (password.PasswordHash, error) {
 	encoded := base64.RawStdEncoding.EncodeToString([]byte(plain.Reveal()))
 	return password.NewPasswordHash(fakeHashPrefix + encoded)
 }
 
 const argon2HashParts = 6
 
-func (h *FakeHasher) Verify(attempt string, hash password.PasswordHash) (bool, error) {
+func (h *FakeHasher) Verify(_ context.Context, attempt string, hash password.PasswordHash) (bool, error) {
 	parts := strings.Split(hash.String(), "$")
 	if len(parts) != argon2HashParts {
 		return false, errors.New("fake hasher: malformed hash")

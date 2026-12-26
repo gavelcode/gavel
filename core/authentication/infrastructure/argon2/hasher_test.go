@@ -1,6 +1,7 @@
 package argon2_test
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"testing"
@@ -16,15 +17,15 @@ import (
 func TestHasherRoundTrip(t *testing.T) {
 	hasher := argon2.NewWithConfig(rand.Reader, argon2.Config{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8})
 
-	hash, err := hasher.Hash(secret(t, "hunter22"))
+	hash, err := hasher.Hash(context.Background(), secret(t, "hunter22"))
 	require.NoError(t, err)
 	assert.NotEmpty(t, hash.String())
 
-	matched, err := hasher.Verify("hunter22", hash)
+	matched, err := hasher.Verify(context.Background(), "hunter22", hash)
 	require.NoError(t, err)
 	assert.True(t, matched)
 
-	matched, err = hasher.Verify("wrong", hash)
+	matched, err = hasher.Verify(context.Background(), "wrong", hash)
 	require.NoError(t, err)
 	assert.False(t, matched)
 }
@@ -32,7 +33,7 @@ func TestHasherRoundTrip(t *testing.T) {
 func TestHasherHashRejectsInvalidConfig(t *testing.T) {
 	h := argon2.NewWithConfig(rand.Reader, argon2.Config{SaltLen: 0, KeyLen: 16, Time: 1, Memory: 8 * 1024, Threads: 1})
 
-	_, err := h.Hash(secret(t, "password"))
+	_, err := h.Hash(context.Background(), secret(t, "password"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid config")
@@ -41,15 +42,15 @@ func TestHasherHashRejectsInvalidConfig(t *testing.T) {
 func TestHasherDifferentSaltsProduceDifferentHashes(t *testing.T) {
 	hasher := argon2.NewWithConfig(rand.Reader, argon2.Config{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8})
 
-	hashA, err := hasher.Hash(secret(t, "samepass"))
+	hashA, err := hasher.Hash(context.Background(), secret(t, "samepass"))
 	require.NoError(t, err)
-	hashB, err := hasher.Hash(secret(t, "samepass"))
+	hashB, err := hasher.Hash(context.Background(), secret(t, "samepass"))
 	require.NoError(t, err)
 	assert.NotEqual(t, hashA.String(), hashB.String(), "different salts must yield different hashes")
 
-	ok, _ := hasher.Verify("samepass", hashA)
+	ok, _ := hasher.Verify(context.Background(), "samepass", hashA)
 	assert.True(t, ok)
-	ok, _ = hasher.Verify("samepass", hashB)
+	ok, _ = hasher.Verify(context.Background(), "samepass", hashB)
 	assert.True(t, ok)
 }
 
@@ -58,7 +59,7 @@ func TestHasherHashReturnsErrorOnReaderFailure(t *testing.T) {
 		Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8,
 	})
 
-	_, err := h.Hash(secret(t, "password"))
+	_, err := h.Hash(context.Background(), secret(t, "password"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "read salt")

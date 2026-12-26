@@ -86,7 +86,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	require.NoError(t, err)
 	plain, err := password.NewPassword("password123")
 	require.NoError(t, err)
-	hash, err := hasher.Hash(plain)
+	hash, err := hasher.Hash(context.Background(), plain)
 	require.NoError(t, err)
 	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, fixedNow)
 	require.NoError(t, err)

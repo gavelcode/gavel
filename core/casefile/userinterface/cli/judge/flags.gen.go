@@ -9,25 +9,25 @@ import (
 )
 
 type Options struct {
-	Absolute bool
-	Branch string
-	CommitSHA string
-	Config string
-	JSONOutput bool
+	Absolute         bool
+	Branch           string
+	CommitSHA        string
+	Config           string
+	JSONOutput       bool
 	NoBaselineUpdate bool
-	OutputLCOV string
-	OutputSARIF string
-	PRAuthor string
-	PRBranch string
-	PRNumber int
-	PRTarget string
-	PRTitle string
-	Project string
-	RequireSubmit bool
-	ServerURL string
-	Summary bool
-	Timeout time.Duration
-	ServerToken string
+	OutputLCOV       string
+	OutputSARIF      string
+	PRAuthor         string
+	PRBranch         string
+	PRNumber         int
+	PRTarget         string
+	PRTitle          string
+	Project          string
+	RequireSubmit    bool
+	ServerURL        string
+	Summary          bool
+	Timeout          time.Duration
+	ServerToken      string
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {
@@ -48,7 +48,7 @@ func RegisterFlags(cmd *cobra.Command, opts *Options) {
 	cmd.Flags().BoolVar(&opts.RequireSubmit, "require-submit", false, "Accepted for compatibility and no longer changes anything. A server that cannot judge the run always fails the command.")
 	cmd.Flags().StringVar(&opts.ServerURL, "server", envOrDefault("GAVEL_SERVER_URL", ""), "Gavel server URL. With a server the run is judged by the quality gate stored on the server, not by gavel.yaml, and the command fails if the server cannot answer.")
 	cmd.Flags().BoolVar(&opts.Summary, "summary", false, "Print only the verdict, delta, and rulings; omit the per-finding list.")
-	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30 * time.Minute, "Maximum time for the entire judge run.")
+	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Minute, "Maximum time for the entire judge run.")
 	cmd.Flags().StringVar(&opts.ServerToken, "token", envOrDefault("GAVEL_TOKEN", ""), "API token for server authentication.")
 }
 

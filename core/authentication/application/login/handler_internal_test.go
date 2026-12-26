@@ -182,10 +182,10 @@ type stubHasher struct {
 	verifyErr error
 }
 
-func (h *stubHasher) Hash(_ password.Password) (password.PasswordHash, error) {
+func (h *stubHasher) Hash(_ context.Context, _ password.Password) (password.PasswordHash, error) {
 	return password.PasswordHash{}, nil
 }
-func (h *stubHasher) Verify(_ string, _ password.PasswordHash) (bool, error) {
+func (h *stubHasher) Verify(_ context.Context, _ string, _ password.PasswordHash) (bool, error) {
 	return h.verifyOK, h.verifyErr
 }
 

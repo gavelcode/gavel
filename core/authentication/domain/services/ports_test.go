@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
@@ -11,10 +12,12 @@ import (
 
 type fakeHasher struct{}
 
-func (fakeHasher) Hash(password.Password) (password.PasswordHash, error) {
+func (fakeHasher) Hash(context.Context, password.Password) (password.PasswordHash, error) {
 	return password.PasswordHash{}, nil
 }
-func (fakeHasher) Verify(string, password.PasswordHash) (bool, error) { return false, nil }
+func (fakeHasher) Verify(context.Context, string, password.PasswordHash) (bool, error) {
+	return false, nil
+}
 
 type fakeSecretGen struct{}
 

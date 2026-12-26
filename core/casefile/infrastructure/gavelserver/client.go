@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 const (
 	finalizeRetries      = 2
 	defaultFinalizePause = 500 * time.Millisecond
+	projectsPerRequest   = 100
 )
 
 type Client struct {
@@ -94,6 +96,30 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, de
 		return sendtoserver.ProjectInfo{}, fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
 	}
 	return c.FindProject(ctx, key)
+}
+
+func (c *Client) DeclareGavelspace(ctx context.Context, gavelspace string, projectKeys []string) error {
+	for batch := range slices.Chunk(projectKeys, projectsPerRequest) {
+		if err := c.declareBatch(ctx, gavelspace, batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Client) declareBatch(ctx context.Context, gavelspace string, projectKeys []string) error {
+	resp, err := c.api.DeclareGavelspaceWithResponse(ctx, gavelspace, gavelapi.DeclareGavelspaceJSONRequestBody{ProjectKeys: projectKeys})
+	if err != nil {
+		return fmt.Errorf("request: %w", err)
+	}
+	switch resp.StatusCode() {
+	case http.StatusOK:
+		return nil
+	case http.StatusForbidden:
+		return fmt.Errorf("status 403%s: %w", problemText(resp.Body), sendtoserver.ErrForbidden)
+	default:
+		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+	}
 }
 
 func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {

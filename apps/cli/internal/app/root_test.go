@@ -92,6 +92,7 @@ func minimalDeps() app.Deps {
 		Logger:             slog.Default(),
 		LogLevel:           logLevel,
 		Verifier:           stubVerifier{},
+		Architecture:       stubArchitecture{},
 		ConfigInstaller:    stubInstaller{},
 		ToolCatalog:        stubCatalog{},
 		ServerConnector:    func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
@@ -111,6 +112,10 @@ func (stubRegistrar) Register(context.Context, string, string, string) (declared
 type stubSources struct{}
 
 func (stubSources) ReadSource(string, string) ([]byte, error) { return nil, nil }
+
+type stubArchitecture struct{}
+
+func (stubArchitecture) VerifyArchitecture(string) string { return "" }
 
 type stubVerifier struct{}
 

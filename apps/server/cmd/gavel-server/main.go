@@ -57,12 +57,15 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
+	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
+	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -375,7 +378,10 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	updateDefaultBranchH := updatedefaultbranch.NewHandler(coreProjectRepo)
 	updateLangsH := updatelanguages.NewHandler(coreProjectRepo)
 	gsCreateH := gscreate.NewHandler(gavelspaceRepo)
-	gsRegisterH := gsregisterproject.NewHandler(gavelspaceRepo)
+	gsProjects := projectcatalog.New(projectgetkeys.NewHandler(sqlProjectQuery), projectgetid.NewHandler(sqlProjectQuery))
+	gsRegisterH := gsregisterproject.NewHandler(gavelspaceRepo, gsProjects)
+	gsDeclareH := gsdeclare.NewHandler(gavelspaceRepo, gsProjects)
+	gsDeleteH := gsdelete.NewHandler(gavelspaceRepo)
 	gsRemoveH := gsremoveproject.NewHandler(gavelspaceRepo)
 	pleadingFileH := pleadingfile.NewHandler(pleadingRepo)
 	pleadingResolveH := pleadingresolve.NewHandler(pleadingRepo)
@@ -420,6 +426,8 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			ListGavelspaces:           gsListH,
 			CreateGavelspace:          gsCreateH,
 			GetGavelspace:             gsGetH,
+			DeleteGavelspace:          gsDeleteH,
+			DeclareGavelspace:         gsDeclareH,
 			RegisterGavelspaceProject: gsRegisterH,
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),

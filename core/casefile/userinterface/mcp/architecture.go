@@ -23,7 +23,8 @@ func RegisterArchitecture(server *mcp.Server, cli *executor.CLI) {
 }
 
 type archOutput struct {
-	Architecture *archDetail `json:"architecture,omitempty"`
+	Architecture      *archDetail `json:"architecture,omitempty"`
+	ArchitectureError string      `json:"architecture_error,omitempty"`
 }
 
 type archDetail struct {
@@ -51,6 +52,16 @@ func readArchitecture(ctx context.Context, cli *executor.CLI) (*mcp.ReadResource
 	var data archOutput
 	if err := json.Unmarshal(output, &data); err != nil {
 		return nil, fmt.Errorf("parse projects output: %w", err)
+	}
+
+	if data.ArchitectureError != "" {
+		return &mcp.ReadResourceResult{
+			Contents: []*mcp.ResourceContents{{
+				URI: "gavel://architecture",
+				Text: "The architecture policy .gavel/architecture.yml exists but cannot be used: " + data.ArchitectureError +
+					"\nNothing is measured with it, and a quality gate with an architecture rule fails until it is corrected.",
+			}},
+		}, nil
 	}
 
 	if data.Architecture == nil {

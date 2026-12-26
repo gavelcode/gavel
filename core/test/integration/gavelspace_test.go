@@ -11,7 +11,9 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -28,6 +30,13 @@ func mustCreateGavelspace(t *testing.T, repo *memgavelspace.GavelspaceRepository
 	require.NotEmpty(t, result.Name)
 
 	return result.Name
+}
+
+func knownProject(t *testing.T, projectID string) *gavelspacetest.KnownProjects {
+	t.Helper()
+	id, err := projectvo.ParseProjectID(projectID)
+	require.NoError(t, err)
+	return gavelspacetest.NewKnownProjects(id)
 }
 
 func TestGavelspaceLifecycle_CreateAndRetrieve(t *testing.T) {
@@ -61,8 +70,8 @@ func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "register-gs")
 	projectID := mustCreateProject(t, projRepo, "register-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo)
-	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID, "//register-proj/...")
+	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
+	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 
 	_, err = regHandler.Execute(ctx, regCmd)
@@ -76,8 +85,7 @@ func TestGavelspaceLifecycle_RegisterProject(t *testing.T) {
 
 	projects := found.Projects()
 	require.Len(t, projects, 1)
-	assert.Equal(t, projectID, projects[0].ID().String())
-	assert.Equal(t, "//register-proj/...", projects[0].TargetPattern())
+	assert.Equal(t, projectID, projects[0].String())
 }
 
 func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
@@ -88,8 +96,8 @@ func TestGavelspaceLifecycle_RegisterAndRemoveProject(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "remove-gs")
 	projectID := mustCreateProject(t, projRepo, "remove-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo)
-	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID, "//remove-proj/...")
+	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
+	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 	_, err = regHandler.Execute(ctx, regCmd)
 	require.NoError(t, err)
@@ -117,15 +125,15 @@ func TestGavelspaceLifecycle_RejectDuplicateRegistration(t *testing.T) {
 	gsName := mustCreateGavelspace(t, gsRepo, "dup-gs")
 	projectID := mustCreateProject(t, projRepo, "dup-proj")
 
-	regHandler := registerproject.NewHandler(gsRepo)
+	regHandler := registerproject.NewHandler(gsRepo, knownProject(t, projectID))
 
-	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID, "//dup-proj/...")
+	regCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 	_, err = regHandler.Execute(ctx, regCmd)
 	require.NoError(t, err)
 
-	dupCmd, err := registerproject.NewCommand(testTenant, gsName, projectID, "//dup-proj/...")
+	dupCmd, err := registerproject.NewCommand(testTenant, gsName, projectID)
 	require.NoError(t, err)
 	_, err = regHandler.Execute(ctx, dupCmd)
-	require.Error(t, err, "registering the same target pattern twice must fail")
+	require.Error(t, err, "registering the same project twice must fail")
 }

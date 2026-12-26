@@ -23,9 +23,6 @@ func NewCommand(tenantID, gavelspaceName, projectID string) (Command, error) {
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidCommand, err)
 	}
-	if strings.TrimSpace(gavelspaceName) == "" {
-		return Command{}, fmt.Errorf("%w: gavelspaceName must not be empty", ErrInvalidCommand)
-	}
 	name, err := valueobjects.NewGavelspaceID(gavelspaceName)
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: gavelspace name: %w", ErrInvalidCommand, err)

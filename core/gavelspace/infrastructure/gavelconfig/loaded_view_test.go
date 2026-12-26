@@ -34,7 +34,7 @@ func writeConfig(t *testing.T, data string) string {
 func load(t *testing.T, data string, opts ...loadgavelspace.QueryOption) (loadgavelspace.Result, error) {
 	t.Helper()
 	handler, _ := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(writeConfig(t, data), opts...)
+	query, err := loadgavelspace.NewQuery(t.TempDir(), append([]loadgavelspace.QueryOption{loadgavelspace.WithConfigPath(writeConfig(t, data))}, opts...)...)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), query)
 	if err != nil {
@@ -93,7 +93,7 @@ projects:
 
 func TestLoadingDoesNotRegisterAnything(t *testing.T) {
 	handler, register := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n"))
+	query, err := loadgavelspace.NewQuery(t.TempDir(), loadgavelspace.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n")))
 	require.NoError(t, err)
 
 	first, err := handler.Execute(context.Background(), query)
@@ -114,7 +114,7 @@ func TestLoadingDoesNotRegisterAnything(t *testing.T) {
 
 func TestRegisteringTheLoadedProjectsGivesTheViewTheirIdentity(t *testing.T) {
 	handler, register := loadHandler(t)
-	query, err := loadgavelspace.NewQuery(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n"))
+	query, err := loadgavelspace.NewQuery(t.TempDir(), loadgavelspace.WithConfigPath(writeConfig(t, "name: my-monorepo\nprojects:\n  - name: backend\n    pattern: //backend/...\n  - name: web\n    pattern: //web/...\n")))
 	require.NoError(t, err)
 	loaded, err := handler.Execute(context.Background(), query)
 	require.NoError(t, err)

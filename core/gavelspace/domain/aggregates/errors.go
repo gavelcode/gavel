@@ -3,6 +3,9 @@ package aggregates
 import "github.com/usegavel/gavel/core/shared/domain/failure"
 
 var (
-	ErrProjectNotFound    = failure.New("project not found", failure.NotFound)
-	ErrGavelspaceNotFound = failure.New("gavelspace not found", failure.NotFound)
+	ErrGavelspaceNotFound       = failure.New("gavelspace not found", failure.NotFound)
+	ErrProjectNotRegistered     = failure.New("project is not in the gavelspace", failure.NotFound)
+	ErrProjectAlreadyRegistered = failure.New("project is already in the gavelspace", failure.Conflict)
+	ErrNameTaken                = failure.New("a gavelspace with that name already exists", failure.Conflict)
+	ErrConcurrentUpdate         = failure.New("gavelspace was changed concurrently", failure.Conflict)
 )

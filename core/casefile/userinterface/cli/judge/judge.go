@@ -200,6 +200,8 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 
+	declareGavelspace(ctx, deps, view, results)
+
 	if err := emitResults(writer, results, opts.Options, startedAt); err != nil {
 		return err
 	}
@@ -256,10 +258,7 @@ func setupWorkspace(ctx context.Context, writer io.Writer, opts Options, deps de
 		return "", declaredworkspace.Workspace{}, err
 	}
 
-	configPath := resolveConfigPath(opts.Config, workspace)
-	deps.log.Debug("loading config", "path", configPath)
-
-	view, err := deps.registrar.Register(ctx, configPath, workspace, opts.Project)
+	view, err := deps.registrar.Register(ctx, workspace, opts.Config, opts.Project)
 	if err != nil {
 		return "", declaredworkspace.Workspace{}, fmt.Errorf("load config: %w", err)
 	}
@@ -621,4 +620,33 @@ func rulingLine(ruling finalize.RulingView, last bool) string {
 		return ui.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
 	return ui.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)
+}
+
+func declareGavelspace(ctx context.Context, deps deps, view declaredworkspace.Workspace, results []pipeline.Result) {
+	if deps.server == nil {
+		return
+	}
+	judged := make(map[string]bool, len(results))
+	for _, result := range results {
+		if result.JudgedBy == pipeline.JudgedByServer {
+			judged[result.Name] = true
+		}
+	}
+	keys := make([]string, 0, len(judged))
+	for _, project := range view.Projects {
+		if judged[project.Name] {
+			keys = append(keys, project.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	err := deps.server.DeclareGavelspace(ctx, view.Gavelspace, keys)
+	switch {
+	case err == nil:
+	case errors.Is(err, sendtoserver.ErrForbidden):
+		deps.log.DebugContext(ctx, "the token may not declare the gavelspace on the server: it needs the project_sync scope", "gavelspace", view.Gavelspace)
+	default:
+		deps.log.WarnContext(ctx, "could not declare the gavelspace on the server", "gavelspace", view.Gavelspace, "error", err)
+	}
 }

@@ -71,7 +71,7 @@ func TestNewPanicsOnNil(t *testing.T) {
 }
 
 func TestRegisterDescribesTheWorkspaceWithTheProjectsRegistered(t *testing.T) {
-	declared, err := realRegistrar().Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "")
+	declared, err := realRegistrar().Register(context.Background(), t.TempDir(), writeConfig(t, twoProjects), "")
 
 	require.NoError(t, err)
 	assert.Equal(t, "my-monorepo", declared.Gavelspace)
@@ -95,7 +95,7 @@ func TestRegisterDescribesTheWorkspaceWithTheProjectsRegistered(t *testing.T) {
 }
 
 func TestRegisterKeepsOnlyTheProjectAsked(t *testing.T) {
-	declared, err := realRegistrar().Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "web")
+	declared, err := realRegistrar().Register(context.Background(), t.TempDir(), writeConfig(t, twoProjects), "web")
 
 	require.NoError(t, err)
 	require.Len(t, declared.Projects, 1)
@@ -112,13 +112,13 @@ func TestRegisterReportsAProjectTheRegistryRefuses(t *testing.T) {
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	refusal := errors.New("duplicate project key: backend")
 
-	_, err := registrar(refusingRegistry{err: refusal}, registry).Register(context.Background(), writeConfig(t, twoProjects), t.TempDir(), "")
+	_, err := registrar(refusingRegistry{err: refusal}, registry).Register(context.Background(), t.TempDir(), writeConfig(t, twoProjects), "")
 
 	require.ErrorIs(t, err, refusal)
 }
 
 func TestRegisterReportsAConfigThatCannotBeRead(t *testing.T) {
-	_, err := realRegistrar().Register(context.Background(), filepath.Join(t.TempDir(), "missing.yaml"), t.TempDir(), "")
+	_, err := realRegistrar().Register(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "missing.yaml"), "")
 
 	require.Error(t, err)
 }
@@ -126,7 +126,7 @@ func TestRegisterReportsAConfigThatCannotBeRead(t *testing.T) {
 func TestRegisterSaysAFileThatCannotBeLoadedInTheWordsOfTheFile(t *testing.T) {
 	config := writeConfig(t, "name: m\nprojects:\n  - name: web\n    pattern: not-a-pattern\n")
 
-	_, err := realRegistrar().Register(context.Background(), config, t.TempDir(), "")
+	_, err := realRegistrar().Register(context.Background(), t.TempDir(), config, "")
 
 	require.Error(t, err)
 	assert.Equal(t, `load workspace: parse gavel config: projects[0] "web": pattern: invalid project: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)`, err.Error())
@@ -136,7 +136,7 @@ func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *te
 	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
 	config := writeConfig(t, "name: m\nprojects:\n  - name: backend\n    pattern: //backend/...\n")
 
-	_, err := registrar(refusingRegistry{err: errors.New("duplicate project key: backend")}, registry).Register(context.Background(), config, t.TempDir(), "")
+	_, err := registrar(refusingRegistry{err: errors.New("duplicate project key: backend")}, registry).Register(context.Background(), t.TempDir(), config, "")
 
 	require.Error(t, err)
 	assert.Equal(t, "register project backend: duplicate project key: backend", err.Error())

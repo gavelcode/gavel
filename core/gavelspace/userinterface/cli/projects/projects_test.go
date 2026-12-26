@@ -32,7 +32,7 @@ type fakeFinder struct {
 	err         error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
+func (f fakeFinder) Load(_, _ string) (loadgavelspace.Declaration, error) {
 	return f.declaration, f.err
 }
 
@@ -73,7 +73,7 @@ func workspaceFail() (string, error) { return "", errors.New("no workspace") }
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name))
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
 	require.NoError(t, err)
 	return gs
 }
@@ -318,4 +318,67 @@ func TestProjectsFailsWhenTheBaselineCannotBeRead(t *testing.T) {
 	require.ErrorContains(t, err, "db down")
 	require.ErrorContains(t, err, "core")
 	assert.NotContains(t, buf.String(), `"projects"`)
+}
+
+type failingArchLoader struct{ err error }
+
+func (l failingArchLoader) LoadPolicy(string) (archpolicy.Policy, error) {
+	return archpolicy.Policy{}, l.err
+}
+
+func TestProjectsTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New(`rule domain-isolation: unknown layer "domein"`)}))
+	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	assert.Contains(t, out["architecture_error"], `unknown layer "domein"`)
+	assert.NotContains(t, out, "architecture")
+}
+
+func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj)}}
+	load := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: loadgavelspace.ErrNoArchPolicy}))
+	cmd := projects.NewCommand(workspaceOK, load, registerdeclared.NewHandler(fakeRegistry{}), fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	assert.NotContains(t, out, "architecture_error")
+	assert.NotContains(t, out, "architecture")
+}
+
+func TestProjectsSaysWhetherTheArchitecturePolicyChecksCycles(t *testing.T) {
+	space := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	layer, err := archpolicy.NewLayer("domain", []string{"d/..."})
+	require.NoError(t, err)
+	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
+	require.NoError(t, err)
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: space.TenantID(), Name: space.ID(), Projects: gavelspacetest.Projects(t, proj), Workspace: workspace.Workspace{}.GovernedBy(policy)}}
+	handler, register := handlersOf(finder, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	assert.Equal(t, true, out["architecture"].(map[string]any)["detect_cycles"])
 }

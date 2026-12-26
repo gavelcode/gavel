@@ -6,16 +6,16 @@ import (
 )
 
 type Query struct {
-	configPath    string
 	workspace     string
+	configPath    string
 	projectFilter string
 }
 
-func NewQuery(configPath string, opts ...QueryOption) (Query, error) {
-	if strings.TrimSpace(configPath) == "" {
-		return Query{}, fmt.Errorf("%w: configPath must not be empty", ErrInvalidQuery)
+func NewQuery(workspace string, opts ...QueryOption) (Query, error) {
+	if strings.TrimSpace(workspace) == "" {
+		return Query{}, fmt.Errorf("%w: workspace must not be empty", ErrInvalidQuery)
 	}
-	q := Query{configPath: configPath}
+	q := Query{workspace: workspace}
 	for _, opt := range opts {
 		opt(&q)
 	}
@@ -24,14 +24,14 @@ func NewQuery(configPath string, opts ...QueryOption) (Query, error) {
 
 type QueryOption func(*Query)
 
-func WithWorkspace(workspace string) QueryOption {
-	return func(q *Query) { q.workspace = workspace }
+func WithConfigPath(path string) QueryOption {
+	return func(q *Query) { q.configPath = path }
 }
 
 func WithProjectFilter(name string) QueryOption {
 	return func(q *Query) { q.projectFilter = name }
 }
 
-func (q Query) ConfigPath() string    { return q.configPath }
 func (q Query) Workspace() string     { return q.workspace }
+func (q Query) ConfigPath() string    { return q.configPath }
 func (q Query) ProjectFilter() string { return q.projectFilter }

@@ -542,6 +542,16 @@ type CreatedUser struct {
 
 type CreatedUserRole string
 
+type DeclareGavelspaceRequest struct {
+	ProjectKeys []string `json:"project_keys"`
+}
+
+type DeclaredGavelspace struct {
+	Added []string `json:"added"`
+
+	Created bool `json:"created"`
+}
+
 type Evidence struct {
 	CollectedAt time.Time          `json:"collected_at"`
 	Id          openapi_types.UUID `json:"id"`
@@ -887,8 +897,6 @@ type QualityGateStrategyType string
 
 type RegisterGavelspaceProjectRequest struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
-
-	TargetPattern string `json:"target_pattern"`
 }
 
 type ResolvePleadingRequest struct {
@@ -1181,6 +1189,8 @@ type FinalizeCaseFileJSONRequestBody = FinalizeCaseFileRequest
 
 type CreateGavelspaceJSONRequestBody = CreateGavelspaceRequest
 
+type DeclareGavelspaceJSONRequestBody = DeclareGavelspaceRequest
+
 type RegisterGavelspaceProjectJSONRequestBody = RegisterGavelspaceProjectRequest
 
 type ChangeMyPasswordJSONRequestBody = ChangePasswordRequest
@@ -1221,7 +1231,9 @@ type ServerInterface interface {
 	GetFindingsHistory(w http.ResponseWriter, r *http.Request, params GetFindingsHistoryParams)
 	ListGavelspaces(w http.ResponseWriter, r *http.Request, params ListGavelspacesParams)
 	CreateGavelspace(w http.ResponseWriter, r *http.Request)
+	DeleteGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName)
 	GetGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName)
+	DeclareGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName)
 	RegisterGavelspaceProject(w http.ResponseWriter, r *http.Request, name GavelspaceName)
 	RemoveGavelspaceProject(w http.ResponseWriter, r *http.Request, name GavelspaceName, projectId openapi_types.UUID)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -1313,7 +1325,15 @@ func (_ Unimplemented) CreateGavelspace(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+func (_ Unimplemented) DeleteGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 func (_ Unimplemented) GetGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func (_ Unimplemented) DeclareGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2152,6 +2172,38 @@ func (siw *ServerInterfaceWrapper) CreateGavelspace(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+func (siw *ServerInterfaceWrapper) DeleteGavelspace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var name GavelspaceName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGavelspace(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 func (siw *ServerInterfaceWrapper) GetGavelspace(w http.ResponseWriter, r *http.Request) {
 
 	var err error
@@ -2175,6 +2227,38 @@ func (siw *ServerInterfaceWrapper) GetGavelspace(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetGavelspace(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+func (siw *ServerInterfaceWrapper) DeclareGavelspace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var name GavelspaceName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclareGavelspace(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3369,7 +3453,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/gavelspaces", wrapper.CreateGavelspace)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/gavelspaces/{name}", wrapper.DeleteGavelspace)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/gavelspaces/{name}", wrapper.GetGavelspace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/gavelspaces/{name}/declaration", wrapper.DeclareGavelspace)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/gavelspaces/{name}/projects", wrapper.RegisterGavelspaceProject)
@@ -3997,6 +4087,20 @@ func (response ListCaseFiles401JSONResponse) VisitListCaseFilesResponse(w http.R
 	return err
 }
 
+type ListCaseFiles404JSONResponse Problem
+
+func (response ListCaseFiles404JSONResponse) VisitListCaseFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateCaseFileRequestObject struct {
 	Params CreateCaseFileParams
 	Body   *CreateCaseFileJSONRequestBody
@@ -4362,6 +4466,20 @@ func (response ListFindings401JSONResponse) VisitListFindingsResponse(w http.Res
 	return err
 }
 
+type ListFindings404JSONResponse Problem
+
+func (response ListFindings404JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetFindingsHistoryRequestObject struct {
 	Params GetFindingsHistoryParams
 }
@@ -4408,6 +4526,20 @@ func (response GetFindingsHistory401JSONResponse) VisitGetFindingsHistoryRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingsHistory404JSONResponse Problem
+
+func (response GetFindingsHistory404JSONResponse) VisitGetFindingsHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4526,6 +4658,78 @@ func (response CreateGavelspace409JSONResponse) VisitCreateGavelspaceResponse(w 
 	return err
 }
 
+type DeleteGavelspaceRequestObject struct {
+	Name GavelspaceName `json:"name"`
+}
+
+type DeleteGavelspaceResponseObject interface {
+	VisitDeleteGavelspaceResponse(w http.ResponseWriter) error
+}
+
+type DeleteGavelspace204Response struct {
+}
+
+func (response DeleteGavelspace204Response) VisitDeleteGavelspaceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteGavelspace400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteGavelspace400JSONResponse) VisitDeleteGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGavelspace401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteGavelspace401JSONResponse) VisitDeleteGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGavelspace403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteGavelspace403JSONResponse) VisitDeleteGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGavelspace404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteGavelspace404JSONResponse) VisitDeleteGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetGavelspaceRequestObject struct {
 	Name GavelspaceName `json:"name"`
 }
@@ -4572,6 +4776,99 @@ func (response GetGavelspace404JSONResponse) VisitGetGavelspaceResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspaceRequestObject struct {
+	Name GavelspaceName `json:"name"`
+	Body *DeclareGavelspaceJSONRequestBody
+}
+
+type DeclareGavelspaceResponseObject interface {
+	VisitDeclareGavelspaceResponse(w http.ResponseWriter) error
+}
+
+type DeclareGavelspace200JSONResponse DeclaredGavelspace
+
+func (response DeclareGavelspace200JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspace400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeclareGavelspace400JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspace401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeclareGavelspace401JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspace403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeclareGavelspace403JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspace404JSONResponse Problem
+
+func (response DeclareGavelspace404JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeclareGavelspace409JSONResponse Problem
+
+func (response DeclareGavelspace409JSONResponse) VisitDeclareGavelspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4635,7 +4932,7 @@ func (response RegisterGavelspaceProject403JSONResponse) VisitRegisterGavelspace
 	return err
 }
 
-type RegisterGavelspaceProject404JSONResponse struct{ NotFoundJSONResponse }
+type RegisterGavelspaceProject404JSONResponse Problem
 
 func (response RegisterGavelspaceProject404JSONResponse) VisitRegisterGavelspaceProjectResponse(w http.ResponseWriter) error {
 
@@ -5056,6 +5353,20 @@ func (response ListPleadings401JSONResponse) VisitListPleadingsResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPleadings404JSONResponse Problem
+
+func (response ListPleadings404JSONResponse) VisitListPleadingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6204,7 +6515,9 @@ type StrictServerInterface interface {
 	GetFindingsHistory(ctx context.Context, request GetFindingsHistoryRequestObject) (GetFindingsHistoryResponseObject, error)
 	ListGavelspaces(ctx context.Context, request ListGavelspacesRequestObject) (ListGavelspacesResponseObject, error)
 	CreateGavelspace(ctx context.Context, request CreateGavelspaceRequestObject) (CreateGavelspaceResponseObject, error)
+	DeleteGavelspace(ctx context.Context, request DeleteGavelspaceRequestObject) (DeleteGavelspaceResponseObject, error)
 	GetGavelspace(ctx context.Context, request GetGavelspaceRequestObject) (GetGavelspaceResponseObject, error)
+	DeclareGavelspace(ctx context.Context, request DeclareGavelspaceRequestObject) (DeclareGavelspaceResponseObject, error)
 	RegisterGavelspaceProject(ctx context.Context, request RegisterGavelspaceProjectRequestObject) (RegisterGavelspaceProjectResponseObject, error)
 	RemoveGavelspaceProject(ctx context.Context, request RemoveGavelspaceProjectRequestObject) (RemoveGavelspaceProjectResponseObject, error)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -6684,6 +6997,31 @@ func (sh *strictHandler) CreateGavelspace(w http.ResponseWriter, r *http.Request
 	}
 }
 
+func (sh *strictHandler) DeleteGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
+	var request DeleteGavelspaceRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteGavelspace(ctx, request.(DeleteGavelspaceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteGavelspace")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteGavelspaceResponseObject); ok {
+		if err := validResponse.VisitDeleteGavelspaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 func (sh *strictHandler) GetGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
 	var request GetGavelspaceRequestObject
 
@@ -6702,6 +7040,38 @@ func (sh *strictHandler) GetGavelspace(w http.ResponseWriter, r *http.Request, n
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetGavelspaceResponseObject); ok {
 		if err := validResponse.VisitGetGavelspaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+func (sh *strictHandler) DeclareGavelspace(w http.ResponseWriter, r *http.Request, name GavelspaceName) {
+	var request DeclareGavelspaceRequestObject
+
+	request.Name = name
+
+	var body DeclareGavelspaceJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeclareGavelspace(ctx, request.(DeclareGavelspaceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeclareGavelspace")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeclareGavelspaceResponseObject); ok {
+		if err := validResponse.VisitDeclareGavelspaceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

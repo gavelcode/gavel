@@ -542,6 +542,16 @@ type CreatedUser struct {
 
 type CreatedUserRole string
 
+type DeclareGavelspaceRequest struct {
+	ProjectKeys []string `json:"project_keys"`
+}
+
+type DeclaredGavelspace struct {
+	Added []string `json:"added"`
+
+	Created bool `json:"created"`
+}
+
 type Evidence struct {
 	CollectedAt time.Time          `json:"collected_at"`
 	Id          openapi_types.UUID `json:"id"`
@@ -887,8 +897,6 @@ type QualityGateStrategyType string
 
 type RegisterGavelspaceProjectRequest struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
-
-	TargetPattern string `json:"target_pattern"`
 }
 
 type ResolvePleadingRequest struct {
@@ -1181,6 +1189,8 @@ type FinalizeCaseFileJSONRequestBody = FinalizeCaseFileRequest
 
 type CreateGavelspaceJSONRequestBody = CreateGavelspaceRequest
 
+type DeclareGavelspaceJSONRequestBody = DeclareGavelspaceRequest
+
 type RegisterGavelspaceProjectJSONRequestBody = RegisterGavelspaceProjectRequest
 
 type ChangeMyPasswordJSONRequestBody = ChangePasswordRequest
@@ -1298,7 +1308,13 @@ type ClientInterface interface {
 
 	CreateGavelspace(ctx context.Context, body CreateGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	DeleteGavelspace(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	GetGavelspace(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	DeclareGavelspaceWithBody(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	DeclareGavelspace(ctx context.Context, name GavelspaceName, body DeclareGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	RegisterGavelspaceProjectWithBody(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1643,8 +1659,44 @@ func (c *Client) CreateGavelspace(ctx context.Context, body CreateGavelspaceJSON
 	return c.Client.Do(req)
 }
 
+func (c *Client) DeleteGavelspace(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteGavelspaceRequest(c.Server, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetGavelspace(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetGavelspaceRequest(c.Server, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeclareGavelspaceWithBody(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeclareGavelspaceRequestWithBody(c.Server, name, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeclareGavelspace(ctx context.Context, name GavelspaceName, body DeclareGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeclareGavelspaceRequest(c.Server, name, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3017,6 +3069,39 @@ func NewCreateGavelspaceRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
+func NewDeleteGavelspaceRequest(server string, name GavelspaceName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/gavelspaces/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func NewGetGavelspaceRequest(server string, name GavelspaceName) (*http.Request, error) {
 	var err error
 
@@ -3046,6 +3131,51 @@ func NewGetGavelspaceRequest(server string, name GavelspaceName) (*http.Request,
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+func NewDeclareGavelspaceRequest(server string, name GavelspaceName, body DeclareGavelspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDeclareGavelspaceRequestWithBody(server, name, "application/json", bodyReader)
+}
+
+func NewDeclareGavelspaceRequestWithBody(server string, name GavelspaceName, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/gavelspaces/%s/declaration", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -4467,7 +4597,13 @@ type ClientWithResponsesInterface interface {
 
 	CreateGavelspaceWithResponse(ctx context.Context, body CreateGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGavelspaceResponse, error)
 
+	DeleteGavelspaceWithResponse(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*DeleteGavelspaceResponse, error)
+
 	GetGavelspaceWithResponse(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*GetGavelspaceResponse, error)
+
+	DeclareGavelspaceWithBodyWithResponse(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeclareGavelspaceResponse, error)
+
+	DeclareGavelspaceWithResponse(ctx context.Context, name GavelspaceName, body DeclareGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*DeclareGavelspaceResponse, error)
 
 	RegisterGavelspaceProjectWithBodyWithResponse(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterGavelspaceProjectResponse, error)
 
@@ -4740,6 +4876,7 @@ type ListCaseFilesResponse struct {
 	JSON200      *CaseFileList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON404      *Problem
 }
 
 func (r ListCaseFilesResponse) Status() string {
@@ -4893,6 +5030,7 @@ type ListFindingsResponse struct {
 	JSON200      *FindingList
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON404      *Problem
 }
 
 func (r ListFindingsResponse) Status() string {
@@ -4922,6 +5060,7 @@ type GetFindingsHistoryResponse struct {
 	JSON200      *FindingsHistory
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
+	JSON404      *Problem
 }
 
 func (r GetFindingsHistoryResponse) Status() string {
@@ -5004,6 +5143,36 @@ func (r CreateGavelspaceResponse) ContentType() string {
 	return ""
 }
 
+type DeleteGavelspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON403      *Forbidden
+	JSON404      *NotFound
+}
+
+func (r DeleteGavelspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r DeleteGavelspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r DeleteGavelspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetGavelspaceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5033,13 +5202,45 @@ func (r GetGavelspaceResponse) ContentType() string {
 	return ""
 }
 
+type DeclareGavelspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *DeclaredGavelspace
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON403      *Forbidden
+	JSON404      *Problem
+	JSON409      *Problem
+}
+
+func (r DeclareGavelspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+func (r DeclareGavelspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+func (r DeclareGavelspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RegisterGavelspaceProjectResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON400      *BadRequest
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
-	JSON404      *NotFound
+	JSON404      *Problem
 	JSON409      *Problem
 }
 
@@ -5271,6 +5472,7 @@ type ListPleadingsResponse struct {
 	HTTPResponse *http.Response
 	JSON200      *PleadingList
 	JSON401      *Unauthorized
+	JSON404      *Problem
 }
 
 func (r ListPleadingsResponse) Status() string {
@@ -6002,12 +6204,36 @@ func (c *ClientWithResponses) CreateGavelspaceWithResponse(ctx context.Context, 
 	return ParseCreateGavelspaceResponse(rsp)
 }
 
+func (c *ClientWithResponses) DeleteGavelspaceWithResponse(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*DeleteGavelspaceResponse, error) {
+	rsp, err := c.DeleteGavelspace(ctx, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteGavelspaceResponse(rsp)
+}
+
 func (c *ClientWithResponses) GetGavelspaceWithResponse(ctx context.Context, name GavelspaceName, reqEditors ...RequestEditorFn) (*GetGavelspaceResponse, error) {
 	rsp, err := c.GetGavelspace(ctx, name, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseGetGavelspaceResponse(rsp)
+}
+
+func (c *ClientWithResponses) DeclareGavelspaceWithBodyWithResponse(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeclareGavelspaceResponse, error) {
+	rsp, err := c.DeclareGavelspaceWithBody(ctx, name, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeclareGavelspaceResponse(rsp)
+}
+
+func (c *ClientWithResponses) DeclareGavelspaceWithResponse(ctx context.Context, name GavelspaceName, body DeclareGavelspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*DeclareGavelspaceResponse, error) {
+	rsp, err := c.DeclareGavelspace(ctx, name, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeclareGavelspaceResponse(rsp)
 }
 
 func (c *ClientWithResponses) RegisterGavelspaceProjectWithBodyWithResponse(ctx context.Context, name GavelspaceName, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterGavelspaceProjectResponse, error) {
@@ -6674,6 +6900,13 @@ func ParseListCaseFilesResponse(rsp *http.Response) (*ListCaseFilesResponse, err
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	}
 
 	return response, nil
@@ -6925,6 +7158,13 @@ func ParseListFindingsResponse(rsp *http.Response) (*ListFindingsResponse, error
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	}
 
 	return response, nil
@@ -6963,6 +7203,13 @@ func ParseGetFindingsHistoryResponse(rsp *http.Response) (*GetFindingsHistoryRes
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 
@@ -7054,6 +7301,52 @@ func ParseCreateGavelspaceResponse(rsp *http.Response) (*CreateGavelspaceRespons
 	return response, nil
 }
 
+func ParseDeleteGavelspaceResponse(rsp *http.Response) (*DeleteGavelspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteGavelspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 func ParseGetGavelspaceResponse(rsp *http.Response) (*GetGavelspaceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
@@ -7087,6 +7380,66 @@ func ParseGetGavelspaceResponse(rsp *http.Response) (*GetGavelspaceResponse, err
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+func ParseDeclareGavelspaceResponse(rsp *http.Response) (*DeclareGavelspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeclareGavelspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeclaredGavelspace
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -7128,7 +7481,7 @@ func ParseRegisterGavelspaceProjectResponse(rsp *http.Response) (*RegisterGavels
 		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
+		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -7438,6 +7791,13 @@ func ParseListPleadingsResponse(rsp *http.Response) (*ListPleadingsResponse, err
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 

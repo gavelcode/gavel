@@ -44,6 +44,20 @@ func TestReadArchitecture_NoPolicy(t *testing.T) {
 	assert.Contains(t, result.Contents[0].Text, "No architecture policy")
 }
 
+func TestReadArchitecture_APolicyThatCannotBeReadIsNotTheAbsenceOfOne(t *testing.T) {
+	cli := fakeCLI(t, `{"projects": [], "architecture_error": "parse architecture config: rule r: unknown layer \"domein\""}`)
+
+	result, err := readArchitecture(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "cannot be used")
+	assert.Contains(t, text, "a quality gate with an architecture rule fails until it is corrected")
+	assert.Contains(t, text, `unknown layer "domein"`)
+	assert.NotContains(t, text, "No architecture policy")
+	assert.NotContains(t, text, "Create .gavel/architecture.yml")
+}
+
 func TestReadArchitecture_CLIError(t *testing.T) {
 	cli := failingCLI(t)
 	_, err := readArchitecture(context.Background(), cli)

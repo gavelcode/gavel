@@ -1596,3 +1596,89 @@ func TestEvidenceToWire_ArchitectureCarriesTheLayersWhenStated(t *testing.T) {
 	assert.Nil(t, violations[1].SourceLayer)
 	assert.Nil(t, violations[1].TargetLayer)
 }
+
+func TestDeclareGavelspace_PostsTheKeysToTheEncodedName(t *testing.T) {
+	var path, escaped string
+	var body struct {
+		ProjectKeys []string `json:"project_keys"`
+	}
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		path, escaped = req.URL.Path, req.URL.EscapedPath()
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		writer.Header().Set("Content-Type", "application/json")
+		writeBody(t, writer, `{"created":true,"added":["core","cli"]}`)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.DeclareGavelspace(context.Background(), "my space/x", []string{"core", "cli"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "/api/v1/gavelspaces/my space/x/declaration", path)
+	assert.Equal(t, "/api/v1/gavelspaces/my%20space%2Fx/declaration", escaped)
+	assert.Equal(t, []string{"core", "cli"}, body.ProjectKeys)
+}
+
+func TestDeclareGavelspace_SendsNoMoreProjectsAtOnceThanTheServerAccepts(t *testing.T) {
+	const accepted = 100
+	keys := make([]string, 0, 2*accepted+1)
+	for index := range 2*accepted + 1 {
+		keys = append(keys, fmt.Sprintf("project-%d", index))
+	}
+	var sizes []int
+	var received []string
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		var body struct {
+			ProjectKeys []string `json:"project_keys"`
+		}
+		assert.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+		sizes = append(sizes, len(body.ProjectKeys))
+		received = append(received, body.ProjectKeys...)
+		writer.Header().Set("Content-Type", "application/json")
+		writeBody(t, writer, `{"created":false,"added":[]}`)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.DeclareGavelspace(context.Background(), "mono", keys)
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{accepted, accepted, 1}, sizes)
+	assert.Equal(t, keys, received)
+}
+
+func TestDeclareGavelspace_ATokenThatMayNotIsForbidden(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusForbidden)
+		writeBody(t, writer, `{"title":"forbidden","status":403}`)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.DeclareGavelspace(context.Background(), "mono", []string{"core"})
+
+	require.ErrorIs(t, err, sendtoserver.ErrForbidden)
+}
+
+func TestDeclareGavelspace_AnyOtherAnswerIsAnErrorWithItsStatus(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusNotFound)
+		writeBody(t, writer, `{"title":"these projects do not exist in this organization: core","status":404}`)
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	err = apiClient.DeclareGavelspace(context.Background(), "mono", []string{"core"})
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, sendtoserver.ErrForbidden)
+	assert.Contains(t, err.Error(), "status 404")
+	assert.Contains(t, err.Error(), "these projects do not exist")
+}

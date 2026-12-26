@@ -11,4 +11,5 @@ import (
 type GavelspaceRepository interface {
 	Save(ctx context.Context, gavelspace aggregates.Gavelspace) error
 	FindByName(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error)
+	Delete(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) error
 }

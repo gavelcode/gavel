@@ -30,7 +30,6 @@ go_test(
         "//core/gavelspace/gavelspacetest",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
-        "//core/project/projecttest",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

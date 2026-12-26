@@ -35,6 +35,7 @@ go_test(
         "//core/gavelspace/application/registerproject",
         "//core/gavelspace/application/removeproject",
         "//core/gavelspace/domain/valueobjects",
+        "//core/gavelspace/gavelspacetest",
         "//core/gavelspace/infrastructure/memory",
         "//core/organization/application/changemember",
         "//core/organization/application/tenant/suspend",

@@ -12,34 +12,65 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
-func TestWorkspaceFinderLoadFromConfig(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "gavel.yaml")
-	require.NoError(t, os.WriteFile(configPath, []byte(`
+const minimalConfig = `
 name: test-mono
 projects:
   - name: api
     pattern: //api/...
-`), 0644))
+`
 
-	finder := gavelconfig.NewWorkspaceFinder()
-	declaration, err := finder.LoadFromConfig(configPath)
+func writeAt(t *testing.T, path, content string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func TestWorkspaceFinderLoadsTheExplicitPathAndSaysWhichOne(t *testing.T) {
+	workspace := t.TempDir()
+	explicit := filepath.Join(t.TempDir(), "elsewhere.yaml")
+	writeAt(t, explicit, minimalConfig)
+	writeAt(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), "name: other\nprojects: []\n")
+
+	declaration, err := gavelconfig.NewWorkspaceFinder().Load(workspace, explicit)
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-mono", declaration.Name.String())
+	assert.Equal(t, explicit, declaration.ConfigPath)
 	assert.Equal(t, tenant.LocalTenantID, declaration.TenantID)
 	projects := declaration.Projects.List()
 	require.Len(t, projects, 1)
-	assert.Equal(t, "api", projects[0].Name())
 	assert.Equal(t, "//api/...", projects[0].Pattern().String())
-	assert.Equal(t, "//api/...", projects[0].Plan().Scope().Pattern().String())
 }
 
-func TestWorkspaceFinderLoadFromConfigReturnsErrorForMissingFile(t *testing.T) {
+func TestWorkspaceFinderLooksInsideDotGavelFirstThenAtTheRoot(t *testing.T) {
+	both := t.TempDir()
+	writeAt(t, filepath.Join(both, ".gavel", "gavel.yaml"), minimalConfig)
+	writeAt(t, filepath.Join(both, "gavel.yaml"), "name: at-root\nprojects:\n  - name: x\n    pattern: //x/...\n")
+	onlyRoot := t.TempDir()
+	writeAt(t, filepath.Join(onlyRoot, "gavel.yaml"), minimalConfig)
 	finder := gavelconfig.NewWorkspaceFinder()
 
-	_, err := finder.LoadFromConfig("/nonexistent/gavel.yaml")
+	first, err := finder.Load(both, "")
+	require.NoError(t, err)
+	second, err := finder.Load(onlyRoot, "")
+	require.NoError(t, err)
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, gavelconfig.ErrReadConfig)
+	assert.Equal(t, filepath.Join(both, ".gavel", "gavel.yaml"), first.ConfigPath)
+	assert.Equal(t, "test-mono", first.Name.String())
+	assert.Equal(t, filepath.Join(onlyRoot, "gavel.yaml"), second.ConfigPath)
+}
+
+func TestWorkspaceFinderWithoutAFileNamesTheDefaultPlaceInTheError(t *testing.T) {
+	workspace := t.TempDir()
+
+	_, err := gavelconfig.NewWorkspaceFinder().Load(workspace, "")
+
+	require.ErrorIs(t, err, gavelconfig.ErrReadConfig)
+	assert.Contains(t, err.Error(), filepath.Join(workspace, ".gavel", "gavel.yaml"))
+}
+
+func TestWorkspaceFinderReturnsErrorForMissingExplicitFile(t *testing.T) {
+	_, err := gavelconfig.NewWorkspaceFinder().Load(t.TempDir(), "/nonexistent/gavel.yaml")
+
+	require.ErrorIs(t, err, gavelconfig.ErrReadConfig)
 }

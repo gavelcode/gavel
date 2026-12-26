@@ -19,11 +19,13 @@ import (
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
 	gsregister "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
+	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -37,6 +39,7 @@ type crossBCFixture struct {
 	submitCaseFile  *submit.Handler
 	createGS        *gscreate.Handler
 	registerProject *gsregister.Handler
+	knownProjects   *gavelspacetest.KnownProjects
 }
 
 func newCrossBCFixture(t *testing.T) crossBCFixture {
@@ -56,7 +59,8 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 	submitH := submit.NewHandler(createCF, ingestEv, finalizeH)
 
 	createGS := gscreate.NewHandler(gavelspaceRepo)
-	registerH := gsregister.NewHandler(gavelspaceRepo)
+	known := gavelspacetest.NewKnownProjects()
+	registerH := gsregister.NewHandler(gavelspaceRepo, known)
 
 	return crossBCFixture{
 		projectRepo:    projectRepo,
@@ -68,6 +72,7 @@ func newCrossBCFixture(t *testing.T) crossBCFixture {
 		submitCaseFile:  submitH,
 		createGS:        createGS,
 		registerProject: registerH,
+		knownProjects:   known,
 	}
 }
 
@@ -144,7 +149,10 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "test-monorepo", gsRes.Name)
 
-	regCmd, err := gsregister.NewCommand(testTenant, "test-monorepo", projectID, "//gs/...")
+	parsedID, err := projectvo.ParseProjectID(projectID)
+	require.NoError(t, err)
+	fixture.knownProjects.Know("gs-proj", parsedID)
+	regCmd, err := gsregister.NewCommand(testTenant, "test-monorepo", projectID)
 	require.NoError(t, err)
 	_, err = fixture.registerProject.Execute(ctx, regCmd)
 	require.NoError(t, err)
@@ -156,8 +164,7 @@ func TestCrossBC_GavelspaceProjectRegistration(t *testing.T) {
 
 	projects := gs.Projects()
 	require.Len(t, projects, 1)
-	assert.Equal(t, projectID, projects[0].ID().String())
-	assert.Equal(t, "//gs/...", projects[0].TargetPattern())
+	assert.Equal(t, projectID, projects[0].String())
 
 	evidences := []evidencedto.Evidence{
 		buildFindingEvidence("fp-gs-1"),

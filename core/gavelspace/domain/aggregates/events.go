@@ -8,22 +8,34 @@ import (
 )
 
 const (
+	EventNameCreated        = "gavelspace.created"
 	EventNameProjectAdded   = "gavelspace.project_added"
 	EventNameProjectRemoved = "gavelspace.project_removed"
 )
 
-type ProjectAdded struct {
+type Created struct {
 	gavelspaceName gavelspacevo.GavelspaceID
-	projectID      projectvo.ProjectID
-	targetPattern  projectvo.TargetPattern
 	occurredAt     time.Time
 }
 
-func NewProjectAdded(gavelspaceName gavelspacevo.GavelspaceID, projectID projectvo.ProjectID, targetPattern projectvo.TargetPattern, occurredAt time.Time) ProjectAdded {
+func NewCreated(gavelspaceName gavelspacevo.GavelspaceID, occurredAt time.Time) Created {
+	return Created{gavelspaceName: gavelspaceName, occurredAt: occurredAt}
+}
+
+func (e Created) EventName() string                       { return EventNameCreated }
+func (e Created) OccurredAt() time.Time                   { return e.occurredAt }
+func (e Created) GavelspaceID() gavelspacevo.GavelspaceID { return e.gavelspaceName }
+
+type ProjectAdded struct {
+	gavelspaceName gavelspacevo.GavelspaceID
+	projectID      projectvo.ProjectID
+	occurredAt     time.Time
+}
+
+func NewProjectAdded(gavelspaceName gavelspacevo.GavelspaceID, projectID projectvo.ProjectID, occurredAt time.Time) ProjectAdded {
 	return ProjectAdded{
 		gavelspaceName: gavelspaceName,
 		projectID:      projectID,
-		targetPattern:  targetPattern,
 		occurredAt:     occurredAt,
 	}
 }
@@ -32,7 +44,6 @@ func (e ProjectAdded) EventName() string                       { return EventNam
 func (e ProjectAdded) OccurredAt() time.Time                   { return e.occurredAt }
 func (e ProjectAdded) GavelspaceID() gavelspacevo.GavelspaceID { return e.gavelspaceName }
 func (e ProjectAdded) ProjectID() projectvo.ProjectID          { return e.projectID }
-func (e ProjectAdded) TargetPattern() string                   { return e.targetPattern.String() }
 
 type ProjectRemoved struct {
 	gavelspaceName gavelspacevo.GavelspaceID

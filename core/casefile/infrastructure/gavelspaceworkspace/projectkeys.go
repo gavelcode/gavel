@@ -3,8 +3,6 @@ package gavelspaceworkspace
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 )
@@ -29,7 +27,7 @@ func (k *ProjectKeys) KeyOf(ctx context.Context, name string) (string, bool, err
 	if err != nil {
 		return "", false, fmt.Errorf("find the workspace: %w", err)
 	}
-	query, err := loadgavelspace.NewQuery(configPathIn(root), loadgavelspace.WithWorkspace(root))
+	query, err := loadgavelspace.NewQuery(root)
 	if err != nil {
 		return "", false, fmt.Errorf("read the projects of gavel.yaml: %w", err)
 	}
@@ -43,16 +41,4 @@ func (k *ProjectKeys) KeyOf(ctx context.Context, name string) (string, bool, err
 		}
 	}
 	return "", false, nil
-}
-
-func configPathIn(root string) string {
-	inside := filepath.Join(root, ".gavel", "gavel.yaml")
-	if _, err := os.Stat(inside); err == nil {
-		return inside
-	}
-	atRoot := filepath.Join(root, "gavel.yaml")
-	if _, err := os.Stat(atRoot); err == nil {
-		return atRoot
-	}
-	return inside
 }

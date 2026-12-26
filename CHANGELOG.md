@@ -2,6 +2,12 @@
 
 ### Breaking
 
+- **A gavelspace keeps what was put in it, and its projects must exist.**
+  Creating one that exists is `409` (before: `201`, emptied); registering
+  a project of another organization or one that does not exist is `404`, and
+  one that is already there `409`. The lists filtered by a gavelspace that does
+  not exist (`gavelspace=` of casefiles, findings, history, pleadings) answer
+  `404`, not an empty page. `target_pattern` is no longer read nor stored.
 - **Who must change the password can do nothing else.** Every route but
   `GET /me`, `POST /me/password` and `DELETE /sessions/current` answers `403`,
   with a session or a token, and a token cannot be created. Scripts that log in
@@ -129,6 +135,12 @@
 
 ### CLI
 
+- **`gavel judge --server` declares the gavelspace of `gavel.yaml`** with the
+  projects it judged, after judging. A token without `project_sync` is fine
+  (said only with `--verbose`); any other failure is a warning, never the
+  verdict. An unreadable `.gavel/architecture.yml` is now told (a warning, the
+  `architecture_error` of `gavel projects`, the MCP resource, `gavel validate`)
+  instead of read as no policy.
 - **Fixed: a finding has one severity in every list.** When two tools
   reported the same finding with different severities, the verdict counted the
   worst while the text, JSON, MCP and `gavel report` lists showed the first;
@@ -233,6 +245,12 @@
 
 ### Server
 
+- **Gavelspaces no longer lose projects.** Registering projects at once, or
+  creating the same gavelspace twice, is safe (versioned, `409` when it keeps
+  changing). Added `DELETE /gavelspaces/{name}` (projects and runs stay) and
+  `POST /gavelspaces/{name}/declaration` (`project_sync`): creates the gavelspace
+  and adds the projects named, never removes. Names: at most 100 characters,
+  no control characters, not `.` nor `..`; migration 00027 cleans the old ones.
 - **Administrators manage people through the API** (`/admin/users`, asking for
   the permission to manage people, which `GET /me` lists). The last administrator
   stays; activating someone again gives back their tokens, not their sessions
@@ -424,6 +442,10 @@
 
 ### Web
 
+- **Gavelspaces can be deleted and projects taken out of them** by those who
+  administer projects, after a confirmation that says what is kept. The empty
+  page says what registers a gavelspace and the scope the token needs.
+  Names in links are encoded.
 - **The Users page manages people:** search, change a role, deactivate or
   activate, temporary password and revoking tokens, each with a confirmation. The
   menu and the page ask for the permission, not for the role called admin.

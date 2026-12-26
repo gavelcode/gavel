@@ -33,6 +33,10 @@ func (s stubVerifier) VerifyStructure(_ string) ([]string, error) {
 	return s.issues, s.err
 }
 
+type stubArchitecture struct{ problem string }
+
+func (s stubArchitecture) VerifyArchitecture(string) string { return s.problem }
+
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
@@ -52,7 +56,7 @@ func (w *failOnNthWriter) Write(p []byte) (int, error) {
 
 func TestValidateShowsValidWhenNoIssues(t *testing.T) {
 	setupWorkspace(t)
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{})
+	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -67,7 +71,7 @@ func TestValidateShowsValidWhenNoIssues(t *testing.T) {
 func TestValidateShowsInvalidWithIssues(t *testing.T) {
 	setupWorkspace(t)
 	verifier := stubVerifier{issues: []string{"gavel.bazelrc not found", ".bazelrc missing include"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier)
+	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -83,7 +87,7 @@ func TestValidateShowsInvalidWithIssues(t *testing.T) {
 func TestValidateReturnsVerifierError(t *testing.T) {
 	setupWorkspace(t)
 	verifier := stubVerifier{err: errors.New("disk read failed")}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier)
+	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -96,7 +100,7 @@ func TestValidateReturnsVerifierError(t *testing.T) {
 }
 
 func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
-	cmd := validate.NewCommand(failingWorkspaceResolver, stubVerifier{})
+	cmd := validate.NewCommand(failingWorkspaceResolver, stubVerifier{}, stubArchitecture{})
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
@@ -108,7 +112,7 @@ func TestValidateReturnsWorkspaceResolverError(t *testing.T) {
 }
 
 func TestValidateReturnsWriteErrorOnValid(t *testing.T) {
-	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{})
+	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{})
 	cmd.SetOut(failWriter{})
 	cmd.SetArgs([]string{})
 
@@ -120,7 +124,7 @@ func TestValidateReturnsWriteErrorOnValid(t *testing.T) {
 
 func TestValidateReturnsWriteErrorOnInvalid(t *testing.T) {
 	verifier := stubVerifier{issues: []string{"missing file"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier)
+	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
 	cmd.SetOut(failWriter{})
 	cmd.SetArgs([]string{})
 
@@ -132,7 +136,7 @@ func TestValidateReturnsWriteErrorOnInvalid(t *testing.T) {
 
 func TestValidateReturnsWriteErrorOnIssueItem(t *testing.T) {
 	verifier := stubVerifier{issues: []string{"missing file"}}
-	cmd := validate.NewCommand(stubWorkspaceResolver, verifier)
+	cmd := validate.NewCommand(stubWorkspaceResolver, verifier, stubArchitecture{})
 	cmd.SetOut(&failOnNthWriter{n: 2})
 	cmd.SetArgs([]string{})
 
@@ -140,4 +144,29 @@ func TestValidateReturnsWriteErrorOnIssueItem(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
+}
+
+func TestValidateListsAnArchitecturePolicyThatCannotBeUsedAsAnIssue(t *testing.T) {
+	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{}, stubArchitecture{problem: `unknown layer "domein"`})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, buf.String(), "INVALID")
+	assert.Contains(t, buf.String(), `.gavel/architecture.yml cannot be used: unknown layer "domein"`)
+}
+
+func TestValidateAddsTheArchitectureIssueToTheStructuralOnes(t *testing.T) {
+	cmd := validate.NewCommand(stubWorkspaceResolver, stubVerifier{issues: []string{"MODULE.bazel not found"}}, stubArchitecture{problem: "not yaml"})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.Error(t, cmd.Execute())
+
+	assert.Contains(t, buf.String(), "MODULE.bazel not found")
+	assert.Contains(t, buf.String(), "not yaml")
 }

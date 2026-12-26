@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -162,7 +161,7 @@ func TestProjectsRefuseTwoProjectsWithOnePattern(t *testing.T) {
 
 	_, err = declared.Add(declare(t, "api", "//web/..."))
 
-	require.ErrorIs(t, err, gavelspacevo.ErrDuplicateTargetPattern)
+	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
 	assert.Equal(t, "duplicate target pattern: //web/...", err.Error())
 }
 

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
@@ -63,21 +61,6 @@ func validateStructure(writer io.Writer, verifier StructureVerifier, workspace s
 		return fmt.Errorf("gavel structure invalid — run `gavel init` first")
 	}
 	return nil
-}
-
-func resolveConfigPath(explicit, workspace string) string {
-	if explicit != "" {
-		return explicit
-	}
-	candidate := filepath.Join(workspace, ".gavel", "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	candidate = filepath.Join(workspace, "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }
 
 func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects []declaredworkspace.Project, delegated bool, serverURL string, extra ...preparebaseline.HandlerOption) (preparebaseline.Result, error) {

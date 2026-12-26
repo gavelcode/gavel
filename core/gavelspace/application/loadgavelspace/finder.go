@@ -8,12 +8,13 @@ import (
 )
 
 type Declaration struct {
-	TenantID  tenant.TenantID
-	Name      valueobjects.GavelspaceID
-	Projects  declaredproject.Projects
-	Workspace workspace.Workspace
+	ConfigPath string
+	TenantID   tenant.TenantID
+	Name       valueobjects.GavelspaceID
+	Projects   declaredproject.Projects
+	Workspace  workspace.Workspace
 }
 
 type Finder interface {
-	LoadFromConfig(configPath string) (Declaration, error)
+	Load(workspace, explicitConfig string) (Declaration, error)
 }

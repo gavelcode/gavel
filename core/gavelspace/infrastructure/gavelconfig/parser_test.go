@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
@@ -56,8 +55,7 @@ func TestParseGavelProjectYaml(t *testing.T) {
 	config, err := gavelconfig.ParseFile(locateGavelYaml(t))
 	require.NoError(t, err)
 
-	gavelspace := config.Gavelspace()
-	assert.Equal(t, "gavel", gavelspace.ID().String())
+	assert.Equal(t, "gavel", config.Name().String())
 	projects := config.Projects().List()
 	require.Len(t, projects, 5, "gavel-project's gavel.yaml must declare 5 projects: core, cli, server, web, tools")
 	expected := map[string]string{
@@ -89,9 +87,7 @@ projects:
 	config, err := gavelconfig.Parse(data)
 
 	require.NoError(t, err)
-	gavelspace := config.Gavelspace()
-	assert.Equal(t, "my-monorepo", gavelspace.ID().String())
-	assert.Empty(t, gavelspace.Projects(), "projects are given an identity only when they are registered")
+	assert.Equal(t, "my-monorepo", config.Name().String())
 	projects := config.Projects().List()
 	require.Len(t, projects, 2)
 	assert.Equal(t, "backend", projects[0].Name())
@@ -307,7 +303,7 @@ projects:
 	_, err := gavelconfig.Parse(data)
 
 	require.ErrorIs(t, err, loadgavelspace.ErrInvalidDeclaration)
-	require.ErrorIs(t, err, gavelspacevo.ErrDuplicateTargetPattern)
+	require.ErrorIs(t, err, declaredproject.ErrDuplicateTargetPattern)
 	assert.Contains(t, err.Error(), `projects[1] "backend-copy"`)
 }
 

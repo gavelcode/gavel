@@ -99,15 +99,6 @@ func TestValidateStructure_VerifierError(t *testing.T) {
 	assert.ErrorIs(t, err, errHelper)
 }
 
-func TestResolveConfigPath_DefaultsToGavelDirWhenNothingExists(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	result := resolveConfigPath("", tmpDir)
-
-	assert.Contains(t, result, ".gavel")
-	assert.Contains(t, result, "gavel.yaml")
-}
-
 func TestHasFailedVerdict_NoResults(t *testing.T) {
 	assert.False(t, hasFailedVerdict(nil))
 }
@@ -244,6 +235,8 @@ type fakeRemoteServer struct {
 	fetched []string
 }
 
+func (f *fakeRemoteServer) DeclareGavelspace(context.Context, string, []string) error { return nil }
+
 func (f *fakeRemoteServer) DefaultBranch(context.Context, string) (string, error) {
 	return "", preparebaseline.ErrRemoteProjectNotFound
 }
@@ -305,6 +298,8 @@ type scriptedServer struct {
 	remote *preparebaseline.RemoteBaseline
 	err    error
 }
+
+func (s *scriptedServer) DeclareGavelspace(context.Context, string, []string) error { return nil }
 
 func (s *scriptedServer) DefaultBranch(context.Context, string) (string, error) {
 	return "", preparebaseline.ErrRemoteProjectNotFound

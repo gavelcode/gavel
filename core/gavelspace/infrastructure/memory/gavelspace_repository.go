@@ -27,20 +27,45 @@ func NewGavelspaceRepository() *GavelspaceRepository {
 func (r *GavelspaceRepository) Save(_ context.Context, gspace aggregates.Gavelspace) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	tenantKey := gspace.TenantID().String()
+	name := gspace.ID().String()
+	current, exists := r.byTenant[tenantKey][name]
+	if gspace.Version() == 0 && exists {
+		return fmt.Errorf("%w: %s", aggregates.ErrNameTaken, name)
+	}
+	if gspace.Version() > 0 && (!exists || current.Version() != gspace.Version()) {
+		return fmt.Errorf("%w: %s at version %d", aggregates.ErrConcurrentUpdate, name, gspace.Version())
+	}
+	stored, err := aggregates.ReconstituteGavelspace(gspace.ID(), gspace.TenantID(), gspace.Projects(), gspace.Version()+1)
+	if err != nil {
+		return fmt.Errorf("advance gavelspace version: %w", err)
+	}
 	if r.byTenant[tenantKey] == nil {
 		r.byTenant[tenantKey] = make(map[string]aggregates.Gavelspace)
 	}
-	r.byTenant[tenantKey][gspace.ID().String()] = gspace
+	r.byTenant[tenantKey][name] = stored
 	return nil
 }
 
 func (r *GavelspaceRepository) FindByName(_ context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+
 	gspace, ok := r.byTenant[tenantID.String()][name.String()]
 	if !ok {
 		return aggregates.Gavelspace{}, fmt.Errorf("%w: %s", aggregates.ErrGavelspaceNotFound, name.String())
 	}
 	return gspace, nil
+}
+
+func (r *GavelspaceRepository) Delete(_ context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, ok := r.byTenant[tenantID.String()][name.String()]; !ok {
+		return fmt.Errorf("%w: %s", aggregates.ErrGavelspaceNotFound, name.String())
+	}
+	delete(r.byTenant[tenantID.String()], name.String())
+	return nil
 }

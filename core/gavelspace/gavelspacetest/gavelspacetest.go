@@ -2,6 +2,7 @@ package gavelspacetest
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -26,3 +27,5 @@ func Projects(tb testing.TB, projects ...declaredproject.Project) declaredprojec
 	}
 	return declared
 }
+
+var Moment = time.Date(2026, 5, 21, 12, 0, 0, 0, time.UTC)

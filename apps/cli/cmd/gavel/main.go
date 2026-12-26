@@ -162,6 +162,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		GetBaselineHandler:  getbaseline.NewHandler(judgingPolicies, baselinefinder.New(baselineRepo)),
 		SourceContext:       sourceContext,
 		Verifier:            inst,
+		Architecture:        archconfig.NewPolicyLoader(),
 		ConfigInstaller:     inst,
 		ToolCatalog:         inst,
 		AnalyzeHandler:      analyzeHandler,

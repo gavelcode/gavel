@@ -36,6 +36,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var epoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
@@ -222,7 +223,7 @@ func TestACaseFileOfAnotherTenantOnTheSameProjectAndCommitIsNotTheVerdict(t *tes
 	assert.Nil(t, world.detail(t, pleading).GateResult)
 }
 
-func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsEmpty(t *testing.T) {
+func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsNotFound(t *testing.T) {
 	world := setup(t)
 	alpha, beta, gamma := world.project(t, "alpha"), world.project(t, "beta"), world.project(t, "gamma")
 	world.pleading(t, alpha, 1, "sha-a")
@@ -240,11 +241,15 @@ func TestTheGavelspaceFilterKeepsOnlyItsProjectsAndAnUnknownOneIsEmpty(t *testin
 	}
 	assert.ElementsMatch(t, []string{alpha.ID().String(), gamma.ID().String()}, projects)
 
-	for _, name := range []string{"empty", "unknown"} {
-		result = world.listAll(t, "", name)
-		assert.Zero(t, result.Total, name)
-		assert.Empty(t, result.Items, name)
-	}
+	result = world.listAll(t, "", "empty")
+	assert.Zero(t, result.Total)
+	assert.Empty(t, result.Items)
+
+	query, err := pleadinglist.NewQuery(testTenant.String(), "", "", "unknown", 50, 0)
+	require.NoError(t, err)
+	_, err = world.list.Execute(context.Background(), query)
+	require.Error(t, err)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }
 
 func (world wiring) judgedWith(t *testing.T, project projectagg.Project, sha string, gate qualitygate.Gate, circumstance circumstances.Circumstances, evidences ...casefileagg.Evidence) {

@@ -91,6 +91,12 @@ paths:
                 $ref: '#/components/schemas/PleadingList'
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "404":
+          description: The gavelspace does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /pleadings/{id}:
     parameters:

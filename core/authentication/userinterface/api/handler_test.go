@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,7 +22,10 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
@@ -55,11 +59,17 @@ type testFixture struct {
 
 func newTestFixture(t *testing.T) testFixture {
 	t.Helper()
+	return newTestFixtureOver(t, func(sessions repositories.SessionRepository) repositories.SessionRepository { return sessions })
+}
+
+func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionRepository) repositories.SessionRepository) testFixture {
+	t.Helper()
 
 	tenantRepo := memorg.NewTenantRepository()
 	userRepo := memorg.NewUserRepository()
 	credentials := memauth.NewPasswordCredentialRepository()
-	sessionRepo := memauth.NewSessionRepository()
+	memorySessions := memauth.NewSessionRepository()
+	sessionRepo := sessionsOf(memorySessions)
 	tokenRepo := memauth.NewAPITokenRepository()
 	hasher := memauth.NewFakeHasher()
 	secretGen := memauth.NewFakeSecretGenerator()
@@ -610,4 +620,47 @@ func TestListMyTokens_AfterCreateReturnsToken(t *testing.T) {
 	require.Len(t, jsonResp.Items, 1)
 	assert.Equal(t, "listed-token", jsonResp.Items[0].Name)
 	assert.NotEmpty(t, jsonResp.Items[0].Prefix)
+}
+
+type failingSessions struct {
+	repositories.SessionRepository
+	err error
+}
+
+func (f failingSessions) ByTokenHash(context.Context, sessionvo.TokenHash) (session.Session, error) {
+	return session.Session{}, f.err
+}
+
+func deleteCurrentSessionWith(t *testing.T, fix testFixture, cookie string) (gen.DeleteCurrentSessionResponseObject, error) {
+	t.Helper()
+	var resp gen.DeleteCurrentSessionResponseObject
+	var err error
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/sessions/current", nil)
+	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
+	auth.ExposeRawRequest(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		resp, err = fix.handler.DeleteCurrentSession(r.Context(), gen.DeleteCurrentSessionRequestObject{})
+	})).ServeHTTP(httptest.NewRecorder(), req)
+	return resp, err
+}
+
+const unknownSessionCookie = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+func TestDeleteCurrentSessionAnswers204ForASessionThatNoLongerExists(t *testing.T) {
+	fix := newTestFixture(t)
+
+	resp, err := deleteCurrentSessionWith(t, fix, unknownSessionCookie)
+
+	require.NoError(t, err)
+	assert.NotNil(t, resp)
+}
+
+func TestDeleteCurrentSessionReturnsTheErrorOfTheStore(t *testing.T) {
+	storeDown := errors.New("connection refused")
+	fix := newTestFixtureOver(t, func(sessions repositories.SessionRepository) repositories.SessionRepository {
+		return failingSessions{SessionRepository: sessions, err: storeDown}
+	})
+
+	_, err := deleteCurrentSessionWith(t, fix, unknownSessionCookie)
+
+	require.ErrorIs(t, err, storeDown)
 }

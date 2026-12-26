@@ -76,7 +76,7 @@ func (s *Session) IsExpired(referenceTime time.Time) bool {
 
 func (s *Session) Revoke(occurredAt time.Time) error {
 	if s.isRevoked {
-		return fmt.Errorf("%w: session is already revoked", sessionvo.ErrInvalid)
+		return sessionvo.ErrAlreadyRevoked
 	}
 	if occurredAt.IsZero() {
 		return fmt.Errorf("%w: occurredAt must not be zero", sessionvo.ErrInvalid)

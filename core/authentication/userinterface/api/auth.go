@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
@@ -12,6 +13,8 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -83,7 +86,10 @@ func (h *Handler) DeleteCurrentSession(ctx context.Context, _ gen.DeleteCurrentS
 	if token != "" {
 		cmd, err := logout.NewCommand(token, h.deps.Now())
 		if err == nil {
-			_, _ = h.deps.Logout.Execute(ctx, cmd)
+			_, err = h.deps.Logout.Execute(ctx, cmd)
+		}
+		if err != nil && !errors.Is(err, session.ErrNotFound) && !errors.Is(err, sessionvo.ErrAlreadyRevoked) {
+			return nil, fmt.Errorf("end the session: %w", err)
 		}
 	}
 	return sessionDeleted{cookie: h.deps.Cookie}, nil

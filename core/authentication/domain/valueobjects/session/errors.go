@@ -1,7 +1,12 @@
 package session
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import (
+	"fmt"
+
+	"github.com/usegavel/gavel/core/shared/domain/failure"
+)
 
 var (
-	ErrInvalid = failure.New("invalid session", failure.Validation)
+	ErrInvalid        = failure.New("invalid session", failure.Validation)
+	ErrAlreadyRevoked = fmt.Errorf("%w: session is already revoked", ErrInvalid)
 )

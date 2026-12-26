@@ -2,10 +2,17 @@
 
 ### Breaking
 
+- **Gavel no longer runs `npx vitest`.** TypeScript is measured through
+  Bazel, like every other language: a TypeScript project needs a Bazel test
+  (`vitest_test`), otherwise its files count as 0 %, or as not measured when
+  nothing else of the project is. Node and the installed dependencies are no
+  longer needed wherever `gavel judge` runs. The reports of a test that runs
+  inside its package are now named from the workspace, so the new code of
+  those projects counts with its tests.
 - **A package that no test touches counts as 0 % coverage.** The coverage run
   asks Bazel for `--combined_report=lcov` and adds the files it lists to the
   measure, so a package without tests lowers the percentage. The coverage by
-  file of the Vitest projects shows as new once, because its paths are now
+  file of the TypeScript projects shows as new once, because its paths are now
   those of the workspace.
 - **A file of the project that no test runs counts as 0 % coverage.** Gavel
   now tells Bazel to instrument what the project analyses (its `pattern` minus
@@ -98,8 +105,6 @@
 - **Fixed: `gavel report` reports every project of the commit.** A verdict
   that cannot be read fails the check and the summary names it; `--project`
   limits the check to that project.
-- **Fixed: TypeScript in a project with other languages.** When Bazel measured
-  no TypeScript or JavaScript file, vitest runs too and its coverage is merged.
 - **Fixed: a run with a server no longer reads `.gavel/baseline/`.** It took
   the baseline of the server but kept the local violations or findings when
   the server did not know them, so a local run could accept what the server
@@ -120,11 +125,6 @@
   instance one that two layers of `.gavel/architecture.yml` claim equally. It
   used to pass with `architecture: PASS`. The ruling of a failed tool names
   the first three failures and counts the rest.
-- **Fixed: failing vitest tests no longer pass the `tests` check.** For a
-  TypeScript project with no Bazel coverage, Gavel runs `npx vitest`. A
-  failed test, a crash or a missing `npx` now fails `tests`, and the last
-  lines of what vitest wrote are logged. Before, the check passed. vitest is
-  run only for a project that declares it.
 - **Fixed: `gavel lint --target-file` fails when no project analyses the file**
   instead of exiting 0 with nothing analysed. Files of the root package are
   matched by `//...`.

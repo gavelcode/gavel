@@ -23,7 +23,7 @@ all of it is **SARIF files on disk**; it never imports gavel-tools' Go.
 | Go | golangci-lint, dddcheck | archtest | LCOV |
 | Java | PMD, CPD, SpotBugs, Error Prone | archtest | LCOV |
 | Python | Ruff, Bandit, pycompile | archtest | LCOV |
-| TypeScript | ESLint | archtest | vitest JSON + LCOV fallback |
+| TypeScript | ESLint | archtest | LCOV |
 | Rust | Clippy | archtest | LCOV |
 
 A project selects which of these it runs per language in its `gavel.yaml`
@@ -74,16 +74,14 @@ that ran. The files come from the list Bazel writes next to the report it names
 in its output (`_baseline_report.dat`): every instrumented file of the targets it
 built, including the ones no test depends on, which count as 0 %. A Bazel that
 does not say where it wrote that report is used anyway, with a warning in the
-log, and then only the files a test touched are in the coverage. A project that declares TypeScript also runs vitest
-whenever Bazel measured no line of a TypeScript or JavaScript file: the coverage
-is both reports together and the tests are the worst of both. A project whose
-Bazel report already measures such a file does not run vitest.
+log, and then only the files a test touched are in the coverage.
 
-> [!NOTE]
-> The vitest path runs `npx vitest` for a project that declares `vitest`, so
-> wherever `gavel judge` runs, CI included, it needs Node on `PATH` and the
-> project's dev dependencies installed. Without them `tests` fails as incomplete
-> and `coverage` as not measured.
+TypeScript is measured the same way: it needs a `vitest_test` target, which Bazel
+runs and measures. Gavel never runs `npx vitest` itself. For the target and the
+Vitest configuration that writes its report where Bazel asks, see
+`examples/rust-fullstack-repo/frontend`. With `coverage.include` in that
+configuration, Vitest reports the files no test loads with their exact lines;
+without it Gavel estimates their lines.
 
 ## Language notes
 

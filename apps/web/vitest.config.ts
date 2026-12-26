@@ -2,6 +2,8 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
+const bazelReport = process.env.COVERAGE_OUTPUT_FILE;
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -11,6 +13,12 @@ export default defineConfig({
     include: ["src/**/*.test.tsx", "src/**/*.test.ts"],
     coverage: {
       provider: "v8",
+      ...(bazelReport && {
+        enabled: true,
+        clean: false,
+        reporter: [["lcovonly", { file: path.basename(bazelReport) }]],
+        reportsDirectory: path.dirname(bazelReport),
+      }),
       include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
@@ -21,8 +29,9 @@ export default defineConfig({
     },
   },
   resolve: {
+    preserveSymlinks: true,
     alias: {
-      "@": path.resolve(__dirname, "src"),
+      "@": path.resolve(process.cwd(), "src"),
     },
   },
 });

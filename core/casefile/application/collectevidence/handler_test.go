@@ -41,7 +41,7 @@ type fakeCoverageCollector struct {
 	options collectevidence.CoverageOptions
 }
 
-func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	f.calls++
 	f.options = options
 	return collectevidence.CoverageResult{Data: f.data, Warning: f.warning, Tests: f.tests}, f.err

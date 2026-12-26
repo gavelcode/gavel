@@ -1502,7 +1502,7 @@ func TestRun_QuickRunDoesNotEvaluateTheCoverageRule(t *testing.T) {
 
 type testsFailedCoverage struct{}
 
-func (testsFailedCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+func (testsFailedCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	return collectevidence.CoverageResult{Warning: collectevidence.CoverageWarningTestsFailed, Tests: collectevidence.TestsFailed}, nil
 }
 
@@ -1510,7 +1510,7 @@ type testsResultCoverage struct {
 	result collectevidence.CoverageResult
 }
 
-func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+func (c testsResultCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	return c.result, nil
 }
 
@@ -2129,7 +2129,7 @@ type capturingCoverage struct {
 	options collectevidence.CoverageOptions
 }
 
-func (c *capturingCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
+func (c *capturingCoverage) CollectCoverage(_ context.Context, _ string, _ []string, _ []string, options collectevidence.CoverageOptions) (collectevidence.CoverageResult, error) {
 	c.options = options
 	return collectevidence.CoverageResult{}, nil
 }

@@ -22,7 +22,6 @@ go_library(
         "//core/casefile/infrastructure/baselinefile",
         "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/infrastructure/bazel/collector",
-        "//core/casefile/infrastructure/bazel/collector/composite",
         "//core/casefile/infrastructure/gavelserver",
         "//core/casefile/infrastructure/gavelspaceworkspace",
         "//core/casefile/infrastructure/github",

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -248,6 +249,95 @@ func TestAProjectThatDeclaresItsOwnInstrumentationFilterKeepsIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(log), "--instrumentation_filter=^//app/only[/:]")
 	assert.NotContains(t, string(log), "--instrumentation_filter=^//app[/:]")
+}
+
+const webGavelYAML = `name: small
+projects:
+  - name: web
+    pattern: //web/...
+    tooling:
+      typescript: [eslint]
+    quality_gate:
+      coverage:
+        min: 50
+`
+
+const fullstackGavelYAML = `name: small
+projects:
+  - name: shop
+    pattern: //...
+    tooling:
+      rust: [clippy]
+      typescript: [eslint]
+    quality_gate:
+      coverage:
+        min: 90
+`
+
+func withFakeNodeTools(t *testing.T) string {
+	t.Helper()
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "node-tools.log")
+	for _, name := range []string{"npx", "npm", "pnpm", "yarn", "node", "vitest"} {
+		writeFile(t, filepath.Join(binDir, name), "#!/bin/sh\necho \""+name+" $*\" >> \""+logPath+"\"\nexit 0\n")
+		require.NoError(t, os.Chmod(filepath.Join(binDir, name), 0o755))
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return logPath
+}
+
+func TestATypeScriptProjectThatDeclaresVitestIsMeasuredOnlyThroughBazel(t *testing.T) {
+	workspace := workspaceWith(t, webGavelYAML)
+	writeFile(t, filepath.Join(workspace, "web", "package.json"), `{"devDependencies":{"vitest":"^3.0.0"}}`)
+	writeFile(t, filepath.Join(workspace, "web", "node_modules", ".bin", "vitest"), "#!/bin/sh\n")
+	writeFile(t, filepath.Join(workspace, "web", "src", "app.ts"), "export const add = (a: number, b: number) => {\n  return a + b;\n};\n")
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:web/src/app.ts\nend_of_record\n")
+	nodeLog := withFakeNodeTools(t)
+
+	gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	launched, err := os.ReadFile(nodeLog)
+	if !os.IsNotExist(err) {
+		require.NoError(t, err)
+	}
+	assert.Empty(t, string(launched), "gavel must launch bazel and git, not the tools of a language")
+}
+
+func TestATypeScriptFileThatNoTestRunsCountsAsNotCoveredNextToAMeasuredRustCrate(t *testing.T) {
+	workspace := workspaceWith(t, fullstackGavelYAML)
+	var rust, rustReport strings.Builder
+	for line := 1; line <= 18; line++ {
+		rust.WriteString("pub fn f" + strconv.Itoa(line) + "() -> u32 { " + strconv.Itoa(line) + " }\n")
+		hits := 1
+		if line == 18 {
+			hits = 0
+		}
+		rustReport.WriteString("DA:" + strconv.Itoa(line) + "," + strconv.Itoa(hits) + "\n")
+	}
+	writeFile(t, filepath.Join(workspace, "backend", "src", "lib.rs"), rust.String())
+	writeFile(t, filepath.Join(workspace, "frontend", "src", "checkout.ts"), "export const total = (a: number, b: number) => {\n  return a + b;\n};\n")
+	commitWorkspace(t, workspace)
+	withFakeBazel(t, workspace, "TN:\nSF:backend/src/lib.rs\n"+rustReport.String()+"end_of_record\nSF:frontend/src/checkout.ts\nend_of_record\n")
+
+	got := gavel(t, "judge", "--absolute", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
+	assert.Contains(t, got.stdout, "not run by any test: frontend/src/checkout.ts")
+}
+
+func TestNewTypeScriptThatNoTestRunsFailsTheNewCodeCoverageOfAProjectThatDeclaresItEvenIfOnlyRustWasMeasured(t *testing.T) {
+	workspace := workspaceWith(t, strings.Replace(fullstackGavelYAML, "        min: 90\n", "        min: 1\n      new_code_coverage:\n        min: 80\n", 1))
+	writeFile(t, filepath.Join(workspace, "backend", "src", "lib.rs"), "pub fn one() -> u32 {\n    1\n}\n")
+	commitWorkspace(t, workspace)
+	writeFile(t, filepath.Join(workspace, "frontend", "src", "pay.ts"), "export const pay = (total: number) => {\n  return total * 2;\n};\n")
+	withFakeBazel(t, workspace, "TN:\nSF:backend/src/lib.rs\nDA:1,1\nDA:2,1\nend_of_record\n")
+
+	got := gavel(t, "judge", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
+	assert.Contains(t, got.stdout, "new code coverage")
+	assert.Contains(t, got.stdout, "frontend/src/pay.ts")
 }
 
 type fixedKeys struct{}

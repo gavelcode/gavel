@@ -381,3 +381,37 @@ func TestAFileThatCannotBeReadCountsWhenItsPathIsSource(t *testing.T) {
 	assert.True(t, sourcecode.NewReader().CountsAsSource(t.TempDir(), "gone.go"))
 	assert.False(t, sourcecode.NewReader().CountsAsSource(t.TempDir(), "gone_test.go"))
 }
+
+func allExecutableLinesOf(t *testing.T, name, source string) []int {
+	t.Helper()
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, name)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(strings.TrimPrefix(source, "\n")), 0o644))
+	return sourcecode.NewReader().ExecutableLinesOf(workspace, name)
+}
+
+func TestExecutableLinesOfATypeScriptFileThatOnlyDeclaresTypesHasNone(t *testing.T) {
+	cases := map[string]struct {
+		file   string
+		source string
+	}{
+		"interface":   {"a/reason.ts", "export interface Reason {\n  code: string\n  detail?: string\n}\n"},
+		"type object": {"a/shape.ts", "export type Shape = {\n  width: number\n  height: number\n}\n"},
+		"type alias":  {"a/id.ts", "export type Id = string\nexport type Pair = [Id, Id]\n"},
+		"type union":  {"a/kind.ts", "export type Kind = \"a\" | \"b\"\n"},
+		"reexports":   {"a/index.ts", "export * from \"./reason\"\nexport { apply } from \"./apply\"\nexport type { Reason } from \"./reason\"\n"},
+		"declaration": {"a/globals.d.ts", "declare const version: string\nexport function f(): number\n"},
+	}
+	for name, scenario := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Empty(t, allExecutableLinesOf(t, scenario.file, scenario.source))
+		})
+	}
+}
+
+func TestExecutableLinesOfATypeScriptFileWithCodeHasItsLines(t *testing.T) {
+	got := allExecutableLinesOf(t, "a/apply.ts", "import { Policy } from \"./policy\"\nexport interface Reason {\n  code: string\n}\nexport function apply(amount: number): number {\n  return amount\n}\n")
+
+	assert.Equal(t, []int{5, 6}, got)
+}

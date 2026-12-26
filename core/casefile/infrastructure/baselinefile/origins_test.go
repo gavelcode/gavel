@@ -103,3 +103,72 @@ func TestALineWithAnotherNumberOfFieldsIsAnUnreadableFile(t *testing.T) {
 		})
 	}
 }
+
+func roundTrip(t *testing.T, toWrite standing.Standing) baseline.Baseline {
+	t.Helper()
+	env := newFixture(t)
+	require.NoError(t, env.seed(t, env.repository(), "main", toWrite))
+	found, err := env.find(t, env.repository(), "main")
+	require.NoError(t, err)
+	return found
+}
+
+func TestAFieldThatHoldsTheSeparatorsComesBackAsTheSameEntry(t *testing.T) {
+	places := map[string]string{
+		"a tab":                         "dir\twith/tab.go",
+		"a line break and a look-alike": "dir\nfp-looks-like-one\tclippy\tx.rs",
+		"a carriage return":             "dir\rname.go",
+		"a leading quote":               `"quoted/name.go`,
+		"a trailing space":              "dir/name.go ",
+		"a leading space":               " dir/name.go",
+	}
+	for name, place := range places {
+		t.Run(name, func(t *testing.T) {
+			origins := map[string]standing.Origin{"fp1": originOf(t, "eslint", place)}
+			toWrite := withOrigins([]string{"fp1", "fp2"}, origins, []string{"rule:a"}, map[string]standing.Origin{"rule:a": originOf(t, "archtest", place)})
+
+			found := roundTrip(t, toWrite)
+
+			assert.ElementsMatch(t, []string{"fp1", "fp2"}, found.Standing().Fingerprints())
+			assert.Equal(t, []string{"rule:a"}, found.Standing().ViolationIDs())
+			assert.Equal(t, origins, found.Standing().Findings().Origins())
+			assert.Equal(t, toWrite.Violations().Origins(), found.Standing().Violations().Origins())
+		})
+	}
+}
+
+func TestAViolationIDThatHoldsALineBreakIsOneEntry(t *testing.T) {
+	ids := []string{"rule:a\nrule:injected", "\"rule:quoted", "=======", "rule:b"}
+
+	found := roundTrip(t, withOrigins([]string{"fp1"}, nil, ids, nil))
+
+	assert.ElementsMatch(t, ids, found.Standing().ViolationIDs())
+}
+
+func TestAFingerprintThatHoldsALineBreakIsOneEntry(t *testing.T) {
+	fingerprints := []string{"fp1\nfp-injected", "fp2"}
+
+	found := roundTrip(t, withOrigins(fingerprints, nil, nil, nil))
+
+	assert.ElementsMatch(t, fingerprints, found.Standing().Fingerprints())
+}
+
+func TestNamesWithSpacesAndAccentsStayUnquotedOnDisk(t *testing.T) {
+	env := newFixture(t)
+	place := "módulo con espacios/ñandú.go"
+
+	require.NoError(t, env.seed(t, env.repository(), "main", withOrigins([]string{"fp1"}, map[string]standing.Origin{"fp1": originOf(t, "eslint", place)}, []string{"regla uno"}, nil)))
+
+	assert.Equal(t, "fp1\teslint\t"+place+"\n", env.read(t, "findings"))
+	assert.Equal(t, "regla uno\n", env.read(t, "architecture"))
+}
+
+func TestAQuotedFieldThatCannotBeUnquotedIsAnUnreadableFile(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "fp1\teslint\t\"broken\n")
+
+	_, err := env.find(t, env.repository(), "main")
+
+	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
+	assert.Contains(t, err.Error(), ".gavel/baseline/backend/findings")
+}

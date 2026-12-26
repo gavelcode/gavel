@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
@@ -210,12 +212,12 @@ func entriesOf(ids []string, origins map[string]standing.Origin) []string {
 	for _, id := range ordered {
 		origin, known := origins[id]
 		if !known || origin.IsUnknown() {
-			lines = append(lines, id)
+			lines = append(lines, quoteField(id))
 			continue
 		}
 		source, _ := origin.Source()
 		place, _ := origin.Place()
-		lines = append(lines, strings.Join([]string{id, source.String(), place}, fieldSeparator))
+		lines = append(lines, strings.Join([]string{quoteField(id), quoteField(source.String()), quoteField(place)}, fieldSeparator))
 	}
 	return lines
 }
@@ -230,22 +232,62 @@ func readEntries(dir, projectName, name string) ([]string, map[string]standing.O
 	for number, line := range lines {
 		fields := strings.Split(line, fieldSeparator)
 		switch len(fields) {
-		case 1:
-			ids = append(ids, fields[0])
-		case 3:
-			origin, err := originRead(fields[1], fields[2])
+		case 1, 3:
+			unquoted := make([]string, len(fields))
+			for index, field := range fields {
+				text, err := unquoteField(field)
+				if err != nil {
+					return nil, nil, false, unreadable(projectName, name, fmt.Errorf("line %d: %w", number+1, err))
+				}
+				unquoted[index] = text
+			}
+			ids = append(ids, unquoted[0])
+			if len(unquoted) == 1 {
+				continue
+			}
+			origin, err := originRead(unquoted[1], unquoted[2])
 			if err != nil {
 				return nil, nil, false, unreadable(projectName, name, fmt.Errorf("line %d: %w", number+1, err))
 			}
-			ids = append(ids, fields[0])
 			if !origin.IsUnknown() {
-				origins[fields[0]] = origin
+				origins[unquoted[0]] = origin
 			}
 		default:
 			return nil, nil, false, unreadable(projectName, name, fmt.Errorf("line %d has %d fields, expected 1 or 3", number+1, len(fields)))
 		}
 	}
 	return ids, origins, true, nil
+}
+
+func needsQuotes(field string) bool {
+	if field == "" {
+		return false
+	}
+	if strings.HasPrefix(field, `"`) || isConflictMarker(field) {
+		return true
+	}
+	if strings.TrimSpace(field) != field {
+		return true
+	}
+	return strings.IndexFunc(field, unicode.IsControl) >= 0
+}
+
+func quoteField(field string) string {
+	if needsQuotes(field) {
+		return strconv.Quote(field)
+	}
+	return field
+}
+
+func unquoteField(field string) (string, error) {
+	if !strings.HasPrefix(field, `"`) {
+		return field, nil
+	}
+	text, err := strconv.Unquote(field)
+	if err != nil {
+		return "", fmt.Errorf("quoted field %s: %w", field, err)
+	}
+	return text, nil
 }
 
 func originRead(source, place string) (standing.Origin, error) {

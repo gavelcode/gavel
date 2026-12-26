@@ -145,12 +145,11 @@ Which baseline a run updates depends on where baselines live:
   them.
 - **The server** keeps one baseline per branch, so a PR branch updates its own.
 
-A branch with no baseline of its own compares with the first baseline found on
-the default branch and then on the branches the project followed before it,
-the most recent first. So when the project changes its default branch, what
-was accepted stays accepted: the first run of the new one starts from that
-reference by the rules above, and changing back to a branch that has its own
-baseline uses its own.
+When the project changes its default branch and the new one has no baseline
+yet, the reference is the baseline of the branches the project followed before,
+the most recent first. So what was accepted stays accepted: the first run of
+the new default branch starts from that reference by the rules above, and
+changing back to a branch that has its own baseline uses its own.
 
 ## Sharing the baseline
 

@@ -49,10 +49,8 @@ import (
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/application/changerole"
-	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
-	"github.com/usegavel/gavel/core/organization/application/reactivateuser"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -247,11 +245,9 @@ func newTestFixture(t *testing.T) *testFixture {
 			Now:              clock,
 		}),
 		OrganizationHandler: organizationv1.New(organizationv1.Deps{
-			ListMembers: listmembers.NewHandler(newLimitedMemberFinder(memorg.NewMemberFinder(users), limits)),
-			ChangeRole:  changerole.NewHandler(users),
-			Deactivate:  deactivateuser.NewHandler(users),
-			Reactivate:  reactivateuser.NewHandler(users),
-			Now:         clock,
+			ListMembers:  listmembers.NewHandler(newLimitedMemberFinder(memorg.NewMemberFinder(users), limits)),
+			ChangeMember: changemember.NewHandler(users),
+			Now:          clock,
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{

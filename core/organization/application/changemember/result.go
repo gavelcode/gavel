@@ -1,4 +1,4 @@
-package deactivateuser
+package changemember
 
 import (
 	"time"

@@ -1,4 +1,4 @@
-package deactivateuser
+package changemember
 
 import (
 	"context"
@@ -16,7 +16,7 @@ type Handler struct {
 
 func NewHandler(users repositories.UserRepository) *Handler {
 	if users == nil {
-		panic("organization/deactivateuser: users repository must not be nil")
+		panic("organization/changemember: users repository must not be nil")
 	}
 	return &Handler{users: users}
 }
@@ -24,11 +24,9 @@ func NewHandler(users repositories.UserRepository) *Handler {
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var result Result
 	err := h.users.ChangeMember(ctx, cmd.TenantID(), cmd.UserID(), func(member *user.User, others uservo.OtherAdministrators) error {
-		if err := member.Deactivate(others, cmd.OccurredAt()); err != nil {
-			return fmt.Errorf("deactivate user: %w", err)
+		if err := apply(member, others, cmd); err != nil {
+			return err
 		}
-		events := member.Events()
-		member.ClearEvents()
 		result = Result{
 			UserID:      member.ID().String(),
 			Email:       member.Email().String(),
@@ -36,12 +34,32 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			Role:        member.Role().String(),
 			IsActive:    member.IsActive(),
 			CreatedAt:   member.CreatedAt(),
-			Events:      event.EventsFromDomain(events),
+			Events:      event.EventsFromDomain(member.Events()),
 		}
 		return nil
 	})
 	if err != nil {
-		return Result{}, fmt.Errorf("deactivate the user: %w", err)
+		return Result{}, fmt.Errorf("change the member: %w", err)
 	}
 	return result, nil
+}
+
+func apply(member *user.User, others uservo.OtherAdministrators, cmd Command) error {
+	active, stateAsked := cmd.Active()
+	if stateAsked && active && !member.IsActive() {
+		if err := member.Reactivate(cmd.OccurredAt()); err != nil {
+			return fmt.Errorf("activate: %w", err)
+		}
+	}
+	if role, asked := cmd.Role(); asked {
+		if err := member.ChangeRole(role, others, cmd.OccurredAt()); err != nil {
+			return fmt.Errorf("change role: %w", err)
+		}
+	}
+	if stateAsked && !active && member.IsActive() {
+		if err := member.Deactivate(others, cmd.OccurredAt()); err != nil {
+			return fmt.Errorf("deactivate: %w", err)
+		}
+	}
+	return nil
 }

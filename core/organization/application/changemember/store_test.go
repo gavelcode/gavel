@@ -1,4 +1,4 @@
-package changerole_test
+package changemember_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/organization/application/changerole"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/repositories"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -28,17 +28,11 @@ func (downUsers) ChangeMember(context.Context, tenant.TenantID, uservo.UserID, f
 }
 
 func TestExecuteSaysWhatItWasDoingWhenTheStoreIsDown(t *testing.T) {
-	tenantID := uuid.NewString()
-	memberID := uuid.NewString()
-	cmd, err := changerole.NewCommand(tenantID, memberID, "viewer", time.Now())
+	cmd, err := changemember.NewCommand(uuid.NewString(), uuid.NewString(), text("viewer"), nil, time.Now())
 	require.NoError(t, err)
 
-	_, err = changerole.NewHandler(downUsers{}).Execute(context.Background(), cmd)
+	_, err = changemember.NewHandler(downUsers{}).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, errStoreDown)
-	assert.Contains(t, err.Error(), "change the role")
-}
-
-func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
-	assert.Panics(t, func() { changerole.NewHandler(nil) })
+	assert.Contains(t, err.Error(), "change the member")
 }

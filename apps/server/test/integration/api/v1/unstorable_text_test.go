@@ -53,11 +53,10 @@ import (
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
-	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
-	"github.com/usegavel/gavel/core/organization/application/reactivateuser"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
@@ -238,8 +237,7 @@ type authenticationOverPostgres struct {
 	db          *database.DB
 	tenantID    string
 	createUser  *authcreateuser.Handler
-	deactivate  *deactivateuser.Handler
-	reactivate  *reactivateuser.Handler
+	change      *changemember.Handler
 	issueTokens *authissuetoken.Handler
 }
 
@@ -275,7 +273,7 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	})}
 	return authenticationOverPostgres{
 		mux: apiv1.NewMux(server, middleware, logger), db: store, tenantID: home.ID().String(), createUser: createUser,
-		deactivate: deactivateuser.NewHandler(users), reactivate: reactivateuser.NewHandler(users),
+		change:      changemember.NewHandler(users),
 		issueTokens: authissuetoken.NewHandler(members, credentials, tokens, secrets),
 	}
 }
@@ -387,9 +385,10 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	require.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", cookie, "").Code)
 	require.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", nil, issued.PlainSecret).Code)
 
-	off, err := deactivateuser.NewCommand(server.tenantID, userID, time.Now().UTC())
+	inactive, active := false, true
+	off, err := changemember.NewCommand(server.tenantID, userID, nil, &inactive, time.Now().UTC())
 	require.NoError(t, err)
-	_, err = server.deactivate.Execute(context.Background(), off)
+	_, err = server.change.Execute(context.Background(), off)
 	require.NoError(t, err)
 
 	assert.Equal(t, http.StatusUnauthorized, server.send(t, http.MethodGet, "/me", "", cookie, "").Code, "the session stops working at once")
@@ -397,9 +396,9 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	assert.Equal(t, http.StatusUnauthorized, server.signIn(t, "person@example.com", "person-password-1").Code)
 
 	time.Sleep(20 * time.Millisecond)
-	on, err := reactivateuser.NewCommand(server.tenantID, userID, time.Now().UTC())
+	on, err := changemember.NewCommand(server.tenantID, userID, nil, &active, time.Now().UTC())
 	require.NoError(t, err)
-	_, err = server.reactivate.Execute(context.Background(), on)
+	_, err = server.change.Execute(context.Background(), on)
 	require.NoError(t, err)
 
 	assert.Equal(t, http.StatusUnauthorized, server.send(t, http.MethodGet, "/me", "", cookie, "").Code, "the session they had does not come back")

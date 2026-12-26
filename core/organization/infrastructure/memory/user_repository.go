@@ -116,5 +116,8 @@ func (r *UserRepository) ChangeMember(
 	if err := change(&member, others); err != nil {
 		return fmt.Errorf("change member %s: %w", userID.String(), err)
 	}
+	if len(member.Events()) == 0 {
+		return nil
+	}
 	return r.save(member)
 }

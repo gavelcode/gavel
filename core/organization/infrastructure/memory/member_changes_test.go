@@ -68,6 +68,21 @@ func TestChangeMemberSavesWhatTheFunctionChanged(t *testing.T) {
 	assert.Equal(t, 2, got.Version())
 }
 
+func TestChangeMemberDoesNotAdvanceTheVersionWhenNothingChanged(t *testing.T) {
+	repo := memorg.NewUserRepository()
+	tenantID := tenantvo.NewTenantID(uuid.New())
+	member := savedMember(t, repo, tenantID, "a@example.com", uservo.RoleViewer)
+
+	err := repo.ChangeMember(context.Background(), tenantID, member.ID(), func(found *useragg.User, others uservo.OtherAdministrators) error {
+		return found.ChangeRole(uservo.RoleViewer, others, testTime.Add(time.Hour))
+	})
+
+	require.NoError(t, err)
+	got, err := repo.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Version())
+}
+
 func TestChangeMemberSavesNothingWhenTheFunctionFails(t *testing.T) {
 	repo := memorg.NewUserRepository()
 	tenantID := tenantvo.NewTenantID(uuid.New())

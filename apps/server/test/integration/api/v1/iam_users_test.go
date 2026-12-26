@@ -480,3 +480,50 @@ func (f *testFixture) otherOrganization(t *testing.T) user.User {
 	made := seedUser(ctx, t, f.users, f.credentials, f.hasher, home, "stranger@elsewhere.test", "Stranger", uservo.RoleAdmin, "stranger-password!")
 	return made
 }
+
+func TestAskingForWhatIsAlreadySoIsAnswerOkAndChangesNothing(t *testing.T) {
+	fixture := newTestFixture(t)
+	admin := fixture.asAdmin(t)
+	path := "/admin/users/" + fixture.viewer.ID().String()
+	before, err := fixture.users.ByID(context.Background(), fixture.viewer.ID())
+	require.NoError(t, err)
+	for range 2 {
+		res := fixture.mounted(t, http.MethodPatch, path, map[string]any{"role": "viewer", "is_active": true}, admin)
+
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	}
+	stored, err := fixture.users.ByID(context.Background(), fixture.viewer.ID())
+	require.NoError(t, err)
+	assert.Equal(t, before.Version(), stored.Version())
+	assert.Equal(t, before.ActiveSince(), stored.ActiveSince())
+
+	first := fixture.mounted(t, http.MethodPatch, path, map[string]any{"is_active": false}, admin)
+	second := fixture.mounted(t, http.MethodPatch, path, map[string]any{"is_active": false}, admin)
+
+	assert.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	assert.Equal(t, http.StatusOK, second.Code, second.Body.String())
+}
+
+func TestARoleAndAStateAskedTogetherAreDoneTogetherOrNotAtAll(t *testing.T) {
+	fixture := newTestFixture(t)
+	admin := fixture.asAdmin(t)
+	own := "/admin/users/" + fixture.admin.ID().String()
+
+	refused := fixture.mounted(t, http.MethodPatch, own, map[string]any{"role": "viewer", "is_active": false}, admin)
+
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	assert.Equal(t, lastAdministrator, titleOf(t, refused))
+	stored, err := fixture.users.ByID(context.Background(), fixture.admin.ID())
+	require.NoError(t, err)
+	assert.Equal(t, uservo.RoleAdmin, stored.Role())
+	assert.True(t, stored.IsActive())
+
+	other := fixture.mounted(t, http.MethodPatch, "/admin/users/"+fixture.viewer.ID().String(), map[string]any{"role": "admin"}, admin)
+	require.Equal(t, http.StatusOK, other.Code, other.Body.String())
+	both := fixture.mounted(t, http.MethodPatch, own, map[string]any{"role": "viewer", "is_active": false}, admin)
+	require.Equal(t, http.StatusOK, both.Code, both.Body.String())
+	var body person
+	mustDecode(t, both.Body.Bytes(), &body)
+	assert.Equal(t, "viewer", body.Role)
+	assert.False(t, body.IsActive)
+}

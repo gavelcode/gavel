@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/usegavel/gavel/core/organization/application/changerole"
-	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
-	"github.com/usegavel/gavel/core/organization/application/reactivateuser"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -48,57 +46,20 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if req.Body == nil || (req.Body.Role == nil && req.Body.IsActive == nil) {
 		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("send a role, is_active or both")}, nil
 	}
-	now := h.deps.Now()
-	userID := req.Id.String()
-
-	var role *changerole.Command
+	var role *string
 	if req.Body.Role != nil {
-		command, err := changerole.NewCommand(principal.TenantID, userID, string(*req.Body.Role), now)
-		if err != nil {
-			return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		}
-		role = &command
+		asked := string(*req.Body.Role)
+		role = &asked
 	}
-	var deactivate *deactivateuser.Command
-	var reactivate *reactivateuser.Command
-	if req.Body.IsActive != nil && !*req.Body.IsActive {
-		command, err := deactivateuser.NewCommand(principal.TenantID, userID, now)
-		if err != nil {
-			return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		}
-		deactivate = &command
+	command, err := changemember.NewCommand(principal.TenantID, req.Id.String(), role, req.Body.IsActive, h.deps.Now())
+	if err != nil {
+		return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
-	if req.Body.IsActive != nil && *req.Body.IsActive {
-		command, err := reactivateuser.NewCommand(principal.TenantID, userID, now)
-		if err != nil {
-			return gen.UpdateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		}
-		reactivate = &command
+	changed, err := h.deps.ChangeMember.Execute(ctx, command)
+	if err != nil {
+		return h.refused(err)
 	}
-
-	var summary gen.UserSummary
-	if role != nil {
-		changed, err := h.deps.ChangeRole.Execute(ctx, *role)
-		if err != nil {
-			return h.refused(err)
-		}
-		summary = userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.CreatedAt)
-	}
-	if deactivate != nil {
-		changed, err := h.deps.Deactivate.Execute(ctx, *deactivate)
-		if err != nil {
-			return h.refused(err)
-		}
-		summary = userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.CreatedAt)
-	}
-	if reactivate != nil {
-		changed, err := h.deps.Reactivate.Execute(ctx, *reactivate)
-		if err != nil {
-			return h.refused(err)
-		}
-		summary = userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.CreatedAt)
-	}
-	return gen.UpdateUser200JSONResponse(summary), nil
+	return gen.UpdateUser200JSONResponse(userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.CreatedAt)), nil
 }
 
 func (h *Handler) refused(err error) (gen.UpdateUserResponseObject, error) {

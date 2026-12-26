@@ -63,8 +63,8 @@ paths:
       summary: Change the role of a person, or deactivate or activate them
       description: |
         Needs the permission to manage people. Send `role`, `is_active` or
-        both; with both, the role changes first and a refusal of the second
-        leaves the first done. Deactivating ends
+        both: they are done together or not at all, and asking for what is
+        already so answers `200` and changes nothing. Deactivating ends
         their sessions and tokens at once; activating gives their tokens
         back but not the sessions they had. The last administrator of the
         organization can be neither demoted nor deactivated.

@@ -9,10 +9,8 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/organization/application/changerole"
-	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
-	"github.com/usegavel/gavel/core/organization/application/reactivateuser"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	organizationv1 "github.com/usegavel/gavel/core/organization/userinterface/api"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -33,10 +31,8 @@ func newPeopleUseCases(
 	users := pgorg.NewUserRepo(dbConn)
 	return peopleUseCases{
 		organization: organizationv1.New(organizationv1.Deps{
-			ListMembers: listmembers.NewHandler(pgorg.NewMemberFinder(dbConn)),
-			ChangeRole:  changerole.NewHandler(users),
-			Deactivate:  deactivateuser.NewHandler(users),
-			Reactivate:  reactivateuser.NewHandler(users),
+			ListMembers:  listmembers.NewHandler(pgorg.NewMemberFinder(dbConn)),
+			ChangeMember: changemember.NewHandler(users),
 		}),
 		reset:        resetpassword.NewHandler(organization, credentials, sessions, hasher),
 		listTokens:   listtokens.NewHandler(organization, lister),

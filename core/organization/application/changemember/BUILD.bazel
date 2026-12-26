@@ -1,14 +1,14 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
-    name = "deactivateuser",
+    name = "changemember",
     srcs = [
         "command.go",
         "errors.go",
         "handler.go",
         "result.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/organization/application/deactivateuser",
+    importpath = "github.com/usegavel/gavel/core/organization/application/changemember",
     visibility = ["//visibility:public"],
     deps = [
         "//core/organization/domain/aggregates/user",
@@ -21,21 +21,20 @@ go_library(
 )
 
 go_test(
-    name = "deactivateuser_test",
+    name = "changemember_test",
     srcs = [
         "handler_test.go",
-        "ids_test.go",
         "store_test.go",
     ],
     deps = [
-        ":deactivateuser",
+        ":changemember",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/memory",
         "//core/organization/organizationtest",
-        "//core/shared/domain/failure",
+        "//core/shared/application/apperr",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

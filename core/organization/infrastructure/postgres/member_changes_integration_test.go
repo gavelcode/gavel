@@ -63,6 +63,24 @@ func TestChangeMemberSavesWhatTheFunctionChanged(t *testing.T) {
 	assert.Equal(t, 2, got.Version())
 }
 
+func TestChangeMemberDoesNotAdvanceTheVersionWhenNothingChanged(t *testing.T) {
+	database := setupDB(t)
+	repo := pgorg.NewUserRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	member := seedUser(t, database, tenant.ID(), "a@example.com")
+	before, err := repo.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+
+	err = repo.ChangeMember(context.Background(), tenant.ID(), member.ID(), func(found *useragg.User, others uservo.OtherAdministrators) error {
+		return found.ChangeRole(before.Role(), others, testTime.Add(time.Hour))
+	})
+
+	require.NoError(t, err)
+	got, err := repo.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+	assert.Equal(t, before.Version(), got.Version())
+}
+
 func TestChangeMemberSavesNothingWhenTheFunctionFails(t *testing.T) {
 	database := setupDB(t)
 	repo := pgorg.NewUserRepo(database)

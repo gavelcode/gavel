@@ -172,3 +172,53 @@ func TestAQuotedFieldThatCannotBeUnquotedIsAnUnreadableFile(t *testing.T) {
 	require.ErrorIs(t, err, baseline.ErrBaselineUnreadable)
 	assert.Contains(t, err.Error(), ".gavel/baseline/backend/findings")
 }
+
+func TestAnUnknownPlaceSurvivesWhereverTheLineIs(t *testing.T) {
+	cases := map[string]struct {
+		fingerprints []string
+		ids          []string
+	}{
+		"the only line": {fingerprints: []string{"fp1"}, ids: []string{"rule:a"}},
+		"the last line": {fingerprints: []string{"fp1", "fp2"}, ids: []string{"rule:a", "rule:b"}},
+		"every line":    {fingerprints: []string{"fp1", "fp2", "fp3"}, ids: []string{"rule:a", "rule:b", "rule:c"}},
+	}
+	for name, each := range cases {
+		t.Run(name, func(t *testing.T) {
+			findingOrigins := map[string]standing.Origin{}
+			for _, fingerprint := range each.fingerprints {
+				findingOrigins[fingerprint] = originOf(t, "eslint", "")
+			}
+			violationOrigins := map[string]standing.Origin{}
+			for _, id := range each.ids {
+				violationOrigins[id] = originOf(t, "archtest (python)", "")
+			}
+			toWrite := withOrigins(each.fingerprints, findingOrigins, each.ids, violationOrigins)
+
+			found := roundTrip(t, toWrite)
+
+			assert.ElementsMatch(t, each.fingerprints, found.Standing().Fingerprints())
+			assert.Equal(t, findingOrigins, found.Standing().Findings().Origins())
+			assert.ElementsMatch(t, each.ids, found.Standing().ViolationIDs())
+			assert.Equal(t, violationOrigins, found.Standing().Violations().Origins())
+		})
+	}
+}
+
+func TestAnUnknownSourceOfTheLastLineSurvives(t *testing.T) {
+	origins := map[string]standing.Origin{"fp1": originOf(t, "eslint", "a.ts"), "fp2": originOf(t, "", "b.ts")}
+
+	found := roundTrip(t, withOrigins([]string{"fp1", "fp2"}, origins, nil, nil))
+
+	assert.Equal(t, origins, found.Standing().Findings().Origins())
+}
+
+func TestFilesWithWindowsLineEndsAndBlankLinesAreStillRead(t *testing.T) {
+	env := newFixture(t)
+	env.write(t, "findings", "\n\nfp1\teslint\ta.ts\r\nfp2\teslint\t\r\n\r\n\n")
+
+	found, err := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"fp1", "fp2"}, found.Standing().Fingerprints())
+	assert.Equal(t, map[string]standing.Origin{"fp1": originOf(t, "eslint", "a.ts"), "fp2": originOf(t, "eslint", "")}, found.Standing().Findings().Origins())
+}

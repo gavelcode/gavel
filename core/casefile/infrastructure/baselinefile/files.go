@@ -312,15 +312,16 @@ func readLines(dir, projectName, name string) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, unreadable(projectName, name, err)
 	}
-	content := strings.TrimSpace(string(data))
-	if content == "" {
-		return nil, true, nil
-	}
-	lines := strings.Split(content, "\n")
-	for number, line := range lines {
+	lines := make([]string, 0)
+	for number, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
 		if isConflictMarker(line) {
 			return nil, false, unreadable(projectName, name, fmt.Errorf("line %d is a merge conflict marker", number+1))
 		}
+		lines = append(lines, line)
 	}
 	return lines, true, nil
 }

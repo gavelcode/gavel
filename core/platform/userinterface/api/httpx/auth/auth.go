@@ -96,12 +96,19 @@ func (m *Middleware) Require(permission Permission) func(http.Handler) http.Hand
 				return
 			}
 			if !slices.Contains(principal.Permissions, permission.String()) {
-				httpx.WriteProblem(writer, http.StatusForbidden, "you may not "+permission.Words())
+				httpx.WriteProblem(writer, http.StatusForbidden, refusal(principal, permission))
 				return
 			}
 			next.ServeHTTP(writer, request)
 		})
 	}
+}
+
+func refusal(principal *Principal, permission Permission) string {
+	if reason, known := principal.WhyNot[permission.String()]; known && principal.ViaAPIToken {
+		return "this token may not " + permission.Words() + ": " + reason
+	}
+	return "you may not " + permission.Words()
 }
 
 func (m *Middleware) resolve(request *http.Request) (*Principal, error) {

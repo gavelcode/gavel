@@ -10,4 +10,5 @@ type Principal struct {
 	ViaAPIToken        bool
 	APITokenID         string
 	Permissions        []string
+	WhyNot             map[string]string
 }

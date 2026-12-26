@@ -395,6 +395,30 @@ func TestPermissionTable(t *testing.T) {
 	}
 }
 
+func TestARefusedTokenSaysWhichScopeItNeeds(t *testing.T) {
+	fixture := newTestFixture(t)
+	callers := seedCallers(t, fixture)
+	tests := []struct {
+		caller string
+		method string
+		path   string
+		want   string
+	}{
+		{caller: "administrator token admin", method: http.MethodPost, path: "/casefiles", want: "this token may not submit results: it needs the ingest scope"},
+		{caller: "administrator token read", method: http.MethodPost, path: "/admin/users", want: "this token may not manage people: it needs the admin scope"},
+		{caller: "administrator token ingest", method: http.MethodGet, path: "/projects", want: "this token may not view results: it needs the read or admin scope"},
+		{caller: "viewer session", method: http.MethodPost, path: "/casefiles", want: "you may not submit results"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.caller+" "+tcase.method+" "+tcase.path, func(t *testing.T) {
+			res := fixture.call(tcase.method, tcase.path, callers.credentials[tcase.caller])
+
+			require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+			assert.Contains(t, res.Body.String(), tcase.want)
+		})
+	}
+}
+
 func TestARefusalSaysWhichPermissionIsMissing(t *testing.T) {
 	fixture := newTestFixture(t)
 	callers := seedCallers(t, fixture)
@@ -408,7 +432,6 @@ func TestARefusalSaysWhichPermissionIsMissing(t *testing.T) {
 		{caller: "viewer session", method: http.MethodPost, path: "/casefiles", words: "submit results"},
 		{caller: "maintainer session", method: http.MethodPost, path: "/projects", words: "keep projects in step with their configuration"},
 		{caller: "maintainer session", method: http.MethodPost, path: "/gavelspaces", words: "administer projects and gavelspaces"},
-		{caller: "administrator token ingest", method: http.MethodGet, path: "/projects", words: "view results"},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.caller+" "+tcase.method+" "+tcase.path, func(t *testing.T) {

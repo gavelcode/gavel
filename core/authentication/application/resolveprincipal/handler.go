@@ -87,7 +87,14 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	principal := principalOf(member, verdict)
 	principal.ViaAPIToken = true
 	principal.APITokenID = token.ID().String()
-	principal.Permissions = token.Scopes().Permit(member.Role).Strings()
+	permitted := token.Scopes().Permit(member.Role)
+	principal.Permissions = permitted.Strings()
+	principal.WhyNot = map[string]string{}
+	for _, permission := range uservo.AllPermissions() {
+		if !permitted.Contains(permission) {
+			principal.WhyNot[permission.String()] = token.Scopes().WhyNot(permission)
+		}
+	}
 	return principal, nil
 }
 

@@ -43,5 +43,6 @@ func (r *PrincipalResolver) Resolve(ctx context.Context, sessionCookie, bearerTo
 		ViaAPIToken:        found.ViaAPIToken,
 		APITokenID:         found.APITokenID,
 		Permissions:        found.Permissions,
+		WhyNot:             found.WhyNot,
 	}, nil
 }

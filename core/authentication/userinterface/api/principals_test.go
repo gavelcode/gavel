@@ -89,6 +89,13 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 		ViaAPIToken: true,
 		APITokenID:  token.ID().String(),
 		Permissions: []string{"view_results", "read_for_judging"},
+		WhyNot: map[string]string{
+			"submit_results":         "it needs the ingest scope",
+			"sync_projects":          "it needs the project_sync scope",
+			"administer_projects":    "it needs the admin scope",
+			"manage_people":          "it needs the admin scope",
+			"manage_own_credentials": "it needs the admin scope",
+		},
 	}, principal)
 }
 

@@ -115,12 +115,36 @@ func TestExecuteResolvesViaBearer(t *testing.T) {
 
 	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
 	require.NoError(t, err)
-	p, err := setup.handler.Execute(context.Background(), query)
+	resolved, err := setup.handler.Execute(context.Background(), query)
 	require.NoError(t, err)
-	assert.Equal(t, setup.user.ID().String(), p.UserID)
-	assert.True(t, p.ViaAPIToken)
-	assert.Equal(t, tok.ID().String(), p.APITokenID)
-	assert.Equal(t, []string{"view_results", "read_for_judging", "submit_results"}, p.Permissions)
+	assert.Equal(t, setup.user.ID().String(), resolved.UserID)
+	assert.True(t, resolved.ViaAPIToken)
+	assert.Equal(t, tok.ID().String(), resolved.APITokenID)
+	assert.Equal(t, []string{"view_results", "read_for_judging", "submit_results"}, resolved.Permissions)
+	assert.Equal(t, "it needs the project_sync scope", resolved.WhyNot["sync_projects"])
+	assert.Equal(t, "it needs the admin scope", resolved.WhyNot["manage_people"])
+	assert.NotContains(t, resolved.WhyNot, "submit_results")
+}
+
+func TestExecuteSaysWhySomethingIsNotAllowedToATokenWhoseOwnerLostTheRole(t *testing.T) {
+	setup := newSetup(t)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeAdmin}
+	tok, err := apitoken.NewAPIToken(secret, tenant.NewTenantID(uuid.New()), setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+	demoted, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
+		uservo.RoleViewer, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
+	require.NoError(t, err)
+	require.NoError(t, setup.users.Save(context.Background(), demoted))
+
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	p, err := setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "the role of its owner does not allow it", p.WhyNot["manage_people"])
 }
 
 func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T) {

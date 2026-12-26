@@ -145,3 +145,23 @@ func TestAPersonWithATokenMayOnlyWhatTheScopesTheirRoleMayHoldGive(t *testing.T)
 		})
 	}
 }
+
+func TestScopesSayWhyTheyDoNotAllowAPermission(t *testing.T) {
+	tests := []struct {
+		name       string
+		scopes     apitoken.Scopes
+		permission user.Permission
+		want       string
+	}{
+		{name: "the scope that gives it is missing", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, permission: user.PermissionSubmitResults, want: "it needs the ingest scope"},
+		{name: "two scopes give it", scopes: apitoken.Scopes{apitoken.ScopeIngest}, permission: user.PermissionViewResults, want: "it needs the read or admin scope"},
+		{name: "a token with no scope at all", scopes: nil, permission: user.PermissionSyncProjects, want: "it needs the project_sync scope"},
+		{name: "the scope is there and the role of the owner does not reach", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, permission: user.PermissionManagePeople, want: "the role of its owner does not allow it"},
+		{name: "one of two scopes that give it is enough to blame the role", scopes: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}, permission: user.PermissionViewResults, want: "the role of its owner does not allow it"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			assert.Equal(t, tcase.want, tcase.scopes.WhyNot(tcase.permission))
+		})
+	}
+}

@@ -331,6 +331,37 @@ func TestRequireRefusesWhoLacksThePermissionAndSaysWhichInPlainWords(t *testing.
 	assert.Contains(t, recorder.Body.String(), "you may not manage people")
 }
 
+func TestRequireSaysWhatAnAPITokenNeedsInsteadOfAskingForARole(t *testing.T) {
+	principal := &auth.Principal{
+		Role: "admin", ViaAPIToken: true, Permissions: []string{"view_results"},
+		WhyNot: map[string]string{"manage_people": "it needs the admin scope"},
+	}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "this token may not manage people: it needs the admin scope")
+}
+
+func TestRequireKeepsTheSimpleTextForASessionEvenWhenThereIsAReason(t *testing.T) {
+	principal := &auth.Principal{Role: "viewer", Permissions: []string{"view_results"}, WhyNot: map[string]string{"manage_people": "it needs the admin scope"}}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Contains(t, recorder.Body.String(), "you may not manage people")
+	assert.NotContains(t, recorder.Body.String(), "token")
+}
+
 func TestRequireRejectsNoPrincipal(t *testing.T) {
 	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
 	handler := (&auth.Middleware{}).Require(managePeople)(inner)

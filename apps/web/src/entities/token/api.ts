@@ -1,5 +1,5 @@
 import { request } from "@/shared/api/client";
-import { listResource, type ListOptions } from "@/shared/api/pagination";
+import { listAll, listResource, type ListOptions } from "@/shared/api/pagination";
 import { v1Path, type PaginatedResponse } from "@/shared/api/types";
 import type { Token, CreateTokenResult } from "./model";
 import { type TokenDTO, type CreateTokenDTO, toToken, toCreateTokenResult } from "./mappers";
@@ -26,4 +26,9 @@ export async function createToken(
 
 export async function deleteToken(id: string): Promise<void> {
   await request<void>(v1Path(`/me/tokens/${id}`), { method: "DELETE" });
+}
+
+export async function countWorkingTokens(): Promise<number> {
+  const tokens = await listAll((cursor) => listTokens({ cursor }));
+  return tokens.filter((token) => !token.isRevoked && !token.isExpired).length;
 }

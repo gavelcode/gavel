@@ -82,8 +82,9 @@ gavel-server user set-password --tenant acme --email owner@acme.test --password 
 ```
 
 Without `--password` a temporary one is generated and logged once. The person
-must change it at the next login, and the sessions they had open end. Tokens
-are not affected.
+must change it at the next login, and the sessions they had open end. API
+tokens stay valid when a password changes: the command lists the ones that
+still work, and `--revoke-tokens` revokes them.
 
 ## Health checks
 

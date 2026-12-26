@@ -82,3 +82,69 @@ describe("Profile — Change Password", () => {
     expect(screen.getByLabelText("Confirm new password")).toHaveValue("");
   });
 });
+
+describe("Profile — tokens that survive a password change", () => {
+  const wire = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    name: `token-${id}`,
+    prefix: `gav_${id}`,
+    scopes: ["read"],
+    created_at: "2025-01-01T00:00:00Z",
+    is_revoked: false,
+    is_expired: false,
+    ...extra,
+  });
+
+  it("should say how many tokens stay valid, next to the button, with a link to the tokens", async () => {
+    server.use(
+      http.get("/api/v1/me/tokens", () =>
+        HttpResponse.json({
+          items: [wire("1"), wire("2"), wire("3", { is_revoked: true }), wire("4", { is_expired: true })],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp(<ProfilePage />);
+
+    const note = await screen.findByText(/2 API tokens stay valid/i);
+
+    expect(note).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /api tokens/i })).toHaveAttribute("href", "/tokens");
+  });
+
+  it("should say it in the singular for one token", async () => {
+    server.use(
+      http.get("/api/v1/me/tokens", () => HttpResponse.json({ items: [wire("1")], next_cursor: null })),
+    );
+    renderApp(<ProfilePage />);
+
+    expect(await screen.findByText(/1 API token stays valid/i)).toBeInTheDocument();
+  });
+
+  it("should say nothing when no token still works", async () => {
+    server.use(
+      http.get("/api/v1/me/tokens", () =>
+        HttpResponse.json({ items: [wire("1", { is_revoked: true })], next_cursor: null }),
+      ),
+    );
+    renderApp(<ProfilePage />);
+
+    await screen.findByRole("button", { name: /change password/i });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/stay valid|stays valid/i)).not.toBeInTheDocument();
+  });
+
+  it("should count the tokens of every page", async () => {
+    server.use(
+      http.get("/api/v1/me/tokens", ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        return cursor
+          ? HttpResponse.json({ items: [wire("2")], next_cursor: null })
+          : HttpResponse.json({ items: [wire("1")], next_cursor: "page-2" });
+      }),
+    );
+    renderApp(<ProfilePage />);
+
+    expect(await screen.findByText(/2 API tokens stay valid/i)).toBeInTheDocument();
+  });
+});

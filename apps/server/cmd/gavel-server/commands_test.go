@@ -578,3 +578,63 @@ func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func personWithAToken(t *testing.T, env serverEnv) {
+	t.Helper()
+	first := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	require.Equal(t, http.StatusOK, first.status, first.body)
+	changed, err := send(t, http.MethodPost, env.url+"/api/v1/me/password",
+		[]byte(`{"current_password":"acme-secret-1","new_password":"acme-secret-2"}`), sessionOf(t, first))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNoContent, changed.status, changed.body)
+	second := login(t, env, "acme", "owner@acme.test", "acme-secret-2")
+	require.Equal(t, http.StatusOK, second.status, second.body)
+	created, err := send(t, http.MethodPost, env.url+"/api/v1/me/tokens",
+		[]byte(`{"name":"ci-bot","scopes":["read"],"expires_in_days":30}`), sessionOf(t, second))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, created.status, created.body)
+}
+
+func TestSettingAPasswordListsTheTokensThatStayValid(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "ci-bot")
+	assert.Contains(t, output, "read")
+	assert.Contains(t, output, "ends ")
+	assert.Contains(t, output, "1 token still works")
+	assert.Contains(t, output, "--revoke-tokens")
+}
+
+func TestSettingAPasswordWithRevokeTokensRevokesThemAndSaysHowMany(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test",
+		"--password", "temporary-pass-9", "--revoke-tokens")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "revoked 1 token")
+	again, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-8")
+	require.NoError(t, err)
+	assert.Contains(t, again, "no token still works")
+}
+
+func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.Contains(t, output, "no token still works")
+}

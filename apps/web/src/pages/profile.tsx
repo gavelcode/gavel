@@ -1,4 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import * as tokenApi from "@/entities/token/api";
 import { useAuth } from "@/entities/user/use-auth";
 import * as userApi from "@/entities/user/api";
 import { ApiErrorResponse } from "@/shared/api/client";
@@ -24,6 +27,10 @@ export function ProfilePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { data: workingTokens = 0 } = useQuery({
+    queryKey: ["tokens", "working"],
+    queryFn: tokenApi.countWorkingTokens,
+  });
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
@@ -159,6 +166,12 @@ export function ProfilePage() {
             <Button type="submit" loading={submitting}>
               Change password
             </Button>
+            {workingTokens > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {workingTokens === 1 ? "1 API token stays valid" : `${workingTokens} API tokens stay valid`}{" "}
+                when you change your password. Review them on the <Link className="underline" to="/tokens">API tokens</Link> page.
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>

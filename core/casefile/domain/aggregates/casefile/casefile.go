@@ -34,14 +34,21 @@ type CaseFile struct {
 	changes      *changes.Changes
 	absolute     bool
 	scope        projectvo.Scope
-	version      int
-	events       []event.DomainEvent
+
+	seenWithheld     bool
+	coverageWithheld bool
+	version          int
+	events           []event.DomainEvent
 }
 
 type Option func(*CaseFile)
 
 func Absolute() Option {
 	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func WithWhatMayBecomeTheBaseline(whatWasSeen, coverage bool) Option {
+	return func(cf *CaseFile) { cf.seenWithheld, cf.coverageWithheld = !whatWasSeen, !coverage }
 }
 
 func LookingAt(scope projectvo.Scope) Option {
@@ -213,6 +220,8 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 	}
 	cf.verdict = &result
 	cf.changes = found
+	cf.seenWithheld = !circumstance.WhatWasSeenMayBecomeTheBaseline()
+	cf.coverageWithheld = !circumstance.CoverageMayBecomeTheBaseline()
 
 	cf.emitVerdictEvents(result, rulings, evaluatedAt)
 
@@ -288,6 +297,9 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
 	}
 	return subtypes
 }
+
+func (cf *CaseFile) WhatWasSeenMayBecomeTheBaseline() bool { return !cf.seenWithheld }
+func (cf *CaseFile) CoverageMayBecomeTheBaseline() bool    { return !cf.coverageWithheld }
 
 func (cf *CaseFile) ID() casefilevo.CaseFileID       { return cf.id }
 func (cf *CaseFile) TenantID() tenant.TenantID       { return cf.tenantID }

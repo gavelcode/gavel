@@ -14,3 +14,6 @@ ALTER TABLE casefiles ADD COLUMN scope_excludes JSONB;
 
 ALTER TABLE project_baselines ADD COLUMN finding_origins JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE project_baselines ADD COLUMN violation_origins JSONB NOT NULL DEFAULT '{}';
+
+ALTER TABLE casefiles ADD COLUMN baseline_takes_what_was_seen BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE casefiles ADD COLUMN baseline_takes_coverage BOOLEAN NOT NULL DEFAULT true;

@@ -111,10 +111,11 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 			UPDATE casefiles
 			SET verdict_outcome = ?, verdict_evaluated_at = ?, total_findings = ?,
 			    new_findings = ?, existing_findings = ?, resolved_findings = ?, compared = ?,
-			    is_fresh_evaluation = ?, version = version + 1
+			    is_fresh_evaluation = ?, baseline_takes_what_was_seen = ?, baseline_takes_coverage = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
 		`, verdictOutcome, verdictEvaluatedAt, len(distinct),
 			counts.new, counts.existing, counts.resolved, counts.compared, caseFile.IsAbsolute(),
+			caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline(),
 			caseFile.ID().UUID(), caseFile.TenantID().UUID(), caseFile.Version())
 	}
 	if err != nil {
@@ -142,13 +143,15 @@ func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.T
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
-		                       is_fresh_evaluation, scope_pattern, scope_excludes, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       is_fresh_evaluation, scope_pattern, scope_excludes,
+		                       baseline_takes_what_was_seen, baseline_takes_coverage, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
-		caseFile.IsAbsolute(), pattern, excludes)
+		caseFile.IsAbsolute(), pattern, excludes,
+		caseFile.WhatWasSeenMayBecomeTheBaseline(), caseFile.CoverageMayBecomeTheBaseline())
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
@@ -495,17 +498,18 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
 	var isFreshEval, compared bool
 	var scopePattern, scopeExcludes sql.NullString
+	var takesWhatWasSeen, takesCoverage bool
 	var existingCount, resolvedCount, newCount, version int
 
 	err := r.transaction.QueryRowContext(ctx, `
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version,
 		       new_findings, existing_findings, resolved_findings, compared,
-		       scope_pattern, scope_excludes
+		       scope_pattern, scope_excludes, baseline_takes_what_was_seen, baseline_takes_coverage
 		FROM casefiles WHERE id = ? AND tenant_id = ?
 	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr, &commitSeenAtStr,
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version,
-		&newCount, &existingCount, &resolvedCount, &compared, &scopePattern, &scopeExcludes)
+		&newCount, &existingCount, &resolvedCount, &compared, &scopePattern, &scopeExcludes, &takesWhatWasSeen, &takesCoverage)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -561,6 +565,7 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("case file %s: %w", caseFileID, err)
 	}
+	looked = append(looked, casefileagg.WithWhatMayBecomeTheBaseline(takesWhatWasSeen, takesCoverage))
 	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version, looked...)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)

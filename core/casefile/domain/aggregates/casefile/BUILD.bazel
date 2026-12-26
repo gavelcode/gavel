@@ -42,6 +42,7 @@ go_test(
         "evidence_id_test.go",
         "evidence_test.go",
         "resolution_test.go",
+        "what_may_become_the_baseline_test.go",
         "what_was_looked_at_test.go",
     ],
     deps = [

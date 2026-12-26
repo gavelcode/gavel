@@ -120,6 +120,8 @@ type run struct {
 	fresh      bool
 	unjudged   bool
 	degraded   bool
+	partial    bool
+	noCoverage casefilevo.CoverageGapReason
 }
 
 func percent(value float64) *float64 { return &value }
@@ -151,6 +153,12 @@ func (world *world) judged(t *testing.T, spec run) string {
 	addViolationValues(t, &caseFile, spec.between)
 	addCoverage(t, &caseFile, spec.coverage)
 	circumstance := circumstances.New()
+	if spec.partial {
+		circumstance = circumstance.OverPartOfTheProject()
+	}
+	if spec.noCoverage != "" {
+		circumstance = circumstance.WithoutCoverage(spec.noCoverage)
+	}
 	if spec.degraded {
 		failed, err := toolexecution.NewDegradedFailure("linter", "analysed part")
 		require.NoError(t, err)

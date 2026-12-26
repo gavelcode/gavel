@@ -187,6 +187,21 @@ func TestExecuteFinalizingAgainRecordsTheBaselineThatWasPending(t *testing.T) {
 	assert.Equal(t, []string{"fp-1"}, run.env.loaded(t, run.project, "main").Standing().Fingerprints())
 }
 
+func TestExecuteFinalizingAgainANeverCompleteRunOverPartOfTheProjectStillRecordsNothing(t *testing.T) {
+	run := openRunWithFindings(t, "fp-1")
+	run.env.baselines.SaveErr = errors.New("database is down")
+	_, err := run.finalize(t, finalize.OverPartOfTheProject())
+	require.NoError(t, err)
+	run.env.baselines.SaveErr = nil
+
+	again, err := run.finalize(t)
+
+	require.NoError(t, err)
+	require.NoError(t, again.BaselineFailure)
+	assert.False(t, again.BaselineCreated)
+	assert.Zero(t, run.env.saves(), "a run over part of the project never touches a baseline")
+}
+
 func TestExecuteFinalizingAgainChangesNothingInTheBaseline(t *testing.T) {
 	run := openRunWithFindings(t, "fp-1", "fp-2")
 	_, err := run.finalize(t)

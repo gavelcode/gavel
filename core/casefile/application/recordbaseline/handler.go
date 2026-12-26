@@ -64,7 +64,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !isJudged {
 		return Result{}, fmt.Errorf("%w: judge it before recording its baseline", casefileagg.ErrNotJudged)
 	}
-	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() {
+	if caseFile.IsAbsolute() || !judged.AnalysisCompleted() || !caseFile.WhatWasSeenMayBecomeTheBaseline() {
 		return Result{}, nil
 	}
 	branch := caseFile.Branch()
@@ -80,7 +80,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("observe case file: %w", err)
 	}
-	current := h.currentStanding(ctx, observed, cmd)
+	current := h.currentStanding(ctx, caseFile, observed, cmd)
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		seeded, err := h.record(ctx, caseFile, branch, policy.DefaultBranch(), judged, current, reference)
@@ -110,9 +110,9 @@ func (h *Handler) reference(ctx context.Context, tenantID tenant.TenantID, caseF
 	return found.Standing(), true, nil
 }
 
-func (h *Handler) currentStanding(ctx context.Context, observed standing.Standing, cmd Command) standing.Standing {
+func (h *Handler) currentStanding(ctx context.Context, caseFile casefileagg.CaseFile, observed standing.Standing, cmd Command) standing.Standing {
 	percent, measured := observed.Coverage().Percent()
-	if cmd.CoverageUnmeasured() || !measured {
+	if !caseFile.CoverageMayBecomeTheBaseline() || !measured {
 		return observed.WithCoverage(standing.Unmeasured())
 	}
 	coverage, err := standing.NewCoverage(percent, cmd.FileCoverage())

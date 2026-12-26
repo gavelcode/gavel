@@ -73,6 +73,13 @@ func CommitSeenAt(tb testing.TB, subject CaseFileSubject, projectID projectvo.Pr
 	return seen, known
 }
 
+func emptyGate(tb testing.TB) qualitygate.Gate {
+	tb.Helper()
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(tb, err)
+	return gate
+}
+
 func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFile) casefileagg.CaseFile {
 	tb.Helper()
 	stored, err := subject.Repository.FindByID(tb.Context(), subject.TenantID, opened.ID())
@@ -213,6 +220,34 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 			states[ruling.Subtype().String()] = ruling.State().String()
 		}
 		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tool_execution": "incomplete"}, states)
+	})
+
+	t.Run("a judged case file reads back what may become the baseline", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		_, _, err := run.Judge(emptyGate(t), circumstances.New().OverPartOfTheProject().WithoutCoverage(casefilevo.CoverageNoData), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.False(t, stored.WhatWasSeenMayBecomeTheBaseline())
+		assert.False(t, stored.CoverageMayBecomeTheBaseline())
+	})
+
+	t.Run("a judged case file of the whole project reads back as giving everything to the baseline", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		_, _, err := run.Judge(emptyGate(t), circumstances.New().WithTests(casefilevo.TestsPassed), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.True(t, stored.WhatWasSeenMayBecomeTheBaseline())
+		assert.True(t, stored.CoverageMayBecomeTheBaseline())
 	})
 
 	t.Run("a case file reads back the scope it looked at", func(t *testing.T) {

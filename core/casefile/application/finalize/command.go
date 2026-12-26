@@ -105,13 +105,9 @@ func (c Command) CaseFileID() casefilevo.CaseFileID { return c.caseFileID }
 func (c Command) circumstances() circumstances.Circumstances { return c.circumstance }
 
 func (c Command) recordsBaseline() bool {
-	return !c.withoutBaseline && c.circumstance.WhatWasSeenMayBecomeTheBaseline()
+	return !c.withoutBaseline
 }
 
 func (c Command) baselineOptions() []recordbaseline.Option {
-	opts := []recordbaseline.Option{recordbaseline.WithFileCoverage(c.fileCoverage)}
-	if !c.circumstance.CoverageMayBecomeTheBaseline() {
-		opts = append(opts, recordbaseline.WithUnmeasuredCoverage())
-	}
-	return opts
+	return []recordbaseline.Option{recordbaseline.WithFileCoverage(c.fileCoverage)}
 }

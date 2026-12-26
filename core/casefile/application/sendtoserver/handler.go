@@ -166,8 +166,8 @@ func targetBranchOf(pleading Pleading, cmd Command, project ProjectInfo) string 
 	if pleading.TargetBranch != "" {
 		return pleading.TargetBranch
 	}
-	if cmd.DefaultBranch() != "" {
-		return cmd.DefaultBranch()
+	if project.DefaultBranch != "" {
+		return project.DefaultBranch
 	}
-	return project.DefaultBranch
+	return cmd.DefaultBranch()
 }

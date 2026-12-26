@@ -195,7 +195,17 @@ func TestARuleNobodySubmittedEvidenceForFailsTheSameLocallyAndOnTheServer(t *tes
 }
 
 type baselineOfTheHandler struct {
-	handler *casefilev1.Handler
+	handler  *casefilev1.Handler
+	projects *memproject.ProjectRepository
+	project  aggregates.Project
+}
+
+func (published baselineOfTheHandler) DefaultBranch(ctx context.Context, _ string) (string, error) {
+	stored, err := published.projects.FindByID(ctx, published.project.TenantID(), published.project.ID())
+	if err != nil {
+		return "", fmt.Errorf("read the project: %w", err)
+	}
+	return stored.DefaultBranch().String(), nil
 }
 
 func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
@@ -256,7 +266,7 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 	localBaselines := casefiletest.NewBaselines()
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
 	require.NoError(t, err)
-	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server, projects: projects, project: project})).Execute(context.Background(), prepare)
 	require.NoError(t, err)
 	localCaseFiles := memcf.NewCaseFileRepository()
 	submitter := submit.NewHandler(
@@ -304,7 +314,7 @@ func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t
 	localBaselines := casefiletest.NewBaselines()
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
 	require.NoError(t, err)
-	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server, projects: projects, project: project})).Execute(context.Background(), prepare)
 	require.NoError(t, err)
 
 	tenantID, err := tenant.ParseTenantID(testTenant)

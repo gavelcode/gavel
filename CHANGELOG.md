@@ -85,6 +85,11 @@
   package (`//:all`, `//:name`) is a valid pattern. In the new-code coverage,
   the files of a package left out with `//p:all` no longer count. A pattern
   names any package Bazel accepts (`//packages/@acme/ui`, `//app/[id]`).
+- **With a server, new code is compared with the default branch of the
+  server.** The changed lines and the pull request used the `default_branch`
+  of `gavel.yaml`; they now use the one the server follows for the project
+  (the declared one when the server does not know the project yet). A server
+  whose default branch cannot be read fails the run.
 
 ### CLI
 

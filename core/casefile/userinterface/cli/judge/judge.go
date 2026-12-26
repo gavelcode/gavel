@@ -171,10 +171,14 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		return err
 	}
 
+	comparedBranches := map[string]string{}
 	if !opts.Absolute {
 		blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL)
 		if err != nil {
 			return err
+		}
+		for _, prepared := range blResult.Baselines {
+			comparedBranches[prepared.ProjectName] = prepared.Branch
 		}
 		if !opts.JSONOutput {
 			if err := printBaselineStatus(writer, blResult); err != nil {
@@ -189,7 +193,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	startedAt := time.Now().UTC()
-	results, err := executeProjects(ctx, writer, deps, workspace, view.TenantID, view.Projects, commitSHA, branch, startedAt, opts)
+	results, err := executeProjects(ctx, writer, deps, workspace, view.TenantID, view.Projects, comparedBranches, commitSHA, branch, startedAt, opts)
 	if err != nil {
 		return err
 	}
@@ -269,6 +273,7 @@ func executeProjects(
 	workspace string,
 	tenantID string,
 	projects []declaredworkspace.Project,
+	comparedBranches map[string]string,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -282,7 +287,7 @@ func executeProjects(
 				return nil, err
 			}
 		}
-		projResult, err := runProject(ctx, writer, deps, workspace, tenantID, project, commitSHA, branch, startedAt, opts, interactive)
+		projResult, err := runProject(ctx, writer, deps, workspace, tenantID, project, comparedBranches[project.Name], commitSHA, branch, startedAt, opts, interactive)
 		if err != nil {
 			if errors.Is(err, errProjectOutOfScope) {
 				continue
@@ -502,6 +507,7 @@ func runProject(
 	workspace string,
 	tenantID string,
 	project declaredworkspace.Project,
+	comparedBranch string,
 	commitSHA, branch string,
 	startedAt time.Time,
 	opts RunOptions,
@@ -536,7 +542,10 @@ func runProject(
 		cmdOpts = append(cmdOpts, collectevidence.WithBridges(bridges))
 	}
 
-	collectCmd, err := collectevidence.NewCommand(workspace, project.TargetPattern, project.Name, project.DefaultBranch, project.Languages, opts.Quick, cmdOpts...)
+	if comparedBranch == "" {
+		comparedBranch = project.DefaultBranch
+	}
+	collectCmd, err := collectevidence.NewCommand(workspace, project.TargetPattern, project.Name, comparedBranch, project.Languages, opts.Quick, cmdOpts...)
 	if err != nil {
 		return pipeline.Result{}, err
 	}

@@ -304,10 +304,11 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	}}, server.filings)
 }
 
-func TestRunServer_FilesThePleadingFromTheBranchOfTheRunWhenNoneIsGiven(t *testing.T) {
+func TestRunServer_FilesThePleadingAgainstTheDefaultBranchOfTheServerWhenNoneIsGiven(t *testing.T) {
 	server := newRecordingServer()
+	server.defaultBranch = "trunk"
 
-	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42, DefaultBranch: "trunk"})
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{PRNumber: 42, DefaultBranch: "other"})
 
 	require.NoError(t, err)
 	require.Len(t, server.filings, 1)

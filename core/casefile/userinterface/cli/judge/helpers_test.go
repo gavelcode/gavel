@@ -244,6 +244,10 @@ type fakeRemoteServer struct {
 	fetched []string
 }
 
+func (f *fakeRemoteServer) DefaultBranch(context.Context, string) (string, error) {
+	return "", preparebaseline.ErrRemoteProjectNotFound
+}
+
 func (f *fakeRemoteServer) FetchBaseline(_ context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
 	f.fetched = append(f.fetched, projectKey)
 	return &preparebaseline.RemoteBaseline{HasPrevious: true, Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}}, nil
@@ -300,6 +304,10 @@ type scriptedServer struct {
 	sendtoserver.Server
 	remote *preparebaseline.RemoteBaseline
 	err    error
+}
+
+func (s *scriptedServer) DefaultBranch(context.Context, string) (string, error) {
+	return "", preparebaseline.ErrRemoteProjectNotFound
 }
 
 func (s *scriptedServer) FetchBaseline(context.Context, string) (*preparebaseline.RemoteBaseline, error) {

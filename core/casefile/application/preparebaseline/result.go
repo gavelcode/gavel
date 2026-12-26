@@ -6,6 +6,7 @@ type ProjectBaseline struct {
 	ArchIDs          []string
 	HasPrevious      bool
 	Source           string
+	Branch           string
 }
 
 type Result struct {

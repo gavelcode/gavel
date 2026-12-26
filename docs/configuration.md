@@ -305,6 +305,8 @@ Rust they are an approximation (lines that are not blank, comments, imports,
 closing braces or type declarations, in a file that defines a function). For
 any other language of the report, and for a Go file that does not parse, every
 non-blank changed line counts.
+With a server, the default branch is the one the server follows for the
+project, not the `default_branch` of this file.
 When the default branch cannot be found (`origin/<branch>` is tried when there
 is no local one) the changed lines are unknown and the rule fails with
 `coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).

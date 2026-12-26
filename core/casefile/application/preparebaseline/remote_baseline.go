@@ -12,6 +12,7 @@ import (
 
 type BaselineFetcher interface {
 	FetchBaseline(ctx context.Context, projectKey string) (*RemoteBaseline, error)
+	DefaultBranch(ctx context.Context, projectKey string) (string, error)
 }
 
 type RemoteBaseline struct {

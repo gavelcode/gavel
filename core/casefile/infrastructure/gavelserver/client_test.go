@@ -744,6 +744,29 @@ func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
 	assert.Contains(t, err.Error(), "404")
 }
 
+func TestDefaultBranch_AMissingProjectIsTheProjectTheServerDoesNotKnow(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusNotFound, map[string]any{"title": "not found"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
+
+	require.ErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
+func TestDefaultBranch_AnythingElseIsNotAMissingProject(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusBadGateway, map[string]any{"title": "down"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
 func TestListRuns_ServerError(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)

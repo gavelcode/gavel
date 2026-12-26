@@ -454,6 +454,9 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 	if resp.StatusCode() == http.StatusForbidden {
 		return "", fmt.Errorf("get project %s: status 403%s: %w", projectKey, problemText(resp.Body), listserverruns.ErrForbidden)
 	}
+	if resp.StatusCode() == http.StatusNotFound {
+		return "", fmt.Errorf("get project %s: status 404: %w", projectKey, preparebaseline.ErrRemoteProjectNotFound)
+	}
 	if resp.JSON200 == nil {
 		return "", fmt.Errorf("get project %s: status %d", projectKey, resp.StatusCode())
 	}

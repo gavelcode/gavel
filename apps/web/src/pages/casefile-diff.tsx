@@ -19,19 +19,19 @@ function diffFindings(
   const baseSet = new Set(baseFindings.map((f) => f.fingerprint));
   const compareSet = new Set(compareFindings.map((f) => f.fingerprint));
 
-  const added = compareFindings.filter((f) => !baseSet.has(f.fingerprint));
-  const resolved = baseFindings.filter((f) => !compareSet.has(f.fingerprint));
-  const unchanged = compareFindings.filter((f) => baseSet.has(f.fingerprint));
+  const onlyInCompare = compareFindings.filter((f) => !baseSet.has(f.fingerprint));
+  const onlyInBase = baseFindings.filter((f) => !compareSet.has(f.fingerprint));
+  const inBoth = compareFindings.filter((f) => baseSet.has(f.fingerprint));
 
-  return { added, resolved, unchanged };
+  return { onlyInCompare, onlyInBase, inBoth };
 }
 
-function FindingsList({ findings, label }: { findings: Finding[]; label: string }) {
-  const rows = useVisibleRows(findings, label);
+function FindingsList({ findings, where }: { findings: Finding[]; where: string }) {
+  const rows = useVisibleRows(findings, where);
   if (findings.length === 0) {
     return (
       <p className="py-3 text-xs text-muted-foreground">
-        No {label.toLowerCase()} findings
+        No findings {where}
       </p>
     );
   }
@@ -105,7 +105,7 @@ export function CaseFileDiffPage() {
 
   const base = baseFindings ?? [];
   const compare = compareFindings ?? [];
-  const { added, resolved, unchanged } = diffFindings(base, compare);
+  const { onlyInCompare, onlyInBase, inBoth } = diffFindings(base, compare);
 
   return (
     <div className="flex flex-col">
@@ -136,56 +136,56 @@ export function CaseFileDiffPage() {
         <div className="mb-6 grid grid-cols-3 gap-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Added</CardTitle>
+              <CardTitle className="text-sm text-muted-foreground">Only in the compare run</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold text-danger">{added.length}</p>
+              <p className="text-2xl font-bold">{onlyInCompare.length}</p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Resolved</CardTitle>
+              <CardTitle className="text-sm text-muted-foreground">Only in the base run</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold text-success">{resolved.length}</p>
+              <p className="text-2xl font-bold">{onlyInBase.length}</p>
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-muted-foreground">Unchanged</CardTitle>
+              <CardTitle className="text-sm text-muted-foreground">In both</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{unchanged.length}</p>
+              <p className="text-2xl font-bold">{inBoth.length}</p>
             </CardContent>
           </Card>
         </div>
 
-        {added.length > 0 && (
+        {onlyInCompare.length > 0 && (
           <Card className="mb-4 p-4">
             <div className="mb-3.5 flex items-center gap-2 text-label font-medium">
-              Added findings
-              <Badge tone="danger">{added.length}</Badge>
+              Findings only in the compare run
+              <Badge tone="neutral">{onlyInCompare.length}</Badge>
             </div>
-            <FindingsList findings={added} label="added" />
+            <FindingsList findings={onlyInCompare} where="only in the compare run" />
           </Card>
         )}
 
-        {resolved.length > 0 && (
+        {onlyInBase.length > 0 && (
           <Card className="mb-4 p-4">
             <div className="mb-3.5 flex items-center gap-2 text-label font-medium">
-              Resolved findings
-              <Badge tone="success">{resolved.length}</Badge>
+              Findings only in the base run
+              <Badge tone="neutral">{onlyInBase.length}</Badge>
             </div>
-            <FindingsList findings={resolved} label="resolved" />
+            <FindingsList findings={onlyInBase} where="only in the base run" />
           </Card>
         )}
 
         <Card className="p-4">
           <div className="mb-3.5 flex items-center gap-2 text-label font-medium">
-            Unchanged findings
-            <Badge tone="neutral">{unchanged.length}</Badge>
+            Findings in both runs
+            <Badge tone="neutral">{inBoth.length}</Badge>
           </div>
-          <FindingsList findings={unchanged} label="unchanged" />
+          <FindingsList findings={inBoth} where="in both runs" />
         </Card>
       </div>
     </div>

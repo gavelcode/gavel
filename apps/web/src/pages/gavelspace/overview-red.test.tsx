@@ -208,6 +208,29 @@ describe("ExpandedProjectCard", () => {
   });
 });
 
+describe("ExpandedProjectCard — the run before", () => {
+  const latest = {
+    id: "cf-1", projectId: "p1", commitSha: "abc1234567", branch: "fix/bug",
+    startedAt: "2025-03-05T10:00:00Z", verdictOutcome: "fail",
+    totalFindings: 5, newFindings: 3, existingFindings: 2, resolvedFindings: 0,
+    coveragePercent: 70, absolute: false, createdAt: "2025-03-05T10:00:00Z",
+  };
+
+  it("shows only what there is when no run came before", () => {
+    renderApp(<ExpandedProjectCard projectName="api-gateway" latest={latest} previous={null} />);
+    const el = screen.getByTestId("overview-before-after-diff");
+    expect(el.textContent ?? "").not.toMatch(/before/i);
+    expect(el.textContent ?? "").toMatch(/after:\s*5/i);
+  });
+
+  it("shows both counts when a run came before", () => {
+    renderApp(<ExpandedProjectCard projectName="api-gateway" latest={latest} previous={{ ...latest, id: "cf-0", totalFindings: 2 }} />);
+    const el = screen.getByTestId("overview-before-after-diff");
+    expect(el.textContent ?? "").toMatch(/before:\s*2/i);
+    expect(el.textContent ?? "").toMatch(/after:\s*5/i);
+  });
+});
+
 describe("BeforeAfterDiff", () => {
   it("renders 'before' and 'after' findings counts", () => {
     renderApp(<BeforeAfterDiff before={0} after={3} />);

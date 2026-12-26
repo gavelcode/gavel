@@ -1,19 +1,23 @@
 import { cn } from "@/shared/lib/utils";
 
 interface BeforeAfterDiffProps {
-  before: number;
+  before: number | null;
   after: number;
 }
 
 export function BeforeAfterDiff({ before, after }: BeforeAfterDiffProps) {
-  const delta = after - before;
+  const delta = before === null ? 0 : after - before;
   return (
     <div
       data-testid="overview-before-after-diff"
       className="flex items-center gap-2 text-xs"
     >
-      <span className="text-muted-foreground">before: {before}</span>
-      <span className="text-muted-foreground">→</span>
+      {before !== null && (
+        <>
+          <span className="text-muted-foreground">before: {before}</span>
+          <span className="text-muted-foreground">→</span>
+        </>
+      )}
       <span
         className={cn(
           "font-medium",

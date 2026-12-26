@@ -184,8 +184,8 @@ describe("a failed load in the diff shows no numbers", () => {
     );
     renderPlain(route, path, <CaseFileDiffPage />);
     await expectLoadError("findings to compare");
-    expect(screen.queryByText("Added")).not.toBeInTheDocument();
-    expect(screen.queryByText("Unchanged")).not.toBeInTheDocument();
+    expect(screen.queryByText("Only in the compare run")).not.toBeInTheDocument();
+    expect(screen.queryByText("In both")).not.toBeInTheDocument();
   });
 
   it("when a case file fails, and Try again recovers", async () => {
@@ -195,8 +195,8 @@ describe("a failed load in the diff shows no numbers", () => {
     );
     renderPlain(route, path, <CaseFileDiffPage />);
     await expectLoadError("findings to compare");
-    expect(screen.queryByText("Added")).not.toBeInTheDocument();
+    expect(screen.queryByText("Only in the compare run")).not.toBeInTheDocument();
     await retry();
-    expect(await screen.findByText("Added")).toBeInTheDocument();
+    expect(await screen.findByText("Only in the compare run")).toBeInTheDocument();
   });
 });

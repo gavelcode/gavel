@@ -374,6 +374,11 @@
 
 ### Web
 
+- **A case file shows its rulings.** The page lists each rule of the gate with
+  passed, failed or incomplete and its detail, so a failed run without a pull
+  request says why. The overview card shows only the run it has when no run
+  came before, and the run diff says "Only in the base run", "Only in the
+  compare run" and "In both" instead of added and resolved.
 - **Fixed: the failing-project card and the coverage trend show only the state
   of the project**, not absolute runs; a finding that was not compared reads
   `not compared`; a pull request without a verdict is Pending, not failed.

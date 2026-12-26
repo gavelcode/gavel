@@ -80,9 +80,9 @@ describe("CaseFileDiffPage", () => {
   it("should render diff summary with correct counts", async () => {
     renderDiffPage();
     expect(await screen.findByText("Run Diff")).toBeInTheDocument();
-    expect(await screen.findByText("Added")).toBeInTheDocument();
-    expect(await screen.findByText("Resolved")).toBeInTheDocument();
-    expect(await screen.findByText("Unchanged")).toBeInTheDocument();
+    expect(await screen.findByText("Only in the compare run")).toBeInTheDocument();
+    expect(await screen.findByText("Only in the base run")).toBeInTheDocument();
+    expect(await screen.findByText("In both")).toBeInTheDocument();
 
     const summaryCards = screen.getAllByText("1").filter(
       (el) => el.classList.contains("text-2xl"),
@@ -90,21 +90,29 @@ describe("CaseFileDiffPage", () => {
     expect(summaryCards).toHaveLength(3);
   });
 
-  it("should show added findings section", async () => {
+  it("never calls resolved what is only absent from the other run", async () => {
     renderDiffPage();
-    expect(await screen.findByText("Added findings")).toBeInTheDocument();
+    await screen.findByText("Run Diff");
+    await screen.findByText("NullPointer");
+    expect(screen.queryByText(/resolved/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/added/i)).not.toBeInTheDocument();
+  });
+
+  it("should show the findings only in the compare run", async () => {
+    renderDiffPage();
+    expect(await screen.findByText("Findings only in the compare run")).toBeInTheDocument();
     expect(await screen.findByText("NullPointer")).toBeInTheDocument();
   });
 
-  it("should show resolved findings section", async () => {
+  it("should show the findings only in the base run", async () => {
     renderDiffPage();
-    expect(await screen.findByText("Resolved findings")).toBeInTheDocument();
+    expect(await screen.findByText("Findings only in the base run")).toBeInTheDocument();
     expect(await screen.findByText("EmptyCatch")).toBeInTheDocument();
   });
 
-  it("should show unchanged findings", async () => {
+  it("should show the findings in both runs", async () => {
     renderDiffPage();
-    expect(await screen.findByText("Unchanged findings")).toBeInTheDocument();
+    expect(await screen.findByText("Findings in both runs")).toBeInTheDocument();
     expect(await screen.findByText("UnusedVariable")).toBeInTheDocument();
   });
 });
@@ -129,7 +137,7 @@ describe("CaseFileDiffPage — more findings than a page", () => {
     renderDiffPage();
 
     await screen.findByText("Run Diff");
-    await screen.findByText("Added");
+    await screen.findByText("Only in the compare run");
     const numbers = screen
       .getAllByText(/^\d+$/)
       .filter((el) => el.classList.contains("text-2xl"))

@@ -60,6 +60,59 @@ describe("CaseFile Detail — absolute run", () => {
   });
 });
 
+function serveRulings(rulings: { subtype: string; passed: boolean; detail: string }[]) {
+  server.use(
+    http.get("/api/v1/casefiles/:id", ({ params }) =>
+      HttpResponse.json({
+        id: params.id, project_id: "proj-aaa-111", commit_sha: "abc1234", branch: "main",
+        started_at: "2025-03-01T09:59:00Z", verdict_outcome: "fail", total_findings: 3,
+        new_findings: 1, existing_findings: 2, resolved_findings: 0, coverage_percent: null,
+        absolute: false, created_at: "2025-03-01T10:00:00Z", evidences: [], rulings,
+      }),
+    ),
+  );
+}
+
+describe("CaseFile Detail — rulings", () => {
+  it("says why a failed run failed", async () => {
+    serveRulings([
+      { subtype: "coverage", passed: false, detail: "coverage was not measured: no data" },
+      { subtype: "code_quality", passed: true, detail: "" },
+    ]);
+
+    renderDetailPage();
+
+    const rulings = await screen.findByRole("region", { name: "Quality gate rulings" });
+    expect(within(rulings).getByText("coverage")).toBeInTheDocument();
+    expect(within(rulings).getByText("Failed")).toBeInTheDocument();
+    expect(within(rulings).getByText("coverage was not measured: no data")).toBeInTheDocument();
+    expect(within(rulings).getByText("code_quality")).toBeInTheDocument();
+    expect(within(rulings).getByText("Passed")).toBeInTheDocument();
+  });
+
+  it("does not call an incomplete analysis passed", async () => {
+    serveRulings([
+      { subtype: "tool_execution", passed: true, detail: "incomplete analysis — archtest (typescript): analysed nothing in this project" },
+    ]);
+
+    renderDetailPage();
+
+    const rulings = await screen.findByRole("region", { name: "Quality gate rulings" });
+    expect(within(rulings).getByText("Incomplete")).toBeInTheDocument();
+    expect(within(rulings).queryByText("Passed")).not.toBeInTheDocument();
+    expect(within(rulings).getByText(/analysed nothing in this project/)).toBeInTheDocument();
+  });
+
+  it("shows no rulings card when the run has none", async () => {
+    serveRulings([]);
+
+    renderDetailPage();
+
+    await screen.findByText("UnusedVariable");
+    expect(screen.queryByRole("region", { name: "Quality gate rulings" })).not.toBeInTheDocument();
+  });
+});
+
 describe("CaseFile Detail — Findings", () => {
   it("should load casefile and findings from API", async () => {
     renderDetailPage();

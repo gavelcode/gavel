@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as tokenApi from "@/entities/token/api";
 import { useAuth } from "@/entities/user/use-auth";
@@ -19,7 +19,9 @@ const DENSITY_OPTIONS: { value: Density; label: string; description: string }[] 
 ];
 
 export function ProfilePage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const mustChange = user?.mustChangePassword ?? false;
   const { density, setDensity } = useDensity();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -30,6 +32,7 @@ export function ProfilePage() {
   const { data: workingTokens = 0 } = useQuery({
     queryKey: ["tokens", "working"],
     queryFn: tokenApi.countWorkingTokens,
+    enabled: !mustChange,
   });
 
   const handleChangePassword = async (e: FormEvent) => {
@@ -49,6 +52,11 @@ export function ProfilePage() {
     setSubmitting(true);
     try {
       await userApi.changePassword(currentPassword, newPassword);
+      if (mustChange) {
+        await logout();
+        void navigate("/login");
+        return;
+      }
       setSuccess("Password changed successfully");
       setCurrentPassword("");
       setNewPassword("");
@@ -68,6 +76,11 @@ export function ProfilePage() {
     <div className="flex flex-col">
       <TopBar crumbs={["Profile"]} />
       <div className="flex flex-col gap-d-gap overflow-auto p-d-page">
+      {mustChange && (
+        <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          You must change your password before you can continue.
+        </div>
+      )}
 
       <Card elevated>
         <CardHeader>

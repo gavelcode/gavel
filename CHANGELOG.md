@@ -235,9 +235,9 @@
 
 - **Organization and authentication are two contexts.** Who belongs where
   and with which role is separate from how someone proves who they are; the
-  password has its own record and tables keep their names. Entering is decided
-  once: a suspended tenant or inactive member loses live sessions and tokens;
-  a session older than the last password change is refused.
+  password has its own record (migration `00025`, which a server of before
+  cannot use) and the other tables keep their names. Entering is decided once:
+  a suspended tenant or inactive member loses live sessions and tokens.
 - **Ten wrong passwords refuse the credential for 15 minutes.** The same `401`
   as any wrong login, also for the right password; `POST /me/password` counts
   too. Tokens keep working after a password change and `user set-password`

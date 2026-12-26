@@ -78,6 +78,10 @@ never does more than its owner's current role allows. A maintainer's token with
 gate; the run that creates the project or sets its first gate needs an
 administrator's token with `ingest` and `project_sync`.
 
+A run also declares the gavelspace of `gavel.yaml` with the projects it judged,
+which needs `project_sync`; without it the run goes on and says so only with
+`--verbose`.
+
 A token with `ingest` reads only the project and its baseline, which is what
 a run needs. `gavel trends` and the dashboard's API calls need the `read`
 scope, which `admin` includes; `project_sync` includes nothing.

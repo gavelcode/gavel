@@ -96,6 +96,21 @@ func (c *Client) CreateProject(ctx context.Context, key, name, targetPattern, de
 	return c.FindProject(ctx, key)
 }
 
+func (c *Client) DeclareGavelspace(ctx context.Context, gavelspace string, projectKeys []string) error {
+	resp, err := c.api.DeclareGavelspaceWithResponse(ctx, gavelspace, gavelapi.DeclareGavelspaceJSONRequestBody{ProjectKeys: projectKeys})
+	if err != nil {
+		return fmt.Errorf("request: %w", err)
+	}
+	switch resp.StatusCode() {
+	case http.StatusOK:
+		return nil
+	case http.StatusForbidden:
+		return fmt.Errorf("status 403%s: %w", problemText(resp.Body), sendtoserver.ErrForbidden)
+	default:
+		return fmt.Errorf("status %d%s", resp.StatusCode(), problemText(resp.Body))
+	}
+}
+
 func (c *Client) AdoptGate(ctx context.Context, projectKey string, gate sendtoserver.Gate) error {
 	rules := make([]gavelapi.QualityGateRule, 0, len(gate.Rules))
 	for _, rule := range gate.Rules {

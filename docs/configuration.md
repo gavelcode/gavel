@@ -80,7 +80,11 @@ server:                                      # server connection (optional)
 ### Fields
 
 **`name`** (string, required)
-Workspace name. Used for display and identification.
+Workspace name. Used for display and identification: trimmed text of at most 100
+characters, without control characters, and neither `.` nor `..`. On a server it
+is the name of the gavelspace, the group the dashboard shows the projects of
+this file under; `gavel judge --server` creates it if it does not exist and adds
+the projects of the run to it, and never takes one out.
 
 **`bazel_config`** (list of strings, optional)
 Names of `--config` blocks (from your `.bazelrc`) to activate on the `bazel`

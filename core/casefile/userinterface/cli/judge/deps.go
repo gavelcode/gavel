@@ -26,9 +26,14 @@ type StructureVerifier interface {
 
 type WorkspaceResolver func() (string, error)
 
+type GavelspaceDeclarer interface {
+	DeclareGavelspace(ctx context.Context, gavelspace string, projectKeys []string) error
+}
+
 type RemoteServer interface {
 	sendtoserver.Server
 	preparebaseline.BaselineFetcher
+	GavelspaceDeclarer
 }
 
 type ServerConnector func(serverURL, token string) (RemoteServer, error)

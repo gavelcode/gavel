@@ -1790,6 +1790,18 @@ type judgingServer struct {
 	adopted   []sendtoserver.Gate
 	opened    []string
 	asked     []string
+	declared  []declaration
+	declareAs error
+}
+
+type declaration struct {
+	gavelspace string
+	keys       []string
+}
+
+func (s *judgingServer) DeclareGavelspace(_ context.Context, gavelspace string, projectKeys []string) error {
+	s.declared = append(s.declared, declaration{gavelspace: gavelspace, keys: projectKeys})
+	return s.declareAs
 }
 
 func (s *judgingServer) FindProject(_ context.Context, key string) (sendtoserver.ProjectInfo, error) {
@@ -2181,4 +2193,62 @@ func TestRun_HandsTheCoverageOptionsOfTheProjectToTheCoverageCollector(t *testin
 	require.NoError(t, cmd.Execute())
 
 	assert.Equal(t, collectevidence.CoverageOptions{TestSizeFilters: "small,medium,large", TestTagFilters: "-slow", InstrumentationFilter: "//apps/web/..."}, coverage.options)
+}
+
+func loggingAt(level slog.Level, sink *bytes.Buffer) func(*deps) {
+	return func(dependencies *deps) {
+		dependencies.log = slog.New(slog.NewTextHandler(sink, &slog.HandlerOptions{Level: level}))
+	}
+}
+
+func TestRun_ADelegatedRunDeclaresTheGavelspaceOfGavelYamlWithTheKeysOfItsProjects(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	require.NoError(t, err)
+
+	_, err = runDelegated(t, server, proj, &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []declaration{{gavelspace: "test", keys: []string{"my-service"}}}, server.declared)
+}
+
+func TestRun_ARunJudgedLocallyDeclaresNothing(t *testing.T) {
+	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProjectWithGate(t, "core", "//core/...")
+
+	_, err := runDelegated(t, server, proj, &bytes.Buffer{}, &bytes.Buffer{}, "--no-baseline-update")
+
+	require.NoError(t, err)
+	assert.Empty(t, server.declared)
+}
+
+func TestRun_ATokenThatMayNotDeclareIsNotAnErrorAndIsSaidOnlyWhenVerbose(t *testing.T) {
+	server := &judgingServer{hasGate: true, declareAs: fmt.Errorf("status 403: %w", sendtoserver.ErrForbidden), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	proj := newProjectWithGate(t, "core", "//core/...")
+	var quiet, verbose bytes.Buffer
+
+	_, err := runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelInfo, &quiet), &bytes.Buffer{}, &bytes.Buffer{})
+	require.NoError(t, err)
+	_, err = runDelegatedSeeded(t, server, proj, loggingAt(slog.LevelDebug, &verbose), &bytes.Buffer{}, &bytes.Buffer{})
+	require.NoError(t, err)
+
+	assert.Empty(t, quiet.String())
+	assert.Contains(t, verbose.String(), "the token may not declare the gavelspace")
+	assert.NotContains(t, verbose.String(), "level=WARN")
+}
+
+func TestRun_ADeclarationThatFailsIsAWarningAndKeepsTheVerdictAndTheExitCode(t *testing.T) {
+	passing := &judgingServer{hasGate: true, declareAs: errors.New("status 500"), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	failing := &judgingServer{hasGate: true, declareAs: errors.New("status 500"), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
+	proj := newProjectWithGate(t, "core", "//core/...")
+	var logged bytes.Buffer
+
+	_, passErr := runDelegatedSeeded(t, passing, proj, loggingAt(slog.LevelWarn, &logged), &bytes.Buffer{}, &bytes.Buffer{})
+	_, failErr := runDelegatedSeeded(t, failing, proj, nil, &bytes.Buffer{}, &bytes.Buffer{})
+
+	require.NoError(t, passErr)
+	require.ErrorIs(t, failErr, ErrVerdictFail)
+	assert.Contains(t, logged.String(), "level=WARN")
+	assert.Contains(t, logged.String(), "could not declare the gavelspace")
+	assert.Contains(t, logged.String(), "status 500")
 }

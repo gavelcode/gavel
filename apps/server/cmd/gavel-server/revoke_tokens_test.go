@@ -27,7 +27,7 @@ func (s *scriptedRevoker) Execute(_ context.Context, command revoketoken.Command
 }
 
 func summaries(ids ...string) []listmytokens.TokenSummary {
-	var out []listmytokens.TokenSummary
+	out := make([]listmytokens.TokenSummary, 0, len(ids))
 	for index, id := range ids {
 		out = append(out, listmytokens.TokenSummary{ID: id, Name: fmt.Sprintf("tok\x1b%d", index), Prefix: "gav_x"})
 	}

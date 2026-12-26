@@ -65,16 +65,16 @@ func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
 		{"ttl negative", "GAVEL_SESSION_TTL_HOURS", "-3"},
 		{"cookies not a boolean", "GAVEL_SECURE_COOKIES", "of course"},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, setting := range tests {
+		t.Run(setting.name, func(t *testing.T) {
 			t.Setenv("GAVEL_DATA_DIR", t.TempDir())
-			t.Setenv(tc.variable, tc.value)
+			t.Setenv(setting.variable, setting.value)
 
 			_, err := config.Load()
 
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), tc.variable)
-			assert.Contains(t, err.Error(), `"`+tc.value+`"`)
+			assert.Contains(t, err.Error(), setting.variable)
+			assert.Contains(t, err.Error(), `"`+setting.value+`"`)
 		})
 	}
 }

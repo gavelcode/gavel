@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +23,7 @@ import (
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"

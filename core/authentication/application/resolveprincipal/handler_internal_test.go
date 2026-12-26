@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
@@ -24,7 +25,7 @@ import (
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
+func TestNewHandlerPanicsOnNilMembers(t *testing.T) {
 	assert.Panics(t, func() {
 		NewHandler(nil, &stubCredentials{}, &stubSessionRepo{}, &stubTokenRepo{})
 	})
@@ -32,25 +33,25 @@ func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCredentials(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, nil, &stubSessionRepo{}, &stubTokenRepo{})
+		NewHandler(&stubMembers{}, nil, &stubSessionRepo{}, &stubTokenRepo{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilSessions(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, &stubCredentials{}, nil, &stubTokenRepo{})
+		NewHandler(&stubMembers{}, &stubCredentials{}, nil, &stubTokenRepo{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilTokens(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, &stubCredentials{}, &stubSessionRepo{}, nil)
+		NewHandler(&stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil)
 	})
 }
 
 func TestResolveBearerReturnsErrorOnTokenRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
-		&stubUserRepo{},
+		&stubMembers{},
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{byHashErr: errors.New("db broken")},
@@ -74,7 +75,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	handler := NewHandler(
-		&stubUserRepo{err: errors.New("db broken")},
+		&stubMembers{err: errors.New("db broken")},
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
@@ -82,7 +83,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "find token user")
+	assert.Contains(t, err.Error(), "find member")
 }
 
 func TestResolveBearerRejectsInactiveUser(t *testing.T) {
@@ -102,7 +103,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 	foundUser.ClearEvents()
 
 	handler := NewHandler(
-		&stubUserRepo{user: foundUser},
+		&stubMembers{member: memberOf(foundUser)},
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
@@ -115,7 +116,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 
 func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
-		&stubUserRepo{},
+		&stubMembers{},
 		&stubCredentials{},
 		&stubSessionRepo{byHashErr: errors.New("db broken")},
 		&stubTokenRepo{},
@@ -134,7 +135,7 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	sess.ClearEvents()
 
 	handler := NewHandler(
-		&stubUserRepo{err: errors.New("db broken")},
+		&stubMembers{err: errors.New("db broken")},
 		&stubCredentials{},
 		&stubSessionRepo{session: sess},
 		&stubTokenRepo{},
@@ -142,7 +143,7 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "find session user")
+	assert.Contains(t, err.Error(), "find member")
 }
 
 func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.User {
@@ -158,23 +159,21 @@ func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.
 	return foundUser
 }
 
-type stubUserRepo struct {
-	user user.User
-	err  error
+func memberOf(found user.User) members.Member {
+	return members.Member{
+		UserID: found.ID(), TenantID: found.TenantID(), Email: found.Email(),
+		DisplayName: found.DisplayName(), Role: found.Role(), Admitted: found.IsActive(),
+	}
 }
 
-func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return nil }
-func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
-	if r.err != nil {
-		return user.User{}, r.err
-	}
-	return r.user, nil
+type stubMembers struct {
+	members.Members
+	member members.Member
+	err    error
 }
-func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ uservo.Email) (user.User, error) {
-	return r.user, r.err
-}
-func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenant.TenantID) (int, error) {
-	return 0, nil
+
+func (s *stubMembers) ByID(_ context.Context, _ uservo.UserID) (members.Member, error) {
+	return s.member, s.err
 }
 
 type stubSessionRepo struct {

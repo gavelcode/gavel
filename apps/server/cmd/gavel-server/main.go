@@ -304,22 +304,21 @@ func logGeneratedPassword(logger *slog.Logger, generated bool, password string) 
 }
 
 func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *pgauth.SessionRepo) {
-	tenantRepo := pgorg.NewTenantRepo(dbConn)
-	userRepo := pgorg.NewUserRepo(dbConn)
+	members := newMembers(dbConn)
 	sessionRepo := pgauth.NewSessionRepo(dbConn)
 	credentialRepo := pgauth.NewPasswordCredentialRepo(dbConn)
 	tokenRepo := pgauth.NewAPITokenRepo(dbConn)
 	hasher := argon2.New(rand.Reader)
 	secrets := crypto.NewSecretGenerator(rand.Reader)
 
-	loginH := authlogin.NewHandler(tenantRepo, userRepo, credentialRepo, sessionRepo, hasher, secrets)
+	loginH := authlogin.NewHandler(members, credentialRepo, sessionRepo, hasher, secrets)
 	logoutH := authlogout.NewHandler(sessionRepo)
 	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher)
-	createUserH := authcreateuser.NewHandler(newMembers(dbConn), credentialRepo, hasher)
-	issueTokenH := authissuetoken.NewHandler(userRepo, tokenRepo, secrets)
+	createUserH := authcreateuser.NewHandler(members, credentialRepo, hasher)
+	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(userRepo, credentialRepo, sessionRepo, tokenRepo))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo))
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now)

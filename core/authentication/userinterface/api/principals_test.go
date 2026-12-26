@@ -5,25 +5,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
@@ -43,21 +38,12 @@ type principalSetup struct {
 func newPrincipalSetup(t *testing.T, mustChangePassword bool) principalSetup {
 	t.Helper()
 	occurredAt := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
-	users, sessions, tokens := memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
-	email, err := uservo.NewEmail("alice@example.com")
-	require.NoError(t, err)
-	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	require.NoError(t, err)
-	alice, err := user.NewUser(tenant.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleMaintainer, occurredAt)
-	require.NoError(t, err)
-	require.NoError(t, users.Save(context.Background(), alice))
-	credentials := memauth.NewPasswordCredentialRepository()
-	credential, err := passwordcredential.NewPasswordCredential(alice.ID(), hash, mustChangePassword, occurredAt)
-	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), credential))
+	world := authenticationtest.NewWorld(t, occurredAt)
+	sessions, tokens := memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
+	alice := world.Member(t, "alice@example.com", uservo.RoleMaintainer, mustChangePassword)
 	return principalSetup{
 		at: occurredAt, alice: alice, sessions: sessions, tokens: tokens,
-		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(users, credentials, sessions, tokens)),
+		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens)),
 	}
 }
 
@@ -106,7 +92,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(memorg.NewUserRepository(), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
+	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 

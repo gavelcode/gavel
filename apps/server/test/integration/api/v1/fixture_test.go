@@ -135,15 +135,15 @@ func newTestFixture(t *testing.T) *testFixture {
 	admin := seedUser(t, ctx, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
 	viewer := seedUser(t, ctx, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(tenants, users, credentials, sessions, hasher, secrets)
+	loginH := authlogin.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets)
 	logoutH := authlogout.NewHandler(sessions)
 	changePwH := authchangepw.NewHandler(credentials, sessions, hasher)
-	issueTokenH := authissuetoken.NewHandler(users, tokens, secrets)
+	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
 	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, credentials, sessions, tokens))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 	gsStore := newGavelspaceStore(clock)

@@ -12,7 +12,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
@@ -22,7 +21,6 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -35,6 +33,7 @@ const (
 )
 
 type setup struct {
+	world       authenticationtest.World
 	users       *memorg.UserRepository
 	credentials *memauth.PasswordCredentialRepository
 	sessions    *memauth.SessionRepository
@@ -45,32 +44,19 @@ type setup struct {
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	users := memorg.NewUserRepository()
-	credentials := memauth.NewPasswordCredentialRepository()
+	world := authenticationtest.NewWorld(t, testTime)
+	seededUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 	sessions := memauth.NewSessionRepository()
 	tokens := memauth.NewAPITokenRepository()
 
-	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
-	seededUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
-	require.NoError(t, err)
-	seededUser.ClearEvents()
-	require.NoError(t, users.Save(context.Background(), seededUser))
-	seededUser, err = users.ByID(context.Background(), seededUser.ID())
-	require.NoError(t, err)
-	hash, err := memauth.NewFakeHasher().Hash(mustPassword(t, "hunter22"))
-	require.NoError(t, err)
-	credential, err := passwordcredential.NewPasswordCredential(seededUser.ID(), hash, false, testTime)
-	require.NoError(t, err)
-	require.NoError(t, credentials.Save(context.Background(), credential))
-
 	return &setup{
-		users:       users,
-		credentials: credentials,
+		world:       world,
+		users:       world.Users,
+		credentials: world.Credentials,
 		sessions:    sessions,
 		tokens:      tokens,
 		user:        seededUser,
-		handler:     resolveprincipal.NewHandler(users, credentials, sessions, tokens),
+		handler:     resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens),
 	}
 }
 
@@ -308,4 +294,101 @@ func TestNewQueryRejectsZeroTime(t *testing.T) {
 	_, err := resolveprincipal.NewQuery("c", "b", time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, resolveprincipal.ErrInvalidQuery)
+}
+
+func (s *setup) openSession(t *testing.T, at time.Time) {
+	t.Helper()
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	opened, err := session.NewSession(tok, s.user.ID(), at, at.Add(24*time.Hour))
+	require.NoError(t, err)
+	opened.ClearEvents()
+	require.NoError(t, s.sessions.Save(context.Background(), opened))
+}
+
+func (s *setup) issueToken(t *testing.T) {
+	t.Helper()
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	issued, err := apitoken.NewAPIToken(secret, s.user.TenantID(), s.user.ID(), authenticationtest.APITokenName(t, "ci-bot"),
+		apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, time.Time{})
+	require.NoError(t, err)
+	issued.ClearEvents()
+	require.NoError(t, s.tokens.Save(context.Background(), issued))
+}
+
+func (s *setup) resolve(t *testing.T, cookie, bearer string, at time.Time) (resolveprincipal.Principal, error) {
+	t.Helper()
+	query, err := resolveprincipal.NewQuery(cookie, bearer, at)
+	require.NoError(t, err)
+	return s.handler.Execute(context.Background(), query)
+}
+
+func TestExecuteRefusesTheSessionAndTheTokenOfASuspendedTenant(t *testing.T) {
+	setup := newSetup(t)
+	setup.openSession(t, testTime)
+	setup.issueToken(t)
+	_, err := setup.resolve(t, validSession, "", testTime.Add(time.Minute))
+	require.NoError(t, err, "admitted before the tenant is suspended")
+
+	setup.world.Suspend(t)
+
+	_, err = setup.resolve(t, validSession, "", testTime.Add(2*time.Minute))
+	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	_, err = setup.resolve(t, "", validSecret, testTime.Add(2*time.Minute))
+	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+}
+
+func TestExecuteRefusesASessionOpenedBeforeThePasswordLastChanged(t *testing.T) {
+	setup := newSetup(t)
+	setup.openSession(t, testTime.Add(time.Minute))
+	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())
+	require.NoError(t, err)
+	hash, err := setup.world.Hasher.Hash(mustPassword(t, "brand-new-pass"))
+	require.NoError(t, err)
+	require.NoError(t, credential.Change(hash, testTime.Add(time.Hour)))
+	credential.ClearEvents()
+	require.NoError(t, setup.credentials.Save(context.Background(), credential))
+
+	_, err = setup.resolve(t, validSession, "", testTime.Add(2*time.Hour))
+
+	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+}
+
+func TestExecuteKeepsTheTokenWorkingAfterThePasswordChanged(t *testing.T) {
+	setup := newSetup(t)
+	setup.issueToken(t)
+	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())
+	require.NoError(t, err)
+	hash, err := setup.world.Hasher.Hash(mustPassword(t, "brand-new-pass"))
+	require.NoError(t, err)
+	require.NoError(t, credential.Change(hash, testTime.Add(time.Hour)))
+	credential.ClearEvents()
+	require.NoError(t, setup.credentials.Save(context.Background(), credential))
+
+	principal, err := setup.resolve(t, "", validSecret, testTime.Add(2*time.Hour))
+
+	require.NoError(t, err)
+	assert.True(t, principal.ViaAPIToken)
+}
+
+func TestExecuteFlagsWhoMustChangeThePassword(t *testing.T) {
+	setup := newSetup(t)
+	setup.openSession(t, testTime.Add(time.Minute))
+	setup.issueToken(t)
+	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())
+	require.NoError(t, err)
+	hash, err := setup.world.Hasher.Hash(mustPassword(t, "temporary-pass"))
+	require.NoError(t, err)
+	require.NoError(t, credential.ReplaceWithTemporary(hash, testTime))
+	credential.ClearEvents()
+	require.NoError(t, setup.credentials.Save(context.Background(), credential))
+
+	viaSession, err := setup.resolve(t, validSession, "", testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+	viaToken, err := setup.resolve(t, "", validSecret, testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+
+	assert.True(t, viaSession.MustChangePassword)
+	assert.True(t, viaToken.MustChangePassword)
 }

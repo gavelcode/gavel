@@ -10,8 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -23,25 +26,31 @@ var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(nil, &stubTokenRepo{}, &stubSecrets{})
+		NewHandler(nil, &stubCredentials{}, &stubTokenRepo{}, &stubSecrets{})
+	})
+}
+
+func TestNewHandlerPanicsOnNilCredentials(t *testing.T) {
+	assert.Panics(t, func() {
+		NewHandler(&stubMembers{}, nil, &stubTokenRepo{}, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilTokens(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, nil, &stubSecrets{})
+		NewHandler(&stubMembers{}, &stubCredentials{}, nil, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilSecrets(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, &stubTokenRepo{}, nil)
+		NewHandler(&stubMembers{}, &stubCredentials{}, &stubTokenRepo{}, nil)
 	})
 }
 
 func TestExecuteReturnsErrorOnInvalidScope(t *testing.T) {
 	foundUser := seedInternalUser(t)
-	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, &stubSecrets{})
+	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, &stubSecrets{})
 	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"nuke"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -51,7 +60,7 @@ func TestExecuteReturnsErrorOnInvalidScope(t *testing.T) {
 func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
 	secrets := &stubSecrets{err: errors.New("entropy depleted")}
-	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, secrets)
+	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, secrets)
 
 	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
@@ -63,7 +72,7 @@ func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
 	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	secrets := &stubSecrets{secret: secret}
-	handler := NewHandler(&stubUserRepo{user: foundUser}, &stubTokenRepo{}, secrets)
+	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, secrets)
 
 	cmd := Command{userID: foundUser.ID(), name: "", scopes: []string{"read"}, occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), cmd)
@@ -76,7 +85,7 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	secrets := &stubSecrets{secret: secret}
 	tokenRepo := &stubTokenRepo{saveErr: errors.New("save broken")}
-	handler := NewHandler(&stubUserRepo{user: foundUser}, tokenRepo, secrets)
+	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, tokenRepo, secrets)
 
 	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, expiresAt: internalTestTime.Add(time.Hour)}
 	_, err := handler.Execute(context.Background(), cmd)
@@ -94,19 +103,33 @@ func seedInternalUser(t *testing.T) user.User {
 	return foundUser
 }
 
-type stubUserRepo struct {
-	user user.User
+func memberOf(found user.User) members.Member {
+	return members.Member{
+		UserID: found.ID(), TenantID: found.TenantID(), Email: found.Email(),
+		DisplayName: found.DisplayName(), Role: found.Role(), Admitted: true,
+	}
 }
 
-func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return nil }
-func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
-	return r.user, nil
+type stubMembers struct {
+	members.Members
+	member members.Member
 }
-func (r *stubUserRepo) ByEmail(_ context.Context, _ tenant.TenantID, _ uservo.Email) (user.User, error) {
-	return r.user, nil
+
+func (s *stubMembers) ByID(_ context.Context, _ uservo.UserID) (members.Member, error) {
+	return s.member, nil
 }
-func (r *stubUserRepo) CountByTenant(_ context.Context, _ tenant.TenantID) (int, error) {
-	return 0, nil
+
+type stubCredentials struct{}
+
+func (r *stubCredentials) Save(_ context.Context, _ passwordcredential.PasswordCredential) error {
+	return nil
+}
+func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (passwordcredential.PasswordCredential, error) {
+	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	if err != nil {
+		return passwordcredential.PasswordCredential{}, err
+	}
+	return passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
 }
 
 type stubTokenRepo struct {

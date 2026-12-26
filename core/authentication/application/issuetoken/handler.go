@@ -4,23 +4,30 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users   orgrepos.UserRepository
-	tokens  authrepos.APITokenRepository
-	secrets services.SecretGenerator
+	members     members.Members
+	credentials authrepos.PasswordCredentialRepository
+	tokens      authrepos.APITokenRepository
+	secrets     services.SecretGenerator
 }
 
-func NewHandler(users orgrepos.UserRepository, tokens authrepos.APITokenRepository, secrets services.SecretGenerator) *Handler {
-	if users == nil {
-		panic("authentication/issuetoken: users repository must not be nil")
+func NewHandler(
+	m members.Members, credentials authrepos.PasswordCredentialRepository,
+	tokens authrepos.APITokenRepository, secrets services.SecretGenerator,
+) *Handler {
+	if m == nil {
+		panic("authentication/issuetoken: members must not be nil")
+	}
+	if credentials == nil {
+		panic("authentication/issuetoken: password credentials repository must not be nil")
 	}
 	if tokens == nil {
 		panic("authentication/issuetoken: tokens repository must not be nil")
@@ -28,26 +35,33 @@ func NewHandler(users orgrepos.UserRepository, tokens authrepos.APITokenReposito
 	if secrets == nil {
 		panic("authentication/issuetoken: secret generator must not be nil")
 	}
-	return &Handler{users: users, tokens: tokens, secrets: secrets}
+	return &Handler{members: m, credentials: credentials, tokens: tokens, secrets: secrets}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	userID := cmd.UserID()
 	scopes, err := parseScopes(cmd.Scopes())
 	if err != nil {
 		return Result{}, err
 	}
-	foundUser, err := h.users.ByID(ctx, userID)
+	member, err := h.members.ByID(ctx, cmd.UserID())
 	if err != nil {
-		return Result{}, fmt.Errorf("find user: %w", err)
+		return Result{}, fmt.Errorf("find member: %w", err)
 	}
-	if !foundUser.IsActive() {
-		return Result{}, fmt.Errorf("%w: cannot issue token for inactive user", apitokenvo.ErrInvalid)
+	credential, err := h.credentials.ByUserID(ctx, cmd.UserID())
+	if err != nil {
+		return Result{}, fmt.Errorf("find password credential: %w", err)
+	}
+	switch services.AdmitIssuingToken(member.Admitted, credential) {
+	case services.Refused:
+		return Result{}, fmt.Errorf("%w: cannot issue token for a member who is not admitted", apitokenvo.ErrInvalid)
+	case services.ChangePasswordOnly:
+		return Result{}, ErrPasswordMustChange
+	case services.Admitted:
 	}
 
 	for _, scope := range scopes {
-		if !scope.GrantableTo(foundUser.Role()) {
-			return Result{}, fmt.Errorf("%w: scope %s, role %s", apitokenvo.ErrScopeNotGrantable, scope.String(), foundUser.Role().String())
+		if !scope.GrantableTo(member.Role) {
+			return Result{}, fmt.Errorf("%w: scope %s, role %s", apitokenvo.ErrScopeNotGrantable, scope.String(), member.Role.String())
 		}
 	}
 
@@ -60,7 +74,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("new api token: %w", err)
 	}
-	token, err := apitoken.NewAPIToken(secret, foundUser.TenantID(), foundUser.ID(), tokenName, scopes, cmd.OccurredAt(), cmd.ExpiresAt())
+	token, err := apitoken.NewAPIToken(secret, member.TenantID, member.UserID, tokenName, scopes, cmd.OccurredAt(), cmd.ExpiresAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new api token: %w", err)
 	}

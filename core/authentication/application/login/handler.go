@@ -5,33 +5,30 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
-	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants     orgrepos.TenantRepository
-	users       orgrepos.UserRepository
+	members     members.Members
 	credentials authrepos.PasswordCredentialRepository
 	sessions    authrepos.SessionRepository
 	hasher      services.PasswordHasher
 	secrets     services.SecretGenerator
 }
 
-func NewHandler(tenants orgrepos.TenantRepository, users orgrepos.UserRepository, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository, hasher services.PasswordHasher, secrets services.SecretGenerator) *Handler {
-	if tenants == nil {
-		panic("authentication/login: tenants repository must not be nil")
-	}
-	if users == nil {
-		panic("authentication/login: users repository must not be nil")
+func NewHandler(
+	m members.Members, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository,
+	hasher services.PasswordHasher, secrets services.SecretGenerator,
+) *Handler {
+	if m == nil {
+		panic("authentication/login: members must not be nil")
 	}
 	if credentials == nil {
 		panic("authentication/login: password credentials repository must not be nil")
@@ -45,7 +42,7 @@ func NewHandler(tenants orgrepos.TenantRepository, users orgrepos.UserRepository
 	if secrets == nil {
 		panic("authentication/login: secret generator must not be nil")
 	}
-	return &Handler{tenants: tenants, users: users, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets}
+	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -58,34 +55,24 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, ErrInvalidCredentials
 	}
 
-	foundTenant, err := h.tenants.BySlug(ctx, slug)
-	if err != nil {
-		if errors.Is(err, tenant.ErrTenantNotFound) {
-			return Result{}, ErrInvalidCredentials
-		}
-		return Result{}, fmt.Errorf("find tenant: %w", err)
-	}
-	if !foundTenant.Status().IsActive() {
+	member, err := h.members.BySlugAndEmail(ctx, slug, email)
+	if errors.Is(err, members.ErrTenantNotFound) || errors.Is(err, members.ErrMemberNotFound) {
 		return Result{}, ErrInvalidCredentials
 	}
-
-	foundUser, err := h.users.ByEmail(ctx, foundTenant.ID(), email)
 	if err != nil {
-		if errors.Is(err, user.ErrUserNotFound) {
-			return Result{}, ErrInvalidCredentials
-		}
-		return Result{}, fmt.Errorf("find user: %w", err)
+		return Result{}, fmt.Errorf("find member: %w", err)
 	}
-	if !foundUser.IsActive() {
+
+	credential, err := h.credentials.ByUserID(ctx, member.UserID)
+	if errors.Is(err, passwordcredential.ErrNotFound) {
 		return Result{}, ErrInvalidCredentials
 	}
-
-	credential, err := h.credentials.ByUserID(ctx, foundUser.ID())
 	if err != nil {
-		if errors.Is(err, passwordcredential.ErrNotFound) {
-			return Result{}, ErrInvalidCredentials
-		}
 		return Result{}, fmt.Errorf("find password credential: %w", err)
+	}
+	verdict := services.AdmitLogin(member.Admitted, credential)
+	if verdict == services.Refused {
+		return Result{}, ErrInvalidCredentials
 	}
 	ok, err := h.hasher.Verify(cmd.PlainPassword(), credential.Hash())
 	if err != nil {
@@ -101,7 +88,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	expiresAt := cmd.OccurredAt().Add(cmd.SessionTTL())
-	sess, err := session.NewSession(sessionToken, foundUser.ID(), cmd.OccurredAt(), expiresAt)
+	sess, err := session.NewSession(sessionToken, member.UserID, cmd.OccurredAt(), expiresAt)
 	if err != nil {
 		return Result{}, fmt.Errorf("new session: %w", err)
 	}
@@ -114,12 +101,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	return Result{
-		UserID:             foundUser.ID().String(),
-		TenantID:           foundTenant.ID().String(),
-		Email:              foundUser.Email().String(),
-		DisplayName:        foundUser.DisplayName(),
-		Role:               foundUser.Role().String(),
-		MustChangePassword: credential.MustChange(),
+		UserID:             member.UserID.String(),
+		TenantID:           member.TenantID.String(),
+		Email:              member.Email.String(),
+		DisplayName:        member.DisplayName,
+		Role:               member.Role.String(),
+		MustChangePassword: verdict == services.ChangePasswordOnly,
 		SessionToken:       sessionToken.Reveal(),
 		SessionExpiresAt:   expiresAt,
 		Events:             event.EventsFromDomain(events),

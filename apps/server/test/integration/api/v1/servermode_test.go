@@ -182,13 +182,13 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	require.NoError(t, users.Save(ctx, admin))
 	authenticationtest.Credential(t, credentials, hasher, admin.ID(), adminPassword, false, testNow)
 
-	loginH := authlogin.NewHandler(tenants, users, credentials, sessions, hasher, secrets)
+	loginH := authlogin.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets)
 	changePwH := authchangepw.NewHandler(credentials, sessions, hasher)
-	issueTokenH := authissuetoken.NewHandler(users, tokens, secrets)
+	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	listTokensH := authlistmytokens.NewHandler(memauth.NewAPITokenFinder(tokens))
 	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, credentials, sessions, tokens))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -94,10 +95,10 @@ func newTestFixture(t *testing.T) testFixture {
 	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(tenantRepo, userRepo, credentials, sessionRepo, hasher, secretGen),
+		Login:          login.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen),
 		Logout:         logout.NewHandler(sessionRepo),
 		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher),
-		IssueToken:     issuetoken.NewHandler(userRepo, tokenRepo, secretGen),
+		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(organizationmembers.New(adduser.NewHandler(tenantRepo, userRepo), memberbyemail.NewHandler(tenantRepo, userRepo), memberbyid.NewHandler(tenantRepo, userRepo), memberbyslug.NewHandler(tenantRepo, userRepo), provision.NewHandler(memorg.NewProvisioner(tenantRepo, userRepo))), credentials, hasher),

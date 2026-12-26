@@ -11,14 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
@@ -26,39 +24,23 @@ var (
 	testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 )
 
-func seedUser(t *testing.T, users *memorg.UserRepository, active bool) user.User {
-	t.Helper()
-	return seedUserWithRole(t, users, active, uservo.RoleAdmin)
-}
-
-func seedUserWithRole(t *testing.T, users *memorg.UserRepository, active bool, role uservo.Role) user.User {
-	t.Helper()
-	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
-	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), role, testTime)
-	require.NoError(t, err)
-	foundUser.ClearEvents()
-	if !active {
-		require.NoError(t, foundUser.Deactivate(testTime.Add(time.Minute)))
-		foundUser.ClearEvents()
-	}
-	require.NoError(t, users.Save(context.Background(), foundUser))
-	return foundUser
+func newHandler(w authenticationtest.World, tokens *memauth.APITokenRepository) *issuetoken.Handler {
+	return issuetoken.NewHandler(w.Members, w.Credentials, tokens, memauth.NewFakeSecretGenerator())
 }
 
 func TestExecuteIssuesToken(t *testing.T) {
-	users := memorg.NewUserRepository()
+	w := authenticationtest.NewWorld(t, testTime)
 	tokens := memauth.NewAPITokenRepository()
-	secrets := memauth.NewFakeSecretGenerator()
-	foundUser := seedUser(t, users, true)
+	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
 	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", "read"}, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
 
-	result, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
+	result, err := newHandler(w, tokens).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TokenID)
 	assert.Equal(t, foundUser.ID().String(), result.UserID)
+	assert.Equal(t, w.Tenant.ID().String(), result.TenantID)
 	assert.Equal(t, "ci-bot", result.Name)
 	assert.Equal(t, []string{"ingest", "read"}, result.Scopes)
 	assert.NotEmpty(t, result.PlainSecret, "plaintext must be returned exactly once")
@@ -73,36 +55,61 @@ func TestExecuteIssuesToken(t *testing.T) {
 }
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
-	users := memorg.NewUserRepository()
-	tokens := memauth.NewAPITokenRepository()
-	secrets := memauth.NewFakeSecretGenerator()
-	foundUser := seedUser(t, users, false)
+	w := authenticationtest.NewWorld(t, testTime)
+	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	w.Deactivate(t, foundUser)
 
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
-	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
+	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
-func TestExecuteRejectsMissingUser(t *testing.T) {
-	users := memorg.NewUserRepository()
+func TestExecuteRejectsAMemberOfASuspendedTenant(t *testing.T) {
+	w := authenticationtest.NewWorld(t, testTime)
+	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	w.Suspend(t)
 	tokens := memauth.NewAPITokenRepository()
-	secrets := memauth.NewFakeSecretGenerator()
+
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, testTime.Add(time.Hour))
+	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
+	saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
+	require.NoError(t, listErr)
+	assert.Empty(t, saved)
+}
+
+func TestExecuteRejectsAMemberWhoMustChangeThePassword(t *testing.T) {
+	w := authenticationtest.NewWorld(t, testTime)
+	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, true)
+	tokens := memauth.NewAPITokenRepository()
+
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, testTime.Add(time.Hour))
+	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, issuetoken.ErrPasswordMustChange)
+	assert.Equal(t, apperr.Forbidden, apperr.Of(err))
+	saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
+	require.NoError(t, listErr)
+	assert.Empty(t, saved)
+}
+
+func TestExecuteRejectsMissingUser(t *testing.T) {
+	w := authenticationtest.NewWorld(t, testTime)
 
 	cmd, _ := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
-	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
+	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.ErrorIs(t, err, members.ErrMemberNotFound)
 }
 
 func TestExecuteRejectsUnknownScope(t *testing.T) {
-	users := memorg.NewUserRepository()
-	tokens := memauth.NewAPITokenRepository()
-	secrets := memauth.NewFakeSecretGenerator()
-	foundUser := seedUser(t, users, true)
+	w := authenticationtest.NewWorld(t, testTime)
+	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, testTime.Add(time.Hour))
-	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
+	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
@@ -146,13 +153,13 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 	for _, role := range roles {
 		for _, scope := range scopes {
 			t.Run(role.String()+" asks "+scope.String(), func(t *testing.T) {
-				users := memorg.NewUserRepository()
+				w := authenticationtest.NewWorld(t, testTime)
 				tokens := memauth.NewAPITokenRepository()
-				foundUser := seedUserWithRole(t, users, true, role)
+				foundUser := w.Member(t, "alice@example.com", role, false)
 				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, time.Time{})
 				require.NoError(t, err)
 
-				_, err = issuetoken.NewHandler(users, tokens, memauth.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
+				_, err = newHandler(w, tokens).Execute(context.Background(), cmd)
 
 				saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
 				require.NoError(t, listErr)

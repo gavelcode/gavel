@@ -20,6 +20,7 @@ import (
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
@@ -44,8 +45,14 @@ import (
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
@@ -80,10 +87,10 @@ func serverOverPostgres(t *testing.T) storedServer {
 	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
 	login, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, now(), time.Hour)
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(tenants, users, pgauth.NewPasswordCredentialRepo(dbConn), sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	session, err := authlogin.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
 	require.NoError(t, err)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now)
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now)
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)
@@ -193,4 +200,14 @@ func TestEvidenceWithTextThatCannotBeStoredIsARefusedRequest(t *testing.T) {
 
 	accepted := server.send(t, http.MethodPost, "/casefiles/"+caseFileBody.CaseFileID+"/evidence", evidence("fine"))
 	assert.Equal(t, http.StatusCreated, accepted.Code, accepted.Body.String())
+}
+
+func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.UserRepo) *organizationmembers.Members {
+	return organizationmembers.New(
+		adduser.NewHandler(tenants, users),
+		memberbyemail.NewHandler(tenants, users),
+		memberbyid.NewHandler(tenants, users),
+		memberbyslug.NewHandler(tenants, users),
+		provision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
+	)
 }

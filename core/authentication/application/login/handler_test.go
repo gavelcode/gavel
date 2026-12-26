@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/login"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
@@ -76,7 +77,7 @@ func newSetup(t *testing.T) *setup {
 		secrets:     secrets,
 		tenant:      foundTenant,
 		user:        foundUser,
-		handler:     login.NewHandler(tenants, users, credentials, sessions, hasher, secrets),
+		handler:     login.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets),
 	}
 }
 

@@ -121,7 +121,7 @@ func TestTheFirstRunOfABranchKeepsWhatTheReferenceHasOfAToolTakenOut(t *testing.
 
 func observedOf(t *testing.T, pattern string, findings ...finding.Finding) standing.Standing {
 	t.Helper()
-	content, err := findingContent(findings)
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
 	require.NoError(t, err)
 	made, err := dossier.Of([]dossier.Submission{dossier.Submitted(casefiletest.Source(t, "golangci-lint"), content)})
 	require.NoError(t, err)
@@ -132,10 +132,6 @@ func observedOf(t *testing.T, pattern string, findings ...finding.Finding) stand
 	observed, err := made.LookingAt(scope).Standing()
 	require.NoError(t, err)
 	return observed
-}
-
-func findingContent(findings []finding.Finding) (evidence.Content, error) {
-	return finding.NewContent(evidence.SubtypeCodeQuality, findings)
 }
 
 func findingIn(t *testing.T, fingerprint, file string) finding.Finding {

@@ -1,6 +1,7 @@
 package apitoken_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,6 +21,12 @@ func TestNewName(t *testing.T) {
 		{name: "surrounding whitespace trimmed", input: "  Acme Corp \t", want: "Acme Corp"},
 		{name: "empty rejected", input: "", wantErr: true},
 		{name: "whitespace rejected", input: " \t ", wantErr: true},
+		{name: "escape sequence rejected", input: "ci\x1b[2Jbot", wantErr: true},
+		{name: "newline rejected", input: "ci\nbot", wantErr: true},
+		{name: "C1 control rejected", input: "ci\u009bbot", wantErr: true},
+		{name: "invalid UTF-8 rejected", input: "ci\xffbot", wantErr: true},
+		{name: "hundred characters kept", input: strings.Repeat("é", 100), want: strings.Repeat("é", 100)},
+		{name: "more than a hundred characters rejected", input: strings.Repeat("é", 101), wantErr: true},
 	}
 
 	for _, tcase := range tests {

@@ -25,3 +25,10 @@ ALTER TABLE iam_sessions
     DROP COLUMN user_agent,
     DROP COLUMN ip_address,
     DROP COLUMN last_seen_at;
+
+UPDATE iam_api_tokens
+SET name = btrim(left(CASE
+    WHEN btrim(regexp_replace(name, '[\x01-\x1f\x7f-\x9f]+', ' ', 'g'), ' ') = '' THEN 'token'
+    ELSE btrim(regexp_replace(name, '[\x01-\x1f\x7f-\x9f]+', ' ', 'g'), ' ')
+END, 100), ' ')
+WHERE name ~ '[\x01-\x1f\x7f-\x9f]' OR char_length(name) > 100;

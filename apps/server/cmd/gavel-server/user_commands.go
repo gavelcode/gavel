@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,7 +91,7 @@ func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, userI
 		if token.ExpiresAt != nil {
 			ends = "ends " + token.ExpiresAt.UTC().Format("2006-01-02")
 		}
-		if _, err := fmt.Fprintf(out, "  %s (%s…) scopes %s, %s\n", token.Name, token.Prefix, strings.Join(token.Scopes, ","), ends); err != nil {
+		if _, err := fmt.Fprintf(out, "  %s (%s…) scopes %s, %s\n", strconv.QuoteToGraphic(token.Name), token.Prefix, strings.Join(token.Scopes, ","), ends); err != nil {
 			return fmt.Errorf("write the tokens of the user: %w", err)
 		}
 	}
@@ -103,10 +104,10 @@ func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, userI
 	for _, token := range working {
 		command, err := revoketoken.NewCommand(token.ID, userID, time.Now().UTC())
 		if err != nil {
-			return fmt.Errorf("revoke token %s: %w", token.Name, err)
+			return fmt.Errorf("revoke token %s: %w", strconv.QuoteToGraphic(token.Name), err)
 		}
 		if _, err := revoker.Execute(ctx, command); err != nil {
-			return fmt.Errorf("revoke token %s: %w", token.Name, err)
+			return fmt.Errorf("revoke token %s: %w", strconv.QuoteToGraphic(token.Name), err)
 		}
 	}
 	_, err = fmt.Fprintf(out, "revoked %s\n", plural(len(working), "token", "tokens"))

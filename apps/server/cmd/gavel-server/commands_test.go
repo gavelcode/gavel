@@ -638,3 +638,19 @@ func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, output, "no token still works")
 }
+
+func TestSettingAPasswordPrintsTheNameOfATokenQuotedSoItCannotMoveTheCursor(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	personWithAToken(t, env)
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_api_tokens SET name = $1`, "ci\x1b[2Jbot")
+	require.NoError(t, err)
+
+	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+
+	require.NoError(t, err)
+	assert.NotContains(t, output, "\x1b")
+	assert.Contains(t, output, `"ci\x1b[2Jbot"`)
+}

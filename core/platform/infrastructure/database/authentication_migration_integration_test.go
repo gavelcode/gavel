@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"crypto/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,4 +109,60 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 		 WHERE (table_name = 'iam_users' AND column_name IN ('password_hash', 'must_change_password', 'last_login_at'))
 		    OR (table_name = 'iam_sessions' AND column_name IN ('user_agent', 'ip_address', 'last_seen_at'))`).Scan(&dropped))
 	assert.Equal(t, 0, dropped)
+}
+
+const tokenNamesMigrationDatabase = "test_token_names_migration"
+
+func TestTokensStoredWithUnprintableOrLongNamesStayReadableAfterTheirNamesAreCleaned(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, tokenNamesMigrationDatabase)
+	_, err := provider.UpTo(ctx, 24)
+	require.NoError(t, err)
+	hasher := argon2.New(rand.Reader)
+	chosen, err := password.NewPassword("ReviewPass1!")
+	require.NoError(t, err)
+	hash, err := hasher.Hash(chosen)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("bbbbbbbb-1111-0000-0000-000000000001")
+	userID := uuid.MustParse("bbbbbbbb-1111-0000-0000-0000000000a1")
+	createdAt := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES ($1, 'acme', 'Acme', 'active', $2)`, tenantID, createdAt)
+	require.NoError(t, err)
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO iam_users (id, tenant_id, email, display_name, role, password_hash, must_change_password, is_active, created_at)
+		 VALUES ($1, $2, 'a@acme.test', 'A', 'admin', $3, false, true, $4)`, userID, tenantID, hash.String(), createdAt)
+	require.NoError(t, err)
+
+	stored := map[string]struct{ original, want string }{
+		"gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {"ci\x1b[2J\n\x07bot", "ci [2J bot"},
+		"gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": {"\x1b\x1b", "token"},
+		"gav_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC": {strings.Repeat("é", 150), strings.Repeat("é", 100)},
+		"gav_DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD": {"fine name", "fine name"},
+	}
+	for text, name := range stored {
+		secret, err := apitoken.NewSecret(text)
+		require.NoError(t, err)
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO iam_api_tokens (id, tenant_id, user_id, name, token_hash, token_prefix, scopes, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, '["read"]', $7)`,
+			uuid.New(), tenantID, userID, name.original, apitoken.HashSecret(secret).String(), secret.Prefix(), createdAt)
+		require.NoError(t, err)
+	}
+
+	_, err = provider.UpTo(ctx, 25)
+	require.NoError(t, err)
+
+	repo := pgauth.NewAPITokenRepo(migrated)
+	for text, name := range stored {
+		secret, err := apitoken.NewSecret(text)
+		require.NoError(t, err)
+		token, err := repo.ByTokenHash(ctx, apitoken.HashSecret(secret))
+		require.NoError(t, err, "the token is still read")
+		assert.Equal(t, name.want, token.Name())
+	}
+	listed, total, err := pgauth.NewAPITokenFinder(migrated).ListOfUser(ctx, uservo.NewUserID(userID), 50, 0)
+	require.NoError(t, err)
+	assert.Equal(t, len(stored), total)
+	assert.Len(t, listed, len(stored))
 }

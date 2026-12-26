@@ -26,9 +26,26 @@ ALTER TABLE iam_sessions
     DROP COLUMN ip_address,
     DROP COLUMN last_seen_at;
 
-UPDATE iam_api_tokens
-SET name = btrim(left(CASE
-    WHEN btrim(regexp_replace(name, '[\x01-\x1f\x7f-\x9f]+', ' ', 'g'), ' ') = '' THEN 'token'
-    ELSE btrim(regexp_replace(name, '[\x01-\x1f\x7f-\x9f]+', ' ', 'g'), ' ')
-END, 100), ' ')
-WHERE name ~ '[\x01-\x1f\x7f-\x9f]' OR char_length(name) > 100;
+WITH gap AS (
+    SELECT '[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+' AS run
+),
+cleaned AS (
+    SELECT t.id, c.final
+    FROM iam_api_tokens AS t
+    CROSS JOIN gap
+    CROSS JOIN LATERAL (
+        SELECT regexp_replace(regexp_replace(t.name, '[\x01-\x1f\x7f-\x9f]+', ' ', 'g'),
+                              '^' || gap.run || '|' || gap.run || '$', '', 'g') AS before_cut
+    ) AS first_trim
+    CROSS JOIN LATERAL (
+        SELECT regexp_replace(left(first_trim.before_cut, 100),
+                              '^' || gap.run || '|' || gap.run || '$', '', 'g') AS after_cut
+    ) AS second_trim
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN second_trim.after_cut = '' THEN 'token' ELSE second_trim.after_cut END AS final
+    ) AS c
+)
+UPDATE iam_api_tokens AS t
+SET name = cleaned.final
+FROM cleaned
+WHERE cleaned.id = t.id AND cleaned.final <> t.name;

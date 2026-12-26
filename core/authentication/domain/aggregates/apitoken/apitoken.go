@@ -150,7 +150,7 @@ func (token *APIToken) TouchUsed(at time.Time) error {
 
 func (token *APIToken) Revoke(occurredAt time.Time) error {
 	if token.isRevoked {
-		return fmt.Errorf("%w: token is already revoked", apitokenvo.ErrInvalid)
+		return apitokenvo.ErrAlreadyRevoked
 	}
 	if occurredAt.IsZero() {
 		return fmt.Errorf("%w: occurredAt must not be zero", apitokenvo.ErrInvalid)

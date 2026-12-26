@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
@@ -113,7 +115,7 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 
 const tokenNamesMigrationDatabase = "test_token_names_migration"
 
-func TestTokensStoredWithUnprintableOrLongNamesStayReadableAfterTheirNamesAreCleaned(t *testing.T) {
+func TestTokensStoredWithUnprintableOrLongNamesCanStillBeReadAndRevokedAfterTheirNamesAreCleaned(t *testing.T) {
 	ctx := context.Background()
 	migrated, provider := migratingDatabase(t, tokenNamesMigrationDatabase)
 	_, err := provider.UpTo(ctx, 24)
@@ -134,19 +136,26 @@ func TestTokensStoredWithUnprintableOrLongNamesStayReadableAfterTheirNamesAreCle
 		 VALUES ($1, $2, 'a@acme.test', 'A', 'admin', $3, false, true, $4)`, userID, tenantID, hash.String(), createdAt)
 	require.NoError(t, err)
 
-	stored := map[string]struct{ original, want string }{
-		"gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {"ci\x1b[2J\n\x07bot", "ci [2J bot"},
-		"gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB": {"\x1b\x1b", "token"},
-		"gav_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC": {strings.Repeat("é", 150), strings.Repeat("é", 100)},
-		"gav_DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD": {"fine name", "fine name"},
+	nbsp, emsp := "\u00a0", "\u2003"
+	names := []struct{ original, want string }{
+		{"\x1b" + nbsp + "\x07", "token"},
+		{emsp, "token"},
+		{"\x1b[2J" + nbsp + "\n" + nbsp + "bot", "[2J" + nbsp + " " + nbsp + "bot"},
+		{"a\x01" + strings.Repeat(nbsp, 150) + "b", "a"},
+		{strings.Repeat("l", 120), strings.Repeat("l", 100)},
+		{strings.Repeat("a", 99) + "  " + strings.Repeat("b", 10), strings.Repeat("a", 99)},
+		{strings.Repeat("a", 98) + "\x01" + nbsp + "b", strings.Repeat("a", 98)},
+		{strings.Repeat("x", 99) + "😀" + "tail", strings.Repeat("x", 99) + "😀"},
+		{"Café Ñandú", "Café Ñandú"},
 	}
-	for text, name := range stored {
-		secret, err := apitoken.NewSecret(text)
+	secrets := make([]apitoken.Secret, len(names))
+	for index, name := range names {
+		secrets[index], err = apitoken.NewSecret(fmt.Sprintf("gav_%043d", index))
 		require.NoError(t, err)
 		_, err = migrated.DB.ExecContext(ctx,
 			`INSERT INTO iam_api_tokens (id, tenant_id, user_id, name, token_hash, token_prefix, scopes, created_at)
 			 VALUES ($1, $2, $3, $4, $5, $6, '["read"]', $7)`,
-			uuid.New(), tenantID, userID, name.original, apitoken.HashSecret(secret).String(), secret.Prefix(), createdAt)
+			uuid.New(), tenantID, userID, name.original, apitoken.HashSecret(secrets[index]).String(), secrets[index].Prefix(), createdAt)
 		require.NoError(t, err)
 	}
 
@@ -154,15 +163,18 @@ func TestTokensStoredWithUnprintableOrLongNamesStayReadableAfterTheirNamesAreCle
 	require.NoError(t, err)
 
 	repo := pgauth.NewAPITokenRepo(migrated)
-	for text, name := range stored {
-		secret, err := apitoken.NewSecret(text)
+	revoke := revoketoken.NewHandler(repo)
+	for index, name := range names {
+		token, err := repo.ByTokenHash(ctx, apitoken.HashSecret(secrets[index]))
+		require.NoError(t, err, "token %d is still read", index)
+		assert.Equal(t, name.want, token.Name(), "name of token %d", index)
+		cmd, err := revoketoken.NewCommand(token.ID().String(), userID.String(), createdAt.Add(time.Hour))
 		require.NoError(t, err)
-		token, err := repo.ByTokenHash(ctx, apitoken.HashSecret(secret))
-		require.NoError(t, err, "the token is still read")
-		assert.Equal(t, name.want, token.Name())
+		_, err = revoke.Execute(ctx, cmd)
+		require.NoError(t, err, "token %d is still revoked", index)
 	}
 	listed, total, err := pgauth.NewAPITokenFinder(migrated).ListOfUser(ctx, uservo.NewUserID(userID), 50, 0)
 	require.NoError(t, err)
-	assert.Equal(t, len(stored), total)
-	assert.Len(t, listed, len(stored))
+	assert.Equal(t, len(names), total)
+	assert.Len(t, listed, len(names))
 }

@@ -277,5 +277,5 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	assert.Equal(t, "admin", principal.Role)
 	assert.True(t, principal.ViaAPIToken)
 	assert.Equal(t, issueResult.TokenID, principal.APITokenID)
-	assert.Contains(t, principal.Scopes, "ingest")
+	assert.Contains(t, principal.Permissions, "submit_results")
 }

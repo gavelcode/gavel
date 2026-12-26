@@ -11,7 +11,7 @@ type Principal struct {
 	MustChangePassword bool
 	ViaAPIToken        bool
 	APITokenID         string
-	Scopes             []string
+	Permissions        []string
 }
 
 type principalCtxKey struct{}

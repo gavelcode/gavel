@@ -80,7 +80,26 @@ func TestExecuteResolvesViaCookie(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, setup.user.ID().String(), p.UserID)
 	assert.False(t, p.ViaAPIToken)
-	assert.Empty(t, p.Scopes)
+	assert.Equal(t, uservo.RoleAdmin.Permissions().Strings(), p.Permissions)
+}
+
+func TestExecuteGivesASessionWhatItsRoleMay(t *testing.T) {
+	for _, role := range []uservo.Role{uservo.RoleViewer, uservo.RoleMaintainer, uservo.RoleAdmin} {
+		t.Run(role.String(), func(t *testing.T) {
+			setup := newSetup(t)
+			member := setup.world.Member(t, "bob@example.com", role, false)
+			sess := authenticationtest.NewSession(t, validSession, member.ID(), testTime, testTime.Add(time.Hour))
+			sess.ClearEvents()
+			require.NoError(t, setup.sessions.Save(context.Background(), sess))
+
+			query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(time.Minute))
+			require.NoError(t, err)
+			p, err := setup.handler.Execute(context.Background(), query)
+
+			require.NoError(t, err)
+			assert.Equal(t, role.Permissions().Strings(), p.Permissions)
+		})
+	}
 }
 
 func TestExecuteResolvesViaBearer(t *testing.T) {
@@ -100,17 +119,17 @@ func TestExecuteResolvesViaBearer(t *testing.T) {
 	assert.Equal(t, setup.user.ID().String(), p.UserID)
 	assert.True(t, p.ViaAPIToken)
 	assert.Equal(t, tok.ID().String(), p.APITokenID)
-	assert.ElementsMatch(t, []string{"ingest", "read"}, p.Scopes)
+	assert.Equal(t, []string{"view_results", "read_for_judging", "submit_results"}, p.Permissions)
 }
 
-func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
+func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T) {
 	tests := []struct {
 		role uservo.Role
 		want []string
 	}{
-		{role: uservo.RoleAdmin, want: []string{"ingest", "read", "project_sync", "admin"}},
-		{role: uservo.RoleMaintainer, want: []string{"ingest", "read"}},
-		{role: uservo.RoleViewer, want: []string{"read"}},
+		{role: uservo.RoleAdmin, want: uservo.RoleAdmin.Permissions().Strings()},
+		{role: uservo.RoleMaintainer, want: []string{"view_results", "read_for_judging", "submit_results"}},
+		{role: uservo.RoleViewer, want: []string{"view_results", "read_for_judging"}},
 	}
 
 	for _, tcase := range tests {
@@ -134,12 +153,12 @@ func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
 			p, err := setup.handler.Execute(context.Background(), query)
 			require.NoError(t, err)
 			assert.Equal(t, tcase.role.String(), p.Role)
-			assert.ElementsMatch(t, tcase.want, p.Scopes)
+			assert.Equal(t, tcase.want, p.Permissions)
 		})
 	}
 }
 
-func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testing.T) {
+func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing.T) {
 	setup := newSetup(t)
 	secret, err := apitokenvo.NewSecret(validSecret)
 	require.NoError(t, err)
@@ -157,7 +176,7 @@ func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testin
 	p, err := setup.handler.Execute(context.Background(), query)
 
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"admin", "read"}, p.Scopes)
+	assert.Equal(t, []string{"view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"}, p.Permissions)
 }
 
 func TestExecuteRejectsNoCredentials(t *testing.T) {

@@ -88,35 +88,60 @@ func TestScopesGrantableTo(t *testing.T) {
 	assert.Empty(t, apitoken.Scopes(nil).GrantableTo(user.RoleAdmin))
 }
 
-func TestScopesEffective(t *testing.T) {
+func TestScopeGives(t *testing.T) {
 	tests := []struct {
-		name string
-		held apitoken.Scopes
-		want apitoken.Scopes
+		scope apitoken.Scope
+		want  []string
 	}{
-		{name: "admin includes read", held: apitoken.Scopes{apitoken.ScopeAdmin}, want: apitoken.Scopes{apitoken.ScopeAdmin, apitoken.ScopeRead}},
-		{name: "admin with read is not duplicated", held: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}, want: apitoken.Scopes{apitoken.ScopeRead, apitoken.ScopeAdmin}},
-		{name: "ingest includes nothing", held: apitoken.Scopes{apitoken.ScopeIngest}, want: apitoken.Scopes{apitoken.ScopeIngest}},
-		{name: "project_sync includes nothing", held: apitoken.Scopes{apitoken.ScopeProjectSync}, want: apitoken.Scopes{apitoken.ScopeProjectSync}},
-		{name: "read includes nothing", held: apitoken.Scopes{apitoken.ScopeRead}, want: apitoken.Scopes{apitoken.ScopeRead}},
-		{name: "no scopes stay none", held: nil, want: nil},
+		{scope: apitoken.ScopeRead, want: []string{"view_results", "read_for_judging"}},
+		{scope: apitoken.ScopeIngest, want: []string{"read_for_judging", "submit_results"}},
+		{scope: apitoken.ScopeProjectSync, want: []string{"sync_projects"}},
+		{scope: apitoken.ScopeAdmin, want: []string{"view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"}},
 	}
-
 	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			got := tcase.held.Effective()
-
-			assert.Equal(t, tcase.want, got)
+		t.Run(tcase.scope.String(), func(t *testing.T) {
+			assert.Equal(t, tcase.want, tcase.scope.Gives().Strings())
 		})
 	}
 }
 
-func TestScopesEffectiveDoesNotChangeTheHeldScopes(t *testing.T) {
-	held := make(apitoken.Scopes, 1, 4)
-	held[0] = apitoken.ScopeAdmin
+func TestAScopeIsGrantableToARoleThatMayEverythingItGives(t *testing.T) {
+	for _, scope := range []apitoken.Scope{apitoken.ScopeRead, apitoken.ScopeIngest, apitoken.ScopeProjectSync, apitoken.ScopeAdmin} {
+		for _, role := range []user.Role{user.RoleViewer, user.RoleMaintainer, user.RoleAdmin} {
+			mayAll := true
+			for _, permission := range user.AllPermissions() {
+				if scope.Gives().Contains(permission) && !role.May(permission) {
+					mayAll = false
+				}
+			}
+			assert.Equal(t, mayAll, scope.GrantableTo(role), "%s to %s", scope, role)
+		}
+	}
+}
 
-	_ = held.Effective()
+func TestScopesGiveWhatEachGives(t *testing.T) {
+	given := apitoken.Scopes{apitoken.ScopeIngest, apitoken.ScopeRead}.Give()
 
-	assert.Equal(t, apitoken.Scopes{apitoken.ScopeAdmin}, held)
-	assert.False(t, held.Contains(apitoken.ScopeRead))
+	assert.Equal(t, []string{"view_results", "read_for_judging", "submit_results"}, given.Strings())
+	assert.True(t, apitoken.Scopes(nil).Give().IsEmpty())
+}
+
+func TestAPersonWithATokenMayOnlyWhatTheScopesTheirRoleMayHoldGive(t *testing.T) {
+	tests := []struct {
+		name   string
+		scopes apitoken.Scopes
+		role   user.Role
+		want   []string
+	}{
+		{name: "an administrator's read token only reads", scopes: apitoken.Scopes{apitoken.ScopeRead}, role: user.RoleAdmin, want: []string{"view_results", "read_for_judging"}},
+		{name: "an administrator's admin token", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, role: user.RoleAdmin, want: []string{"view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"}},
+		{name: "a maintainer's ingest token", scopes: apitoken.Scopes{apitoken.ScopeIngest}, role: user.RoleMaintainer, want: []string{"read_for_judging", "submit_results"}},
+		{name: "a demoted administrator's admin token gives nothing, the viewer may not hold that scope", scopes: apitoken.Scopes{apitoken.ScopeAdmin}, role: user.RoleViewer, want: []string{}},
+		{name: "a demoted administrator's project_sync token keeps nothing", scopes: apitoken.Scopes{apitoken.ScopeProjectSync}, role: user.RoleMaintainer, want: []string{}},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			assert.Equal(t, tcase.want, tcase.scopes.Permit(tcase.role).Strings())
+		})
+	}
 }

@@ -23,11 +23,14 @@ func (s Scopes) GrantableTo(role user.Role) Scopes {
 	return kept
 }
 
-func (s Scopes) Effective() Scopes {
-	if !s.Contains(ScopeAdmin) || s.Contains(ScopeRead) {
-		return s
+func (s Scopes) Give() user.Permissions {
+	given := user.Permissions{}
+	for _, sc := range s {
+		given = given.Union(sc.Gives())
 	}
-	effective := make(Scopes, len(s), len(s)+1)
-	copy(effective, s)
-	return append(effective, ScopeRead)
+	return given
+}
+
+func (s Scopes) Permit(role user.Role) user.Permissions {
+	return s.GrantableTo(role).Give()
 }

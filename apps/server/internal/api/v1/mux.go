@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	authenticationapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -52,7 +51,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 
 	router.Group(func(ownPassword chi.Router) {
 		ownPassword.Use(authMiddleware.AuthenticateFor(authenticationapi.ChangeOwnPassword))
-		ownPassword.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
+		ownPassword.Use(authMiddleware.Require(user.PermissionManageOwnCredentials))
 		ownPassword.Post("/me/password", wrap.ChangeMyPassword)
 	})
 
@@ -60,7 +59,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 		authed.Use(authMiddleware.Authenticate)
 
 		authed.Group(func(reader chi.Router) {
-			reader.Use(authMiddleware.RequireScope(apitoken.ScopeRead.String()))
+			reader.Use(authMiddleware.Require(user.PermissionViewResults))
 			reader.Get("/me/tokens", wrap.ListMyTokens)
 			reader.Get("/gavelspaces", wrap.ListGavelspaces)
 			reader.Get("/gavelspaces/{name}", wrap.GetGavelspace)
@@ -78,20 +77,19 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 		})
 
 		authed.Group(func(submitter chi.Router) {
-			submitter.Use(authMiddleware.RequireAnyScope(apitoken.ScopeRead.String(), apitoken.ScopeIngest.String()))
+			submitter.Use(authMiddleware.Require(user.PermissionReadForJudging))
 			submitter.Get("/projects/{key}", wrap.GetProject)
 			submitter.Get("/projects/{key}/baseline", wrap.GetProjectBaseline)
 		})
 
 		authed.Group(func(credentials chi.Router) {
-			credentials.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
+			credentials.Use(authMiddleware.Require(user.PermissionManageOwnCredentials))
 			credentials.Post("/me/tokens", wrap.CreateMyToken)
 			credentials.Delete("/me/tokens/{id}", wrap.DeleteMyToken)
 		})
 
 		authed.Group(func(ingest chi.Router) {
-			ingest.Use(authMiddleware.RequireScope(apitoken.ScopeIngest.String()))
-			ingest.Use(authMiddleware.RequireRole(user.RoleMaintainer.String(), user.RoleAdmin.String()))
+			ingest.Use(authMiddleware.Require(user.PermissionSubmitResults))
 			ingest.Use(httpx.MaxBody(maxIngestBodyBytes))
 			ingest.Post("/casefiles", wrap.CreateCaseFile)
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)
@@ -100,21 +98,24 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 		})
 
 		authed.Group(func(pullRequest chi.Router) {
-			pullRequest.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeIngest.String(), user.RoleAdmin.String()))
+			pullRequest.Use(authMiddleware.Require(user.PermissionSubmitResults))
 			pullRequest.Use(httpx.MaxBody(maxIngestBodyBytes))
 			pullRequest.Post("/projects/{key}/pleadings", wrap.FileProjectPleading)
 		})
 
 		authed.Group(func(projectSync chi.Router) {
-			projectSync.Use(authMiddleware.RequireScopeOrRole(apitoken.ScopeProjectSync.String(), user.RoleAdmin.String()))
+			projectSync.Use(authMiddleware.Require(user.PermissionSyncProjects))
 			projectSync.Post("/projects", wrap.CreateProject)
 			projectSync.Post("/projects/{key}/quality-gate", wrap.AdoptProjectQualityGate)
 		})
 
+		authed.Group(func(people chi.Router) {
+			people.Use(authMiddleware.Require(user.PermissionManagePeople))
+			people.Post("/admin/users", wrap.CreateUser)
+		})
+
 		authed.Group(func(admin chi.Router) {
-			admin.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
-			admin.Use(authMiddleware.RequireRole(user.RoleAdmin.String()))
-			admin.Post("/admin/users", wrap.CreateUser)
+			admin.Use(authMiddleware.Require(user.PermissionAdministerProjects))
 			admin.Post("/gavelspaces", wrap.CreateGavelspace)
 			admin.Post("/gavelspaces/{name}/projects", wrap.RegisterGavelspaceProject)
 			admin.Delete("/gavelspaces/{name}/projects/{project_id}", wrap.RemoveGavelspaceProject)

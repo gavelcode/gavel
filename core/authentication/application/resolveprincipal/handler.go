@@ -75,11 +75,6 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 		return Principal{}, ErrUnauthenticated
 	}
 
-	scopes := token.Scopes().GrantableTo(member.Role).Effective()
-	scopeStrings := make([]string, 0, len(scopes))
-	for _, s := range scopes {
-		scopeStrings = append(scopeStrings, s.String())
-	}
 	recorded, err := token.RecordUse(query.OccurredAt())
 	if err != nil {
 		return Principal{}, fmt.Errorf("record the use of the token: %w", err)
@@ -92,7 +87,7 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	principal := principalOf(member, verdict)
 	principal.ViaAPIToken = true
 	principal.APITokenID = token.ID().String()
-	principal.Scopes = scopeStrings
+	principal.Permissions = token.Scopes().Permit(member.Role).Strings()
 	return principal, nil
 }
 
@@ -147,5 +142,6 @@ func principalOf(member members.Member, verdict services.Verdict) Principal {
 		DisplayName:        member.DisplayName,
 		Role:               member.Role.String(),
 		MustChangePassword: verdict == services.ChangePasswordOnly,
+		Permissions:        member.Role.Permissions().Strings(),
 	}
 }

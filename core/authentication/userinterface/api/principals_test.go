@@ -65,6 +65,7 @@ func TestPrincipalResolverTurnsASessionIntoAPrincipalOfThePerson(t *testing.T) {
 		DisplayName:        "Alice",
 		Role:               "maintainer",
 		MustChangePassword: true,
+		Permissions:        []string{"view_results", "read_for_judging", "submit_results", "manage_own_credentials"},
 	}, principal)
 }
 
@@ -87,7 +88,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 		Role:        "maintainer",
 		ViaAPIToken: true,
 		APITokenID:  token.ID().String(),
-		Scopes:      []string{"read"},
+		Permissions: []string{"view_results", "read_for_judging"},
 	}, principal)
 }
 

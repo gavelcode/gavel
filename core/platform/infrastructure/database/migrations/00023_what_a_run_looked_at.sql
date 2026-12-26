@@ -11,3 +11,6 @@ END;
 
 ALTER TABLE casefiles ADD COLUMN scope_pattern TEXT;
 ALTER TABLE casefiles ADD COLUMN scope_excludes JSONB;
+
+ALTER TABLE project_baselines ADD COLUMN finding_origins JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE project_baselines ADD COLUMN violation_origins JSONB NOT NULL DEFAULT '{}';

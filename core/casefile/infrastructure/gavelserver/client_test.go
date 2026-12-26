@@ -149,6 +149,32 @@ func fetchBaselineFrom(t *testing.T, resp map[string]any) *preparebaseline.Remot
 	return baseline
 }
 
+func TestFetchBaseline_ReadsWhereTheServerSawEachFindingAndViolation(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints":     []string{"fp-1", "fp-2"},
+		"architecture_ids": []string{"arch-1"},
+		"has_previous":     true,
+		"finding_origins": map[string]any{
+			"fp-1": map[string]any{"source": "eslint", "file": "frontend/app.ts"},
+			"fp-2": map[string]any{"file": "backend/main.go"},
+		},
+		"violation_origins": map[string]any{"arch-1": map[string]any{"source": "archtest", "directory": "frontend/src"}},
+	})
+
+	assert.Equal(t, map[string]preparebaseline.Origin{
+		"fp-1": {Source: "eslint", Place: "frontend/app.ts"},
+		"fp-2": {Place: "backend/main.go"},
+	}, baseline.FindingOrigins)
+	assert.Equal(t, map[string]preparebaseline.Origin{"arch-1": {Source: "archtest", Place: "frontend/src"}}, baseline.ViolationOrigins)
+}
+
+func TestFetchBaseline_AServerThatSendsNoOriginsLeavesThemUnknown(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true})
+
+	assert.Empty(t, baseline.FindingOrigins)
+	assert.Empty(t, baseline.ViolationOrigins)
+}
+
 func TestFetchBaseline_FilesTheFingerprintsUnderTheSubtypesTheServerSends(t *testing.T) {
 	baseline := fetchBaselineFrom(t, map[string]any{
 		"fingerprints": []string{"q1", "s1"}, "fingerprints_by_subtype": map[string][]string{"code_quality": {"q1"}, "sast": {"s1"}, "secrets": {}},

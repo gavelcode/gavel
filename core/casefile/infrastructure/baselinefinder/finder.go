@@ -46,6 +46,8 @@ func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID p
 		ArchKnown:             known.Violations().IsKnown(),
 		CoveragePercent:       coveragePercent,
 		HasPrevious:           !known.IsEmpty(),
+		FindingOrigins:        originsOf(known.Findings().Origins()),
+		ViolationOrigins:      originsOf(known.Violations().Origins()),
 	}, true, nil
 }
 
@@ -62,4 +64,14 @@ func nonNilStrings(values []string) []string {
 		return []string{}
 	}
 	return values
+}
+
+func originsOf(origins map[string]standing.Origin) map[string]getbaseline.Origin {
+	published := make(map[string]getbaseline.Origin, len(origins))
+	for key, origin := range origins {
+		source, _ := origin.Source()
+		place, _ := origin.Place()
+		published[key] = getbaseline.Origin{Source: source.String(), Place: place}
+	}
+	return published
 }

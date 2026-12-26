@@ -37,6 +37,7 @@ go_test(
         "handler_test.go",
         "parity_test.go",
         "run_branch_test.go",
+        "run_origins_parity_test.go",
         "run_scope_test.go",
     ],
     deps = [
@@ -74,6 +75,7 @@ go_test(
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/sarif",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/platform/infrastructure/gavelapi/gen",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",

@@ -22,12 +22,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
-	evidencevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -217,23 +217,19 @@ func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, project
 	if !ok {
 		return nil, fmt.Errorf("unexpected response %T", resp)
 	}
-	filed := map[evidencevo.Subtype][]string{}
-	if baseline.FingerprintsBySubtype != nil {
-		for name, fingerprints := range *baseline.FingerprintsBySubtype {
-			subtype, err := evidencevo.NewSubtype(name)
-			if err != nil {
-				return nil, fmt.Errorf("subtype %s: %w", name, err)
-			}
-			filed[subtype] = fingerprints
-		}
+	encoded, err := json.Marshal(baseline)
+	if err != nil {
+		return nil, fmt.Errorf("encode the baseline of %s: %w", projectKey, err)
 	}
-	return &preparebaseline.RemoteBaseline{
-		Fingerprints:        filed,
-		ArchViolationIDs:    baseline.ArchitectureIds,
-		ArchViolationsKnown: baseline.ArchitectureKnown != nil && *baseline.ArchitectureKnown,
-		CoveragePercent:     baseline.CoveragePercent,
-		HasPrevious:         baseline.HasPrevious,
-	}, nil
+	var wire gavelapi.Baseline
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		return nil, fmt.Errorf("decode the baseline of %s: %w", projectKey, err)
+	}
+	remote, err := gavelserver.BaselineFromWire(&wire)
+	if err != nil {
+		return nil, fmt.Errorf("read the baseline of %s: %w", projectKey, err)
+	}
+	return remote, nil
 }
 
 func coverageEvidence(covered, total int) evidencedto.Evidence {

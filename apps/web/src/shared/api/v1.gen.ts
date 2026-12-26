@@ -762,6 +762,12 @@ export interface components {
             architecture_ids: string[];
             architecture_known?: boolean;
             coverage_percent?: number | null;
+            finding_origins?: {
+                [key: string]: components["schemas"]["FindingOrigin"];
+            };
+            violation_origins?: {
+                [key: string]: components["schemas"]["ViolationOrigin"];
+            };
             has_previous: boolean;
         };
         FinalizeCaseFileRequest: {
@@ -921,6 +927,14 @@ export interface components {
         };
         UpdateDefaultBranchRequest: {
             default_branch: string;
+        };
+        FindingOrigin: {
+            source?: string;
+            file?: string;
+        };
+        ViolationOrigin: {
+            source?: string;
+            directory?: string;
         };
         RunScope: {
             pattern: string;

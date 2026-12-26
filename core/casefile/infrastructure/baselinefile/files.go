@@ -38,11 +38,11 @@ func baselineDir(workspace, projectName string) string {
 
 func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	dir := baselineDir(workspace, projectName)
-	fingerprints, hasFindings, err := readLines(dir, projectName, "findings")
+	fingerprints, findingOrigins, hasFindings, err := readEntries(dir, projectName, "findings")
 	if err != nil {
 		return standing.Standing{}, false, err
 	}
-	violationIDs, hasArchitecture, err := readLines(dir, projectName, "architecture")
+	violationIDs, violationOrigins, hasArchitecture, err := readEntries(dir, projectName, "architecture")
 	if err != nil {
 		return standing.Standing{}, false, err
 	}
@@ -55,7 +55,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 	}
 	violations := standing.UnknownViolations()
 	if hasArchitecture {
-		violations = standing.KnownViolations(violationIDs)
+		violations = standing.KnownViolations(violationIDs).WithOrigins(violationOrigins)
 	}
 	coverage := standing.Unmeasured()
 	if hasPercent {
@@ -71,7 +71,7 @@ func readFiles(workspace, projectName string) (standing.Standing, bool, error) {
 		if err != nil {
 			return standing.Standing{}, false, unreadable(projectName, "findings", err)
 		}
-		findings = filed
+		findings = filed.WithOrigins(findingOrigins)
 	}
 	return standing.New(findings, violations, coverage), true, nil
 }
@@ -97,10 +97,10 @@ func writeFiles(workspace, projectName string, toWrite standing.Standing) error 
 	if err := os.MkdirAll(dir, dirPermission); err != nil {
 		return fmt.Errorf("create baseline directory: %w", err)
 	}
-	if err := writeKnownLines(filepath.Join(dir, "findings"), toWrite.Fingerprints(), toWrite.Findings().IsKnown()); err != nil {
+	if err := writeKnownLines(filepath.Join(dir, "findings"), entriesOf(toWrite.Fingerprints(), toWrite.Findings().Origins()), toWrite.Findings().IsKnown()); err != nil {
 		return fmt.Errorf("write findings: %w", err)
 	}
-	if err := writeKnownLines(filepath.Join(dir, "architecture"), toWrite.ViolationIDs(), toWrite.Violations().IsKnown()); err != nil {
+	if err := writeKnownLines(filepath.Join(dir, "architecture"), entriesOf(toWrite.ViolationIDs(), toWrite.Violations().Origins()), toWrite.Violations().IsKnown()); err != nil {
 		return fmt.Errorf("write architecture: %w", err)
 	}
 	percent, measured := toWrite.Coverage().Percent()
@@ -198,6 +198,65 @@ func readCoverageJSON(dir, projectName string) (float64, []standing.FileCoverage
 		files = append(files, file)
 	}
 	return parsed.Percent, files, true, nil
+}
+
+const fieldSeparator = "\t"
+
+func entriesOf(ids []string, origins map[string]standing.Origin) []string {
+	ordered := make([]string, len(ids))
+	copy(ordered, ids)
+	sort.Strings(ordered)
+	lines := make([]string, 0, len(ordered))
+	for _, id := range ordered {
+		origin, known := origins[id]
+		if !known || origin.IsUnknown() {
+			lines = append(lines, id)
+			continue
+		}
+		source, _ := origin.Source()
+		place, _ := origin.Place()
+		lines = append(lines, strings.Join([]string{id, source.String(), place}, fieldSeparator))
+	}
+	return lines
+}
+
+func readEntries(dir, projectName, name string) ([]string, map[string]standing.Origin, bool, error) {
+	lines, exists, err := readLines(dir, projectName, name)
+	if err != nil || !exists {
+		return nil, nil, exists, err
+	}
+	ids := make([]string, 0, len(lines))
+	origins := make(map[string]standing.Origin)
+	for number, line := range lines {
+		fields := strings.Split(line, fieldSeparator)
+		switch len(fields) {
+		case 1:
+			ids = append(ids, fields[0])
+		case 3:
+			origin, err := originRead(fields[1], fields[2])
+			if err != nil {
+				return nil, nil, false, unreadable(projectName, name, fmt.Errorf("line %d: %w", number+1, err))
+			}
+			ids = append(ids, fields[0])
+			if !origin.IsUnknown() {
+				origins[fields[0]] = origin
+			}
+		default:
+			return nil, nil, false, unreadable(projectName, name, fmt.Errorf("line %d has %d fields, expected 1 or 3", number+1, len(fields)))
+		}
+	}
+	return ids, origins, true, nil
+}
+
+func originRead(source, place string) (standing.Origin, error) {
+	if source == "" {
+		return standing.NewOrigin(evidence.Source{}, place), nil
+	}
+	named, err := evidence.NewSource(source)
+	if err != nil {
+		return standing.Origin{}, fmt.Errorf("source: %w", err)
+	}
+	return standing.NewOrigin(named, place), nil
 }
 
 func readLines(dir, projectName, name string) ([]string, bool, error) {

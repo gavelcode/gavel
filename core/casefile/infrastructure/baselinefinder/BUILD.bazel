@@ -18,9 +18,13 @@ go_library(
 
 go_test(
     name = "baselinefinder_test",
-    srcs = ["finder_test.go"],
+    srcs = [
+        "finder_test.go",
+        "origins_test.go",
+    ],
     deps = [
         ":baselinefinder",
+        "//core/casefile/application/getbaseline",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/standing",

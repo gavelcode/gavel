@@ -48,6 +48,28 @@ func VerifyBaselineRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.Equal(t, []string{"fp1"}, found.Standing().Fingerprints())
 	})
 
+	t.Run("a baseline keeps where each finding and violation was seen", func(t *testing.T) {
+		subject := newSubject(t)
+		tool := Source(t, "eslint")
+		checker := Source(t, "archtest")
+		stood := standing.New(
+			KnownFindings([]string{"fp1", "fp2", "fp3"}).WithOrigins(map[string]standing.Origin{
+				"fp1": standing.NewOrigin(tool, "frontend/app.ts"),
+				"fp2": standing.NewOrigin(evidence.Source{}, "backend/main.go"),
+			}),
+			standing.KnownViolations([]string{"v1", "v2"}).WithOrigins(map[string]standing.Origin{
+				"v1": standing.NewOrigin(checker, "frontend/src"),
+			}),
+			standing.Unmeasured())
+		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch, stood)
+
+		found := LoadBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch)
+
+		assert.Equal(t, stood.Findings().Origins(), found.Standing().Findings().Origins())
+		assert.Equal(t, stood.Violations().Origins(), found.Standing().Violations().Origins())
+		assert.ElementsMatch(t, []string{"fp1", "fp2", "fp3"}, found.Standing().Fingerprints())
+	})
+
 	t.Run("a baseline with no findings is known to have none", func(t *testing.T) {
 		subject := newSubject(t)
 		SeedBaseline(t, subject.Repository, subject.TenantID, subject.ProjectID, subject.Branch,

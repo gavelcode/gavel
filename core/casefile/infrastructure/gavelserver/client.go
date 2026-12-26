@@ -296,11 +296,18 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
 	}
-	payload := resp.JSON200
+	remote, err := BaselineFromWire(resp.JSON200)
+	if err != nil {
+		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
+	return remote, nil
+}
+
+func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseline, error) {
 	flagged := payload.ArchitectureKnown != nil && *payload.ArchitectureKnown
 	fingerprints, err := filedBySubtype(payload)
 	if err != nil {
-		return nil, fmt.Errorf("fetch baseline: %w", err)
+		return nil, err
 	}
 	return &preparebaseline.RemoteBaseline{
 		Fingerprints:        fingerprints,
@@ -308,7 +315,38 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
 		HasPrevious:         payload.HasPrevious,
+		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
+		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),
 	}, nil
+}
+
+func findingOriginsFrom(wire *map[string]gavelapi.FindingOrigin) map[string]preparebaseline.Origin {
+	if wire == nil {
+		return nil
+	}
+	origins := make(map[string]preparebaseline.Origin, len(*wire))
+	for fingerprint, origin := range *wire {
+		origins[fingerprint] = preparebaseline.Origin{Source: valueOf(origin.Source), Place: valueOf(origin.File)}
+	}
+	return origins
+}
+
+func violationOriginsFrom(wire *map[string]gavelapi.ViolationOrigin) map[string]preparebaseline.Origin {
+	if wire == nil {
+		return nil
+	}
+	origins := make(map[string]preparebaseline.Origin, len(*wire))
+	for id, origin := range *wire {
+		origins[id] = preparebaseline.Origin{Source: valueOf(origin.Source), Place: valueOf(origin.Directory)}
+	}
+	return origins
+}
+
+func valueOf(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
 }
 
 func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, error) {

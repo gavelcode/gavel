@@ -120,7 +120,15 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 	if err != nil {
 		return ProjectBaseline{}, fmt.Errorf("read the coverage of the baseline of project %s published by the server: %w", input.Name, err)
 	}
-	published := standing.New(filed, remote.archViolations(), coverage)
+	findingOrigins, err := remote.findingOrigins()
+	if err != nil {
+		return ProjectBaseline{}, fmt.Errorf("read the finding origins of the baseline of project %s published by the server: %w", input.Name, err)
+	}
+	violationOrigins, err := remote.violationOrigins()
+	if err != nil {
+		return ProjectBaseline{}, fmt.Errorf("read the violation origins of the baseline of project %s published by the server: %w", input.Name, err)
+	}
+	published := standing.New(filed.WithOrigins(findingOrigins), remote.archViolations().WithOrigins(violationOrigins), coverage)
 	if err := h.stage(ctx, tenantID, projectID, branch, published); err != nil {
 		return ProjectBaseline{}, fmt.Errorf("stage the baseline of project %s published by the server: %w", input.Name, err)
 	}

@@ -669,8 +669,44 @@ components:
           description: |
             The coverage percentage the baseline stands for. Absent or null
             when the baseline does not know it.
+        finding_origins:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FindingOrigin'
+          description: |
+            Where the baseline saw each fingerprint of `fingerprints`, by
+            fingerprint. A fingerprint absent here has an unknown origin.
+        violation_origins:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ViolationOrigin'
+          description: |
+            Where the baseline saw each violation of `architecture_ids`, by
+            id. An id absent here has an unknown origin.
         has_previous:
           type: boolean
+
+    FindingOrigin:
+      type: object
+      description: Where a finding was seen. A part that is absent is unknown.
+      properties:
+        source:
+          type: string
+          description: The tool that reported the finding.
+        file:
+          type: string
+          description: The file the finding is in.
+
+    ViolationOrigin:
+      type: object
+      description: Where an architecture violation was seen. A part that is absent is unknown.
+      properties:
+        source:
+          type: string
+          description: The checker that reported the violation.
+        directory:
+          type: string
+          description: The directory of the package the violation is in.
 
     CreateCaseFileRequest:
       type: object

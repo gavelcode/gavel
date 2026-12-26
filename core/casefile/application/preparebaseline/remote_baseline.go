@@ -15,6 +15,35 @@ type BaselineFetcher interface {
 	DefaultBranch(ctx context.Context, projectKey string) (string, error)
 }
 
+type Origin struct {
+	Source string
+	Place  string
+}
+
+func (remote RemoteBaseline) findingOrigins() (map[string]standing.Origin, error) {
+	return originsOf(remote.FindingOrigins)
+}
+
+func (remote RemoteBaseline) violationOrigins() (map[string]standing.Origin, error) {
+	return originsOf(remote.ViolationOrigins)
+}
+
+func originsOf(remote map[string]Origin) (map[string]standing.Origin, error) {
+	origins := make(map[string]standing.Origin, len(remote))
+	for key, origin := range remote {
+		if origin.Source == "" {
+			origins[key] = standing.NewOrigin(evidence.Source{}, origin.Place)
+			continue
+		}
+		source, err := evidence.NewSource(origin.Source)
+		if err != nil {
+			return nil, fmt.Errorf("origin of %s: %w", key, err)
+		}
+		origins[key] = standing.NewOrigin(source, origin.Place)
+	}
+	return origins, nil
+}
+
 type RemoteBaseline struct {
 	Fingerprints     map[evidence.Subtype][]string
 	ArchViolationIDs []string
@@ -22,6 +51,8 @@ type RemoteBaseline struct {
 	ArchViolationsKnown bool
 	CoveragePercent     *float64
 	HasPrevious         bool
+	FindingOrigins      map[string]Origin
+	ViolationOrigins    map[string]Origin
 }
 
 func (remote RemoteBaseline) coverage() (standing.Coverage, error) {

@@ -7,4 +7,11 @@ type Result struct {
 	ArchKnown             bool
 	CoveragePercent       *float64
 	HasPrevious           bool
+	FindingOrigins        map[string]Origin
+	ViolationOrigins      map[string]Origin
+}
+
+type Origin struct {
+	Source string
+	Place  string
 }

@@ -115,3 +115,63 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 	}
 	return reconstituted, nil
 }
+
+type transactionStarter interface {
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*database.Tx, error)
+}
+
+func (r *UserRepo) ChangeMember(
+	ctx context.Context, tenantID tenantagg.TenantID, userID uservo.UserID,
+	change func(member *useragg.User, others uservo.OtherAdministrators) error,
+) (changeErr error) {
+	starter, ok := r.db.(transactionStarter)
+	if !ok {
+		return errors.New("change member: the repository was built over a transaction, and a change opens its own")
+	}
+	transaction, err := starter.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin the change of a member: %w", err)
+	}
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			changeErr = errors.Join(changeErr, fmt.Errorf("roll back the change of a member: %w", rollbackErr))
+		}
+	}()
+
+	var locked uuid.UUID
+	if err := transaction.QueryRowContext(ctx, `SELECT id FROM iam_tenants WHERE id = ? FOR UPDATE`, tenantID.UUID()).Scan(&locked); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %s", useragg.ErrUserNotFound, userID)
+		}
+		return fmt.Errorf("lock the organization of a member: %w", err)
+	}
+	members := &UserRepo{db: transaction}
+	member, err := members.ByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("find the member to change: %w", err)
+	}
+	if !member.TenantID().Equal(tenantID) {
+		return fmt.Errorf("%w: %s", useragg.ErrUserNotFound, userID)
+	}
+	var remaining int
+	if err := transaction.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM iam_users
+		WHERE tenant_id = ? AND role = ? AND is_active AND id <> ?
+	`, tenantID.UUID(), uservo.RoleAdmin.String(), userID.UUID()).Scan(&remaining); err != nil {
+		return fmt.Errorf("count the other administrators: %w", err)
+	}
+	others, err := uservo.NewOtherAdministrators(remaining)
+	if err != nil {
+		return fmt.Errorf("count the other administrators: %w", err)
+	}
+	if err := change(&member, others); err != nil {
+		return fmt.Errorf("change member %s: %w", userID, err)
+	}
+	if err := members.Save(ctx, member); err != nil {
+		return fmt.Errorf("save the changed member: %w", err)
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit the change of a member: %w", err)
+	}
+	return nil
+}

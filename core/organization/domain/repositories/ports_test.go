@@ -29,6 +29,9 @@ func (fakeUserRepo) ByEmail(context.Context, tenantvo.TenantID, uservo.Email) (u
 	return user.User{}, nil
 }
 func (fakeUserRepo) CountByTenant(context.Context, tenantvo.TenantID) (int, error) { return 0, nil }
+func (fakeUserRepo) ChangeMember(context.Context, tenantvo.TenantID, uservo.UserID, func(*user.User, uservo.OtherAdministrators) error) error {
+	return nil
+}
 
 func TestPortsAreSatisfiedByImplementations(t *testing.T) {
 	var _ repositories.TenantRepository = fakeTenantRepo{}

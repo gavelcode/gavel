@@ -106,17 +106,53 @@ func (u *User) IsActive() bool            { return u.isActive }
 func (u *User) CreatedAt() time.Time      { return u.createdAt }
 func (u *User) Version() int              { return u.version }
 
-func (u *User) Deactivate(occurredAt time.Time) error {
+func (u *User) ChangeRole(role uservo.Role, others uservo.OtherAdministrators, occurredAt time.Time) error {
+	if role.IsZero() {
+		return fmt.Errorf("%w: role must not be empty", uservo.ErrInvalidUser)
+	}
+	if occurredAt.IsZero() {
+		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
+	}
+	if role.Equal(u.role) {
+		return nil
+	}
+	if u.isActiveAdministrator() && others.None() {
+		return fmt.Errorf("%w: %s is the only one", ErrLastAdministrator, u.email)
+	}
+	previous := u.role
+	u.role = role
+	u.events = append(u.events, NewUserRoleChanged(u.id, previous, role, occurredAt))
+	return nil
+}
+
+func (u *User) Deactivate(others uservo.OtherAdministrators, occurredAt time.Time) error {
 	if !u.isActive {
 		return fmt.Errorf("%w: user is already inactive", uservo.ErrInvalidUser)
 	}
 	if occurredAt.IsZero() {
 		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
 	}
+	if u.isActiveAdministrator() && others.None() {
+		return fmt.Errorf("%w: %s is the only one", ErrLastAdministrator, u.email)
+	}
 	u.isActive = false
 	u.events = append(u.events, NewUserDeactivated(u.id, occurredAt))
 	return nil
 }
+
+func (u *User) Reactivate(occurredAt time.Time) error {
+	if u.isActive {
+		return fmt.Errorf("%w: user is already active", uservo.ErrInvalidUser)
+	}
+	if occurredAt.IsZero() {
+		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
+	}
+	u.isActive = true
+	u.events = append(u.events, NewUserReactivated(u.id, occurredAt))
+	return nil
+}
+
+func (u *User) isActiveAdministrator() bool { return u.isActive && u.role.IsAdmin() }
 
 func (u *User) Events() []event.DomainEvent {
 	copied := make([]event.DomainEvent, len(u.events))

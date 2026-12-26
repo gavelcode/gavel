@@ -73,7 +73,7 @@ func (w World) Deactivate(tb testing.TB, member user.User) {
 	tb.Helper()
 	current, err := w.Users.ByID(tb.Context(), member.ID())
 	require.NoError(tb, err)
-	require.NoError(tb, current.Deactivate(w.At.Add(time.Minute)))
+	require.NoError(tb, current.Deactivate(organizationtest.OtherAdministrators(tb, 1), w.At.Add(time.Minute)))
 	current.ClearEvents()
 	require.NoError(tb, w.Users.Save(tb.Context(), current))
 }

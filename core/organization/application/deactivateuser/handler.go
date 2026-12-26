@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -20,24 +22,26 @@ func NewHandler(users repositories.UserRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	userID := cmd.UserID()
-	foundUser, err := h.users.ByID(ctx, userID)
+	var result Result
+	err := h.users.ChangeMember(ctx, cmd.TenantID(), cmd.UserID(), func(member *user.User, others uservo.OtherAdministrators) error {
+		if err := member.Deactivate(others, cmd.OccurredAt()); err != nil {
+			return fmt.Errorf("deactivate user: %w", err)
+		}
+		events := member.Events()
+		member.ClearEvents()
+		result = Result{
+			UserID:      member.ID().String(),
+			Email:       member.Email().String(),
+			DisplayName: member.DisplayName(),
+			Role:        member.Role().String(),
+			IsActive:    member.IsActive(),
+			CreatedAt:   member.CreatedAt(),
+			Events:      event.EventsFromDomain(events),
+		}
+		return nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("find user: %w", err)
+		return Result{}, fmt.Errorf("deactivate the user: %w", err)
 	}
-	if err := foundUser.Deactivate(cmd.OccurredAt()); err != nil {
-		return Result{}, fmt.Errorf("deactivate user: %w", err)
-	}
-
-	events := foundUser.Events()
-	foundUser.ClearEvents()
-
-	if err := h.users.Save(ctx, foundUser); err != nil {
-		return Result{}, fmt.Errorf("save user: %w", err)
-	}
-
-	return Result{
-		UserID: foundUser.ID().String(),
-		Events: event.EventsFromDomain(events),
-	}, nil
+	return result, nil
 }

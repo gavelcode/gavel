@@ -188,11 +188,12 @@ func TestAuthenticationLifecycle_DeactivateUser(t *testing.T) {
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
+	_ = mustCreateUser(t, fixture, tenantID, "owner@example.com", "password123")
 	userID := mustCreateUser(t, fixture, tenantID, "dave@example.com", "password123")
 
 	_ = mustLogin(t, fixture, "acme", "dave@example.com", "password123")
 
-	deactivateCmd, err := deactivateuser.NewCommand(userID, testTime)
+	deactivateCmd, err := deactivateuser.NewCommand(tenantID, userID, testTime)
 	require.NoError(t, err)
 
 	_, err = fixture.deactivate.Execute(ctx, deactivateCmd)

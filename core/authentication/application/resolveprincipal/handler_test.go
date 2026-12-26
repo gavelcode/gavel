@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -221,7 +222,7 @@ func TestExecuteRejectsRevokedToken(t *testing.T) {
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup := newSetup(t)
-	require.NoError(t, setup.user.Deactivate(testTime.Add(time.Minute)))
+	require.NoError(t, setup.user.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
 	setup.user.ClearEvents()
 	require.NoError(t, setup.users.Save(context.Background(), setup.user))
 

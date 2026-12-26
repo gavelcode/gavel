@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "memory",
     srcs = [
+        "member_finder.go",
         "provisioner.go",
         "tenant_repository.go",
         "user_repository.go",
@@ -10,6 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/infrastructure/memory",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/application/listmembers",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
@@ -21,7 +23,10 @@ go_library(
 
 go_test(
     name = "memory_test",
-    srcs = ["organization_test.go"],
+    srcs = [
+        "member_changes_test.go",
+        "organization_test.go",
+    ],
     deps = [
         ":memory",
         "//core/organization/domain/aggregates/tenant",

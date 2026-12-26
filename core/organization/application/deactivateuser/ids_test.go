@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,8 +21,15 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		field string
 		build func(bad string) error
 	}{
+		{name: "tenant id", field: "tenant id", build: func(bad string) error {
+			_, err := deactivateuser.NewCommand(bad, uuid.NewString(), occurredAt)
+			if err != nil {
+				return fmt.Errorf("build the message: %w", err)
+			}
+			return nil
+		}},
 		{name: "user id", field: "user id", build: func(bad string) error {
-			_, err := deactivateuser.NewCommand(bad, occurredAt)
+			_, err := deactivateuser.NewCommand(uuid.NewString(), bad, occurredAt)
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

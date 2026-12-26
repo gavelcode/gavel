@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -20,8 +18,9 @@ type BaselineSummary interface {
 }
 
 type outputDTO struct {
-	Projects     []projectDTO     `json:"projects"`
-	Architecture *architectureDTO `json:"architecture,omitempty"`
+	Projects          []projectDTO     `json:"projects"`
+	Architecture      *architectureDTO `json:"architecture,omitempty"`
+	ArchitectureError string           `json:"architecture_error,omitempty"`
 }
 
 type projectDTO struct {
@@ -47,8 +46,9 @@ type baselineDTO struct {
 }
 
 type architectureDTO struct {
-	Layers []layerDTO `json:"layers"`
-	Rules  []denyDTO  `json:"deny_rules"`
+	Layers       []layerDTO `json:"layers"`
+	Rules        []denyDTO  `json:"deny_rules"`
+	DetectCycles bool       `json:"detect_cycles"`
 }
 
 type layerDTO struct {
@@ -82,8 +82,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		return err
 	}
 
-	configPath := resolveConfigPath(explicitPath, workspace)
-	q, err := loadgavelspace.NewQuery(configPath, loadgavelspace.WithWorkspace(workspace))
+	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(explicitPath))
 	if err != nil {
 		return err
 	}
@@ -124,7 +123,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		})
 	}
 
-	out := outputDTO{Projects: projects}
+	out := outputDTO{Projects: projects, ArchitectureError: view.ArchPolicyError}
 	if len(view.Projects) > 0 && view.ArchPolicy != nil {
 		activeProj := view.ArchPolicy
 		var layers []layerDTO
@@ -135,25 +134,10 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		for _, r := range activeProj.Rules {
 			denyRules = append(denyRules, denyDTO{Name: r.Name, Source: r.Source, Deny: r.Deny})
 		}
-		out.Architecture = &architectureDTO{Layers: layers, Rules: denyRules}
+		out.Architecture = &architectureDTO{Layers: layers, Rules: denyRules, DetectCycles: activeProj.DetectCycles}
 	}
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)
-}
-
-func resolveConfigPath(explicit, workspace string) string {
-	if explicit != "" {
-		return explicit
-	}
-	candidate := filepath.Join(workspace, ".gavel", "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	candidate = filepath.Join(workspace, "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }

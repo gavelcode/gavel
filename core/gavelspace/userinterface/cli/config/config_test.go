@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -30,8 +28,12 @@ type fakeFinder struct {
 	err         error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
-	return f.declaration, f.err
+func (f fakeFinder) Load(_, explicit string) (loadgavelspace.Declaration, error) {
+	declaration := f.declaration
+	if explicit != "" {
+		declaration.ConfigPath = explicit
+	}
+	return declaration, f.err
 }
 
 func workspaceOK() (string, error)   { return "/tmp/ws", nil }
@@ -124,52 +126,20 @@ func TestConfigHandlerError(t *testing.T) {
 	assert.Contains(t, err.Error(), "load config")
 }
 
-func TestConfigResolvesConfigPathFromGavelDir(t *testing.T) {
-	dir := t.TempDir()
-	gavelDir := filepath.Join(dir, ".gavel")
-	require.NoError(t, os.MkdirAll(gavelDir, 0o755))
-	configFile := filepath.Join(gavelDir, "gavel.yaml")
-	require.NoError(t, os.WriteFile(configFile, []byte("name: test"), 0o644))
-
+func TestConfigShowsTheFileTheFinderReadWhenNoPathWasGiven(t *testing.T) {
 	gs := newGavelspace(t, "test")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID()}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{ConfigPath: "/ws/.gavel/gavel.yaml", TenantID: gs.TenantID(), Name: gs.ID()}}
 	handler := loadgavelspace.NewHandler(finder, fakeRules{})
-
-	resolver := func() (string, error) { return dir, nil }
-	cmd := config.NewCommand(resolver, handler)
+	cmd := config.NewCommand(workspaceOK, handler)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{})
 
-	err := cmd.Execute()
+	require.NoError(t, cmd.Execute())
 
-	require.NoError(t, err)
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
-	assert.Equal(t, configFile, out["config_path"])
-}
-
-func TestConfigResolvesConfigPathFromRoot(t *testing.T) {
-	dir := t.TempDir()
-	configFile := filepath.Join(dir, "gavel.yaml")
-	require.NoError(t, os.WriteFile(configFile, []byte("name: test"), 0o644))
-
-	gs := newGavelspace(t, "test")
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID()}}
-	handler := loadgavelspace.NewHandler(finder, fakeRules{})
-
-	resolver := func() (string, error) { return dir, nil }
-	cmd := config.NewCommand(resolver, handler)
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-	var out map[string]any
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
-	assert.Equal(t, configFile, out["config_path"])
+	assert.Equal(t, "/ws/.gavel/gavel.yaml", out["config_path"])
 }
 
 func TestConfigFallsBackToGavelDirPath(t *testing.T) {

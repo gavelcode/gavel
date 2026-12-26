@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -57,8 +55,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		return err
 	}
 
-	configPath := resolveConfigPath(explicitPath, workspace)
-	q, err := loadgavelspace.NewQuery(configPath)
+	q, err := loadgavelspace.NewQuery(workspace, loadgavelspace.WithConfigPath(explicitPath))
 	if err != nil {
 		return err
 	}
@@ -68,7 +65,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	}
 
 	view := result.View
-	out := outputDTO{ConfigPath: configPath}
+	out := outputDTO{ConfigPath: result.ConfigPath}
 	if view.GavelspaceName != "" {
 		out.Gavelspace = view.GavelspaceName
 	}
@@ -93,19 +90,4 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)
-}
-
-func resolveConfigPath(explicit, workspace string) string {
-	if explicit != "" {
-		return explicit
-	}
-	candidate := filepath.Join(workspace, ".gavel", "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	candidate = filepath.Join(workspace, "gavel.yaml")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate
-	}
-	return filepath.Join(workspace, ".gavel", "gavel.yaml")
 }

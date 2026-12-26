@@ -59,7 +59,7 @@ func judgeAgainstFakeBazel(t *testing.T, gavelYAML string, batched bool) [][]str
 	t.Setenv("GAVEL_FAKE_BAZEL_LOG", logPath)
 	t.Setenv("GAVEL_FAKE_TESTLOGS", t.TempDir())
 
-	declaration, err := gavelconfig.NewWorkspaceFinder().LoadFromConfig(configPath)
+	declaration, err := gavelconfig.NewWorkspaceFinder().Load(workspace, configPath)
 	require.NoError(t, err)
 	dependencies := newRunDeps(t, fakeFinder{declaration: &declaration})
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }

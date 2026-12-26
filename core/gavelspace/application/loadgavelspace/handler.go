@@ -42,17 +42,22 @@ func WithLogger(log *slog.Logger) HandlerOption {
 }
 
 func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
-	declaration, err := h.finder.LoadFromConfig(query.ConfigPath())
+	declaration, err := h.finder.Load(query.Workspace(), query.ConfigPath())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
 	}
 	declared := declaration.Workspace
 
-	if h.archLoader != nil && query.Workspace() != "" {
+	var archPolicyError string
+	if h.archLoader != nil {
 		policy, err := h.archLoader.LoadPolicy(query.Workspace())
-		if err != nil {
-			h.log.Debug("no architecture policy loaded", "reason", err)
-		} else {
+		switch {
+		case errors.Is(err, ErrNoArchPolicy):
+			h.log.Debug("no architecture policy", "reason", err)
+		case err != nil:
+			archPolicyError = err.Error()
+			h.log.Warn("the architecture policy cannot be read", "reason", err)
+		default:
 			declared = declared.GovernedBy(policy)
 			h.log.Debug("architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
 		}
@@ -81,10 +86,9 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 		projects, drafts = projects[index:index+1], drafts[index:index+1]
 	}
 
-	return Result{
-		View:     buildView(declaration.TenantID, declaration.Name, declared, projects, drafts),
-		Declared: projects,
-	}, nil
+	view := buildView(declaration.TenantID, declaration.Name, declared, projects, drafts)
+	view.ArchPolicyError = archPolicyError
+	return Result{ConfigPath: declaration.ConfigPath, View: view, Declared: projects}, nil
 }
 
 func indexByName(projects []declaredproject.Project, name string) int {

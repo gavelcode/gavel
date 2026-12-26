@@ -26,9 +26,12 @@ import (
 type fakeFinder struct {
 	declaration loadgavelspace.Declaration
 	err         error
+	workspace   string
+	explicit    string
 }
 
-func (f *fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
+func (f *fakeFinder) Load(workspace, explicit string) (loadgavelspace.Declaration, error) {
+	f.workspace, f.explicit = workspace, explicit
 	return f.declaration, f.err
 }
 
@@ -111,7 +114,7 @@ func withWorkspace(t *testing.T, d loadgavelspace.Declaration, server gavelspace
 
 func query(t *testing.T, opts ...loadgavelspace.QueryOption) loadgavelspace.Query {
 	t.Helper()
-	q, err := loadgavelspace.NewQuery("/path/to/gavel.yaml", opts...)
+	q, err := loadgavelspace.NewQuery("/workspace", opts...)
 	require.NoError(t, err)
 	return q
 }
@@ -257,7 +260,7 @@ func TestExecute_FinderError(t *testing.T) {
 	assert.Contains(t, err.Error(), "load workspace: file not found")
 }
 
-func TestNewQuery_EmptyPath(t *testing.T) {
+func TestNewQuery_EmptyWorkspace(t *testing.T) {
 	_, err := loadgavelspace.NewQuery("")
 	require.ErrorIs(t, err, loadgavelspace.ErrInvalidQuery)
 }
@@ -278,7 +281,7 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 	require.NoError(t, err)
 	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(&fakeArchLoader{policy: policy}))
 
-	result, err := h.Execute(context.Background(), query(t, loadgavelspace.WithWorkspace("/workspace")))
+	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
 	require.NotNil(t, result.View.ArchPolicy)
@@ -287,13 +290,48 @@ func TestExecute_AppliesArchPolicyWhenLoaderProvided(t *testing.T) {
 	assert.Equal(t, []string{"core/domain/"}, result.View.ArchPolicy.Layers[0].Patterns)
 }
 
-func TestExecute_ArchLoaderErrorSkipped(t *testing.T) {
-	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(&fakeArchLoader{err: fmt.Errorf("file not found")}))
+func TestExecute_NoArchitectureFileIsNoPolicyAndNoError(t *testing.T) {
+	loader := &fakeArchLoader{err: fmt.Errorf("read /w/.gavel/architecture.yml: %w", loadgavelspace.ErrNoArchPolicy)}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
 
-	result, err := h.Execute(context.Background(), query(t, loadgavelspace.WithWorkspace("/workspace")))
+	result, err := h.Execute(context.Background(), query(t))
 
 	require.NoError(t, err)
 	assert.Nil(t, result.View.ArchPolicy)
+	assert.Empty(t, result.View.ArchPolicyError)
+}
+
+func TestExecute_AnArchitectureFileThatCannotBeReadIsTold(t *testing.T) {
+	loader := &fakeArchLoader{err: fmt.Errorf("parse architecture config: rule domain-purity: unknown layer %q", "domein")}
+	h := handlerOf(&fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}, &fakeRules{}, loadgavelspace.WithArchPolicyLoader(loader))
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Nil(t, result.View.ArchPolicy)
+	assert.Contains(t, result.View.ArchPolicyError, `unknown layer "domein"`)
+}
+
+func TestExecute_ResultSaysWhichConfigWasRead(t *testing.T) {
+	d := declaration(t, "test", declared(t, "core", "//core/..."))
+	d.ConfigPath = "/workspace/.gavel/gavel.yaml"
+	h := handlerOf(&fakeFinder{declaration: d}, &fakeRules{})
+
+	result, err := h.Execute(context.Background(), query(t))
+
+	require.NoError(t, err)
+	assert.Equal(t, "/workspace/.gavel/gavel.yaml", result.ConfigPath)
+}
+
+func TestExecute_PassesTheWorkspaceAndTheExplicitPathToTheFinder(t *testing.T) {
+	finder := &fakeFinder{declaration: declaration(t, "test", declared(t, "core", "//core/..."))}
+	h := handlerOf(finder, &fakeRules{})
+
+	_, err := h.Execute(context.Background(), query(t, loadgavelspace.WithConfigPath("/elsewhere.yaml")))
+
+	require.NoError(t, err)
+	assert.Equal(t, "/workspace", finder.workspace)
+	assert.Equal(t, "/elsewhere.yaml", finder.explicit)
 }
 
 func TestExecute_FiltersProjectByName(t *testing.T) {

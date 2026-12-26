@@ -258,10 +258,7 @@ func setupWorkspace(ctx context.Context, writer io.Writer, opts Options, deps de
 		return "", declaredworkspace.Workspace{}, err
 	}
 
-	configPath := resolveConfigPath(opts.Config, workspace)
-	deps.log.Debug("loading config", "path", configPath)
-
-	view, err := deps.registrar.Register(ctx, configPath, workspace, opts.Project)
+	view, err := deps.registrar.Register(ctx, workspace, opts.Config, opts.Project)
 	if err != nil {
 		return "", declaredworkspace.Workspace{}, fmt.Errorf("load config: %w", err)
 	}

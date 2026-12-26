@@ -99,15 +99,6 @@ func TestValidateStructure_VerifierError(t *testing.T) {
 	assert.ErrorIs(t, err, errHelper)
 }
 
-func TestResolveConfigPath_DefaultsToGavelDirWhenNothingExists(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	result := resolveConfigPath("", tmpDir)
-
-	assert.Contains(t, result, ".gavel")
-	assert.Contains(t, result, "gavel.yaml")
-}
-
 func TestHasFailedVerdict_NoResults(t *testing.T) {
 	assert.False(t, hasFailedVerdict(nil))
 }

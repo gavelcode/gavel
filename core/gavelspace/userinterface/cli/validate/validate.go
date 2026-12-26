@@ -14,23 +14,28 @@ type StructureVerifier interface {
 	VerifyStructure(workspace string) ([]string, error)
 }
 
-func NewCommand(resolveWorkspace WorkspaceResolver, verifier StructureVerifier) *cobra.Command {
+type ArchitectureVerifier interface {
+	VerifyArchitecture(workspace string) string
+}
+
+func NewCommand(resolveWorkspace WorkspaceResolver, verifier StructureVerifier, architecture ArchitectureVerifier) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate Gavel structural setup (files, includes)",
 		Long: `Check that the Gavel structural setup is correct: required files exist,
-.bazelrc includes are in place, and MODULE.bazel has the expected entries.
+.bazelrc includes are in place, MODULE.bazel has the expected entries, and
+.gavel/architecture.yml, when present, can be used.
 
 Run this after 'gavel init' or when troubleshooting a broken setup.`,
 		Example: `  gavel validate`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, resolveWorkspace, verifier)
+			return run(cmd, resolveWorkspace, verifier, architecture)
 		},
 	}
 	return cmd
 }
 
-func run(cmd *cobra.Command, resolveWorkspace WorkspaceResolver, verifier StructureVerifier) error {
+func run(cmd *cobra.Command, resolveWorkspace WorkspaceResolver, verifier StructureVerifier, architecture ArchitectureVerifier) error {
 	writer := cmd.OutOrStdout()
 
 	workspace, err := resolveWorkspace()
@@ -41,6 +46,9 @@ func run(cmd *cobra.Command, resolveWorkspace WorkspaceResolver, verifier Struct
 	issues, err := verifier.VerifyStructure(workspace)
 	if err != nil {
 		return fmt.Errorf("verify structure: %w", err)
+	}
+	if problem := architecture.VerifyArchitecture(workspace); problem != "" {
+		issues = append(issues, ".gavel/architecture.yml cannot be used: "+problem)
 	}
 
 	if len(issues) == 0 {

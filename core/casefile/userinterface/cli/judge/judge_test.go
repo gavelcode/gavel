@@ -124,29 +124,6 @@ func TestWithSpinner_PropagatesError(t *testing.T) {
 	assert.Contains(t, err.Error(), "boom")
 }
 
-func TestResolveConfigPath_ExplicitOverride(t *testing.T) {
-	got := resolveConfigPath("/custom/gavel.yaml", "/some/workspace")
-	assert.Equal(t, "/custom/gavel.yaml", got)
-}
-
-func TestResolveConfigPath_DefaultResolvesRelativeToWorkspace(t *testing.T) {
-	workspace := t.TempDir()
-	gavelDir := filepath.Join(workspace, ".gavel")
-	require.NoError(t, os.MkdirAll(gavelDir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(gavelDir, "gavel.yaml"), []byte(""), 0o644))
-
-	got := resolveConfigPath("", workspace)
-	assert.Equal(t, filepath.Join(workspace, ".gavel", "gavel.yaml"), got)
-}
-
-func TestResolveConfigPath_FallsBackToRootYaml(t *testing.T) {
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "gavel.yaml"), []byte(""), 0o644))
-
-	got := resolveConfigPath("", workspace)
-	assert.Equal(t, filepath.Join(workspace, "gavel.yaml"), got)
-}
-
 func TestResolveGitInfo_OverridesBoth(t *testing.T) {
 	sha, branch, err := resolveGitInfo(context.Background(), stubSourceContext{}, "custom-sha", "custom-branch")
 	require.NoError(t, err)
@@ -299,7 +276,7 @@ type fakeFinder struct {
 	err         error
 }
 
-func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error) {
+func (f fakeFinder) Load(_, _ string) (loadgavelspace.Declaration, error) {
 	if f.declaration != nil {
 		return *f.declaration, f.err
 	}

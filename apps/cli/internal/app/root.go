@@ -47,6 +47,7 @@ type Deps struct {
 	SourceContext      judge.SourceContext
 
 	Verifier        judge.StructureVerifier
+	Architecture    validate.ArchitectureVerifier
 	ConfigInstaller initgavel.ConfigInstaller
 	ToolCatalog     initgavel.ToolCatalogProvider
 
@@ -94,7 +95,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.ConfigInstaller, deps.ToolCatalog))
-	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier))
+	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier, deps.Architecture))
 	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))

@@ -9,18 +9,20 @@ import (
 )
 
 type Result struct {
-	View     WorkspaceView
-	Declared []declaredproject.Project
+	ConfigPath string
+	View       WorkspaceView
+	Declared   []declaredproject.Project
 }
 
 type WorkspaceView struct {
-	TenantID       string
-	GavelspaceName string
-	ServerURL      string
-	ServerToken    string
-	BazelConfigs   []string
-	ArchPolicy     *ArchPolicyView
-	Projects       []ProjectView
+	TenantID        string
+	GavelspaceName  string
+	ServerURL       string
+	ServerToken     string
+	BazelConfigs    []string
+	ArchPolicy      *ArchPolicyView
+	ArchPolicyError string
+	Projects        []ProjectView
 }
 
 type ProjectView struct {
@@ -61,8 +63,9 @@ type GateRuleView struct {
 }
 
 type ArchPolicyView struct {
-	Layers []ArchLayerView
-	Rules  []ArchDenyRuleView
+	DetectCycles bool
+	Layers       []ArchLayerView
+	Rules        []ArchDenyRuleView
 }
 
 type ArchLayerView struct {
@@ -120,7 +123,7 @@ func archPolicyView(declared workspace.Workspace) *ArchPolicyView {
 	if !governed {
 		return nil
 	}
-	policyView := ArchPolicyView{}
+	policyView := ArchPolicyView{DetectCycles: policy.DetectCycles()}
 	for _, l := range policy.Layers() {
 		policyView.Layers = append(policyView.Layers, ArchLayerView{Name: l.Name(), Patterns: l.Patterns()})
 	}

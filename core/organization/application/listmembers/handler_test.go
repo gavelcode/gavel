@@ -32,20 +32,20 @@ func newDirectory(t *testing.T) directory {
 	return directory{users: users, tenantID: tenant.NewTenantID(uuid.New()), handler: listmembers.NewHandler(memorg.NewMemberFinder(users))}
 }
 
-func (d directory) add(t *testing.T, tenantID tenant.TenantID, email, name string, role uservo.Role, createdAt time.Time) user.User {
+func (dir directory) add(t *testing.T, tenantID tenant.TenantID, email, name string, role uservo.Role, createdAt time.Time) user.User {
 	t.Helper()
 	created, err := user.NewUser(tenantID, organizationtest.UserEmail(t, email), organizationtest.UserDisplayName(t, name), role, createdAt)
 	require.NoError(t, err)
 	created.ClearEvents()
-	require.NoError(t, d.users.Save(context.Background(), created))
+	require.NoError(t, dir.users.Save(context.Background(), created))
 	return created
 }
 
-func (d directory) list(t *testing.T, text string, limit, offset int) listmembers.Result {
+func (dir directory) list(t *testing.T, text string, limit, offset int) listmembers.Result {
 	t.Helper()
-	query, err := listmembers.NewQuery(d.tenantID.String(), text, limit, offset)
+	query, err := listmembers.NewQuery(dir.tenantID.String(), text, limit, offset)
 	require.NoError(t, err)
-	result, err := d.handler.Execute(context.Background(), query)
+	result, err := dir.handler.Execute(context.Background(), query)
 	require.NoError(t, err)
 	return result
 }
@@ -59,11 +59,11 @@ func emails(result listmembers.Result) []string {
 }
 
 func TestExecuteListsThePeopleOfTheOrganizationOnly(t *testing.T) {
-	d := newDirectory(t)
-	alice := d.add(t, d.tenantID, "alice@example.com", "Alice", uservo.RoleAdmin, testTime)
-	d.add(t, tenant.NewTenantID(uuid.New()), "stranger@example.com", "Stranger", uservo.RoleViewer, testTime)
+	dir := newDirectory(t)
+	alice := dir.add(t, dir.tenantID, "alice@example.com", "Alice", uservo.RoleAdmin, testTime)
+	dir.add(t, tenant.NewTenantID(uuid.New()), "stranger@example.com", "Stranger", uservo.RoleViewer, testTime)
 
-	result := d.list(t, "", 50, 0)
+	result := dir.list(t, "", 50, 0)
 
 	require.Len(t, result.Members, 1)
 	assert.Equal(t, 1, result.Total)
@@ -77,15 +77,15 @@ func TestExecuteListsThePeopleOfTheOrganizationOnly(t *testing.T) {
 }
 
 func TestExecuteListsWhoWasDeactivatedToo(t *testing.T) {
-	d := newDirectory(t)
-	d.add(t, d.tenantID, "keeps@example.com", "Keeps", uservo.RoleAdmin, testTime)
-	gone := d.add(t, d.tenantID, "gone@example.com", "Gone", uservo.RoleViewer, testTime.Add(time.Hour))
-	stored, err := d.users.ByID(context.Background(), gone.ID())
+	dir := newDirectory(t)
+	dir.add(t, dir.tenantID, "keeps@example.com", "Keeps", uservo.RoleAdmin, testTime)
+	gone := dir.add(t, dir.tenantID, "gone@example.com", "Gone", uservo.RoleViewer, testTime.Add(time.Hour))
+	stored, err := dir.users.ByID(context.Background(), gone.ID())
 	require.NoError(t, err)
 	require.NoError(t, stored.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime))
-	require.NoError(t, d.users.Save(context.Background(), stored))
+	require.NoError(t, dir.users.Save(context.Background(), stored))
 
-	result := d.list(t, "", 50, 0)
+	result := dir.list(t, "", 50, 0)
 
 	require.Len(t, result.Members, 2)
 	assert.False(t, result.Members[0].IsActive)
@@ -93,44 +93,44 @@ func TestExecuteListsWhoWasDeactivatedToo(t *testing.T) {
 }
 
 func TestExecuteOrdersByEmail(t *testing.T) {
-	d := newDirectory(t)
-	d.add(t, d.tenantID, "carol@example.com", "Carol", uservo.RoleViewer, testTime)
-	d.add(t, d.tenantID, "alice@example.com", "Alice", uservo.RoleViewer, testTime.Add(time.Hour))
-	d.add(t, d.tenantID, "bob@example.com", "Bob", uservo.RoleViewer, testTime.Add(2*time.Hour))
+	dir := newDirectory(t)
+	dir.add(t, dir.tenantID, "carol@example.com", "Carol", uservo.RoleViewer, testTime)
+	dir.add(t, dir.tenantID, "alice@example.com", "Alice", uservo.RoleViewer, testTime.Add(time.Hour))
+	dir.add(t, dir.tenantID, "bob@example.com", "Bob", uservo.RoleViewer, testTime.Add(2*time.Hour))
 
-	assert.Equal(t, []string{"alice@example.com", "bob@example.com", "carol@example.com"}, emails(d.list(t, "", 50, 0)))
+	assert.Equal(t, []string{"alice@example.com", "bob@example.com", "carol@example.com"}, emails(dir.list(t, "", 50, 0)))
 }
 
 func TestExecuteFiltersByTextInTheEmailOrTheNameWithoutCaringForCase(t *testing.T) {
-	d := newDirectory(t)
-	d.add(t, d.tenantID, "alice@example.com", "Alice Liddell", uservo.RoleViewer, testTime)
-	d.add(t, d.tenantID, "bob@example.com", "Robert", uservo.RoleViewer, testTime)
-	d.add(t, d.tenantID, "carol@acme.io", "Carol", uservo.RoleViewer, testTime)
+	dir := newDirectory(t)
+	dir.add(t, dir.tenantID, "alice@example.com", "Alice Liddell", uservo.RoleViewer, testTime)
+	dir.add(t, dir.tenantID, "bob@example.com", "Robert", uservo.RoleViewer, testTime)
+	dir.add(t, dir.tenantID, "carol@acme.io", "Carol", uservo.RoleViewer, testTime)
 
-	assert.Equal(t, []string{"alice@example.com"}, emails(d.list(t, "LIDDELL", 50, 0)))
-	assert.Equal(t, []string{"carol@acme.io"}, emails(d.list(t, "ACME", 50, 0)))
-	assert.Equal(t, []string{"bob@example.com"}, emails(d.list(t, "  robert ", 50, 0)))
-	assert.Empty(t, d.list(t, "nobody", 50, 0).Members)
+	assert.Equal(t, []string{"alice@example.com"}, emails(dir.list(t, "LIDDELL", 50, 0)))
+	assert.Equal(t, []string{"carol@acme.io"}, emails(dir.list(t, "ACME", 50, 0)))
+	assert.Equal(t, []string{"bob@example.com"}, emails(dir.list(t, "  robert ", 50, 0)))
+	assert.Empty(t, dir.list(t, "nobody", 50, 0).Members)
 }
 
 func TestExecuteTakesTheTextLiterallyAndNotAsAPattern(t *testing.T) {
-	d := newDirectory(t)
-	d.add(t, d.tenantID, "alice@example.com", "Alice", uservo.RoleViewer, testTime)
-	d.add(t, d.tenantID, "100%_sure@example.com", "Sure", uservo.RoleViewer, testTime)
+	dir := newDirectory(t)
+	dir.add(t, dir.tenantID, "alice@example.com", "Alice", uservo.RoleViewer, testTime)
+	dir.add(t, dir.tenantID, "100%_sure@example.com", "Sure", uservo.RoleViewer, testTime)
 
-	assert.Equal(t, []string{"100%_sure@example.com"}, emails(d.list(t, "%_", 50, 0)))
-	assert.Equal(t, []string{"100%_sure@example.com"}, emails(d.list(t, "%", 50, 0)))
+	assert.Equal(t, []string{"100%_sure@example.com"}, emails(dir.list(t, "%_", 50, 0)))
+	assert.Equal(t, []string{"100%_sure@example.com"}, emails(dir.list(t, "%", 50, 0)))
 }
 
 func TestExecutePagesAndSaysHowManyThereAre(t *testing.T) {
-	d := newDirectory(t)
+	dir := newDirectory(t)
 	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com", "d@example.com", "e@example.com"} {
-		d.add(t, d.tenantID, email, "Person", uservo.RoleViewer, testTime)
+		dir.add(t, dir.tenantID, email, "Person", uservo.RoleViewer, testTime)
 	}
 
-	first := d.list(t, "", 2, 0)
-	last := d.list(t, "", 2, 4)
-	beyond := d.list(t, "", 2, 10)
+	first := dir.list(t, "", 2, 0)
+	last := dir.list(t, "", 2, 4)
+	beyond := dir.list(t, "", 2, 10)
 
 	assert.Equal(t, []string{"a@example.com", "b@example.com"}, emails(first))
 	assert.Equal(t, 5, first.Total)

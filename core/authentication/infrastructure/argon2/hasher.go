@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 
 	xargon2 "golang.org/x/crypto/argon2"
@@ -21,16 +22,39 @@ var (
 )
 
 type Hasher struct {
-	cfg Config
-	rng io.Reader
+	cfg   Config
+	rng   io.Reader
+	slots chan struct{}
 }
 
 var _ services.PasswordHasher = (*Hasher)(nil)
 
-func New(rng io.Reader) *Hasher                     { return &Hasher{cfg: DefaultConfig(), rng: rng} }
-func NewWithConfig(rng io.Reader, c Config) *Hasher { return &Hasher{cfg: c, rng: rng} }
+func New(rng io.Reader) *Hasher { return NewWithConfig(rng, DefaultConfig()) }
 
-func (h *Hasher) Hash(_ context.Context, plain password.Password) (password.PasswordHash, error) {
+func NewWithConfig(rng io.Reader, c Config) *Hasher {
+	slots := c.Concurrency
+	if slots <= 0 {
+		slots = runtime.GOMAXPROCS(0)
+	}
+	return &Hasher{cfg: c, rng: rng, slots: make(chan struct{}, slots)}
+}
+
+func (h *Hasher) acquire(ctx context.Context) error {
+	select {
+	case h.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("argon2: wait for a free slot: %w", ctx.Err())
+	}
+}
+
+func (h *Hasher) release() { <-h.slots }
+
+func (h *Hasher) Hash(ctx context.Context, plain password.Password) (password.PasswordHash, error) {
+	if err := h.acquire(ctx); err != nil {
+		return password.PasswordHash{}, err
+	}
+	defer h.release()
 	if h.cfg.SaltLen <= 0 || h.cfg.KeyLen == 0 {
 		return password.PasswordHash{}, fmt.Errorf("argon2: invalid config")
 	}
@@ -49,7 +73,11 @@ func (h *Hasher) Hash(_ context.Context, plain password.Password) (password.Pass
 
 const argon2HashParts = 6
 
-func (h *Hasher) Verify(_ context.Context, attempt string, hash password.PasswordHash) (bool, error) {
+func (h *Hasher) Verify(ctx context.Context, attempt string, hash password.PasswordHash) (bool, error) {
+	if err := h.acquire(ctx); err != nil {
+		return false, err
+	}
+	defer h.release()
 	parts := strings.Split(hash.String(), "$")
 	if len(parts) != argon2HashParts {
 		return false, errInvalidHash

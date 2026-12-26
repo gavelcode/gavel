@@ -9,11 +9,12 @@ const (
 )
 
 type Config struct {
-	Time    uint32
-	Memory  uint32
-	Threads uint8
-	KeyLen  uint32
-	SaltLen int
+	Time        uint32
+	Memory      uint32
+	Threads     uint8
+	KeyLen      uint32
+	SaltLen     int
+	Concurrency int
 }
 
 func DefaultConfig() Config {

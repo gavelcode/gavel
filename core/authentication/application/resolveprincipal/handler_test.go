@@ -145,7 +145,7 @@ func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T
 			require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
 			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-				tcase.role, true, setup.user.CreatedAt(), setup.user.Version())
+				tcase.role, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 			require.NoError(t, err)
 			require.NoError(t, setup.users.Save(context.Background(), owner))
 
@@ -168,7 +168,7 @@ func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.Version())
+		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 	require.NoError(t, err)
 	require.NoError(t, setup.users.Save(context.Background(), admin))
 

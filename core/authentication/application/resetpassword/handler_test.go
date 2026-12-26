@@ -93,7 +93,7 @@ func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
 	opened := office.openSession(t, office.member)
 	credential, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
 	require.NoError(t, err)
-	require.Equal(t, services.Admitted, services.AdmitSession(true, credential, opened, testTime.Add(time.Minute)))
+	require.Equal(t, services.Admitted, services.AdmitSession(true, office.member.ActiveSince(), credential, opened, testTime.Add(time.Minute)))
 
 	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), office.member, office.admin, temporary))
 
@@ -121,7 +121,7 @@ func TestASessionLeftBehindWhenTheProcessDiesHalfWayStillIsRefused(t *testing.T)
 	assert.Contains(t, err.Error(), "end the sessions")
 	credential, err := office.world.Credentials.ByUserID(context.Background(), office.member.ID())
 	require.NoError(t, err)
-	assert.Equal(t, services.Refused, services.AdmitSession(true, credential, opened, testTime.Add(2*time.Hour)))
+	assert.Equal(t, services.Refused, services.AdmitSession(true, office.member.ActiveSince(), credential, opened, testTime.Add(2*time.Hour)))
 }
 
 func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {

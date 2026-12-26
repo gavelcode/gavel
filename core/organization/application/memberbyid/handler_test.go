@@ -59,6 +59,7 @@ func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
 	assert.Equal(t, scene.result.TenantID, found.TenantID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.Equal(t, testTime, found.ActiveSince)
 }
 
 func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {

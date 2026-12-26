@@ -109,7 +109,7 @@ func (h *Handler) resolveCookie(ctx context.Context, query Query) (Principal, er
 	if err != nil {
 		return Principal{}, err
 	}
-	verdict := services.AdmitSession(member.Admitted, credential, opened, query.OccurredAt())
+	verdict := services.AdmitSession(member.Admitted, member.ActiveSince, credential, opened, query.OccurredAt())
 	if verdict == services.Refused {
 		return Principal{}, ErrUnauthenticated
 	}

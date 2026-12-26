@@ -15,6 +15,7 @@ type Member struct {
 	DisplayName string
 	Role        uservo.Role
 	Admitted    bool
+	ActiveSince time.Time
 }
 
 type NewMember struct {

@@ -53,10 +53,13 @@ import (
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/reactivateuser"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -231,8 +234,13 @@ func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.
 }
 
 type authenticationOverPostgres struct {
-	mux http.Handler
-	db  *database.DB
+	mux         http.Handler
+	db          *database.DB
+	tenantID    string
+	createUser  *authcreateuser.Handler
+	deactivate  *deactivateuser.Handler
+	reactivate  *reactivateuser.Handler
+	issueTokens *authissuetoken.Handler
 }
 
 func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
@@ -250,6 +258,9 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
+	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
+	require.NoError(t, err)
+	createUser := authcreateuser.NewHandler(members, credentials, hasher)
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),
@@ -257,12 +268,16 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 		IssueToken:     authissuetoken.NewHandler(members, credentials, tokens, secrets),
 		RevokeToken:    authrevoketoken.NewHandler(tokens),
 		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(store)),
-		CreateUser:     authcreateuser.NewHandler(members, credentials, hasher),
+		CreateUser:     createUser,
 		Cookie:         cookie,
 		DefaultTenant:  bootstrap.DefaultTenantSlug,
 		Now:            now,
 	})}
-	return authenticationOverPostgres{mux: apiv1.NewMux(server, middleware, logger), db: store}
+	return authenticationOverPostgres{
+		mux: apiv1.NewMux(server, middleware, logger), db: store, tenantID: home.ID().String(), createUser: createUser,
+		deactivate: deactivateuser.NewHandler(users), reactivate: reactivateuser.NewHandler(users),
+		issueTokens: authissuetoken.NewHandler(members, credentials, tokens, secrets),
+	}
 }
 
 func (a authenticationOverPostgres) send(t *testing.T, method, target, body string, cookie *http.Cookie, bearer string) *httptest.ResponseRecorder {
@@ -336,4 +351,60 @@ func TestAStoreThatIsDownIsAnInternalErrorForLoginSessionTokenAndLogout(t *testi
 		assert.Equal(t, http.StatusInternalServerError, rec.Code, "%s: %s", name, rec.Body.String())
 		assert.Truef(t, strings.Contains(rec.Body.String(), "internal error, reference "), "%s: %s", name, rec.Body.String())
 	}
+}
+
+func tenantSlugOf(t *testing.T, raw string) tenantvo.Slug {
+	t.Helper()
+	slug, err := tenantvo.NewSlug(raw)
+	require.NoError(t, err)
+	return slug
+}
+
+func (a authenticationOverPostgres) addPerson(t *testing.T, email, role, plain string) string {
+	t.Helper()
+	command, err := authcreateuser.NewCommand(a.tenantID, email, "Person", role, plain, false, time.Now().UTC())
+	require.NoError(t, err)
+	created, err := a.createUser.Execute(context.Background(), command)
+	require.NoError(t, err)
+	return created.UserID
+}
+
+func (a authenticationOverPostgres) signIn(t *testing.T, email, plain string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"email": email, "password": plain})
+	require.NoError(t, err)
+	return a.send(t, http.MethodPost, "/sessions", string(body), nil, "")
+}
+
+func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *testing.T) {
+	server := newAuthenticationOverPostgres(t)
+	userID := server.addPerson(t, "person@example.com", "viewer", "person-password-1")
+	cookie := sessionCookieOf(t, server.signIn(t, "person@example.com", "person-password-1"))
+	issue, err := authissuetoken.NewCommand(userID, "ci", []string{"read"}, time.Now().UTC(), authissuetoken.NoDuration())
+	require.NoError(t, err)
+	issued, err := server.issueTokens.Execute(context.Background(), issue)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", cookie, "").Code)
+	require.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", nil, issued.PlainSecret).Code)
+
+	off, err := deactivateuser.NewCommand(server.tenantID, userID, time.Now().UTC())
+	require.NoError(t, err)
+	_, err = server.deactivate.Execute(context.Background(), off)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusUnauthorized, server.send(t, http.MethodGet, "/me", "", cookie, "").Code, "the session stops working at once")
+	assert.Equal(t, http.StatusUnauthorized, server.send(t, http.MethodGet, "/me", "", nil, issued.PlainSecret).Code, "the token stops working at once")
+	assert.Equal(t, http.StatusUnauthorized, server.signIn(t, "person@example.com", "person-password-1").Code)
+
+	time.Sleep(20 * time.Millisecond)
+	on, err := reactivateuser.NewCommand(server.tenantID, userID, time.Now().UTC())
+	require.NoError(t, err)
+	_, err = server.reactivate.Execute(context.Background(), on)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusUnauthorized, server.send(t, http.MethodGet, "/me", "", cookie, "").Code, "the session they had does not come back")
+	assert.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", nil, issued.PlainSecret).Code, "the token works again")
+	again := server.signIn(t, "person@example.com", "person-password-1")
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", sessionCookieOf(t, again), "").Code, "a new login works")
 }

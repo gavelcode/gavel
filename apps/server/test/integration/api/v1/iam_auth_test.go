@@ -496,7 +496,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	storedFormer, err := fixture.users.ByID(ctx, former.ID())
 	require.NoError(t, err)
 	demoted, err := user.ReconstituteUser(former.ID(), former.TenantID(), former.Email(), former.DisplayName(),
-		uservo.RoleViewer, true, former.CreatedAt(), storedFormer.Version())
+		uservo.RoleViewer, true, former.CreatedAt(), former.ActiveSince(), storedFormer.Version())
 	require.NoError(t, err)
 	require.NoError(t, fixture.users.Save(ctx, demoted))
 	add(caller{name: "demoted administrator token admin", token: true, role: "viewer", scope: scopeAdmin}, asBearer(demotedSecret))
@@ -508,7 +508,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	storedLowered, err := fixture.users.ByID(ctx, lowered.ID())
 	require.NoError(t, err)
 	maintainer, err := user.ReconstituteUser(lowered.ID(), lowered.TenantID(), lowered.Email(), lowered.DisplayName(),
-		uservo.RoleMaintainer, true, lowered.CreatedAt(), storedLowered.Version())
+		uservo.RoleMaintainer, true, lowered.CreatedAt(), lowered.ActiveSince(), storedLowered.Version())
 	require.NoError(t, err)
 	require.NoError(t, fixture.users.Save(ctx, maintainer))
 	add(caller{name: "demoted to maintainer token project_sync", token: true, role: "maintainer", scope: "project_sync"}, asBearer(loweredSync))

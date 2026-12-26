@@ -204,3 +204,28 @@ func TestChangeMemberKeepsAnAdministratorWhenTwoDemoteEachOtherAtOnce(t *testing
 		assert.Equal(t, 1, remaining, "round %d", round)
 	}
 }
+
+func TestReactivatingAMemberStoresSinceWhenTheyAreActive(t *testing.T) {
+	database := setupDB(t)
+	repo := pgorg.NewUserRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	seedUser(t, database, tenant.ID(), "keeps@example.com")
+	member := seedUser(t, database, tenant.ID(), "a@example.com")
+	created, err := repo.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+	assert.True(t, created.ActiveSince().Equal(testTime), "a new member is active since they were created")
+	require.NoError(t, repo.ChangeMember(context.Background(), tenant.ID(), member.ID(), func(found *useragg.User, others uservo.OtherAdministrators) error {
+		return found.Deactivate(others, testTime.Add(time.Hour))
+	}))
+
+	reactivatedAt := testTime.Add(2 * time.Hour)
+	require.NoError(t, repo.ChangeMember(context.Background(), tenant.ID(), member.ID(), func(found *useragg.User, _ uservo.OtherAdministrators) error {
+		return found.Reactivate(reactivatedAt)
+	}))
+
+	got, err := repo.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+	assert.True(t, got.IsActive())
+	assert.True(t, got.ActiveSince().Equal(reactivatedAt))
+	assert.True(t, got.CreatedAt().Equal(testTime))
+}

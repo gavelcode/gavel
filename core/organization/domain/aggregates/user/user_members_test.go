@@ -128,6 +128,7 @@ func TestUserReactivate(t *testing.T) {
 	require.NoError(t, member.Reactivate(changedAt))
 
 	assert.True(t, member.IsActive())
+	assert.Equal(t, changedAt, member.ActiveSince())
 	events := member.Events()
 	require.Len(t, events, 1)
 	reactivated, ok := events[0].(user.UserReactivated)
@@ -135,6 +136,14 @@ func TestUserReactivate(t *testing.T) {
 	assert.True(t, reactivated.UserID().Equal(member.ID()))
 	assert.Equal(t, changedAt, reactivated.OccurredAt())
 	assert.Equal(t, user.EventNameUserReactivated, reactivated.EventName())
+}
+
+func TestUserDeactivateKeepsSinceWhenTheyWereActive(t *testing.T) {
+	member := memberWith(t, uservo.RoleViewer)
+
+	require.NoError(t, member.Deactivate(otherAdministrators(t, 1), testTime.Add(time.Hour)))
+
+	assert.Equal(t, member.CreatedAt(), member.ActiveSince())
 }
 
 func TestUserReactivateRefusesAnActiveMemberAndAZeroTime(t *testing.T) {

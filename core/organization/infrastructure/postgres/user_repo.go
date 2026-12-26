@@ -30,20 +30,20 @@ func (r *UserRepo) Save(ctx context.Context, user useragg.User) error {
 	var err error
 	if user.Version() == 0 {
 		result, err = r.db.ExecContext(ctx, `
-			INSERT INTO iam_users (id, tenant_id, email, display_name, role, is_active, created_at, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO iam_users (id, tenant_id, email, display_name, role, is_active, created_at, active_since, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (id) DO NOTHING
 		`,
 			user.ID().UUID(), user.TenantID().UUID(), user.Email().String(),
-			user.DisplayName(), user.Role().String(), user.IsActive(), user.CreatedAt(),
+			user.DisplayName(), user.Role().String(), user.IsActive(), user.CreatedAt(), user.ActiveSince(),
 		)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE iam_users
-			SET email = ?, display_name = ?, role = ?, is_active = ?, version = version + 1
+			SET email = ?, display_name = ?, role = ?, is_active = ?, active_since = ?, version = version + 1
 			WHERE id = ? AND version = ?
 		`,
-			user.Email().String(), user.DisplayName(), user.Role().String(), user.IsActive(),
+			user.Email().String(), user.DisplayName(), user.Role().String(), user.IsActive(), user.ActiveSince(),
 			user.ID().UUID(), user.Version(),
 		)
 	}
@@ -82,16 +82,16 @@ func (r *UserRepo) CountByTenant(ctx context.Context, tenantID tenantagg.TenantI
 
 func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (useragg.User, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, tenant_id, email, display_name, role, is_active, created_at, version
+		SELECT id, tenant_id, email, display_name, role, is_active, created_at, active_since, version
 		FROM iam_users
 	`+where, args...)
 
 	var idVal, tenantIDVal uuid.UUID
 	var emailRaw, displayName, roleRaw string
 	var isActive bool
-	var createdAt sql.NullTime
+	var createdAt, activeSince sql.NullTime
 	var version int
-	if err := row.Scan(&idVal, &tenantIDVal, &emailRaw, &displayName, &roleRaw, &isActive, &createdAt, &version); err != nil {
+	if err := row.Scan(&idVal, &tenantIDVal, &emailRaw, &displayName, &roleRaw, &isActive, &createdAt, &activeSince, &version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return useragg.User{}, fmt.Errorf("%w", useragg.ErrUserNotFound)
 		}
@@ -109,7 +109,7 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 		return useragg.User{}, fmt.Errorf("hydrate role: %w", err)
 	}
 
-	reconstituted, err := useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, createdAt.Time, version)
+	reconstituted, err := useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, createdAt.Time, activeSince.Time, version)
 	if err != nil {
 		return useragg.User{}, fmt.Errorf("reconstitute user: %w", err)
 	}

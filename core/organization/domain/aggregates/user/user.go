@@ -19,6 +19,7 @@ type User struct {
 	role        uservo.Role
 	isActive    bool
 	createdAt   time.Time
+	activeSince time.Time
 	version     int
 	events      []event.DomainEvent
 }
@@ -51,6 +52,7 @@ func NewUser(
 		role:        role,
 		isActive:    true,
 		createdAt:   createdAt,
+		activeSince: createdAt,
 		events:      []event.DomainEvent{NewUserCreated(userID, tenantID, email, role, createdAt)},
 	}, nil
 }
@@ -63,6 +65,7 @@ func ReconstituteUser(
 	role uservo.Role,
 	isActive bool,
 	createdAt time.Time,
+	activeSince time.Time,
 	version int,
 ) (User, error) {
 	displayNameVO, err := uservo.NewDisplayName(displayName)
@@ -71,6 +74,9 @@ func ReconstituteUser(
 	}
 	if err := validateUserFields(displayNameVO, createdAt); err != nil {
 		return User{}, err
+	}
+	if activeSince.IsZero() {
+		return User{}, fmt.Errorf("%w: activeSince must not be zero", uservo.ErrInvalidUser)
 	}
 	if version < 1 {
 		return User{}, fmt.Errorf("%w: a stored user has a version of at least 1, got %d", uservo.ErrInvalidUser, version)
@@ -83,6 +89,7 @@ func ReconstituteUser(
 		role:        role,
 		isActive:    isActive,
 		createdAt:   createdAt,
+		activeSince: activeSince,
 		version:     version,
 	}, nil
 }
@@ -104,6 +111,7 @@ func (u *User) DisplayName() string       { return u.displayName.String() }
 func (u *User) Role() uservo.Role         { return u.role }
 func (u *User) IsActive() bool            { return u.isActive }
 func (u *User) CreatedAt() time.Time      { return u.createdAt }
+func (u *User) ActiveSince() time.Time    { return u.activeSince }
 func (u *User) Version() int              { return u.version }
 
 func (u *User) ChangeRole(role uservo.Role, others uservo.OtherAdministrators, occurredAt time.Time) error {
@@ -148,6 +156,7 @@ func (u *User) Reactivate(occurredAt time.Time) error {
 		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
 	}
 	u.isActive = true
+	u.activeSince = occurredAt
 	u.events = append(u.events, NewUserReactivated(u.id, occurredAt))
 	return nil
 }

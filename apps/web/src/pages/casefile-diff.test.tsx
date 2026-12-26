@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext } from "@/entities/user/use-auth";
 import { ThemeProvider } from "@/shared/lib/theme";
 import { render } from "@testing-library/react";
+import { adminPermissions } from "@/test/permissions";
 
 function renderDiffPage(baseId = "cf-aaa-111", compareId = "cf-bbb-222") {
   const queryClient = new QueryClient({
@@ -17,7 +18,7 @@ function renderDiffPage(baseId = "cf-aaa-111", compareId = "cf-bbb-222") {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={{
-        user: { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false },
+        user: { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false, permissions: adminPermissions },
         loading: false,
         login: async () => {},
         logout: async () => {},

@@ -11,5 +11,6 @@ export function toUser(dto: UserDTO): User {
     displayName: dto.display_name,
     role: dto.role,
     mustChangePassword: dto.must_change_password,
+    permissions: dto.permissions,
   };
 }

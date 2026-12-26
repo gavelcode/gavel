@@ -6,4 +6,9 @@ export interface User {
   displayName: string;
   role: UserRole;
   mustChangePassword: boolean;
+  permissions: string[];
+}
+
+export function mayDo(user: User | null, permission: string): boolean {
+  return user?.permissions.includes(permission) ?? false;
 }

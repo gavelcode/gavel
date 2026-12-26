@@ -3,6 +3,7 @@ import "@/test/msw-server";
 import { renderApp } from "@/test/render";
 import { ProtectedRoute } from "./protected-route";
 import { Routes, Route } from "react-router-dom";
+import { adminPermissions } from "@/test/permissions";
 
 describe("ProtectedRoute", () => {
   it("should render children when authenticated", () => {
@@ -53,7 +54,7 @@ describe("ProtectedRoute", () => {
       </Routes>,
       {
         auth: {
-          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true },
+          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true, permissions: adminPermissions },
           loading: false,
         },
       },
@@ -72,7 +73,7 @@ describe("ProtectedRoute", () => {
       {
         route: "/profile",
         auth: {
-          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true },
+          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true, permissions: adminPermissions },
           loading: false,
         },
       },

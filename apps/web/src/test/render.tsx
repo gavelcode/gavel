@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext, type AuthState } from "@/entities/user/use-auth";
 import { ThemeProvider } from "@/shared/lib/theme";
 import { DensityProvider } from "@/shared/lib/density";
+import { adminPermissions } from "./permissions";
 import type { User } from "@/entities/user/model";
 
 const defaultUser: User = {
@@ -12,6 +13,7 @@ const defaultUser: User = {
   displayName: "Admin",
   role: "admin",
   mustChangePassword: false,
+  permissions: adminPermissions,
 };
 
 const defaultAuth: AuthState = {

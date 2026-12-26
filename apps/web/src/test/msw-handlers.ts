@@ -8,6 +8,7 @@ export const handlers = [
       display_name: "Admin",
       role: "admin",
       must_change_password: false,
+      permissions: ["view_results", "read_for_judging", "submit_results", "sync_projects", "administer_projects", "manage_people", "manage_own_credentials"],
     }),
   ),
 
@@ -20,6 +21,7 @@ export const handlers = [
         display_name: "Admin",
         role: "admin",
         must_change_password: false,
+        permissions: ["view_results", "read_for_judging", "submit_results", "sync_projects", "administer_projects", "manage_people", "manage_own_credentials"],
       });
     }
     return HttpResponse.json({ error: "Invalid credentials" }, { status: 401 });

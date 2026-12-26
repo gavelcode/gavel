@@ -16,7 +16,9 @@ func NewRouter(server gen.StrictServerInterface, authMiddleware *auth.Middleware
 	router.Use(httpx.NoSniff)
 	router.HandleFunc("/healthz", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte("ok"))
+		if _, err := writer.Write([]byte("ok")); err != nil {
+			logger.Warn("write the health response", "error", err)
+		}
 	})
 	router.Mount("/api/v1", NewMux(server, authMiddleware, logger))
 	router.HandleFunc("/api/*", func(writer http.ResponseWriter, _ *http.Request) {

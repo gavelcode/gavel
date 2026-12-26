@@ -111,8 +111,8 @@ func TestDeleteMyToken_NotFound(t *testing.T) {
 }
 
 func TestCreateMyToken_RefusesANameWithControlCharactersOrTooLong(t *testing.T) {
-	f := newTestFixture(t)
-	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
 	names := map[string]string{
 		"escape sequence": "ci\u001b[2Jbot",
 		"newline":         "ci\nbot",
@@ -121,7 +121,7 @@ func TestCreateMyToken_RefusesANameWithControlCharactersOrTooLong(t *testing.T) 
 
 	for label, name := range names {
 		t.Run(label, func(t *testing.T) {
-			res := f.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": name, "scopes": []string{"read"}}, cookie)
+			res := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": name, "scopes": []string{"read"}}, cookie)
 
 			require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
 		})

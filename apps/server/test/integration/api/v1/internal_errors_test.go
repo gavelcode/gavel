@@ -69,7 +69,7 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 
 	cmd, err := authlogin.NewCommand("default", guardEmail, guardPassword, guardNow, time.Hour)
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets).Execute(ctx, cmd)
+	session, err := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets).Execute(ctx, cmd)
 	require.NoError(t, err)
 
 	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}

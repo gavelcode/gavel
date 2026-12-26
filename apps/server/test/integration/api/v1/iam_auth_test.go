@@ -427,9 +427,9 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	require.NoError(t, err)
 	home, err := fixture.tenants.BySlug(ctx, slug)
 	require.NoError(t, err)
-	seedUser(t, ctx, fixture.users, fixture.credentials, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
-	former := seedUser(t, ctx, fixture.users, fixture.credentials, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
-	lowered := seedUser(t, ctx, fixture.users, fixture.credentials, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
+	seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "maintainer@example.com", "Maintainer", uservo.RoleMaintainer, "maintainerpw!")
+	former := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "former@example.com", "Former", uservo.RoleAdmin, "formerpw!!")
+	lowered := seedUser(ctx, t, fixture.users, fixture.credentials, fixture.hasher, home, "lowered@example.com", "Lowered", uservo.RoleAdmin, "loweredpw!")
 
 	set := callerSet{credentials: map[string]credential{}}
 	add := func(who caller, apply credential) {

@@ -91,7 +91,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	signIn := func(plain string) authlogin.Result {
 		command, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, plain, now(), time.Hour)
 		require.NoError(t, err)
-		opened, err := authlogin.NewHandler(newMembersFor(dbConn, tenants, users), credentials, sessions, hasher, secrets).Execute(ctx, command)
+		opened, err := authlogin.NewHandler(ctx, newMembersFor(dbConn, tenants, users), credentials, sessions, hasher, secrets).Execute(ctx, command)
 		require.NoError(t, err)
 		return opened
 	}

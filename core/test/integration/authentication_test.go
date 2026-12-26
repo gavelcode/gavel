@@ -54,7 +54,7 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	return authenticationFixture{
 		tenants:     tenants,
 		createUser:  createuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher),
-		login:       login.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets),
+		login:       login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets),
 		issueToken:  issuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
@@ -65,7 +65,7 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	}
 }
 
-func mustCreateTenant(t *testing.T, f authenticationFixture) string {
+func mustCreateTenant(t *testing.T, fixture authenticationFixture) string {
 	t.Helper()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
@@ -73,7 +73,7 @@ func mustCreateTenant(t *testing.T, f authenticationFixture) string {
 	require.NoError(t, err)
 	created, err := tenant.NewTenant(slug, name, testTime)
 	require.NoError(t, err)
-	require.NoError(t, f.tenants.Save(context.Background(), created))
+	require.NoError(t, fixture.tenants.Save(context.Background(), created))
 	return created.ID().String()
 }
 

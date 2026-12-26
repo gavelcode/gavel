@@ -133,10 +133,10 @@ func newTestFixture(t *testing.T) *testFixture {
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	admin := seedUser(t, ctx, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
-	viewer := seedUser(t, ctx, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
+	admin := seedUser(ctx, t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
+	viewer := seedUser(ctx, t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets)
+	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets)
 	logoutH := authlogout.NewHandler(sessions)
 	changePwH := authchangepw.NewHandler(credentials, sessions, hasher)
 	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
@@ -282,7 +282,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	}
 }
 
-func seedUser(t *testing.T, ctx context.Context, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
+func seedUser(ctx context.Context, t *testing.T, users *memorg.UserRepository, credentials *memauth.PasswordCredentialRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
 	t.Helper()
 	email, err := uservo.NewEmail(emailStr)
 	require.NoError(t, err)

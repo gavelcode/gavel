@@ -466,20 +466,20 @@ func TestAuthenticateAnswers401OnlyForWhoIsNotAuthenticated(t *testing.T) {
 		{name: "unauthenticated wrapped", err: fmt.Errorf("resolve the principal: %w", auth.ErrUnauthenticated), wantStatus: http.StatusUnauthorized},
 		{name: "store down", err: errors.New("dial tcp 10.0.0.1:5432: connection refused"), wantStatus: http.StatusInternalServerError},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			var logged strings.Builder
 			logger := slog.New(slog.NewTextHandler(&logged, nil))
-			mw := auth.NewMiddleware(failingResolver{err: tc.err}, auth.SessionCookie{Name: "session"}, nil, logger, permitNothing{})
+			mw := auth.NewMiddleware(failingResolver{err: testCase.err}, auth.SessionCookie{Name: "session"}, nil, logger, permitNothing{})
 			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 			req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
 			rec := httptest.NewRecorder()
 
 			mw.Authenticate(next).ServeHTTP(rec, req)
 
-			assert.Equal(t, tc.wantStatus, rec.Code)
+			assert.Equal(t, testCase.wantStatus, rec.Code)
 			assert.False(t, reached)
-			if tc.wantStatus == http.StatusInternalServerError {
+			if testCase.wantStatus == http.StatusInternalServerError {
 				assert.Contains(t, rec.Body.String(), "internal error, reference ")
 				assert.NotContains(t, rec.Body.String(), "10.0.0.1", "the cause stays in the log")
 				assert.Contains(t, logged.String(), "connection refused")
@@ -522,13 +522,13 @@ func TestAuthenticateRefusesWhoMustChangeThePasswordUnlessTheOperationIsNamedAnd
 		{"token must change, plain", viaToken, "", http.StatusForbidden},
 		{"token must change, permitted operation", viaToken, "read-profile", http.StatusOK},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			mw := auth.NewMiddleware(fixedResolver{principal: tc.principal}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), gate)
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			mw := auth.NewMiddleware(fixedResolver{principal: testCase.principal}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), gate)
 			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 			handler := mw.Authenticate(next)
-			if tc.operation != "" {
-				handler = mw.AuthenticateFor(tc.operation)(next)
+			if testCase.operation != "" {
+				handler = mw.AuthenticateFor(testCase.operation)(next)
 			}
 			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 			req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
@@ -536,8 +536,8 @@ func TestAuthenticateRefusesWhoMustChangeThePasswordUnlessTheOperationIsNamedAnd
 
 			handler.ServeHTTP(rec, req)
 
-			assert.Equal(t, tc.want, rec.Code)
-			if tc.want == http.StatusForbidden {
+			assert.Equal(t, testCase.want, rec.Code)
+			if testCase.want == http.StatusForbidden {
 				assert.Contains(t, rec.Body.String(), "the password must be changed before anything else")
 			}
 		})

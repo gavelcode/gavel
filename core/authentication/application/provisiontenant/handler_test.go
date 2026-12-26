@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -39,7 +40,8 @@ func newSetup() *setup {
 	return &setup{
 		tenants: tenants, users: users, credentials: memauth.NewPasswordCredentialRepository(),
 		organization: organizationmembers.New(
-			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(users), memberbyslug.NewHandler(tenants, users),
+			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users),
+			memberbyid.NewHandler(tenants, users), memberbyslug.NewHandler(tenants, users),
 			provision.NewHandler(memorg.NewProvisioner(tenants, users))),
 	}
 }

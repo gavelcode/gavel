@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -32,7 +33,8 @@ func APITokenName(tb testing.TB, value string) apitokenvo.Name {
 func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
 	return organizationmembers.New(
 		adduser.NewHandler(tenants, users),
-		memberbyemail.NewHandler(users),
+		memberbyemail.NewHandler(tenants, users),
+		memberbyid.NewHandler(tenants, users),
 		memberbyslug.NewHandler(tenants, users),
 		provision.NewHandler(memorg.NewProvisioner(tenants, users)),
 	)

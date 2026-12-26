@@ -14,6 +14,7 @@ type Member struct {
 	Email       uservo.Email
 	DisplayName string
 	Role        uservo.Role
+	Admitted    bool
 }
 
 type NewMember struct {
@@ -40,6 +41,7 @@ type Organization struct {
 type Members interface {
 	Add(ctx context.Context, member NewMember) (Member, error)
 	ByTenantAndEmail(ctx context.Context, tenantID tenantvo.TenantID, email uservo.Email) (Member, error)
+	ByID(ctx context.Context, userID uservo.UserID) (Member, error)
 	BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email uservo.Email) (Member, error)
 	Provision(ctx context.Context, organization NewOrganization) (Organization, error)
 }

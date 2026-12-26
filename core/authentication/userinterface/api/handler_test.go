@@ -26,6 +26,7 @@ import (
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -99,7 +100,7 @@ func newTestFixture(t *testing.T) testFixture {
 		IssueToken:     issuetoken.NewHandler(userRepo, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(organizationmembers.New(adduser.NewHandler(tenantRepo, userRepo), memberbyemail.NewHandler(userRepo), memberbyslug.NewHandler(tenantRepo, userRepo), provision.NewHandler(memorg.NewProvisioner(tenantRepo, userRepo))), credentials, hasher),
+		CreateUser:     createuser.NewHandler(organizationmembers.New(adduser.NewHandler(tenantRepo, userRepo), memberbyemail.NewHandler(tenantRepo, userRepo), memberbyid.NewHandler(tenantRepo, userRepo), memberbyslug.NewHandler(tenantRepo, userRepo), provision.NewHandler(memorg.NewProvisioner(tenantRepo, userRepo))), credentials, hasher),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,

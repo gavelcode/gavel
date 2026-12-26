@@ -47,5 +47,6 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		Email:       found.Email().String(),
 		DisplayName: found.DisplayName(),
 		Role:        found.Role().String(),
+		Admitted:    foundTenant.Admits(found),
 	}, nil
 }

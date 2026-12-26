@@ -12,14 +12,10 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
-	"github.com/usegavel/gavel/core/organization/application/adduser"
-	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
-	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
-	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -63,9 +59,7 @@ func newSetup(t *testing.T) *setup {
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))
 
-	organization := organizationmembers.New(
-		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(users), memberbyslug.NewHandler(tenants, users),
-		provision.NewHandler(memorg.NewProvisioner(tenants, users)))
+	organization := authenticationtest.Members(tenants, users)
 	return &setup{
 		tenants: tenants, users: users, credentials: credentials, hasher: hasher, tenant: foundTenant,
 		handler: createuser.NewHandler(organization, credentials, hasher),
@@ -149,9 +143,7 @@ func TestExecuteRefusesAnEmailThatAlreadyHasACredential(t *testing.T) {
 func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	s := newSetup(t)
 	failing := &failingCredentials{PasswordCredentialRepository: s.credentials, failures: 1}
-	organization := organizationmembers.New(
-		adduser.NewHandler(s.tenants, s.users), memberbyemail.NewHandler(s.users), memberbyslug.NewHandler(s.tenants, s.users),
-		provision.NewHandler(memorg.NewProvisioner(s.tenants, s.users)))
+	organization := authenticationtest.Members(s.tenants, s.users)
 	handler := createuser.NewHandler(organization, failing, s.hasher)
 	cmd := s.command(t, "alice@example.com", "hunter22", true)
 
@@ -209,9 +201,7 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	s := newSetup(t)
-	organization := organizationmembers.New(
-		adduser.NewHandler(s.tenants, s.users), memberbyemail.NewHandler(s.users), memberbyslug.NewHandler(s.tenants, s.users),
-		provision.NewHandler(memorg.NewProvisioner(s.tenants, s.users)))
+	organization := authenticationtest.Members(s.tenants, s.users)
 	assert.Panics(t, func() { createuser.NewHandler(nil, s.credentials, s.hasher) })
 	assert.Panics(t, func() { createuser.NewHandler(organization, nil, s.hasher) })
 	assert.Panics(t, func() { createuser.NewHandler(organization, s.credentials, nil) })

@@ -40,6 +40,7 @@ func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
 	assert.Equal(t, created.TenantID, found.TenantID)
 	assert.Equal(t, "admin@acme.com", found.Email)
 	assert.Equal(t, "admin", found.Role)
+	assert.True(t, found.Admitted)
 }
 
 func TestExecuteSaysWhichPartIsMissing(t *testing.T) {

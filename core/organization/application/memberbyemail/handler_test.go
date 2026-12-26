@@ -27,11 +27,12 @@ func TestExecuteFindsTheMemberOfATenantByEmail(t *testing.T) {
 	query, err := memberbyemail.NewQuery(created.TenantID, "Admin@Acme.com")
 	require.NoError(t, err)
 
-	found, err := memberbyemail.NewHandler(users).Execute(context.Background(), query)
+	found, err := memberbyemail.NewHandler(tenants, users).Execute(context.Background(), query)
 
 	require.NoError(t, err)
 	assert.Equal(t, created.AdminUserID, found.UserID)
 	assert.Equal(t, "admin", found.Role)
+	assert.True(t, found.Admitted)
 }
 
 func TestExecuteDoesNotFindTheMemberOfAnotherTenant(t *testing.T) {
@@ -39,7 +40,7 @@ func TestExecuteDoesNotFindTheMemberOfAnotherTenant(t *testing.T) {
 	query, err := memberbyemail.NewQuery(uuid.NewString(), "admin@acme.com")
 	require.NoError(t, err)
 
-	_, err = memberbyemail.NewHandler(users).Execute(context.Background(), query)
+	_, err = memberbyemail.NewHandler(memorg.NewTenantRepository(), users).Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, user.ErrUserNotFound)
 }

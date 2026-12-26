@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -21,16 +22,20 @@ var _ members.Members = (*Members)(nil)
 type Members struct {
 	add     *adduser.Handler
 	byEmail *memberbyemail.Handler
+	byID    *memberbyid.Handler
 	bySlug  *memberbyslug.Handler
 	provide *provision.Handler
 }
 
-func New(add *adduser.Handler, byEmail *memberbyemail.Handler, bySlug *memberbyslug.Handler, provide *provision.Handler) *Members {
+func New(add *adduser.Handler, byEmail *memberbyemail.Handler, byID *memberbyid.Handler, bySlug *memberbyslug.Handler, provide *provision.Handler) *Members {
 	if add == nil {
 		panic("organizationmembers: adduser handler must not be nil")
 	}
 	if byEmail == nil {
 		panic("organizationmembers: memberbyemail handler must not be nil")
+	}
+	if byID == nil {
+		panic("organizationmembers: memberbyid handler must not be nil")
 	}
 	if bySlug == nil {
 		panic("organizationmembers: memberbyslug handler must not be nil")
@@ -38,7 +43,7 @@ func New(add *adduser.Handler, byEmail *memberbyemail.Handler, bySlug *memberbys
 	if provide == nil {
 		panic("organizationmembers: provision handler must not be nil")
 	}
-	return &Members{add: add, byEmail: byEmail, bySlug: bySlug, provide: provide}
+	return &Members{add: add, byEmail: byEmail, byID: byID, bySlug: bySlug, provide: provide}
 }
 
 func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Member, error) {
@@ -51,7 +56,7 @@ func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Me
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("add member: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, true)
 }
 
 func (m *Members) ByTenantAndEmail(ctx context.Context, tenantID tenantvo.TenantID, email uservo.Email) (members.Member, error) {
@@ -63,7 +68,19 @@ func (m *Members) ByTenantAndEmail(ctx context.Context, tenantID tenantvo.Tenant
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by email: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
+}
+
+func (m *Members) ByID(ctx context.Context, userID uservo.UserID) (members.Member, error) {
+	query, err := memberbyid.NewQuery(userID.String())
+	if err != nil {
+		return members.Member{}, fmt.Errorf("member by id query: %w", err)
+	}
+	result, err := m.byID.Execute(ctx, query)
+	if err != nil {
+		return members.Member{}, translate(fmt.Errorf("find member by id: %w", err))
+	}
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
 }
 
 func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email uservo.Email) (members.Member, error) {
@@ -75,7 +92,7 @@ func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email 
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by slug: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
 }
 
 func (m *Members) Provision(ctx context.Context, organization members.NewOrganization) (members.Organization, error) {
@@ -94,14 +111,14 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
-		organization.AdminDisplayName.String(), uservo.RoleAdmin.String())
+		organization.AdminDisplayName.String(), uservo.RoleAdmin.String(), true)
 	if err != nil {
 		return members.Organization{}, err
 	}
 	return members.Organization{TenantID: tenantID, Admin: admin}, nil
 }
 
-func memberOf(userID, tenantID, email, displayName, role string) (members.Member, error) {
+func memberOf(userID, tenantID, email, displayName, role string, admitted bool) (members.Member, error) {
 	parsedUser, err := uservo.ParseUserID(userID)
 	if err != nil {
 		return members.Member{}, fmt.Errorf("member id %q: %w", userID, err)
@@ -118,7 +135,7 @@ func memberOf(userID, tenantID, email, displayName, role string) (members.Member
 	if err != nil {
 		return members.Member{}, fmt.Errorf("member role: %w", err)
 	}
-	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole}, nil
+	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted}, nil
 }
 
 func translate(err error) error {

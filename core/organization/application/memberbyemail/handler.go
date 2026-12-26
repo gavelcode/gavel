@@ -9,14 +9,18 @@ import (
 )
 
 type Handler struct {
-	users repositories.UserRepository
+	tenants repositories.TenantRepository
+	users   repositories.UserRepository
 }
 
-func NewHandler(users repositories.UserRepository) *Handler {
+func NewHandler(tenants repositories.TenantRepository, users repositories.UserRepository) *Handler {
+	if tenants == nil {
+		panic("organization/memberbyemail: tenants repository must not be nil")
+	}
 	if users == nil {
 		panic("organization/memberbyemail: users repository must not be nil")
 	}
-	return &Handler{users: users}
+	return &Handler{tenants: tenants, users: users}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
@@ -28,11 +32,16 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("find member: %w", err)
 	}
+	home, err := h.tenants.ByID(ctx, query.TenantID())
+	if err != nil {
+		return Result{}, fmt.Errorf("find the tenant of the member: %w", err)
+	}
 	return Result{
 		UserID:      found.ID().String(),
 		TenantID:    found.TenantID().String(),
 		Email:       found.Email().String(),
 		DisplayName: found.DisplayName(),
 		Role:        found.Role().String(),
+		Admitted:    home.Admits(found),
 	}, nil
 }

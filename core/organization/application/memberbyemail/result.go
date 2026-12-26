@@ -6,4 +6,5 @@ type Result struct {
 	Email       string
 	DisplayName string
 	Role        string
+	Admitted    bool
 }

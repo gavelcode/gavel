@@ -12,7 +12,8 @@ type CoverageSources interface {
 
 func CountedFiles(code CoverageSources, reported []coverage.File, declaredLanguages []coverage.Language) []coverage.File {
 	var counted, lineless []coverage.File
-	var measured []coverage.Language
+	known := append([]coverage.Language{}, declaredLanguages...)
+	measured := make(map[coverage.Language]struct{})
 	for _, file := range reported {
 		if file.Path() != "" && !code.CountsAsSource(file.Path()) {
 			continue
@@ -22,14 +23,17 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 			continue
 		}
 		counted = append(counted, file)
-		measured = append(measured, file.Language())
+		if _, again := measured[file.Language()]; !again {
+			measured[file.Language()] = struct{}{}
+			known = append(known, file.Language())
+		}
 	}
 	if len(counted) == 0 {
 		return counted
 	}
 	for _, file := range lineless {
 		name := code.LanguageOf(file.Path())
-		if !languageCounts(name, measured, declaredLanguages) {
+		if !languageCounts(name, known) {
 			continue
 		}
 		executable := code.ExecutableLinesOf(file.Path())

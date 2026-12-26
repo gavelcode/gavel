@@ -35,7 +35,7 @@ func (r *PasswordCredentialRepo) Save(ctx context.Context, credential passwordcr
 	if credential.Version() == 0 {
 		result, err = r.db.ExecContext(ctx, `
 			INSERT INTO authentication_password_credentials (
-				user_id, password_hash, must_change, changed_at, failed_attempts, last_attempt_at, version
+				user_id, password_hash, must_change, changed_at, failed_attempts, last_failure_at, version
 			) VALUES (?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (user_id) DO NOTHING
 		`, credential.UserID().UUID(), credential.Hash().String(), credential.MustChange(),
@@ -43,7 +43,7 @@ func (r *PasswordCredentialRepo) Save(ctx context.Context, credential passwordcr
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE authentication_password_credentials
-			SET password_hash = ?, must_change = ?, changed_at = ?, failed_attempts = ?, last_attempt_at = ?,
+			SET password_hash = ?, must_change = ?, changed_at = ?, failed_attempts = ?, last_failure_at = ?,
 			    version = version + 1
 			WHERE user_id = ? AND version = ?
 		`, credential.Hash().String(), credential.MustChange(), credential.ChangedAt(),
@@ -70,7 +70,7 @@ func (r *PasswordCredentialRepo) ByUserID(ctx context.Context, userID uservo.Use
 	var attempts, version int
 	var lastAttempt sql.NullTime
 	err := r.db.QueryRowContext(ctx, `
-		SELECT user_id, password_hash, must_change, changed_at, failed_attempts, last_attempt_at, version
+		SELECT user_id, password_hash, must_change, changed_at, failed_attempts, last_failure_at, version
 		FROM authentication_password_credentials
 		WHERE user_id = ?
 	`, userID.UUID()).Scan(&userIDVal, &hashRaw, &mustChange, &changedAt, &attempts, &lastAttempt, &version)

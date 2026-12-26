@@ -6,7 +6,7 @@ CREATE TABLE authentication_password_credentials (
     must_change     BOOLEAN NOT NULL,
     changed_at      TIMESTAMPTZ NOT NULL,
     failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
-    last_attempt_at TIMESTAMPTZ,
+    last_failure_at TIMESTAMPTZ,
     version         BIGINT NOT NULL DEFAULT 1
 );
 

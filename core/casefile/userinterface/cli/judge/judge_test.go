@@ -311,7 +311,7 @@ func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error)
 	for _, fixture := range f.projects {
 		plan, planned := f.plans[fixture.ID()]
 		if !planned {
-			scope, err := analysisplan.NewScope(fixture.Pattern(), nil)
+			scope, err := projectvo.NewScope(fixture.Pattern(), nil)
 			if err != nil {
 				return loadgavelspace.Declaration{}, fmt.Errorf("fake scope: %w", err)
 			}
@@ -814,7 +814,7 @@ func TestRun_TargetFileExcludedByTheProjectIsAnError(t *testing.T) {
 	core := newProject(t, "core", "//core/...")
 	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
 	require.NoError(t, err)
-	scope, err := analysisplan.NewScope(core.Pattern(), []projectvo.TargetPattern{exclude})
+	scope, err := projectvo.NewScope(core.Pattern(), []projectvo.TargetPattern{exclude})
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
@@ -2136,7 +2136,7 @@ func (c *capturingCoverage) CollectCoverage(_ context.Context, _ string, _ []str
 
 func TestRun_HandsTheCoverageOptionsOfTheProjectToTheCoverageCollector(t *testing.T) {
 	proj := newProject(t, "web", "//apps/web/...")
-	scope, err := analysisplan.NewScope(proj.Pattern(), nil)
+	scope, err := projectvo.NewScope(proj.Pattern(), nil)
 	require.NoError(t, err)
 	options, err := analysisplan.NewCoverageOptions("small,medium,large", "-slow", "//apps/web/...")
 	require.NoError(t, err)

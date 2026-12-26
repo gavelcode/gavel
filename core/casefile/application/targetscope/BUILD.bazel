@@ -5,6 +5,7 @@ go_library(
     srcs = ["scope.go"],
     importpath = "github.com/usegavel/gavel/core/casefile/application/targetscope",
     visibility = ["//visibility:public"],
+    deps = ["//core/project/domain/valueobjects"],
 )
 
 go_test(
@@ -12,6 +13,8 @@ go_test(
     srcs = ["scope_test.go"],
     deps = [
         ":targetscope",
+        "//core/project/domain/valueobjects",
         "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
     ],
 )

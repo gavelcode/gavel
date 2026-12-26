@@ -30,6 +30,7 @@ go_test(
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/gavelspace/gavelspacetest",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/project/projecttest",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_stretchr_testify//assert",

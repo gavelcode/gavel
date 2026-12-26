@@ -77,6 +77,13 @@
   `target_layer`. A baseline written before keeps working: its entry
   `rule:sourceLayer:targetLayer` stands until the first complete run of the
   branch replaces it.
+- **An `exclude` that is not inside the project's `pattern` is refused, and
+  an exclude means what Bazel means.** `//app-other/...` for `//app` or
+  `//app:library` for `//app:lib` is now a configuration error, while
+  `//app:legacy` inside `//app/...` is accepted. `//p` excludes the one target
+  `//p:p`, not the package: use `//p/...` or `//p:all` for that. The root
+  package (`//:all`, `//:name`) is a valid pattern. In the new-code coverage,
+  the files of a package left out with `//p:all` no longer count.
 
 ### CLI
 

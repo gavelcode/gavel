@@ -107,7 +107,7 @@ func buildProject(dto projectDTO, defaultBranch *string) (declaredproject.Projec
 			return declaredproject.Project{}, fmt.Errorf("exclude: %w", err)
 		}
 	}
-	scope, err := analysisplan.NewScope(pattern, excludes)
+	scope, err := projectvo.NewScope(pattern, excludes)
 	if err != nil {
 		return declaredproject.Project{}, fmt.Errorf("exclude: %w", err)
 	}

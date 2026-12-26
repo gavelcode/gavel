@@ -9,12 +9,13 @@ import (
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func planOf(t *testing.T, pattern string) analysisplan.Plan {
 	t.Helper()
-	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)

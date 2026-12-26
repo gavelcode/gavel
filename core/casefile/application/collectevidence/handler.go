@@ -68,6 +68,10 @@ func NewHandler(
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
+	scope, err := newCodeScope(cmd)
+	if err != nil {
+		return Result{}, fmt.Errorf("read the scope of the project: %w", err)
+	}
 	targets := cmd.ScopedTargets()
 	if len(targets) == 0 {
 		targets = []string{cmd.TargetPattern()}
@@ -83,7 +87,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			ToolSelection: cmd.ToolSelection(),
 			Bridges:       cmd.Bridges(),
 			BazelConfigs:  cmd.BazelConfigs(),
-			Coverage:      coverageOptionsOf(cmd),
+			Coverage:      coverageOptionsOf(cmd, scope),
 		})
 		defer end()
 	}
@@ -124,7 +128,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	var architecture architectureOutcome
 
 	if !cmd.Quick() {
-		covPercent, coverageByFile, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, targets, &evidences)
+		covPercent, coverageByFile, rawLCOV, coverageWarning, tests, err = h.collectCoverage(ctx, cmd, scope, targets, &evidences)
 		if err != nil {
 			return Result{}, err
 		}
@@ -143,7 +147,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		evidences = append(evidences, failedBuildEvidence())
 	}
 
-	newCode, err := h.collectNewCode(ctx, cmd, rawLCOV, &evidences)
+	newCode, err := h.collectNewCode(ctx, cmd, scope, rawLCOV, &evidences)
 	if err != nil {
 		return Result{}, err
 	}
@@ -174,7 +178,7 @@ type newCodeOutcome struct {
 	unmeasured bool
 }
 
-func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
+func (h *Handler) collectNewCode(ctx context.Context, cmd Command, scope targetscope.Scope, rawLCOV []byte, evidences *[]evidencedto.Evidence) (newCodeOutcome, error) {
 	if cmd.Quick() || rawLCOV == nil || h.measureNewCode == nil || h.changedLines == nil {
 		return newCodeOutcome{}, nil
 	}
@@ -191,7 +195,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 		})
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, newCodeScope(cmd), cmd.Workspace(), cmd.Languages())
+	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, scope, cmd.Workspace(), cmd.Languages())
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}
@@ -203,18 +207,27 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 	return newCodeOutcome{percent: nccRes.Percent}, nil
 }
 
-func coverageOptionsOf(cmd Command) CoverageOptions {
+func coverageOptionsOf(cmd Command, scope targetscope.Scope) CoverageOptions {
 	options := cmd.CoverageOptions()
-	options.InstrumentationFilter = newCodeScope(cmd).InstrumentationFilter()
+	options.InstrumentationFilter = scope.InstrumentationFilter()
 	return options
 }
 
-func newCodeScope(cmd Command) targetscope.Scope {
+func newCodeScope(cmd Command) (targetscope.Scope, error) {
 	opts := []targetscope.Option{targetscope.WithInstrumentationFilter(cmd.CoverageOptions().InstrumentationFilter)}
-	if scoped := cmd.ScopedTargets(); len(scoped) > 0 {
-		return targetscope.Of(scoped, cmd.ExcludePatterns(), opts...)
+	included := cmd.ScopedTargets()
+	if len(included) == 0 {
+		included = []string{cmd.TargetPattern()}
 	}
-	return targetscope.New(cmd.TargetPattern(), cmd.ExcludePatterns(), opts...)
+	patterns, err := targetscope.ParsePatterns(included)
+	if err != nil {
+		return targetscope.Scope{}, fmt.Errorf("read the targets to analyse: %w", err)
+	}
+	excludes, err := targetscope.ParsePatterns(cmd.ExcludePatterns())
+	if err != nil {
+		return targetscope.Scope{}, fmt.Errorf("read the excludes: %w", err)
+	}
+	return targetscope.Of(patterns, excludes, opts...), nil
 }
 
 func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[string][]int, bool) {
@@ -263,11 +276,11 @@ func (h *Handler) collectFindings(ctx context.Context, cmd Command, targets []st
 	return h.findings.CollectFindings(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 }
 
-func (h *Handler) collectCoverage(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (float64, []evidencedto.FileCoverage, []byte, CoverageWarning, TestOutcome, error) {
+func (h *Handler) collectCoverage(ctx context.Context, cmd Command, scope targetscope.Scope, targets []string, evidences *[]evidencedto.Evidence) (float64, []evidencedto.FileCoverage, []byte, CoverageWarning, TestOutcome, error) {
 	if h.coverage == nil {
 		return 0, nil, nil, CoverageWarningNone, TestsNotRun, nil
 	}
-	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd))
+	collected, err := h.coverage.CollectCoverage(ctx, cmd.Workspace(), targets, cmd.BazelConfigs(), coverageOptionsOf(cmd, scope))
 	if err != nil {
 		return 0, nil, nil, CoverageWarningNone, TestsNotRun, fmt.Errorf("coverage: %w", err)
 	}

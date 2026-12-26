@@ -106,6 +106,14 @@ findings, not coverage, not architecture — so it is the right home for generat
 or vendored code (e.g. `//payments/gen/...`). This is a coarse, file/dir-level
 scope decision, never a per-line coverage exclusion.
 
+An exclude means what Bazel means by it: `//p/...` leaves out package `p` and
+everything below it, `//p:all` the targets of package `p` only, and `//p` or
+`//p:name` one target (`//p` is `//p:p`). An exclude that is not inside
+`pattern` is refused: `//app-other/...` for `//app`, or `//app:library` for
+`//app:lib`. Of these forms, `//p/...` and `//p:all` take the files of the
+directory out of the new-code check; an exclude of one target takes no file
+out, because a file path does not say which target owns it.
+
 **`projects[].tooling`** (map, required)
 Maps each language to the list of tools to run for it — e.g.
 `go: [golangci-lint, archtest]`. The available languages and their tools are the
@@ -133,7 +141,9 @@ which default to `small,medium`.
   pattern. No spaces or line breaks. Without it Gavel passes one made from what
   the project analyses: its `pattern` minus its `exclude` (`//payments/...`
   becomes `^//payments[/:]`, an excluded `//payments/gen/...` becomes
-  `-^//payments/gen[/:]`), so the files of the project that have no test are
+  `-^//payments/gen[/:]`, an excluded `//payments/gen:all` becomes
+  `-^//payments/gen:` and an excluded `//payments/gen` becomes
+  `-^//payments/gen:gen$`), so the files of the project that have no test are
   listed by Bazel and count as not covered. The one you declare wins over this
   one and over a `--instrumentation_filter` in a `.bazelrc`; use `exclude` to
   leave something out of the project and the coverage with it.
@@ -278,7 +288,8 @@ names the files: `0.0% new code coverage (min 80.0%); not measured:
 internal/domain/refund/refund.go` (three names at most, then `and N more`).
 A file that is in the coverage report is judged by the lines of the report,
 as always. The rest applies only to files missing from the report: they count
-when they belong to the project (its target pattern, minus its `...` excludes,
+when they belong to the project (its target pattern, minus the excludes
+that cover a whole package (`//p/...`, `//p:all`),
 and `coverage_options.instrumentation_filter` when set) and are written in a
 language the report measures; tests, generated files and lines without code
 (types, interfaces, constants, comments, imports) do not. For a pattern

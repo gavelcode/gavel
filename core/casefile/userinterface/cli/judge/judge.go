@@ -469,6 +469,32 @@ func writeLCOV(path string, data []byte) error {
 	return os.WriteFile(path, data, lcovFilePermission)
 }
 
+func narrowToTargetFile(ctx context.Context, deps deps, workspace string, project declaredworkspace.Project, targetFile string) ([]string, error) {
+	ownerTarget, err := deps.targetResolver.FindOwnerTarget(ctx, workspace, targetFile)
+	if err != nil {
+		return nil, fmt.Errorf("find owner target: %w", err)
+	}
+	patterns, err := targetscope.ParsePatterns([]string{project.TargetPattern})
+	if err != nil {
+		return nil, fmt.Errorf("read the pattern of project %s: %w", project.Name, err)
+	}
+	excludes, err := targetscope.ParsePatterns(project.ExcludePatterns)
+	if err != nil {
+		return nil, fmt.Errorf("read the excludes of project %s: %w", project.Name, err)
+	}
+	projectScope := targetscope.Of(patterns, excludes)
+	scoped := projectScope.Narrow([]string{ownerTarget})
+	if len(scoped) == 0 {
+		deps.log.DebugContext(ctx, "target-file outside project scope, skipping", "file", targetFile, "target", ownerTarget, "project", project.Name)
+		if projectScope.ContainsTarget(ownerTarget) {
+			return nil, errTargetFileExcluded
+		}
+		return nil, errProjectOutOfScope
+	}
+	deps.log.DebugContext(ctx, "target-file analysis", "file", targetFile, "target", ownerTarget)
+	return scoped, nil
+}
+
 func runProject(
 	ctx context.Context,
 	writer io.Writer,
@@ -484,22 +510,12 @@ func runProject(
 	var cmdOpts []collectevidence.CommandOption
 	scopedRun := false
 	if opts.TargetFile != "" && deps.targetResolver != nil {
-		ownerTarget, ownerErr := deps.targetResolver.FindOwnerTarget(ctx, workspace, opts.TargetFile)
-		if ownerErr != nil {
-			return pipeline.Result{}, fmt.Errorf("find owner target: %w", ownerErr)
-		}
-		projectScope := targetscope.New(project.TargetPattern, project.ExcludePatterns)
-		scoped := projectScope.Narrow([]string{ownerTarget})
-		if len(scoped) == 0 {
-			deps.log.Debug("target-file outside project scope, skipping", "file", opts.TargetFile, "target", ownerTarget, "project", project.Name)
-			if projectScope.ContainsTarget(ownerTarget) {
-				return pipeline.Result{}, errTargetFileExcluded
-			}
-			return pipeline.Result{}, errProjectOutOfScope
+		scoped, narrowErr := narrowToTargetFile(ctx, deps, workspace, project, opts.TargetFile)
+		if narrowErr != nil {
+			return pipeline.Result{}, narrowErr
 		}
 		cmdOpts = append(cmdOpts, collectevidence.WithScopedTargets(scoped))
 		scopedRun = true
-		deps.log.Debug("target-file analysis", "file", opts.TargetFile, "target", ownerTarget)
 	}
 
 	if len(project.ExcludePatterns) > 0 {

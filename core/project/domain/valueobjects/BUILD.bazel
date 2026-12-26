@@ -8,6 +8,7 @@ go_library(
         "key.go",
         "name.go",
         "project_id.go",
+        "scope.go",
         "target_pattern.go",
     ],
     importpath = "github.com/usegavel/gavel/core/project/domain/valueobjects",
@@ -25,6 +26,7 @@ go_test(
         "key_test.go",
         "name_test.go",
         "project_id_test.go",
+        "scope_test.go",
         "target_pattern_test.go",
     ],
     deps = [

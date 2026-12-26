@@ -55,6 +55,7 @@ go_test(
         "//core/gavelspace/infrastructure/projectregistry",
         "//core/iam/domain/valueobjects/tenant",
         "//core/project/application/create",
+        "//core/project/domain/valueobjects",
         "//core/project/infrastructure/memory",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",

@@ -31,13 +31,13 @@ func namedFromWorkspace(workspace string, test reportedTest, report []byte) []by
 	if belowPackage <= belowWorkspace {
 		return report
 	}
-	for i, line := range lines {
+	for index, line := range lines {
 		name, ok := bytes.CutPrefix(line, []byte(sourceFilePrefix))
 		if !ok || filepath.IsAbs(string(name)) {
 			continue
 		}
 		if isFile(filepath.Join(workspace, filepath.FromSlash(pkg), filepath.FromSlash(string(name)))) {
-			lines[i] = []byte(sourceFilePrefix + path.Join(pkg, string(name)))
+			lines[index] = []byte(sourceFilePrefix + path.Join(pkg, string(name)))
 		}
 	}
 	return bytes.Join(lines, []byte("\n"))

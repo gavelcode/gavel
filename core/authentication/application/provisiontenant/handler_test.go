@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
@@ -199,4 +200,28 @@ func (f *failingCredentials) Save(ctx context.Context, credential passwordcreden
 		return fmt.Errorf("save the credential: %w", err)
 	}
 	return nil
+}
+
+func TestExecuteDoesNotMakeAnAdministratorOfAMemberWhoIsNotOne(t *testing.T) {
+	world := newSetup()
+	first, err := provisiontenant.NewCommand("acme", "Acme", "owner@acme.com", "Owner", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	handler := world.handler(&failingCredentials{})
+	_, err = handler.Execute(context.Background(), first)
+	require.NoError(t, err)
+	savedTenant, err := world.tenants.BySlug(context.Background(), organizationtest.TenantSlug(t, "acme"))
+	require.NoError(t, err)
+	viewer, err := useragg.NewUser(savedTenant.ID(), organizationtest.UserEmail(t, "admin@acme.com"),
+		organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, testTime)
+	require.NoError(t, err)
+	viewer.ClearEvents()
+	require.NoError(t, world.users.Save(context.Background(), viewer))
+	repeat, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), repeat)
+
+	require.ErrorIs(t, err, members.ErrSlugTaken)
+	_, err = world.credentials.ByUserID(context.Background(), viewer.ID())
+	require.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }

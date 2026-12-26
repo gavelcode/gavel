@@ -71,8 +71,10 @@ The admin's password comes from `GAVEL_ADMIN_PASSWORD`. If you don't set it,
 (`admin_password=…`) — copy it, log in, and change it. No known credential is
 ever shipped, and the password is hashed with a per-install random Argon2id salt
 before it reaches the database. Seeding only fires when that tenant has no user, so as long as any user
-remains it never runs again — a deliberately removed or renamed admin is not
-resurrected while other users exist.
+remains it does not run again — a deliberately removed or renamed admin is not
+resurrected while other users exist. The one exception is an `admin@gavel.local`
+that is an administrator and has no password because the first boot stopped
+halfway: the next `serve` gives it one, with the same rules as above.
 
 ## Resetting a password
 

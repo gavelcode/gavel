@@ -670,3 +670,61 @@ func TestServeDoesNotAddAnAdministratorToATenantThatAlreadyHasPeople(t *testing.
 	assert.Equal(t, http.StatusUnauthorized, surprise.status, "no administrator nobody asked for")
 	assert.Equal(t, http.StatusOK, owner.status, owner.body)
 }
+
+func emptyOrganization(t *testing.T, env serverEnv) {
+	t.Helper()
+	_, err := env.database.ExecContext(context.Background(), "TRUNCATE iam_tenants CASCADE")
+	require.NoError(t, err)
+}
+
+func defaultAdminWithoutCredential(t *testing.T, env serverEnv, role string) {
+	t.Helper()
+	emptyOrganization(t, env)
+	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "original-secret-1"))
+	_, err := env.database.ExecContext(context.Background(), "DELETE FROM authentication_password_credentials")
+	require.NoError(t, err)
+	_, err = env.database.ExecContext(context.Background(), "UPDATE iam_users SET role = '"+role+"'")
+	require.NoError(t, err)
+}
+
+func TestServeCompletesTheDefaultAdministratorLeftWithoutAPassword(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "completed-secret-1")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	assert.Equal(t, http.StatusOK, answer.status, answer.body)
+}
+
+func TestServeLeavesTheDefaultAdministratorWhoHasAPasswordAsItIs(t *testing.T) {
+	env := configured(t)
+	emptyOrganization(t, env)
+	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "original-secret-1"))
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "other-secret-1")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	original := login(t, env, "", bootstrap.DefaultAdminEmail, "original-secret-1")
+	replaced := login(t, env, "", bootstrap.DefaultAdminEmail, "other-secret-1")
+
+	assert.Equal(t, http.StatusOK, original.status, original.body)
+	assert.Equal(t, http.StatusUnauthorized, replaced.status)
+}
+
+func TestServeDoesNotMakeAnAdministratorOfADefaultMemberWhoIsNotOne(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "viewer")
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "completed-secret-1")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	assert.Equal(t, http.StatusUnauthorized, answer.status)
+	var credentials int
+	require.NoError(t, env.database.QueryRowContext(context.Background(), "SELECT count(*) FROM authentication_password_credentials").Scan(&credentials))
+	assert.Zero(t, credentials)
+}

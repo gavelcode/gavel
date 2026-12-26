@@ -91,6 +91,9 @@ func (h *Handler) finishUnfinishedAdmin(ctx context.Context, slug tenantvo.Slug,
 	if err != nil {
 		return members.Member{}, fmt.Errorf("find the administrator of a repeated request: %w", err)
 	}
+	if existing.Role != uservo.RoleAdmin {
+		return members.Member{}, taken
+	}
 	if _, err := h.credentials.ByUserID(ctx, existing.UserID); err == nil {
 		return members.Member{}, taken
 	} else if !errors.Is(err, passwordcredential.ErrNotFound) {

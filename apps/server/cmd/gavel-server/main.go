@@ -28,6 +28,7 @@ import (
 	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
@@ -65,6 +66,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
@@ -222,7 +224,7 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 			return fmt.Errorf("check default admin: %w", countErr)
 		}
 		if people > 0 {
-			return nil
+			return completeDefaultAdmin(ctx, dbConn, users, foundTenant.ID(), cfg, logger)
 		}
 		return seedDefaultAdmin(ctx, dbConn, foundTenant.ID(), cfg, logger)
 	case errors.Is(err, tenant.ErrTenantNotFound):
@@ -230,6 +232,34 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	default:
 		return fmt.Errorf("check default tenant: %w", err)
 	}
+}
+
+func completeDefaultAdmin(
+	ctx context.Context, dbConn *database.DB, users *pgorg.UserRepo,
+	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
+) error {
+	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
+	if err != nil {
+		return fmt.Errorf("default admin email: %w", err)
+	}
+	found, err := users.ByEmail(ctx, tenantID, email)
+	if errors.Is(err, user.ErrUserNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("check default admin: %w", err)
+	}
+	if found.Role() != uservo.RoleAdmin {
+		return nil
+	}
+	_, err = pgauth.NewPasswordCredentialRepo(dbConn).ByUserID(ctx, found.ID())
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, passwordcredential.ErrNotFound) {
+		return fmt.Errorf("check the credential of the default admin: %w", err)
+	}
+	return seedDefaultAdmin(ctx, dbConn, tenantID, cfg, logger)
 }
 
 func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {

@@ -33,7 +33,7 @@ func TestExecuteIssuesToken(t *testing.T) {
 	tokens := memauth.NewAPITokenRepository()
 	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
-	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", "read"}, testTime, testTime.Add(30*24*time.Hour))
+	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", "read"}, testTime, days(1))
 	require.NoError(t, err)
 
 	result, err := newHandler(w, tokens).Execute(context.Background(), cmd)
@@ -59,7 +59,7 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 	w.Deactivate(t, foundUser)
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, days(1))
 	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
@@ -71,7 +71,7 @@ func TestExecuteRejectsAMemberOfASuspendedTenant(t *testing.T) {
 	w.Suspend(t)
 	tokens := memauth.NewAPITokenRepository()
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, testTime.Add(time.Hour))
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
 	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
@@ -85,7 +85,7 @@ func TestExecuteRejectsAMemberWhoMustChangeThePassword(t *testing.T) {
 	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, true)
 	tokens := memauth.NewAPITokenRepository()
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, testTime.Add(time.Hour))
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
 	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, issuetoken.ErrPasswordMustChange)
@@ -98,7 +98,7 @@ func TestExecuteRejectsAMemberWhoMustChangeThePassword(t *testing.T) {
 func TestExecuteRejectsMissingUser(t *testing.T) {
 	w := authenticationtest.NewWorld(t, testTime)
 
-	cmd, _ := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
+	cmd, _ := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, days(1))
 	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, members.ErrMemberNotFound)
@@ -108,7 +108,7 @@ func TestExecuteRejectsUnknownScope(t *testing.T) {
 	w := authenticationtest.NewWorld(t, testTime)
 	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, testTime.Add(time.Hour))
+	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, days(1))
 	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
@@ -120,16 +120,16 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		fn   func() (issuetoken.Command, error)
 	}{
 		{name: "empty user", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand("", "n", []string{"read"}, testTime, time.Time{})
+			return issuetoken.NewCommand("", "n", []string{"read"}, testTime, apitokenvo.NoDuration())
 		}},
 		{name: "empty name", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand(uuid.NewString(), "", []string{"read"}, testTime, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "", []string{"read"}, testTime, apitokenvo.NoDuration())
 		}},
 		{name: "empty scopes", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand(uuid.NewString(), "n", nil, testTime, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "n", nil, testTime, apitokenvo.NoDuration())
 		}},
 		{name: "zero time", fn: func() (issuetoken.Command, error) {
-			return issuetoken.NewCommand(uuid.NewString(), "n", []string{"read"}, time.Time{}, time.Time{})
+			return issuetoken.NewCommand(uuid.NewString(), "n", []string{"read"}, time.Time{}, apitokenvo.NoDuration())
 		}},
 	}
 	for _, tc := range tests {
@@ -156,7 +156,7 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 				w := authenticationtest.NewWorld(t, testTime)
 				tokens := memauth.NewAPITokenRepository()
 				foundUser := w.Member(t, "alice@example.com", role, false)
-				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, time.Time{})
+				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, apitokenvo.NoDuration())
 				require.NoError(t, err)
 
 				_, err = newHandler(w, tokens).Execute(context.Background(), cmd)
@@ -176,4 +176,12 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 			})
 		}
 	}
+}
+
+func days(count int) apitokenvo.Duration {
+	duration, err := apitokenvo.NewDuration(count)
+	if err != nil {
+		panic(err)
+	}
+	return duration
 }

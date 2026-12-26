@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
@@ -121,7 +122,7 @@ func TestAuthenticationLifecycle_TokenIssueAndRevoke(t *testing.T) {
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "bob@example.com", "password123")
 
-	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, time.Time{})
+	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, apitoken.NoDuration())
 	require.NoError(t, err)
 
 	issueResult, err := fixture.issueToken.Execute(ctx, issueCmd)
@@ -258,7 +259,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "grace@example.com", "password123")
 
-	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, time.Time{})
+	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, apitoken.NoDuration())
 	require.NoError(t, err)
 
 	issueResult, err := fixture.issueToken.Execute(ctx, issueCmd)

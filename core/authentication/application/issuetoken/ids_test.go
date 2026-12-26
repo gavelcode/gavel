@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -20,7 +21,7 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		build func(bad string) error
 	}{
 		{name: "user id", field: "user id", build: func(bad string) error {
-			_, err := issuetoken.NewCommand(bad, "n", []string{"read"}, occurredAt, time.Time{})
+			_, err := issuetoken.NewCommand(bad, "n", []string{"read"}, occurredAt, apitokenvo.NoDuration())
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

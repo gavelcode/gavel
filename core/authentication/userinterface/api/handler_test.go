@@ -324,6 +324,22 @@ func TestCreateMyToken_WithExpiryReturns201(t *testing.T) {
 	assert.True(t, ok, "expected 201, got %T", resp)
 }
 
+func TestCreateMyToken_RefusesADurationOutsideOneToThreeHundredSixtyFiveDays(t *testing.T) {
+	for _, days := range []int{0, -1, 366, 100000} {
+		fix := newTestFixture(t)
+		ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+		asked := days
+
+		resp, err := fix.handler.CreateMyToken(ctx, gen.CreateMyTokenRequestObject{
+			Body: &gen.CreateTokenRequest{Name: "expiring", Scopes: []gen.CreateTokenRequestScopes{"read"}, ExpiresInDays: &asked},
+		})
+
+		require.NoError(t, err)
+		_, ok := resp.(gen.CreateMyToken400JSONResponse)
+		assert.True(t, ok, "%d days: expected 400, got %T", days, resp)
+	}
+}
+
 func TestDeleteMyToken_NoPrincipalReturns401(t *testing.T) {
 	fix := newTestFixture(t)
 

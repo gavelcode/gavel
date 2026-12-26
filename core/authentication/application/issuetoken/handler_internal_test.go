@@ -87,7 +87,7 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	tokenRepo := &stubTokenRepo{saveErr: errors.New("save broken")}
 	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, tokenRepo, secrets)
 
-	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, expiresAt: internalTestTime.Add(time.Hour)}
+	cmd := Command{userID: foundUser.ID(), name: "ci", scopes: []string{"read"}, occurredAt: internalTestTime, duration: apitokenvo.NoDuration()}
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "save api token")

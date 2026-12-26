@@ -121,6 +121,7 @@ export function CreateTokenForm({ onCreated, onCancel }: CreateTokenFormProps) {
               id="token-expires"
               type="number"
               min="1"
+              max="365"
               value={expiresInDays}
               onChange={(e) => setExpiresInDays(e.target.value)}
               placeholder="Never"

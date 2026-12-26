@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -13,10 +14,10 @@ type Command struct {
 	name       string
 	scopes     []string
 	occurredAt time.Time
-	expiresAt  time.Time
+	duration   apitoken.Duration
 }
 
-func NewCommand(userID, name string, scopes []string, occurredAt, expiresAt time.Time) (Command, error) {
+func NewCommand(userID, name string, scopes []string, occurredAt time.Time, duration apitoken.Duration) (Command, error) {
 	if strings.TrimSpace(userID) == "" {
 		return Command{}, fmt.Errorf("%w: userID must not be empty", ErrInvalidCommand)
 	}
@@ -40,14 +41,15 @@ func NewCommand(userID, name string, scopes []string, occurredAt, expiresAt time
 		name:       name,
 		scopes:     scopeCopy,
 		occurredAt: occurredAt,
-		expiresAt:  expiresAt,
+		duration:   duration,
 	}, nil
 }
 
-func (c Command) UserID() user.UserID   { return c.userID }
-func (c Command) Name() string          { return c.name }
-func (c Command) OccurredAt() time.Time { return c.occurredAt }
-func (c Command) ExpiresAt() time.Time  { return c.expiresAt }
+func (c Command) UserID() user.UserID         { return c.userID }
+func (c Command) Name() string                { return c.name }
+func (c Command) OccurredAt() time.Time       { return c.occurredAt }
+func (c Command) Duration() apitoken.Duration { return c.duration }
+func (c Command) ExpiresAt() time.Time        { return c.duration.EndsAt(c.occurredAt) }
 
 func (c Command) Scopes() []string {
 	out := make([]string, len(c.scopes))

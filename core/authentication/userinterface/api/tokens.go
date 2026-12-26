@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -54,12 +54,16 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	}
 
 	now := h.deps.Now()
-	expiresAt := time.Time{}
-	if req.Body.ExpiresInDays != nil && *req.Body.ExpiresInDays > 0 {
-		expiresAt = now.Add(time.Duration(*req.Body.ExpiresInDays) * 24 * time.Hour)
+	duration := apitoken.NoDuration()
+	if req.Body.ExpiresInDays != nil {
+		asked, err := apitoken.NewDuration(*req.Body.ExpiresInDays)
+		if err != nil {
+			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		}
+		duration = asked
 	}
 
-	cmd, err := issuetoken.NewCommand(principal.UserID, req.Body.Name, scopes, now, expiresAt)
+	cmd, err := issuetoken.NewCommand(principal.UserID, req.Body.Name, scopes, now, duration)
 	if err != nil {
 		return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}

@@ -223,9 +223,10 @@ components:
         expires_in_days:
           type: integer
           minimum: 1
+          maximum: 365
           description: |
-            When omitted the token never expires. Capped at the server's
-            configured maximum (default 365).
+            When omitted the token never expires. Otherwise from 1 to 365
+            days; anything else is refused with 400.
 
     CreatedToken:
       description: |

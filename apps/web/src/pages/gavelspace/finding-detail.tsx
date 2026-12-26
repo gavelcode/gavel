@@ -153,7 +153,7 @@ export function FindingDetailPage() {
 function BackLink({ name }: { name: string | undefined }) {
   return (
     <Link
-      to={`/gavelspaces/${name ?? ""}/findings`}
+      to={`/gavelspaces/${encodeURIComponent(name ?? "")}/findings`}
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

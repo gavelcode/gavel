@@ -4,7 +4,7 @@ import { TopBar } from "@/shared/ui/top-bar";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
-import { EmptyState } from "@/shared/ui/empty-state";
+import { HowToRegister } from "@/entities/gavelspace/ui/how-to-register";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
 import { usePagedList } from "@/shared/lib/use-paged-list";
@@ -29,14 +29,19 @@ export function GavelspacesPage() {
         )}
         {failed && <LoadError what="gavelspaces" onRetry={reload} />}
         {!isLoading && !failed && items.length === 0 && (
-          <EmptyState title="No gavelspaces found" />
+          <div className="flex flex-col items-center py-12 text-center">
+            <h3 className="text-sm font-medium text-foreground">No gavelspaces found</h3>
+            <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+              <HowToRegister />
+            </p>
+          </div>
         )}
         <div className="space-y-3">
           {items.map((gs) => (
             <Card
               key={gs.name}
               className="cursor-pointer p-4 transition-colors duration-fast hover:bg-muted/50"
-              onClick={() => void navigate(`/gavelspaces/${gs.name}`)}
+              onClick={() => void navigate(`/gavelspaces/${encodeURIComponent(gs.name)}`)}
               role="link"
             >
               <div className="flex items-center justify-between">

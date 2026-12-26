@@ -1,5 +1,6 @@
 import { Navigate, useNavigate } from "react-router-dom";
 import * as gsApi from "@/entities/gavelspace/api";
+import { HowToRegister } from "@/entities/gavelspace/ui/how-to-register";
 import { TopBar } from "@/shared/ui/top-bar";
 import { Card } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -47,7 +48,7 @@ export function HomePage() {
           <Card className="p-6 text-center">
             <h2 className="mb-2 text-base font-semibold">No gavelspaces yet</h2>
             <p className="text-sm text-muted-foreground">
-              Run <code className="rounded bg-muted px-1.5 py-0.5 font-mono">gavel judge --server</code> in your repo to register one.
+              <HowToRegister />
             </p>
           </Card>
         </div>

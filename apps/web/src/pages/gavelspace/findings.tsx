@@ -28,7 +28,7 @@ function IssueRow({
 }) {
   return (
     <Link
-      to={`/gavelspaces/${gavelspaceName}/findings/${finding.fingerprint}`}
+      to={`/gavelspaces/${encodeURIComponent(gavelspaceName)}/findings/${encodeURIComponent(finding.fingerprint)}`}
       onClick={onClick}
       className={cn(
         "block w-full border-b border-border px-3.5 py-3 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",

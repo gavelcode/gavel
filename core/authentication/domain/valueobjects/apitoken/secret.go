@@ -21,6 +21,8 @@ type Secret struct {
 	value string
 }
 
+func (secret Secret) IsZero() bool { return secret.value == "" }
+
 func NewSecret(raw string) (Secret, error) {
 	if raw == "" {
 		return Secret{}, fmt.Errorf("%w: secret must not be empty", ErrInvalid)

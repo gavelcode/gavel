@@ -15,6 +15,8 @@ type Token struct {
 	value string
 }
 
+func (token Token) IsZero() bool { return token.value == "" }
+
 func NewToken(raw string) (Token, error) {
 	if strings.TrimSpace(raw) == "" {
 		return Token{}, fmt.Errorf("%w: session token must not be empty", ErrInvalid)

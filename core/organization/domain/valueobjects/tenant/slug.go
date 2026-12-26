@@ -11,6 +11,8 @@ type Slug struct {
 	value string
 }
 
+func (slug Slug) IsZero() bool { return slug.value == "" }
+
 func NewSlug(raw string) (Slug, error) {
 	normalised := strings.ToLower(strings.TrimSpace(raw))
 	if normalised == "" {

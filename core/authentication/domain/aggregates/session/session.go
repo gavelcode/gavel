@@ -22,6 +22,12 @@ type Session struct {
 }
 
 func NewSession(token sessionvo.Token, userID user.UserID, createdAt, expiresAt time.Time) (Session, error) {
+	if token.IsZero() {
+		return Session{}, fmt.Errorf("%w: a session needs its token", sessionvo.ErrInvalid)
+	}
+	if userID.IsZero() {
+		return Session{}, fmt.Errorf("%w: a session belongs to a user", sessionvo.ErrInvalid)
+	}
 	if createdAt.IsZero() {
 		return Session{}, fmt.Errorf("%w: createdAt must not be zero", sessionvo.ErrInvalid)
 	}

@@ -9,6 +9,8 @@ type Role struct {
 	value string
 }
 
+func (role Role) IsZero() bool { return role.value == "" }
+
 var (
 	RoleAdmin      = Role{value: "admin"}
 	RoleMaintainer = Role{value: "maintainer"}

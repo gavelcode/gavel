@@ -21,6 +21,9 @@ type Tenant struct {
 }
 
 func NewTenant(slug tenantvo.Slug, displayName tenantvo.DisplayName, createdAt time.Time) (Tenant, error) {
+	if slug.IsZero() {
+		return Tenant{}, fmt.Errorf("%w: slug must not be empty", tenantvo.ErrInvalidTenant)
+	}
 	if displayName.IsZero() {
 		return Tenant{}, fmt.Errorf("%w: display name must not be empty", tenantvo.ErrInvalidTenant)
 	}

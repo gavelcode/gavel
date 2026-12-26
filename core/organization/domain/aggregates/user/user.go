@@ -30,6 +30,15 @@ func NewUser(
 	role uservo.Role,
 	createdAt time.Time,
 ) (User, error) {
+	if tenantID.IsZero() {
+		return User{}, fmt.Errorf("%w: a user belongs to a tenant", uservo.ErrInvalidUser)
+	}
+	if email.IsZero() {
+		return User{}, fmt.Errorf("%w: email must not be empty", uservo.ErrInvalidUser)
+	}
+	if role.IsZero() {
+		return User{}, fmt.Errorf("%w: role must not be empty", uservo.ErrInvalidUser)
+	}
 	if err := validateUserFields(displayName, createdAt); err != nil {
 		return User{}, err
 	}

@@ -38,6 +38,12 @@ func NewAPIToken(
 	createdAt time.Time,
 	expiresAt time.Time,
 ) (APIToken, error) {
+	if secret.IsZero() {
+		return APIToken{}, fmt.Errorf("%w: a token needs its secret", apitokenvo.ErrInvalid)
+	}
+	if tenantID.IsZero() || userID.IsZero() {
+		return APIToken{}, fmt.Errorf("%w: a token belongs to a tenant and a user", apitokenvo.ErrInvalid)
+	}
 	if err := validateAPITokenFields(name, scopes, createdAt, expiresAt); err != nil {
 		return APIToken{}, err
 	}

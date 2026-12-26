@@ -10,6 +10,8 @@ type Email struct {
 	value string
 }
 
+func (email Email) IsZero() bool { return email.value == "" }
+
 func NewEmail(raw string) (Email, error) {
 	normalised := strings.ToLower(strings.TrimSpace(raw))
 	if normalised == "" {

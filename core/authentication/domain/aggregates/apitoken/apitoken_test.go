@@ -285,3 +285,29 @@ func TestAPITokenHasScope(t *testing.T) {
 	assert.True(t, tok.HasScope(apitokenvo.ScopeRead))
 	assert.False(t, tok.HasScope(apitokenvo.ScopeAdmin))
 }
+
+func TestNewAPITokenRefusesEmptyValueObjects(t *testing.T) {
+	secret := mustAPITokenSecret(t)
+	name := authenticationtest.APITokenName(t, "bot")
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
+	tests := map[string]func() (apitoken.APIToken, error){
+		"secret": func() (apitoken.APIToken, error) {
+			return apitoken.NewAPIToken(apitokenvo.Secret{}, mustTenantID(t), mustUserID(t), name, scopes, authTestTime, time.Time{})
+		},
+		"tenant id": func() (apitoken.APIToken, error) {
+			return apitoken.NewAPIToken(secret, tenant.TenantID{}, mustUserID(t), name, scopes, authTestTime, time.Time{})
+		},
+		"user id": func() (apitoken.APIToken, error) {
+			return apitoken.NewAPIToken(secret, mustTenantID(t), user.UserID{}, name, scopes, authTestTime, time.Time{})
+		},
+		"name": func() (apitoken.APIToken, error) {
+			return apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), apitokenvo.Name{}, scopes, authTestTime, time.Time{})
+		},
+	}
+	for label, build := range tests {
+		t.Run(label, func(t *testing.T) {
+			_, err := build()
+			require.ErrorIs(t, err, apitokenvo.ErrInvalid)
+		})
+	}
+}

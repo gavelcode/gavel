@@ -21,6 +21,7 @@ go_test(
         "//core/authentication/authenticationtest",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/repositories",
+        "//core/authentication/domain/services",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/infrastructure/memory",
         "//core/organization/domain/valueobjects/user",

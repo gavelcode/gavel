@@ -43,11 +43,11 @@ func NewHandler(
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	slug, err := tenantvo.NewSlug(cmd.TenantSlug())
 	if err != nil {
-		return Result{}, fmt.Errorf("%w", err)
+		return Result{}, fmt.Errorf("tenant: %w", err)
 	}
 	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
-		return Result{}, fmt.Errorf("%w", err)
+		return Result{}, fmt.Errorf("email: %w", err)
 	}
 	member, err := h.members.BySlugAndEmail(ctx, slug, email)
 	if err != nil {

@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_test")
 go_test(
     name = "api_test",
     srcs = [
+        "authentication_store_test.go",
         "casefile_ingest_test.go",
         "casefile_test.go",
         "failing_server_test.go",
@@ -15,7 +16,6 @@ go_test(
         "iam_tokens_test.go",
         "iam_users_test.go",
         "internal_errors_test.go",
-        "password_change_gate_test.go",
         "pleading_test.go",
         "project_test.go",
         "request_body_limit_test.go",

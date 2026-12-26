@@ -64,7 +64,7 @@ func NoDuration() Duration { return apitoken.NoDuration() }
 func DurationOfDays(days int) (Duration, error) {
 	duration, err := apitoken.NewDuration(days)
 	if err != nil {
-		return Duration{}, fmt.Errorf("%w", err)
+		return Duration{}, fmt.Errorf("duration: %w", err)
 	}
 	return duration, nil
 }

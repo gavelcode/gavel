@@ -36,11 +36,11 @@ func NewHandler(organization members.Members, credentials repositories.PasswordC
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	slug, err := tenantvo.NewSlug(cmd.Slug())
 	if err != nil {
-		return Result{}, fmt.Errorf("%w", err)
+		return Result{}, fmt.Errorf("tenant slug: %w", err)
 	}
 	email, err := uservo.NewEmail(cmd.AdminEmail())
 	if err != nil {
-		return Result{}, fmt.Errorf("%w", err)
+		return Result{}, fmt.Errorf("admin email: %w", err)
 	}
 	displayName, err := tenantvo.NewDisplayName(cmd.DisplayName())
 	if err != nil {

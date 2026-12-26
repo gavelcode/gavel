@@ -109,7 +109,7 @@ func parseScopes(rawScopes []string) (apitokenvo.Scopes, error) {
 	for _, raw := range rawScopes {
 		scope, err := apitokenvo.NewScope(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%w", err)
+			return nil, fmt.Errorf("scope: %w", err)
 		}
 		out = append(out, scope)
 	}

@@ -38,6 +38,7 @@ go_test(
         "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
         "//core/organization/application/tenant/provision",
+        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/memory",

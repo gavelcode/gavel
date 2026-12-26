@@ -77,5 +77,4 @@ vitest_bin.vitest_test(
         "scripts/**",
         "src/**",
     ]),
-    tags = ["cpu:4"],
 )

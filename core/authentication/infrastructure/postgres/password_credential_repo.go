@@ -27,8 +27,8 @@ func NewPasswordCredentialRepo(db database.Querier) *PasswordCredentialRepo {
 
 func (r *PasswordCredentialRepo) Save(ctx context.Context, credential passwordcredential.PasswordCredential) error {
 	var lastAttempt any
-	if !credential.LastAttemptAt().IsZero() {
-		lastAttempt = credential.LastAttemptAt()
+	if !credential.LastFailureAt().IsZero() {
+		lastAttempt = credential.LastFailureAt()
 	}
 	var result sql.Result
 	var err error

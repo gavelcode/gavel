@@ -46,7 +46,7 @@ func TestNewPasswordCredentialStartsWithoutAttemptsOrVersion(t *testing.T) {
 	assert.True(t, credential.MustChange())
 	assert.Equal(t, testTime, credential.ChangedAt())
 	assert.Equal(t, 0, credential.FailedAttempts())
-	assert.True(t, credential.LastAttemptAt().IsZero())
+	assert.True(t, credential.LastFailureAt().IsZero())
 	assert.Equal(t, 0, credential.Version())
 }
 
@@ -72,7 +72,7 @@ func TestNewPasswordCredentialRefusesWhatIsMissing(t *testing.T) {
 
 func TestChangeReplacesTheHashClearsTheMarkAndTheAttempts(t *testing.T) {
 	credential := newCredential(t, true)
-	require.NoError(t, credential.RecordAttempt(testTime.Add(time.Minute)))
+	require.NoError(t, credential.RecordFailure(testTime.Add(time.Minute)))
 	changedAt := testTime.Add(time.Hour)
 
 	require.NoError(t, credential.Change(hash(t, secondHash), changedAt))
@@ -100,7 +100,7 @@ func TestChangeRefusesTheSameHashAndAZeroTime(t *testing.T) {
 
 func TestReplaceWithTemporaryMustBeChangedAtTheNextLogin(t *testing.T) {
 	credential := newCredential(t, false)
-	require.NoError(t, credential.RecordAttempt(testTime.Add(time.Minute)))
+	require.NoError(t, credential.RecordFailure(testTime.Add(time.Minute)))
 	replacedAt := testTime.Add(2 * time.Hour)
 
 	require.NoError(t, credential.ReplaceWithTemporary(hash(t, secondHash), replacedAt))
@@ -116,22 +116,22 @@ func TestReplaceWithTemporaryMustBeChangedAtTheNextLogin(t *testing.T) {
 	require.ErrorIs(t, credential.ReplaceWithTemporary(hash(t, firstHash), time.Time{}), password.ErrInvalid)
 }
 
-func TestRecordAttemptCountsAndClearAttemptsForgets(t *testing.T) {
+func TestRecordFailureCountsAndClearAttemptsForgets(t *testing.T) {
 	credential := newCredential(t, false)
 	first := testTime.Add(time.Minute)
 	second := testTime.Add(2 * time.Minute)
 
-	require.NoError(t, credential.RecordAttempt(first))
-	require.NoError(t, credential.RecordAttempt(second))
+	require.NoError(t, credential.RecordFailure(first))
+	require.NoError(t, credential.RecordFailure(second))
 
 	assert.Equal(t, 2, credential.FailedAttempts())
-	assert.Equal(t, second, credential.LastAttemptAt())
+	assert.Equal(t, second, credential.LastFailureAt())
 
 	credential.ClearAttempts()
 
 	assert.Equal(t, 0, credential.FailedAttempts())
-	assert.True(t, credential.LastAttemptAt().IsZero())
-	require.ErrorIs(t, credential.RecordAttempt(time.Time{}), password.ErrInvalid)
+	assert.True(t, credential.LastFailureAt().IsZero())
+	require.ErrorIs(t, credential.RecordFailure(time.Time{}), password.ErrInvalid)
 }
 
 func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
@@ -144,7 +144,7 @@ func TestReconstitutePasswordCredentialKeepsWhatWasStored(t *testing.T) {
 	assert.True(t, userID.Equal(credential.UserID()))
 	assert.True(t, credential.MustChange())
 	assert.Equal(t, 4, credential.FailedAttempts())
-	assert.Equal(t, last, credential.LastAttemptAt())
+	assert.Equal(t, last, credential.LastFailureAt())
 	assert.Equal(t, 7, credential.Version())
 	assert.Empty(t, credential.Events())
 }
@@ -181,7 +181,7 @@ func TestTheCredentialIsRefusedForFifteenMinutesAfterTenFailuresInARow(t *testin
 	for attempt := 1; attempt <= passwordcredential.MaxFailedAttempts; attempt++ {
 		assert.False(t, credential.RefusesAttemptsAt(last), "before attempt %d is recorded", attempt)
 		last = testTime.Add(time.Duration(attempt) * time.Minute)
-		require.NoError(t, credential.RecordAttempt(last))
+		require.NoError(t, credential.RecordFailure(last))
 	}
 
 	assert.True(t, credential.RefusesAttemptsAt(last))
@@ -192,7 +192,7 @@ func TestTheCredentialIsRefusedForFifteenMinutesAfterTenFailuresInARow(t *testin
 func TestNineFailuresDoNotRefuseTheCredential(t *testing.T) {
 	credential := newCredential(t, false)
 	for attempt := 1; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
-		require.NoError(t, credential.RecordAttempt(testTime))
+		require.NoError(t, credential.RecordFailure(testTime))
 	}
 
 	assert.False(t, credential.RefusesAttemptsAt(testTime))
@@ -201,7 +201,7 @@ func TestNineFailuresDoNotRefuseTheCredential(t *testing.T) {
 func TestClearingTheAttemptsLiftsTheRefusal(t *testing.T) {
 	credential := newCredential(t, false)
 	for attempt := 1; attempt <= passwordcredential.MaxFailedAttempts; attempt++ {
-		require.NoError(t, credential.RecordAttempt(testTime))
+		require.NoError(t, credential.RecordFailure(testTime))
 	}
 
 	credential.ClearAttempts()
@@ -213,13 +213,13 @@ func TestClearingTheAttemptsLiftsTheRefusal(t *testing.T) {
 func TestAnAttemptAfterTheLockEndedStartsTheCountOver(t *testing.T) {
 	credential := newCredential(t, false)
 	for attempt := 0; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
-		require.NoError(t, credential.RecordAttempt(testTime))
+		require.NoError(t, credential.RecordFailure(testTime))
 	}
 	after := testTime.Add(passwordcredential.LockDuration)
 
-	require.NoError(t, credential.RecordAttempt(after))
+	require.NoError(t, credential.RecordFailure(after))
 
 	assert.Equal(t, 1, credential.FailedAttempts())
 	assert.False(t, credential.RefusesAttemptsAt(after))
-	assert.Equal(t, after, credential.LastAttemptAt())
+	assert.Equal(t, after, credential.LastFailureAt())
 }

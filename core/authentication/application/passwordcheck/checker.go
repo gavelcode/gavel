@@ -78,7 +78,7 @@ func (c *Checker) record(ctx context.Context, userID user.UserID, attemptedAt ti
 		if credential.RefusesAttemptsAt(attemptedAt) {
 			return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
 		}
-		if err := credential.RecordAttempt(attemptedAt); err != nil {
+		if err := credential.RecordFailure(attemptedAt); err != nil {
 			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("record the attempt: %w", err)
 		}
 		err = c.credentials.Save(ctx, credential)

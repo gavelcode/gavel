@@ -135,7 +135,7 @@ func (c checking) rivalAttempt(t *testing.T) func() {
 	t.Helper()
 	return func() {
 		stored := c.stored(t)
-		require.NoError(t, stored.RecordAttempt(admittanceNow))
+		require.NoError(t, stored.RecordFailure(admittanceNow))
 		require.NoError(t, c.credentials.Save(context.Background(), stored))
 	}
 }

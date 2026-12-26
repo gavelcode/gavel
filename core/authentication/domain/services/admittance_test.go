@@ -155,7 +155,7 @@ func failedTenTimes(t *testing.T) passwordcredential.PasswordCredential {
 	t.Helper()
 	credential := credentialChangedAt(t, uservo.NewUserID(uuid.New()), false, admittanceNow)
 	for attempt := 0; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
-		require.NoError(t, credential.RecordAttempt(admittanceNow))
+		require.NoError(t, credential.RecordFailure(admittanceNow))
 	}
 	return credential
 }

@@ -20,7 +20,7 @@ type PasswordCredential struct {
 	mustChange     bool
 	changedAt      time.Time
 	failedAttempts int
-	lastAttemptAt  time.Time
+	lastFailureAt  time.Time
 	version        int
 	events         []event.DomainEvent
 }
@@ -34,7 +34,7 @@ func NewPasswordCredential(userID uservo.UserID, hash password.PasswordHash, mus
 
 func ReconstitutePasswordCredential(
 	userID uservo.UserID, hash password.PasswordHash, mustChange bool, changedAt time.Time,
-	failedAttempts int, lastAttemptAt time.Time, version int,
+	failedAttempts int, lastFailureAt time.Time, version int,
 ) (PasswordCredential, error) {
 	if err := validate(userID, hash, changedAt); err != nil {
 		return PasswordCredential{}, err
@@ -47,7 +47,7 @@ func ReconstitutePasswordCredential(
 	}
 	return PasswordCredential{
 		userID: userID, hash: hash, mustChange: mustChange, changedAt: changedAt,
-		failedAttempts: failedAttempts, lastAttemptAt: lastAttemptAt, version: version,
+		failedAttempts: failedAttempts, lastFailureAt: lastFailureAt, version: version,
 	}, nil
 }
 
@@ -69,7 +69,7 @@ func (c *PasswordCredential) Hash() password.PasswordHash { return c.hash }
 func (c *PasswordCredential) MustChange() bool            { return c.mustChange }
 func (c *PasswordCredential) ChangedAt() time.Time        { return c.changedAt }
 func (c *PasswordCredential) FailedAttempts() int         { return c.failedAttempts }
-func (c *PasswordCredential) LastAttemptAt() time.Time    { return c.lastAttemptAt }
+func (c *PasswordCredential) LastFailureAt() time.Time    { return c.lastFailureAt }
 func (c *PasswordCredential) Version() int                { return c.version }
 
 func (c *PasswordCredential) Change(newHash password.PasswordHash, changedAt time.Time) error {
@@ -99,25 +99,25 @@ func (c *PasswordCredential) ReplaceWithTemporary(newHash password.PasswordHash,
 	return nil
 }
 
-func (c *PasswordCredential) RecordAttempt(attemptAt time.Time) error {
+func (c *PasswordCredential) RecordFailure(attemptAt time.Time) error {
 	if attemptAt.IsZero() {
 		return fmt.Errorf("%w: an attempt needs the time it was made", password.ErrInvalid)
 	}
-	if c.failedAttempts >= MaxFailedAttempts && !attemptAt.Before(c.lastAttemptAt.Add(LockDuration)) {
+	if c.failedAttempts >= MaxFailedAttempts && !attemptAt.Before(c.lastFailureAt.Add(LockDuration)) {
 		c.failedAttempts = 0
 	}
 	c.failedAttempts++
-	c.lastAttemptAt = attemptAt
+	c.lastFailureAt = attemptAt
 	return nil
 }
 
 func (c *PasswordCredential) RefusesAttemptsAt(at time.Time) bool {
-	return c.failedAttempts >= MaxFailedAttempts && at.Before(c.lastAttemptAt.Add(LockDuration))
+	return c.failedAttempts >= MaxFailedAttempts && at.Before(c.lastFailureAt.Add(LockDuration))
 }
 
 func (c *PasswordCredential) ClearAttempts() {
 	c.failedAttempts = 0
-	c.lastAttemptAt = time.Time{}
+	c.lastFailureAt = time.Time{}
 }
 
 func (c *PasswordCredential) Events() []event.DomainEvent {

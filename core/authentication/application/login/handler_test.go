@@ -301,7 +301,7 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 				t.Helper()
 				c := storedCredential(t, world)
 				for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
-					require.NoError(t, c.RecordAttempt(testTime))
+					require.NoError(t, c.RecordFailure(testTime))
 				}
 				require.NoError(t, world.credentials.Save(context.Background(), c))
 			}},

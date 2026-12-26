@@ -26,9 +26,9 @@ func TestPasswordCredentialRepositoryAdvancesTheVersionAndRefusesAStaleOne(t *te
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Version())
 
-	require.NoError(t, first.RecordAttempt(createdAt.Add(time.Minute)))
+	require.NoError(t, first.RecordFailure(createdAt.Add(time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), first))
-	require.NoError(t, second.RecordAttempt(createdAt.Add(2*time.Minute)))
+	require.NoError(t, second.RecordFailure(createdAt.Add(2*time.Minute)))
 
 	require.ErrorIs(t, repo.Save(context.Background(), second), passwordcredential.ErrConcurrentUpdate)
 	got, err := repo.ByUserID(context.Background(), userID)

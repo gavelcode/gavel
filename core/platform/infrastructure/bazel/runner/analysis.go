@@ -165,6 +165,9 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		return nil, err
 	}
 	args = append(args, configArgs...)
+	if config.IncludeCoverage {
+		args = append(args, "--ui_event_filters=+info")
+	}
 
 	args = append(args,
 		"--aspects="+catalog.AspectPaths(config.Aspects),
@@ -382,7 +385,7 @@ func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConf
 	}
 	data, count, err := mergeReportedCoverage(ctx, cmd, config.Workspace, tests)
 	if err == nil && count > 0 {
-		data, err = withInstrumentedFiles(ctx, config.Log, data, output)
+		data, err = withInstrumentedFiles(data, output)
 	}
 	return coverageOutcome(data, count, err, runErr)
 }

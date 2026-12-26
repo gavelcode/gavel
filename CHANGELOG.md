@@ -90,6 +90,11 @@
   of `gavel.yaml`; they now use the one the server follows for the project
   (the declared one when the server does not know the project yet). A server
   whose default branch cannot be read fails the run.
+- **Coverage that cannot list the instrumented files is not measured.** Gavel
+  asks Bazel for its `INFO` lines even when a `.bazelrc` hides them. If tests
+  ran and Bazel still does not say where its LCOV report is, there is no
+  coverage and the `coverage` rule fails with `coverage was not measured`;
+  before, only the files a test touched counted, with a warning in the log.
 
 ### CLI
 

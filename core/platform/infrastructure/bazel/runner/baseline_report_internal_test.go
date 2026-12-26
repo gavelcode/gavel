@@ -1,11 +1,9 @@
 package runner
 
 import (
-	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,7 +25,7 @@ func coverageRunWithBaselineReport(t *testing.T, stderr []byte, log *slog.Logger
 	t.Helper()
 	outDir := t.TempDir()
 	stream := bepStream{dir: outDir, testLCOV: []string{lcovFile(t, outDir, "a/coverage.dat", "SF:tested.go\nDA:1,1\nend_of_record\n")}}
-	fake := &fakeRunner{results: []fakeResult{{Stderr: stderr}}, runHook: stream.hook(t)}
+	fake := &fakeRunner{results: []fakeResult{{Stderr: stderr}}, runHook: stream.hook(t), printsNoReport: true}
 	return runAnalysis(t.Context(), fake, AnalysisConfig{Workspace: t.TempDir(), Targets: []string{"//..."}, IncludeCoverage: true, Log: log})
 }
 
@@ -41,6 +39,21 @@ func TestBuildBazelArgs_CoverageAsksForTheLCOVReportThatListsEveryInstrumentedFi
 	require.NoError(t, err)
 	for _, arg := range build {
 		assert.NotContains(t, arg, "combined_report")
+	}
+}
+
+func TestBuildBazelArgs_CoverageShowsTheInfoLinesAfterEveryConfigThatMayHideThem(t *testing.T) {
+	cov, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}, IncludeCoverage: true, BazelConfigs: []string{"ci", "remote"}}, "bep.json")
+	require.NoError(t, err)
+	filter := indexOf(cov, "--ui_event_filters=+info")
+	require.GreaterOrEqual(t, filter, 0)
+	assert.Greater(t, filter, indexOf(cov, "--config=remote"))
+	assert.Less(t, filter, indexOf(cov, "--"))
+
+	build, err := buildBazelArgs(AnalysisConfig{Targets: []string{"//..."}}, "bep.json")
+	require.NoError(t, err)
+	for _, arg := range build {
+		assert.NotContains(t, arg, "ui_event_filters")
 	}
 }
 
@@ -60,22 +73,22 @@ func TestRunAnalysis_ACoveredPackageAndAnUntestedOneBothAreInTheCoverage(t *test
 
 func TestRunAnalysis_AReportThatIsNotNamedByThisRunIsNotRead(t *testing.T) {
 	writeReports(t, filepath.Join(t.TempDir(), "_coverage"), "SF:stale.go\nend_of_record\n", "SF:stale.go\nend_of_record\n")
-	var logged bytes.Buffer
 
-	result, err := coverageRunWithBaselineReport(t, []byte("INFO: Build completed successfully\n"), slog.New(slog.NewTextHandler(&logged, nil)))
+	result, err := coverageRunWithBaselineReport(t, []byte("INFO: Build completed successfully\n"), nil)
 
 	require.NoError(t, err)
-	require.NoError(t, result.CoverageWarning)
-	assert.Equal(t, "SF:tested.go\nDA:1,1\nend_of_record\n", string(result.CoverageData))
-	assert.Equal(t, 1, strings.Count(logged.String(), "level=WARN"), logged.String())
-	assert.Contains(t, logged.String(), "LCOV coverage report")
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
+	assert.Contains(t, result.CoverageWarning.Error(), "LCOV coverage report")
+	assert.NotContains(t, result.CoverageWarning.Error(), "stale.go")
 }
 
-func TestRunAnalysis_ARunThatPrintsNoReportWithoutALoggerStillGoesOn(t *testing.T) {
+func TestRunAnalysis_ARunThatPrintsNoReportIsNotMeasuredEvenWithoutALogger(t *testing.T) {
 	result, err := coverageRunWithBaselineReport(t, nil, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, "SF:tested.go\nDA:1,1\nend_of_record\n", string(result.CoverageData))
+	assert.Nil(t, result.CoverageData)
+	require.Error(t, result.CoverageWarning)
 }
 
 func TestRunAnalysis_APrintedReportThatCannotBeReadIsAnErrorThatNamesIt(t *testing.T) {

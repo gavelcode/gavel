@@ -1,9 +1,24 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
 )
+
+var printedEmptyReports = sync.OnceValue(func() string {
+	dir, err := os.MkdirTemp("", "gavel-printed-report")
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "_baseline_report.dat"), nil, 0o600); err != nil {
+		panic(err)
+	}
+	return dir
+})
 
 type fakeCall struct {
 	Dir  string
@@ -22,6 +37,8 @@ type fakeRunner struct {
 	results []fakeResult
 	idx     int
 	runHook func(dir string, args []string)
+
+	printsNoReport bool
 }
 
 func (f *fakeRunner) Run(_ context.Context, dir, name string, args ...string) ([]byte, []byte, error) {
@@ -34,5 +51,9 @@ func (f *fakeRunner) Run(_ context.Context, dir, name string, args ...string) ([
 	}
 	r := f.results[f.idx]
 	f.idx++
-	return r.Stdout, r.Stderr, r.Err
+	stderr := r.Stderr
+	if len(args) > 0 && args[0] == "coverage" && !f.printsNoReport && !bytes.Contains(stderr, []byte(printedReportPrefix)) {
+		stderr = append(append([]byte(nil), stderr...), []byte(printedReportPrefix+filepath.Join(printedEmptyReports(), "_coverage_report.dat")+"\n")...)
+	}
+	return r.Stdout, stderr, r.Err
 }

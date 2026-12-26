@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 )
 
 func TestValidityHasEnded(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 var testTenant = tenant.NewTenantID(uuid.MustParse("22222222-2222-2222-2222-222222222222"))

@@ -16,7 +16,7 @@ go_library(
     deps = [
         "//core/casefile/application/runscope",
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -31,7 +31,7 @@ go_test(
     deps = [
         ":get",
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

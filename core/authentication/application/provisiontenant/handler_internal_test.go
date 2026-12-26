@@ -1,4 +1,4 @@
-package provision
+package provisiontenant
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)

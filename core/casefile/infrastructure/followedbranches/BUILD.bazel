@@ -8,7 +8,7 @@ go_library(
     deps = [
         "//core/casefile/application/listfindings",
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getfollowedbranches",
         "//core/project/domain/valueobjects",
     ],
@@ -19,7 +19,7 @@ go_test(
     srcs = ["followedbranches_test.go"],
     deps = [
         ":followedbranches",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getfollowedbranches",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",

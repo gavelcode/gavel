@@ -1,13 +1,13 @@
-package iam
+package memory
 
 import (
 	"context"
 	"fmt"
 	"sync"
 
-	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 var _ repositories.TenantRepository = (*TenantRepository)(nil)

@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 func TestNewScope(t *testing.T) {

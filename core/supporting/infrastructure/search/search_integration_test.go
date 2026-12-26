@@ -16,10 +16,10 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
-	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	iampostgres "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
@@ -34,10 +34,10 @@ func seedTenant(t *testing.T, connection *database.DB, slugText string) tenantvo
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugText)
 	require.NoError(t, err)
-	tenant, err := tenantagg.NewTenant(slug, iamtest.TenantDisplayName(t, "Tenant "+slugText), time.Now().UTC())
+	tenant, err := tenantagg.NewTenant(slug, organizationtest.TenantDisplayName(t, "Tenant "+slugText), time.Now().UTC())
 	require.NoError(t, err)
 	tenant.ClearEvents()
-	require.NoError(t, iampostgres.NewTenantRepo(connection).Save(context.Background(), tenant))
+	require.NoError(t, pgorg.NewTenantRepo(connection).Save(context.Background(), tenant))
 	return tenant.ID()
 }
 

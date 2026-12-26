@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
@@ -15,7 +15,7 @@ type PrincipalResolver struct {
 
 func NewPrincipalResolver(resolve *resolveprincipal.Handler) *PrincipalResolver {
 	if resolve == nil {
-		panic("iam/api: resolveprincipal handler must not be nil")
+		panic("authentication/api: resolveprincipal handler must not be nil")
 	}
 	return &PrincipalResolver{resolve: resolve}
 }

@@ -3,13 +3,13 @@ package session
 import (
 	"time"
 
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const (
-	EventNameCreated = "iam.session_created"
-	EventNameRevoked = "iam.session_revoked"
+	EventNameCreated = "authentication.session_created"
+	EventNameRevoked = "authentication.session_revoked"
 )
 
 type Created struct {

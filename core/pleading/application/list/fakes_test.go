@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/list"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )

@@ -10,14 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/issuetoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/shared/application/apperr"
 )
 
@@ -25,17 +26,17 @@ var (
 	testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 )
 
-func seedUser(t *testing.T, users *memiam.UserRepository, active bool) user.User {
+func seedUser(t *testing.T, users *memorg.UserRepository, active bool) user.User {
 	t.Helper()
 	return seedUserWithRole(t, users, active, uservo.RoleAdmin)
 }
 
-func seedUserWithRole(t *testing.T, users *memiam.UserRepository, active bool, role uservo.Role) user.User {
+func seedUserWithRole(t *testing.T, users *memorg.UserRepository, active bool, role uservo.Role) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), role, hash, iamtest.PasswordChange(false), testTime)
+	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), role, hash, organizationtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {
@@ -47,9 +48,9 @@ func seedUserWithRole(t *testing.T, users *memiam.UserRepository, active bool, r
 }
 
 func TestExecuteIssuesToken(t *testing.T) {
-	users := memiam.NewUserRepository()
-	tokens := memiam.NewAPITokenRepository()
-	secrets := memiam.NewFakeSecretGenerator()
+	users := memorg.NewUserRepository()
+	tokens := memauth.NewAPITokenRepository()
+	secrets := memauth.NewFakeSecretGenerator()
 	foundUser := seedUser(t, users, true)
 
 	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", "read"}, testTime, testTime.Add(30*24*time.Hour))
@@ -73,9 +74,9 @@ func TestExecuteIssuesToken(t *testing.T) {
 }
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
-	users := memiam.NewUserRepository()
-	tokens := memiam.NewAPITokenRepository()
-	secrets := memiam.NewFakeSecretGenerator()
+	users := memorg.NewUserRepository()
+	tokens := memauth.NewAPITokenRepository()
+	secrets := memauth.NewFakeSecretGenerator()
 	foundUser := seedUser(t, users, false)
 
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
@@ -85,9 +86,9 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 }
 
 func TestExecuteRejectsMissingUser(t *testing.T) {
-	users := memiam.NewUserRepository()
-	tokens := memiam.NewAPITokenRepository()
-	secrets := memiam.NewFakeSecretGenerator()
+	users := memorg.NewUserRepository()
+	tokens := memauth.NewAPITokenRepository()
+	secrets := memauth.NewFakeSecretGenerator()
 
 	cmd, _ := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, testTime.Add(time.Hour))
 	_, err := issuetoken.NewHandler(users, tokens, secrets).Execute(context.Background(), cmd)
@@ -96,9 +97,9 @@ func TestExecuteRejectsMissingUser(t *testing.T) {
 }
 
 func TestExecuteRejectsUnknownScope(t *testing.T) {
-	users := memiam.NewUserRepository()
-	tokens := memiam.NewAPITokenRepository()
-	secrets := memiam.NewFakeSecretGenerator()
+	users := memorg.NewUserRepository()
+	tokens := memauth.NewAPITokenRepository()
+	secrets := memauth.NewFakeSecretGenerator()
 	foundUser := seedUser(t, users, true)
 
 	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, testTime.Add(time.Hour))
@@ -146,15 +147,15 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 	for _, role := range roles {
 		for _, scope := range scopes {
 			t.Run(role.String()+" asks "+scope.String(), func(t *testing.T) {
-				users := memiam.NewUserRepository()
-				tokens := memiam.NewAPITokenRepository()
+				users := memorg.NewUserRepository()
+				tokens := memauth.NewAPITokenRepository()
 				foundUser := seedUserWithRole(t, users, true, role)
 				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, time.Time{})
 				require.NoError(t, err)
 
-				_, err = issuetoken.NewHandler(users, tokens, memiam.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
+				_, err = issuetoken.NewHandler(users, tokens, memauth.NewFakeSecretGenerator()).Execute(context.Background(), cmd)
 
-				saved, _, listErr := memiam.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
+				saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
 				require.NoError(t, listErr)
 				if slices.Contains(granted[role.String()], scope.String()) {
 					require.NoError(t, err)

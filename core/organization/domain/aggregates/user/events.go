@@ -3,14 +3,14 @@ package user
 import (
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const (
-	EventNameUserCreated     = "iam.user_created"
-	EventNamePasswordChanged = "iam.password_changed"
-	EventNameUserDeactivated = "iam.user_deactivated"
+	EventNameUserCreated     = "organization.user_created"
+	EventNamePasswordChanged = "organization.password_changed"
+	EventNameUserDeactivated = "organization.user_deactivated"
 )
 
 type UserCreated struct {

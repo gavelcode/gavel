@@ -6,11 +6,11 @@ go_library(
         "config.go",
         "hasher.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/iam/infrastructure/argon2",
+    importpath = "github.com/usegavel/gavel/core/authentication/infrastructure/argon2",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/services",
-        "//core/iam/domain/valueobjects/user",
+        "//core/authentication/domain/services",
+        "//core/organization/domain/valueobjects/user",
         "@org_golang_x_crypto//argon2",
     ],
 )
@@ -20,7 +20,7 @@ go_test(
     srcs = ["hasher_test.go"],
     deps = [
         ":argon2",
-        "//core/iam/domain/valueobjects/user",
+        "//core/organization/domain/valueobjects/user",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

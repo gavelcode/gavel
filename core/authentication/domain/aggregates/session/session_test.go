@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const validSessionToken = "abcdefghij_KLMNOPQRSTuvwxyz0123456789-ABCD_EF"
@@ -31,7 +31,7 @@ func TestNewSession(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(24 * time.Hour)
 
-	sess, err := session.NewSession(tok, uid, iamtest.UserAgent("Mozilla/5.0"), iamtest.IPAddress("203.0.113.42"), createdAt, expiresAt)
+	sess, err := session.NewSession(tok, uid, authenticationtest.UserAgent("Mozilla/5.0"), authenticationtest.IPAddress("203.0.113.42"), createdAt, expiresAt)
 	require.NoError(t, err)
 
 	expectedHash := sessionvo.HashToken(tok)
@@ -65,7 +65,7 @@ func TestNewSessionRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := session.NewSession(tc.tok, tc.uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), tc.createdAt, tc.expiresAt)
+			_, err := session.NewSession(tc.tok, tc.uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), tc.createdAt, tc.expiresAt)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, sessionvo.ErrInvalid)
 		})
@@ -78,7 +78,7 @@ func TestNewSessionRecordsSessionCreatedEvent(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(24 * time.Hour)
 
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), createdAt, expiresAt)
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), createdAt, expiresAt)
 	events := sess.Events()
 	require.Len(t, events, 1)
 	created, ok := events[0].(session.Created)
@@ -110,7 +110,7 @@ func TestSessionIsExpired(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(time.Hour)
 
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), createdAt, expiresAt)
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), createdAt, expiresAt)
 	assert.False(t, sess.IsExpired(createdAt))
 	assert.False(t, sess.IsExpired(expiresAt.Add(-time.Minute)))
 	assert.True(t, sess.IsExpired(expiresAt), "session is expired at exactly expiresAt")
@@ -123,7 +123,7 @@ func TestSessionTouchUpdatesLastSeen(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(time.Hour)
 
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), createdAt, expiresAt)
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), createdAt, expiresAt)
 	sess.ClearEvents()
 
 	seenAt := createdAt.Add(10 * time.Minute)
@@ -140,7 +140,7 @@ func TestSessionRevoke(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(time.Hour)
 
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), createdAt, expiresAt)
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), createdAt, expiresAt)
 	sess.ClearEvents()
 
 	seenAt := createdAt.Add(10 * time.Minute)
@@ -188,7 +188,7 @@ func TestReconstituteSessionRejectsInvalidInputs(t *testing.T) {
 func TestSessionRevokeRejectsZeroTimestamp(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 
 	err := sess.Revoke(time.Time{})
 	require.Error(t, err)
@@ -198,7 +198,7 @@ func TestSessionRevokeRejectsZeroTimestamp(t *testing.T) {
 func TestSessionCreatedEventSessionID(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 
 	events := sess.Events()
 	require.Len(t, events, 1)
@@ -209,7 +209,7 @@ func TestSessionCreatedEventSessionID(t *testing.T) {
 func TestSessionRevokedEventSessionID(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, _ := session.NewSession(tok, uid, iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, uid, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 
 	seenAt := testTime.Add(10 * time.Minute)

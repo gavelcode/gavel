@@ -19,7 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"

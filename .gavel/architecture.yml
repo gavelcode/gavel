@@ -56,9 +56,12 @@ ddd:
     services: [services]
 
   contexts:
-    iam:
-      path: core/iam/...
-      tables: [iam_tenants, iam_users, iam_sessions, iam_api_tokens]
+    organization:
+      path: core/organization/...
+      tables: [iam_tenants, iam_users]
+    authentication:
+      path: core/authentication/...
+      tables: [iam_sessions, iam_api_tokens]
     project:
       path: core/project/...
       tables: [projects, project_languages, project_quality_gate_rules]
@@ -86,12 +89,12 @@ ddd:
     supporting:
       path: core/supporting/...
 
-  published: ["core/iam/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
+  published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/shared/...", "core/platform/..."]
 
   allow:
     - rule: D11-query-loads-aggregates
-      path: core/iam/application/resolveprincipal
+      path: core/authentication/application/resolveprincipal
       reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them
     - rule: D11-query-loads-aggregates
       path: core/project/application/getpolicy

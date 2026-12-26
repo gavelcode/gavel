@@ -1,13 +1,13 @@
-package iam
+package memory
 
 import (
 	"encoding/base64"
 	"sync"
 	"sync/atomic"
 
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 )
 
 type FakeSecretGenerator struct {

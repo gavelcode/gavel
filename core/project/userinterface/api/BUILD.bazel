@@ -34,7 +34,7 @@ go_test(
     ],
     deps = [
         ":api",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx/auth",
         "//core/project/application/adoptinitialgate",

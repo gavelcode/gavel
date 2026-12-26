@@ -26,7 +26,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/memory"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 

@@ -1,4 +1,4 @@
-package iam_test
+package memory_test
 
 import (
 	"testing"
@@ -6,12 +6,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 func TestFakeHasherRoundTrip(t *testing.T) {
-	hasher := memiam.NewFakeHasher()
+	hasher := memauth.NewFakeHasher()
 	hash, err := hasher.Hash("hunter2")
 	require.NoError(t, err)
 
@@ -25,7 +25,7 @@ func TestFakeHasherRoundTrip(t *testing.T) {
 }
 
 func TestFakeHasherVerifyRejectsInvalidBase64(t *testing.T) {
-	h := memiam.NewFakeHasher()
+	h := memauth.NewFakeHasher()
 	hash, err := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$salt$!!!not-base64!!!")
 	require.NoError(t, err)
 
@@ -35,7 +35,7 @@ func TestFakeHasherVerifyRejectsInvalidBase64(t *testing.T) {
 }
 
 func TestFakeSecretGeneratorYieldsUniqueTokens(t *testing.T) {
-	generator := memiam.NewFakeSecretGenerator()
+	generator := memauth.NewFakeSecretGenerator()
 
 	a, err := generator.NewSessionToken()
 	require.NoError(t, err)

@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -79,7 +79,7 @@ func seedInternalTenant(t *testing.T) tenant.Tenant {
 	t.Helper()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	tn, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), internalTestTime)
+	tn, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), internalTestTime)
 	require.NoError(t, err)
 	tn.ClearEvents()
 	return tn

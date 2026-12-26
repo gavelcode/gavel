@@ -14,7 +14,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
@@ -28,7 +28,7 @@ go_test(
     ],
     deps = [
         ":latestanalyses",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",

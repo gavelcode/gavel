@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

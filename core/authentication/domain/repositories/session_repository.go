@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 type SessionRepository interface {

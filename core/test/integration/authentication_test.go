@@ -8,68 +8,73 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/changepassword"
-	"github.com/usegavel/gavel/core/iam/application/createuser"
-	"github.com/usegavel/gavel/core/iam/application/deactivateuser"
-	"github.com/usegavel/gavel/core/iam/application/issuetoken"
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	tenantcreate "github.com/usegavel/gavel/core/iam/application/tenant/create"
-	tenantsuspend "github.com/usegavel/gavel/core/iam/application/tenant/suspend"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/changepassword"
+	"github.com/usegavel/gavel/core/authentication/application/createuser"
+	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/login"
+	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
 var testTime = time.Date(2026, time.June, 16, 12, 0, 0, 0, time.UTC)
 
-type iamFixture struct {
-	tenantCreate *tenantcreate.Handler
-	createUser   *createuser.Handler
-	login        *login.Handler
-	issueToken   *issuetoken.Handler
-	revokeToken  *revoketoken.Handler
-	listTokens   *listmytokens.Handler
-	changePw     *changepassword.Handler
-	deactivate   *deactivateuser.Handler
-	resolve      *resolveprincipal.Handler
-	suspend      *tenantsuspend.Handler
+type authenticationFixture struct {
+	tenants     *memorg.TenantRepository
+	createUser  *createuser.Handler
+	login       *login.Handler
+	issueToken  *issuetoken.Handler
+	revokeToken *revoketoken.Handler
+	listTokens  *listmytokens.Handler
+	changePw    *changepassword.Handler
+	deactivate  *deactivateuser.Handler
+	resolve     *resolveprincipal.Handler
+	suspend     *tenantsuspend.Handler
 }
 
-func newIAMFixture(t *testing.T) iamFixture {
+func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	t.Helper()
 
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	sessions := memiam.NewSessionRepository()
-	tokens := memiam.NewAPITokenRepository()
-	hasher := memiam.NewFakeHasher()
-	secrets := memiam.NewFakeSecretGenerator()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	sessions := memauth.NewSessionRepository()
+	tokens := memauth.NewAPITokenRepository()
+	hasher := memauth.NewFakeHasher()
+	secrets := memauth.NewFakeSecretGenerator()
 
-	return iamFixture{
-		tenantCreate: tenantcreate.NewHandler(tenants),
-		createUser:   createuser.NewHandler(tenants, users, hasher),
-		login:        login.NewHandler(tenants, users, sessions, hasher, secrets),
-		issueToken:   issuetoken.NewHandler(users, tokens, secrets),
-		revokeToken:  revoketoken.NewHandler(tokens),
-		listTokens:   listmytokens.NewHandler(memiam.NewAPITokenFinder(tokens)),
-		changePw:     changepassword.NewHandler(users, sessions, hasher),
-		deactivate:   deactivateuser.NewHandler(users, sessions),
-		resolve:      resolveprincipal.NewHandler(users, sessions, tokens),
-		suspend:      tenantsuspend.NewHandler(tenants),
+	return authenticationFixture{
+		tenants:     tenants,
+		createUser:  createuser.NewHandler(tenants, users, hasher),
+		login:       login.NewHandler(tenants, users, sessions, hasher, secrets),
+		issueToken:  issuetoken.NewHandler(users, tokens, secrets),
+		revokeToken: revoketoken.NewHandler(tokens),
+		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
+		changePw:    changepassword.NewHandler(users, sessions, hasher),
+		deactivate:  deactivateuser.NewHandler(users),
+		resolve:     resolveprincipal.NewHandler(users, sessions, tokens),
+		suspend:     tenantsuspend.NewHandler(tenants),
 	}
 }
 
-func mustCreateTenant(t *testing.T, f iamFixture) string {
+func mustCreateTenant(t *testing.T, f authenticationFixture) string {
 	t.Helper()
-	cmd, err := tenantcreate.NewCommand("acme", "Acme Corp", testTime)
+	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	result, err := f.tenantCreate.Execute(context.Background(), cmd)
+	name, err := tenantvo.NewDisplayName("Acme Corp")
 	require.NoError(t, err)
-	return result.TenantID
+	created, err := tenant.NewTenant(slug, name, testTime)
+	require.NoError(t, err)
+	require.NoError(t, f.tenants.Save(context.Background(), created))
+	return created.ID().String()
 }
 
-func mustCreateUser(t *testing.T, f iamFixture, tenantID, email, password string) string {
+func mustCreateUser(t *testing.T, f authenticationFixture, tenantID, email, password string) string {
 	t.Helper()
 	cmd, err := createuser.NewCommand(tenantID, email, "Test User", "admin", password, false, testTime)
 	require.NoError(t, err)
@@ -78,7 +83,7 @@ func mustCreateUser(t *testing.T, f iamFixture, tenantID, email, password string
 	return result.UserID
 }
 
-func mustLogin(t *testing.T, f iamFixture, tenantSlug, email, password string) login.Result {
+func mustLogin(t *testing.T, f authenticationFixture, tenantSlug, email, password string) login.Result {
 	t.Helper()
 	cmd, err := login.NewCommand(tenantSlug, email, password, "test-agent", "127.0.0.1", testTime, 24*time.Hour)
 	require.NoError(t, err)
@@ -87,8 +92,8 @@ func mustLogin(t *testing.T, f iamFixture, tenantSlug, email, password string) l
 	return result
 }
 
-func TestIAMLifecycle_CreateUserAndLogin(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_CreateUserAndLogin(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -107,8 +112,8 @@ func TestIAMLifecycle_CreateUserAndLogin(t *testing.T) {
 	assert.Equal(t, testTime.Add(24*time.Hour), result.SessionExpiresAt)
 }
 
-func TestIAMLifecycle_TokenIssueAndRevoke(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_TokenIssueAndRevoke(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -145,8 +150,8 @@ func TestIAMLifecycle_TokenIssueAndRevoke(t *testing.T) {
 	assert.True(t, listResult.Tokens[0].IsRevoked)
 }
 
-func TestIAMLifecycle_ChangePassword(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_ChangePassword(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -175,8 +180,8 @@ func TestIAMLifecycle_ChangePassword(t *testing.T) {
 	assert.ErrorIs(t, err, login.ErrInvalidCredentials)
 }
 
-func TestIAMLifecycle_DeactivateUser(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_DeactivateUser(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -198,8 +203,8 @@ func TestIAMLifecycle_DeactivateUser(t *testing.T) {
 	assert.ErrorIs(t, err, login.ErrInvalidCredentials)
 }
 
-func TestIAMLifecycle_TenantSuspend(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_TenantSuspend(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -221,8 +226,8 @@ func TestIAMLifecycle_TenantSuspend(t *testing.T) {
 	assert.ErrorIs(t, err, login.ErrInvalidCredentials)
 }
 
-func TestIAMLifecycle_ResolvePrincipal_Session(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_ResolvePrincipal_Session(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
@@ -244,8 +249,8 @@ func TestIAMLifecycle_ResolvePrincipal_Session(t *testing.T) {
 	assert.Empty(t, principal.APITokenID)
 }
 
-func TestIAMLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
-	fixture := newIAMFixture(t)
+func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
+	fixture := newAuthenticationFixture(t)
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)

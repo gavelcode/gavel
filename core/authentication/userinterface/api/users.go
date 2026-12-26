@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/usegavel/gavel/core/iam/application/createuser"
+	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"

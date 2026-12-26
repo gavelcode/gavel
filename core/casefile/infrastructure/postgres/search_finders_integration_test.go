@@ -12,7 +12,7 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"

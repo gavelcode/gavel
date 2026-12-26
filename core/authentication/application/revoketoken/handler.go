@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -14,7 +14,7 @@ type Handler struct {
 
 func NewHandler(tokens repositories.APITokenRepository) *Handler {
 	if tokens == nil {
-		panic("iam/revoketoken: tokens repository must not be nil")
+		panic("authentication/revoketoken: tokens repository must not be nil")
 	}
 	return &Handler{tokens: tokens}
 }

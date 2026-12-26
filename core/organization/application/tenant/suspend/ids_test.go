@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/tenant/suspend"
+	"github.com/usegavel/gavel/core/organization/application/tenant/suspend"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 

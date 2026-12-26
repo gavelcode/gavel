@@ -10,8 +10,8 @@ import (
 
 	xargon2 "golang.org/x/crypto/argon2"
 
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var (

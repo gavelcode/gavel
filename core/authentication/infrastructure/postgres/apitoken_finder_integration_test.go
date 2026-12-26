@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	"github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -23,7 +23,7 @@ func saveToken(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, 
 	t.Helper()
 	secret, err := apitokenvo.NewSecret("gav_" + uuid.NewString()[:8] + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
-	token, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}, createdAt, expiresAt)
+	token, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}, createdAt, expiresAt)
 	require.NoError(t, err)
 	token.ClearEvents()
 	require.NoError(t, postgres.NewAPITokenRepo(database).Save(context.Background(), token))

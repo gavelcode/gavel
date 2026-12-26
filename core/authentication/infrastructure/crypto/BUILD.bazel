@@ -3,12 +3,12 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "crypto",
     srcs = ["secrets.go"],
-    importpath = "github.com/usegavel/gavel/core/iam/infrastructure/crypto",
+    importpath = "github.com/usegavel/gavel/core/authentication/infrastructure/crypto",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/services",
-        "//core/iam/domain/valueobjects/apitoken",
-        "//core/iam/domain/valueobjects/session",
+        "//core/authentication/domain/services",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
     ],
 )
 

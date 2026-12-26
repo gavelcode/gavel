@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 func TestHasherRoundTrip(t *testing.T) {

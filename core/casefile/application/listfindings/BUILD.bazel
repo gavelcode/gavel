@@ -16,7 +16,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
@@ -32,7 +32,7 @@ go_test(
     deps = [
         ":listfindings",
         "//core/casefile/domain/valueobjects",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",

@@ -12,20 +12,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/changepassword"
-	"github.com/usegavel/gavel/core/iam/application/createuser"
-	"github.com/usegavel/gavel/core/iam/application/issuetoken"
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/iam/application/logout"
-	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
-	iam "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/authentication/application/changepassword"
+	"github.com/usegavel/gavel/core/authentication/application/createuser"
+	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/login"
+	"github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
@@ -37,7 +38,7 @@ const testTenantSlug = "test"
 func nowFunc() time.Time { return fixedNow }
 
 type testFixture struct {
-	handler  *iam.Handler
+	handler  *authapi.Handler
 	userID   string
 	viewerID string
 	tenantID string
@@ -46,16 +47,16 @@ type testFixture struct {
 func newTestFixture(t *testing.T) testFixture {
 	t.Helper()
 
-	tenantRepo := memiam.NewTenantRepository()
-	userRepo := memiam.NewUserRepository()
-	sessionRepo := memiam.NewSessionRepository()
-	tokenRepo := memiam.NewAPITokenRepository()
-	hasher := memiam.NewFakeHasher()
-	secretGen := memiam.NewFakeSecretGenerator()
+	tenantRepo := memorg.NewTenantRepository()
+	userRepo := memorg.NewUserRepository()
+	sessionRepo := memauth.NewSessionRepository()
+	tokenRepo := memauth.NewAPITokenRepository()
+	hasher := memauth.NewFakeHasher()
+	secretGen := memauth.NewFakeSecretGenerator()
 
 	slug, err := tenantvo.NewSlug(testTenantSlug)
 	require.NoError(t, err)
-	testTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Test Tenant"), fixedNow)
+	testTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Test Tenant"), fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, tenantRepo.Save(context.Background(), testTenant))
 
@@ -65,23 +66,23 @@ func newTestFixture(t *testing.T) testFixture {
 	require.NoError(t, err)
 	hash, err := hasher.Hash("password123")
 	require.NoError(t, err)
-	testUser, err := user.NewUser(testTenant.ID(), email, iamtest.UserDisplayName(t, "Test User"), role, hash, iamtest.PasswordChange(false), fixedNow)
+	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, hash, organizationtest.PasswordChange(false), fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), testUser))
 
 	viewerEmail, err := uservo.NewEmail("reader@example.com")
 	require.NoError(t, err)
-	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, iamtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, hash, iamtest.PasswordChange(false), fixedNow)
+	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, hash, organizationtest.PasswordChange(false), fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), viewer))
 
-	handler := iam.New(iam.Deps{
+	handler := authapi.New(authapi.Deps{
 		Login:          login.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secretGen),
 		Logout:         logout.NewHandler(sessionRepo),
 		ChangePassword: changepassword.NewHandler(userRepo, sessionRepo, hasher),
 		IssueToken:     issuetoken.NewHandler(userRepo, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
-		ListMyTokens:   listmytokens.NewHandler(memiam.NewAPITokenFinder(tokenRepo)),
+		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
 		CreateUser:     createuser.NewHandler(tenantRepo, userRepo, hasher),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,

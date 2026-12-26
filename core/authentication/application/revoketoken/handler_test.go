@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var (
@@ -26,12 +26,12 @@ var (
 
 const validSecret = "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
-func seedToken(t *testing.T, tokens *memiam.APITokenRepository, userID user.UserID) apitoken.APIToken {
+func seedToken(t *testing.T, tokens *memauth.APITokenRepository, userID user.UserID) apitoken.APIToken {
 	t.Helper()
 	secret, _ := apitokenvo.NewSecret(validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, tokens.Save(context.Background(), tok))
@@ -39,7 +39,7 @@ func seedToken(t *testing.T, tokens *memiam.APITokenRepository, userID user.User
 }
 
 func TestExecuteRevokesOwnToken(t *testing.T) {
-	tokens := memiam.NewAPITokenRepository()
+	tokens := memauth.NewAPITokenRepository()
 	tok := seedToken(t, tokens, userA)
 
 	cmd, err := revoketoken.NewCommand(tok.ID().String(), userA.String(), testTime.Add(time.Minute))
@@ -56,7 +56,7 @@ func TestExecuteRevokesOwnToken(t *testing.T) {
 }
 
 func TestExecuteRejectsForeignToken(t *testing.T) {
-	tokens := memiam.NewAPITokenRepository()
+	tokens := memauth.NewAPITokenRepository()
 	tok := seedToken(t, tokens, userA)
 
 	cmd, _ := revoketoken.NewCommand(tok.ID().String(), userB.String(), testTime.Add(time.Minute))
@@ -66,7 +66,7 @@ func TestExecuteRejectsForeignToken(t *testing.T) {
 }
 
 func TestExecuteRejectsMissingToken(t *testing.T) {
-	tokens := memiam.NewAPITokenRepository()
+	tokens := memauth.NewAPITokenRepository()
 	cmd, _ := revoketoken.NewCommand(uuid.NewString(), userA.String(), testTime.Add(time.Minute))
 	_, err := revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -74,7 +74,7 @@ func TestExecuteRejectsMissingToken(t *testing.T) {
 }
 
 func TestExecuteRejectsDoubleRevoke(t *testing.T) {
-	tokens := memiam.NewAPITokenRepository()
+	tokens := memauth.NewAPITokenRepository()
 	tok := seedToken(t, tokens, userA)
 
 	cmd, _ := revoketoken.NewCommand(tok.ID().String(), userA.String(), testTime.Add(time.Minute))

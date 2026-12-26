@@ -1,12 +1,12 @@
-package iam
+package memory
 
 import (
 	"context"
 	"sort"
 
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var _ listmytokens.Finder = (*APITokenFinder)(nil)

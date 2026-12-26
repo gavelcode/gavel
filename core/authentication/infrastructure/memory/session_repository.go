@@ -1,4 +1,4 @@
-package iam
+package memory
 
 import (
 	"context"
@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var _ repositories.SessionRepository = (*SessionRepository)(nil)

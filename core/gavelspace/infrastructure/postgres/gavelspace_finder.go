@@ -8,7 +8,7 @@ import (
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

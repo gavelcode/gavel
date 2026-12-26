@@ -5,40 +5,41 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	tenants  repositories.TenantRepository
-	users    repositories.UserRepository
-	sessions repositories.SessionRepository
+	tenants  orgrepos.TenantRepository
+	users    orgrepos.UserRepository
+	sessions authrepos.SessionRepository
 	hasher   services.PasswordHasher
 	secrets  services.SecretGenerator
 }
 
-func NewHandler(tenants repositories.TenantRepository, users repositories.UserRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher, secrets services.SecretGenerator) *Handler {
+func NewHandler(tenants orgrepos.TenantRepository, users orgrepos.UserRepository, sessions authrepos.SessionRepository, hasher services.PasswordHasher, secrets services.SecretGenerator) *Handler {
 	if tenants == nil {
-		panic("iam/login: tenants repository must not be nil")
+		panic("authentication/login: tenants repository must not be nil")
 	}
 	if users == nil {
-		panic("iam/login: users repository must not be nil")
+		panic("authentication/login: users repository must not be nil")
 	}
 	if sessions == nil {
-		panic("iam/login: sessions repository must not be nil")
+		panic("authentication/login: sessions repository must not be nil")
 	}
 	if hasher == nil {
-		panic("iam/login: password hasher must not be nil")
+		panic("authentication/login: password hasher must not be nil")
 	}
 	if secrets == nil {
-		panic("iam/login: secret generator must not be nil")
+		panic("authentication/login: secret generator must not be nil")
 	}
 	return &Handler{tenants: tenants, users: users, sessions: sessions, hasher: hasher, secrets: secrets}
 }

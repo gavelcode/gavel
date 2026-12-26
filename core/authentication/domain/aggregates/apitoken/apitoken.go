@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/domain/event"
 )
 

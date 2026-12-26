@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/iamtest"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
-var iamTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
+var orgTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func mustTenantSlug(t *testing.T, raw string) tenantvo.Slug {
 	t.Helper()
@@ -30,10 +30,10 @@ func TestNewTenant(t *testing.T) {
 		createdAt   time.Time
 		wantErr     bool
 	}{
-		{name: "valid", displayName: "Acme Corp", createdAt: iamTestTime},
-		{name: "trimmed display name", displayName: "  Acme Corp  ", createdAt: iamTestTime},
-		{name: "empty display name rejected", displayName: "", createdAt: iamTestTime, wantErr: true},
-		{name: "whitespace display name rejected", displayName: "   ", createdAt: iamTestTime, wantErr: true},
+		{name: "valid", displayName: "Acme Corp", createdAt: orgTestTime},
+		{name: "trimmed display name", displayName: "  Acme Corp  ", createdAt: orgTestTime},
+		{name: "empty display name rejected", displayName: "", createdAt: orgTestTime, wantErr: true},
+		{name: "whitespace display name rejected", displayName: "   ", createdAt: orgTestTime, wantErr: true},
 		{name: "zero createdAt rejected", displayName: "Acme Corp", createdAt: time.Time{}, wantErr: true},
 	}
 
@@ -57,7 +57,7 @@ func TestNewTenant(t *testing.T) {
 
 func TestNewTenantRecordsTenantCreatedEvent(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
+	tnt, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
 	require.NoError(t, err)
 
 	events := tnt.Events()
@@ -67,7 +67,7 @@ func TestNewTenantRecordsTenantCreatedEvent(t *testing.T) {
 	assert.True(t, created.TenantID().Equal(tnt.ID()))
 	assert.True(t, created.Slug().Equal(slug))
 	assert.Equal(t, "Acme Corp", created.DisplayName())
-	assert.Equal(t, iamTestTime, created.OccurredAt())
+	assert.Equal(t, orgTestTime, created.OccurredAt())
 	assert.Equal(t, tenant.EventNameTenantCreated, created.EventName())
 }
 
@@ -75,12 +75,12 @@ func TestReconstituteTenant(t *testing.T) {
 	tenantID := tenantvo.NewTenantID(uuid.New())
 	slug := mustTenantSlug(t, "acme")
 
-	tnt, err := tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, iamTestTime)
+	tnt, err := tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, orgTestTime)
 	require.NoError(t, err)
 	assert.True(t, tenantID.Equal(tnt.ID()))
 	assert.Empty(t, tnt.Events(), "Reconstitute must not record events")
 
-	_, err = tenant.ReconstituteTenant(tenantID, slug, "", tenantvo.StatusActive, iamTestTime)
+	_, err = tenant.ReconstituteTenant(tenantID, slug, "", tenantvo.StatusActive, orgTestTime)
 	require.Error(t, err)
 
 	_, err = tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, time.Time{})
@@ -90,10 +90,10 @@ func TestReconstituteTenant(t *testing.T) {
 
 func TestTenantSuspend(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
 	tnt.ClearEvents()
 
-	suspendedAt := iamTestTime.Add(time.Hour)
+	suspendedAt := orgTestTime.Add(time.Hour)
 	err := tnt.Suspend(suspendedAt)
 	require.NoError(t, err)
 	assert.False(t, tnt.Status().IsActive())
@@ -113,7 +113,7 @@ func TestTenantSuspend(t *testing.T) {
 
 func TestTenantSuspendRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
+	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
 
 	err := tnt.Suspend(time.Time{})
 	require.Error(t, err)
@@ -122,11 +122,11 @@ func TestTenantSuspendRejectsZeroTimestamp(t *testing.T) {
 
 func TestTenantActivate(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
-	require.NoError(t, tnt.Suspend(iamTestTime.Add(time.Hour)))
+	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, tnt.Suspend(orgTestTime.Add(time.Hour)))
 	tnt.ClearEvents()
 
-	activatedAt := iamTestTime.Add(2 * time.Hour)
+	activatedAt := orgTestTime.Add(2 * time.Hour)
 	err := tnt.Activate(activatedAt)
 	require.NoError(t, err)
 	assert.True(t, tnt.Status().IsActive())
@@ -146,8 +146,8 @@ func TestTenantActivate(t *testing.T) {
 
 func TestTenantActivateRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme Corp"), iamTestTime)
-	require.NoError(t, tnt.Suspend(iamTestTime.Add(time.Hour)))
+	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, tnt.Suspend(orgTestTime.Add(time.Hour)))
 
 	err := tnt.Activate(time.Time{})
 	require.Error(t, err)

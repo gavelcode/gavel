@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
+	"github.com/usegavel/gavel/core/organization/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -14,7 +14,7 @@ type Handler struct {
 
 func NewHandler(tenants repositories.TenantRepository) *Handler {
 	if tenants == nil {
-		panic("iam/tenant/suspend: tenants repository must not be nil")
+		panic("organization/tenant/suspend: tenants repository must not be nil")
 	}
 	return &Handler{tenants: tenants}
 }

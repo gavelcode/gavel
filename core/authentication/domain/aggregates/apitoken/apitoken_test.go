@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const validSecret = "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -31,10 +31,10 @@ func TestNewAPIToken(t *testing.T) {
 	tenantID := mustTenantID(t)
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead, apitokenvo.ScopeIngest}
-	createdAt := iamTestTime
-	expiresAt := iamTestTime.Add(30 * 24 * time.Hour)
+	createdAt := authTestTime
+	expiresAt := authTestTime.Add(30 * 24 * time.Hour)
 
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, createdAt, expiresAt)
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, createdAt, expiresAt)
 	require.NoError(t, err)
 
 	assert.True(t, tenantID.Equal(tok.TenantID()))
@@ -56,10 +56,10 @@ func TestNewAPITokenAcceptsZeroExpiresAtAsNeverExpires(t *testing.T) {
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "perpetual"), scopes, iamTestTime, time.Time{})
+	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "perpetual"), scopes, authTestTime, time.Time{})
 	require.NoError(t, err)
 	assert.True(t, tok.ExpiresAt().IsZero())
-	assert.False(t, tok.IsExpired(iamTestTime.AddDate(10, 0, 0)), "zero expiresAt means never expires")
+	assert.False(t, tok.IsExpired(authTestTime.AddDate(10, 0, 0)), "zero expiresAt means never expires")
 }
 
 func TestNewAPITokenRejectsInvalidInputs(t *testing.T) {
@@ -67,7 +67,7 @@ func TestNewAPITokenRejectsInvalidInputs(t *testing.T) {
 	tenantID := mustTenantID(t)
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
-	createdAt := iamTestTime
+	createdAt := authTestTime
 
 	cases := []struct {
 		name     string
@@ -101,7 +101,7 @@ func TestNewAPITokenRecordsTokenIssuedEvent(t *testing.T) {
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, authTestTime, authTestTime.Add(time.Hour))
 
 	events := tok.Events()
 	require.Len(t, events, 1)
@@ -111,7 +111,7 @@ func TestNewAPITokenRecordsTokenIssuedEvent(t *testing.T) {
 	assert.True(t, issued.UserID().Equal(userID))
 	assert.True(t, issued.TenantID().Equal(tenantID))
 	assert.Equal(t, "ci-bot", issued.Name())
-	assert.Equal(t, iamTestTime, issued.OccurredAt())
+	assert.Equal(t, authTestTime, issued.OccurredAt())
 }
 
 func TestReconstituteAPITokenRejectsInvalidInputs(t *testing.T) {
@@ -127,13 +127,13 @@ func TestReconstituteAPITokenRejectsInvalidInputs(t *testing.T) {
 		toolName    string
 		createdAt   time.Time
 	}{
-		{name: "empty tokenPrefix", tokenPrefix: "  ", toolName: "bot", createdAt: iamTestTime},
-		{name: "empty name", tokenPrefix: "gav_AAAAAAAA", toolName: "  ", createdAt: iamTestTime},
+		{name: "empty tokenPrefix", tokenPrefix: "  ", toolName: "bot", createdAt: authTestTime},
+		{name: "empty name", tokenPrefix: "gav_AAAAAAAA", toolName: "  ", createdAt: authTestTime},
 		{name: "zero createdAt", tokenPrefix: "gav_AAAAAAAA", toolName: "bot", createdAt: time.Time{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, tc.toolName, hash, tc.tokenPrefix, scopes, tc.createdAt, iamTestTime.Add(time.Hour), time.Time{}, false)
+			_, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, tc.toolName, hash, tc.tokenPrefix, scopes, tc.createdAt, authTestTime.Add(time.Hour), time.Time{}, false)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 		})
@@ -147,7 +147,7 @@ func TestReconstituteAPIToken(t *testing.T) {
 	hash, _ := apitokenvo.NewSecretHash(validAPITokenHash)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAAAAAA", scopes, iamTestTime, iamTestTime.Add(time.Hour), iamTestTime.Add(30*time.Minute), false)
+	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAAAAAA", scopes, authTestTime, authTestTime.Add(time.Hour), authTestTime.Add(30*time.Minute), false)
 	require.NoError(t, err)
 	assert.True(t, tokenID.Equal(tok.ID()))
 	assert.Empty(t, tok.Events())
@@ -158,10 +158,10 @@ func TestAPITokenIsExpired(t *testing.T) {
 	tenantID := mustTenantID(t)
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
-	createdAt := iamTestTime
-	expiresAt := iamTestTime.Add(time.Hour)
+	createdAt := authTestTime
+	expiresAt := authTestTime.Add(time.Hour)
 
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, createdAt, expiresAt)
+	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, createdAt, expiresAt)
 	assert.False(t, tok.IsExpired(createdAt))
 	assert.False(t, tok.IsExpired(expiresAt.Add(-time.Minute)))
 	assert.True(t, tok.IsExpired(expiresAt))
@@ -173,10 +173,10 @@ func TestAPITokenTouchUsed(t *testing.T) {
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, authTestTime, authTestTime.Add(time.Hour))
 	tok.ClearEvents()
 
-	usedAt := iamTestTime.Add(30 * time.Minute)
+	usedAt := authTestTime.Add(30 * time.Minute)
 	require.NoError(t, tok.TouchUsed(usedAt))
 	assert.Equal(t, usedAt, tok.LastUsedAt())
 	assert.Empty(t, tok.Events(), "TouchUsed must not record events")
@@ -188,10 +188,10 @@ func TestAPITokenRevoke(t *testing.T) {
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, authTestTime, authTestTime.Add(time.Hour))
 	tok.ClearEvents()
 
-	usedAt := iamTestTime.Add(10 * time.Minute)
+	usedAt := authTestTime.Add(10 * time.Minute)
 	require.NoError(t, tok.Revoke(usedAt))
 	assert.True(t, tok.IsRevoked())
 	assert.True(t, tok.IsExpired(usedAt), "revoked token is expired regardless of expiresAt")
@@ -208,7 +208,7 @@ func TestAPITokenRevoke(t *testing.T) {
 
 func TestAPITokenTouchUsedRejectsZeroTimestamp(t *testing.T) {
 	secret := mustAPITokenSecret(t)
-	tok, _ := apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), iamtest.APITokenName(t, "bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, authTestTime.Add(time.Hour))
 
 	err := tok.TouchUsed(time.Time{})
 	require.Error(t, err)
@@ -217,7 +217,7 @@ func TestAPITokenTouchUsedRejectsZeroTimestamp(t *testing.T) {
 
 func TestAPITokenRevokeRejectsZeroTimestamp(t *testing.T) {
 	secret := mustAPITokenSecret(t)
-	tok, _ := apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), iamtest.APITokenName(t, "bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, authTestTime.Add(time.Hour))
 
 	err := tok.Revoke(time.Time{})
 	require.Error(t, err)
@@ -230,7 +230,7 @@ func TestAPITokenHasScope(t *testing.T) {
 	userID := mustUserID(t)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}
 
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, iamtest.APITokenName(t, "ci-bot"), scopes, iamTestTime, iamTestTime.Add(time.Hour))
+	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, authTestTime, authTestTime.Add(time.Hour))
 	assert.True(t, tok.HasScope(apitokenvo.ScopeIngest))
 	assert.True(t, tok.HasScope(apitokenvo.ScopeRead))
 	assert.False(t, tok.HasScope(apitokenvo.ScopeAdmin))

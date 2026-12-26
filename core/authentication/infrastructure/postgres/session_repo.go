@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

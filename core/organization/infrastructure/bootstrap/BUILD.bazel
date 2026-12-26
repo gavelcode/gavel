@@ -3,6 +3,6 @@ load("@rules_go//go:def.bzl", "go_library")
 go_library(
     name = "bootstrap",
     srcs = ["defaults.go"],
-    importpath = "github.com/usegavel/gavel/core/iam/infrastructure/bootstrap",
+    importpath = "github.com/usegavel/gavel/core/organization/infrastructure/bootstrap",
     visibility = ["//visibility:public"],
 )

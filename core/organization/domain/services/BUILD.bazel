@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "services",
+    srcs = ["provisioner.go"],
+    importpath = "github.com/usegavel/gavel/core/organization/domain/services",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+    ],
+)

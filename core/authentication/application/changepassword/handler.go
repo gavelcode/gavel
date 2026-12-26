@@ -4,26 +4,28 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/services"
+	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
+
+	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users    repositories.UserRepository
-	sessions repositories.SessionRepository
+	users    orgrepos.UserRepository
+	sessions authrepos.SessionRepository
 	hasher   services.PasswordHasher
 }
 
-func NewHandler(users repositories.UserRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher) *Handler {
+func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionRepository, hasher services.PasswordHasher) *Handler {
 	if users == nil {
-		panic("iam/changepassword: users repository must not be nil")
+		panic("authentication/changepassword: users repository must not be nil")
 	}
 	if sessions == nil {
-		panic("iam/changepassword: sessions repository must not be nil")
+		panic("authentication/changepassword: sessions repository must not be nil")
 	}
 	if hasher == nil {
-		panic("iam/changepassword: password hasher must not be nil")
+		panic("authentication/changepassword: password hasher must not be nil")
 	}
 	return &Handler{users: users, sessions: sessions, hasher: hasher}
 }

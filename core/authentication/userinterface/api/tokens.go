@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/application/issuetoken"
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"

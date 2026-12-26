@@ -1,6 +1,6 @@
 package apitoken
 
-import "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+import "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 
 type Scopes []Scope
 

@@ -11,7 +11,7 @@ go_library(
         "role.go",
         "user_id.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/iam/domain/valueobjects/user",
+    importpath = "github.com/usegavel/gavel/core/organization/domain/valueobjects/user",
     visibility = ["//visibility:public"],
     deps = [
         "//core/shared/domain/failure",

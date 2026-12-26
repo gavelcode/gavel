@@ -9,7 +9,7 @@ go_library(
         "status.go",
         "tenant_id.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant",
+    importpath = "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant",
     visibility = ["//visibility:public"],
     deps = [
         "//core/shared/domain/failure",

@@ -10,7 +10,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 func TestLocalMode_FullPipeline(t *testing.T) {

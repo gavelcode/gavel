@@ -20,7 +20,7 @@ go_library(
         "//core/gavelspace/domain/valueobjects/archpolicy",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -36,7 +36,7 @@ go_test(
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/gavelspace/domain/valueobjects/workspace",
         "//core/gavelspace/gavelspacetest",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",

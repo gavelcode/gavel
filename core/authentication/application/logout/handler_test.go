@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/logout"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 var (
@@ -22,13 +22,13 @@ var (
 	testUser = user.NewUserID(uuid.New())
 )
 
-func seedSession(t *testing.T, sessions *memiam.SessionRepository) (session.Session, sessionvo.Token) {
+func seedSession(t *testing.T, sessions *memauth.SessionRepository) (session.Session, sessionvo.Token) {
 	t.Helper()
-	secrets := memiam.NewFakeSecretGenerator()
+	secrets := memauth.NewFakeSecretGenerator()
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
-	sess, err := session.NewSession(token, testUser, iamtest.UserAgent("test-agent"), iamtest.IPAddress("127.0.0.1"), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(token, testUser, authenticationtest.UserAgent("test-agent"), authenticationtest.IPAddress("127.0.0.1"), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, sessions.Save(context.Background(), sess))
@@ -36,7 +36,7 @@ func seedSession(t *testing.T, sessions *memiam.SessionRepository) (session.Sess
 }
 
 func TestShouldRevokeSessionByTokenHash(t *testing.T) {
-	sessions := memiam.NewSessionRepository()
+	sessions := memauth.NewSessionRepository()
 	sess, token := seedSession(t, sessions)
 
 	cmd, err := logout.NewCommand(token.String(), testTime.Add(time.Minute))
@@ -54,8 +54,8 @@ func TestShouldRevokeSessionByTokenHash(t *testing.T) {
 }
 
 func TestShouldReturnErrorWhenSessionNotFound(t *testing.T) {
-	sessions := memiam.NewSessionRepository()
-	secrets := memiam.NewFakeSecretGenerator()
+	sessions := memauth.NewSessionRepository()
+	secrets := memauth.NewFakeSecretGenerator()
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
@@ -68,7 +68,7 @@ func TestShouldReturnErrorWhenSessionNotFound(t *testing.T) {
 }
 
 func TestShouldReturnErrorWhenAlreadyRevoked(t *testing.T) {
-	sessions := memiam.NewSessionRepository()
+	sessions := memauth.NewSessionRepository()
 	_, token := seedSession(t, sessions)
 
 	cmd, err := logout.NewCommand(token.String(), testTime.Add(time.Minute))

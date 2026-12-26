@@ -5,29 +5,30 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
 )
 
 type Handler struct {
-	users    repositories.UserRepository
-	sessions repositories.SessionRepository
-	tokens   repositories.APITokenRepository
+	users    orgrepos.UserRepository
+	sessions authrepos.SessionRepository
+	tokens   authrepos.APITokenRepository
 }
 
-func NewHandler(users repositories.UserRepository, sessions repositories.SessionRepository, tokens repositories.APITokenRepository) *Handler {
+func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository) *Handler {
 	if users == nil {
-		panic("iam/resolveprincipal: users repository must not be nil")
+		panic("authentication/resolveprincipal: users repository must not be nil")
 	}
 	if sessions == nil {
-		panic("iam/resolveprincipal: sessions repository must not be nil")
+		panic("authentication/resolveprincipal: sessions repository must not be nil")
 	}
 	if tokens == nil {
-		panic("iam/resolveprincipal: tokens repository must not be nil")
+		panic("authentication/resolveprincipal: tokens repository must not be nil")
 	}
 	return &Handler{users: users, sessions: sessions, tokens: tokens}
 }

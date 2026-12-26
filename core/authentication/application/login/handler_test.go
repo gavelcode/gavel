@@ -8,15 +8,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/login"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/login"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -24,11 +25,11 @@ var (
 )
 
 type setup struct {
-	tenants  *memiam.TenantRepository
-	users    *memiam.UserRepository
-	sessions *memiam.SessionRepository
-	hasher   *memiam.FakeHasher
-	secrets  *memiam.FakeSecretGenerator
+	tenants  *memorg.TenantRepository
+	users    *memorg.UserRepository
+	sessions *memauth.SessionRepository
+	hasher   *memauth.FakeHasher
+	secrets  *memauth.FakeSecretGenerator
 	tenant   tenant.Tenant
 	user     user.User
 	handler  *login.Handler
@@ -36,20 +37,20 @@ type setup struct {
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	sessions := memiam.NewSessionRepository()
-	hasher := memiam.NewFakeHasher()
-	secrets := memiam.NewFakeSecretGenerator()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	sessions := memauth.NewSessionRepository()
+	hasher := memauth.NewFakeHasher()
+	secrets := memauth.NewFakeSecretGenerator()
 
 	slug, _ := tenantvo.NewSlug("acme")
-	foundTenant, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
+	foundTenant, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))
 
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(foundTenant.ID(), email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testTime)
+	foundUser, err := user.NewUser(foundTenant.ID(), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))

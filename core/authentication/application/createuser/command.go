@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 const DefaultRole = "viewer"

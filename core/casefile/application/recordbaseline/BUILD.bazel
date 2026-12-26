@@ -20,7 +20,7 @@ go_library(
         "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/domain/valueobjects/verdict",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -49,7 +49,7 @@ go_test(
         "//core/casefile/domain/valueobjects/qualitygate",
         "//core/casefile/domain/valueobjects/standing",
         "//core/casefile/infrastructure/memory",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

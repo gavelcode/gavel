@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 )
 
 const randomBodyBytes = 32

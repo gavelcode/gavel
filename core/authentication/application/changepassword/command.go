@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const minPasswordLength = 8

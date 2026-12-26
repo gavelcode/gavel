@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 )
 
 func TestSecretGeneratorYieldsValidUniqueTokens(t *testing.T) {

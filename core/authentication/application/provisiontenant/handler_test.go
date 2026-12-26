@@ -1,4 +1,4 @@
-package provision_test
+package provisiontenant_test
 
 import (
 	"context"
@@ -8,26 +8,27 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func newHandler() (*provision.Handler, *memiam.TenantRepository, *memiam.UserRepository) {
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	provisioner := memiam.NewProvisioner(tenants, users)
-	return provision.NewHandler(provisioner, memiam.NewFakeHasher()), tenants, users
+func newHandler() (*provisiontenant.Handler, *memorg.TenantRepository, *memorg.UserRepository) {
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	provisioner := memorg.NewProvisioner(tenants, users)
+	return provisiontenant.NewHandler(provisioner, memauth.NewFakeHasher()), tenants, users
 }
 
 func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 	handler, tenants, users := newHandler()
 
-	cmd, err := provision.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	cmd, err := provisiontenant.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), cmd)
@@ -53,11 +54,11 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	first, _ := provision.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	first, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	_, err := handler.Execute(context.Background(), first)
 	require.NoError(t, err)
 
-	second, _ := provision.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", "s3cret-pass", testTime)
+	second, _ := provisiontenant.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", "s3cret-pass", testTime)
 	_, err = handler.Execute(context.Background(), second)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenant.ErrSlugTaken)
@@ -66,7 +67,7 @@ func TestExecuteRejectsDuplicateSlug(t *testing.T) {
 func TestExecuteRejectsInvalidSlug(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	cmd, _ := provision.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	cmd, _ := provisiontenant.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects a slug with whitespace and uppercase")
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
@@ -75,7 +76,7 @@ func TestExecuteRejectsInvalidSlug(t *testing.T) {
 func TestExecuteRejectsInvalidAdminEmail(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	cmd, _ := provision.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
+	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects a malformed admin email")
 }
@@ -95,9 +96,9 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := provision.NewCommand(tc.slug, tc.displayName, tc.email, tc.adminName, tc.adminPassword, tc.at)
+			_, err := provisiontenant.NewCommand(tc.slug, tc.displayName, tc.email, tc.adminName, tc.adminPassword, tc.at)
 			require.Error(t, err)
-			assert.ErrorIs(t, err, provision.ErrInvalidCommand)
+			assert.ErrorIs(t, err, provisiontenant.ErrInvalidCommand)
 		})
 	}
 }

@@ -9,20 +9,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/tenant/activate"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/application/tenant/activate"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func seedSuspendedTenant(t *testing.T, tenants *memiam.TenantRepository, slugRaw string) tenant.Tenant {
+func seedSuspendedTenant(t *testing.T, tenants *memorg.TenantRepository, slugRaw string) tenant.Tenant {
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugRaw)
 	require.NoError(t, err)
-	foundTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Display "+slugRaw), testTime)
+	foundTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Display "+slugRaw), testTime)
 	require.NoError(t, err)
 	require.NoError(t, foundTenant.Suspend(testTime.Add(time.Hour)))
 	foundTenant.ClearEvents()
@@ -31,7 +31,7 @@ func seedSuspendedTenant(t *testing.T, tenants *memiam.TenantRepository, slugRaw
 }
 
 func TestExecuteActivatesTenant(t *testing.T) {
-	tenants := memiam.NewTenantRepository()
+	tenants := memorg.NewTenantRepository()
 	foundTenant := seedSuspendedTenant(t, tenants, "acme")
 
 	cmd, err := activate.NewCommand(foundTenant.ID().String(), testTime.Add(2*time.Hour))
@@ -48,7 +48,7 @@ func TestExecuteActivatesTenant(t *testing.T) {
 }
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
-	tenants := memiam.NewTenantRepository()
+	tenants := memorg.NewTenantRepository()
 	cmd, _ := activate.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
 	_, err := activate.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
@@ -56,10 +56,10 @@ func TestExecuteRejectsMissingTenant(t *testing.T) {
 }
 
 func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
-	tenants := memiam.NewTenantRepository()
+	tenants := memorg.NewTenantRepository()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	active, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
+	active, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
 	require.NoError(t, err)
 	active.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), active))

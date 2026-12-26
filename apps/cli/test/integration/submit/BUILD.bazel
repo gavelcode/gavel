@@ -11,7 +11,7 @@ go_test(
         "//core/casefile/application/recordbaseline",
         "//core/casefile/infrastructure/postgres",
         "//core/casefile/infrastructure/projectpolicy",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/project/application/getpolicy",

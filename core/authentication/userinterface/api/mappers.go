@@ -3,10 +3,10 @@ package api
 import (
 	"github.com/oapi-codegen/runtime/types"
 
-	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
-	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
-	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/application/login"
+	createuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	issuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	listmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -34,7 +34,7 @@ func meFromPrincipal(principal *auth.Principal) gen.Me {
 	}
 }
 
-func tokenSummaryFromView(token iamlistmytokens.TokenSummary) gen.TokenSummary {
+func tokenSummaryFromView(token listmytokens.TokenSummary) gen.TokenSummary {
 	return gen.TokenSummary{
 		Id:         httpx.ParseUUIDOrZero(token.ID),
 		Name:       token.Name,
@@ -48,7 +48,7 @@ func tokenSummaryFromView(token iamlistmytokens.TokenSummary) gen.TokenSummary {
 	}
 }
 
-func createdTokenFromIssue(res iamissuetoken.Result) gen.CreateMyToken201JSONResponse {
+func createdTokenFromIssue(res issuetoken.Result) gen.CreateMyToken201JSONResponse {
 	return gen.CreateMyToken201JSONResponse{
 		Id:     httpx.ParseUUIDOrZero(res.TokenID),
 		Name:   res.Name,
@@ -58,7 +58,7 @@ func createdTokenFromIssue(res iamissuetoken.Result) gen.CreateMyToken201JSONRes
 	}
 }
 
-func createdUserFromResult(res iamcreateuser.Result) gen.CreateUser201JSONResponse {
+func createdUserFromResult(res createuser.Result) gen.CreateUser201JSONResponse {
 	return gen.CreateUser201JSONResponse{
 		Id:    httpx.ParseUUIDOrZero(res.UserID),
 		Email: types.Email(res.Email),

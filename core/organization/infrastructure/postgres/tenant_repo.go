@@ -8,9 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
-	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

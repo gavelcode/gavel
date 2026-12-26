@@ -9,14 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/changepassword"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/changepassword"
+	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -26,23 +28,23 @@ var (
 const validSession = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 type setup struct {
-	users    *memiam.UserRepository
-	sessions *memiam.SessionRepository
-	hasher   *memiam.FakeHasher
+	users    *memorg.UserRepository
+	sessions *memauth.SessionRepository
+	hasher   *memauth.FakeHasher
 	user     user.User
 	handler  *changepassword.Handler
 }
 
 func newSetup(t *testing.T, mustChange bool) *setup {
 	t.Helper()
-	users := memiam.NewUserRepository()
-	sessions := memiam.NewSessionRepository()
-	hasher := memiam.NewFakeHasher()
+	users := memorg.NewUserRepository()
+	sessions := memauth.NewSessionRepository()
+	hasher := memauth.NewFakeHasher()
 
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
 	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(tenantID, email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, iamtest.PasswordChange(mustChange), testTime)
+	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(mustChange), testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), foundUser))
@@ -60,7 +62,7 @@ func TestExecuteChangesPassword(t *testing.T) {
 	setup := newSetup(t, true)
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 

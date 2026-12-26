@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -19,13 +19,13 @@ type Handler struct {
 
 func NewHandler(tenants repositories.TenantRepository, users repositories.UserRepository, hasher services.PasswordHasher) *Handler {
 	if tenants == nil {
-		panic("iam/createuser: tenants repository must not be nil")
+		panic("authentication/createuser: tenants repository must not be nil")
 	}
 	if users == nil {
-		panic("iam/createuser: users repository must not be nil")
+		panic("authentication/createuser: users repository must not be nil")
 	}
 	if hasher == nil {
-		panic("iam/createuser: password hasher must not be nil")
+		panic("authentication/createuser: password hasher must not be nil")
 	}
 	return &Handler{tenants: tenants, users: users, hasher: hasher}
 }

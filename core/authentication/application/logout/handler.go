@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
@@ -15,7 +15,7 @@ type Handler struct {
 
 func NewHandler(sessions repositories.SessionRepository) *Handler {
 	if sessions == nil {
-		panic("iam/logout: sessions repository must not be nil")
+		panic("authentication/logout: sessions repository must not be nil")
 	}
 	return &Handler{sessions: sessions}
 }

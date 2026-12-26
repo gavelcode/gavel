@@ -16,7 +16,7 @@ go_test(
     srcs = ["projectids_test.go"],
     deps = [
         ":projectids",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getid",
         "//core/project/domain/aggregates",
         "//core/shared/domain/failure",

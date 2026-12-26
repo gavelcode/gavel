@@ -3,8 +3,8 @@ package repositories
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 )
 
 type APITokenRepository interface {

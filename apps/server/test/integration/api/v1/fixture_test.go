@@ -14,6 +14,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
+	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -34,21 +44,12 @@ import (
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
-	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
-	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
-	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
-	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamlogout "github.com/usegavel/gavel/core/iam/application/logout"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -89,12 +90,12 @@ var testNow = time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC)
 
 type testFixture struct {
 	mux         http.Handler
-	tenants     *memiam.TenantRepository
-	users       *memiam.UserRepository
-	sessions    *memiam.SessionRepository
-	tokens      *memiam.APITokenRepository
-	hasher      *memiam.FakeHasher
-	secrets     *memiam.FakeSecretGenerator
+	tenants     *memorg.TenantRepository
+	users       *memorg.UserRepository
+	sessions    *memauth.SessionRepository
+	tokens      *memauth.APITokenRepository
+	hasher      *memauth.FakeHasher
+	secrets     *memauth.FakeSecretGenerator
 	gavelspaces *gavelspaceStore
 	projects    *projectStore
 	projRepo    *keyIndexedProjects
@@ -114,16 +115,16 @@ func newTestFixture(t *testing.T) *testFixture {
 	t.Helper()
 	ctx := context.Background()
 
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	sessions := memiam.NewSessionRepository()
-	tokens := memiam.NewAPITokenRepository()
-	hasher := memiam.NewFakeHasher()
-	secrets := memiam.NewFakeSecretGenerator()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	sessions := memauth.NewSessionRepository()
+	tokens := memauth.NewAPITokenRepository()
+	hasher := memauth.NewFakeHasher()
+	secrets := memauth.NewFakeSecretGenerator()
 
 	slug, err := tenantvo.NewSlug(defaultTenantSlug)
 	require.NoError(t, err)
-	defaultTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), testNow)
+	defaultTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Default"), testNow)
 	require.NoError(t, err)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
@@ -131,15 +132,15 @@ func newTestFixture(t *testing.T) *testFixture {
 	admin := seedUser(t, ctx, users, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
 	viewer := seedUser(t, ctx, users, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := iamlogin.NewHandler(tenants, users, sessions, hasher, secrets)
-	logoutH := iamlogout.NewHandler(sessions)
-	changePwH := iamchangepw.NewHandler(users, sessions, hasher)
-	issueTokenH := iamissuetoken.NewHandler(users, tokens, secrets)
-	revokeTokenH := iamrevoketoken.NewHandler(tokens)
+	loginH := authlogin.NewHandler(tenants, users, sessions, hasher, secrets)
+	logoutH := authlogout.NewHandler(sessions)
+	changePwH := authchangepw.NewHandler(users, sessions, hasher)
+	issueTokenH := authissuetoken.NewHandler(users, tokens, secrets)
+	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
-	listTokensH := iamlistmytokens.NewHandler(newLimitedTokenFinder(memiam.NewAPITokenFinder(tokens), limits))
-	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
-	resolveH := iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens))
+	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
+	createUserH := authcreateuser.NewHandler(tenants, users, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 	gsStore := newGavelspaceStore(clock)
@@ -211,7 +212,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			RegisterGavelspaceProject: gsRegisterH,
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),
-		IAMHandler: iamv1.New(iamv1.Deps{
+		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 			Login:          loginH,
 			Logout:         logoutH,
 			ChangePassword: changePwH,
@@ -273,13 +274,13 @@ func newTestFixture(t *testing.T) *testFixture {
 	}
 }
 
-func seedUser(t *testing.T, ctx context.Context, users *memiam.UserRepository, hasher *memiam.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
+func seedUser(t *testing.T, ctx context.Context, users *memorg.UserRepository, hasher *memauth.FakeHasher, ownerTenant tenant.Tenant, emailStr, displayName string, role uservo.Role, password string) user.User {
 	t.Helper()
 	email, err := uservo.NewEmail(emailStr)
 	require.NoError(t, err)
 	hash, err := hasher.Hash(password)
 	require.NoError(t, err)
-	u, err := user.NewUser(ownerTenant.ID(), email, iamtest.UserDisplayName(t, displayName), role, hash, iamtest.PasswordChange(false), testNow)
+	u, err := user.NewUser(ownerTenant.ID(), email, organizationtest.UserDisplayName(t, displayName), role, hash, organizationtest.PasswordChange(false), testNow)
 	require.NoError(t, err)
 	u.ClearEvents()
 	require.NoError(t, users.Save(ctx, u))

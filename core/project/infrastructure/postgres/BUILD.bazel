@@ -18,7 +18,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/infrastructure/postgres",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/project/application/getbykey",
         "//core/project/application/getfollowedbranches",
@@ -48,7 +48,7 @@ go_test(
     ],
     embed = [":postgres"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/project/application/gateinput",

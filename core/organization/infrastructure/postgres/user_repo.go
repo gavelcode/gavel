@@ -8,10 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
-	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	tenantagg "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/repositories"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

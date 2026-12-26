@@ -6,7 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/supporting/infrastructure/projectids",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getid",
         "//core/supporting/application/projectids",
     ],
@@ -17,7 +17,7 @@ go_test(
     srcs = ["projectids_test.go"],
     deps = [
         ":projectids",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getid",
         "//core/project/domain/aggregates",
         "//core/shared/domain/failure",

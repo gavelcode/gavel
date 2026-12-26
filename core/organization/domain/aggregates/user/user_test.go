@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -62,7 +62,7 @@ func validUserInput(t *testing.T) newUserInput {
 
 func TestNewUser(t *testing.T) {
 	input := validUserInput(t)
-	usr, err := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(input.mustChangePassword), input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(input.mustChangePassword), input.createdAt)
 	require.NoError(t, err)
 
 	assert.True(t, input.tenantID.Equal(usr.TenantID()))
@@ -92,7 +92,7 @@ func TestNewUserRejectsInvalidInputs(t *testing.T) {
 			bad := input
 			tc.patch(&bad)
 			displayName, _ := uservo.NewDisplayName(bad.displayName)
-			_, err := user.NewUser(bad.tenantID, bad.email, displayName, bad.role, bad.hash, iamtest.PasswordChange(bad.mustChangePassword), bad.createdAt)
+			_, err := user.NewUser(bad.tenantID, bad.email, displayName, bad.role, bad.hash, organizationtest.PasswordChange(bad.mustChangePassword), bad.createdAt)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 		})
@@ -101,7 +101,7 @@ func TestNewUserRejectsInvalidInputs(t *testing.T) {
 
 func TestNewUserRecordsUserCreatedEvent(t *testing.T) {
 	input := validUserInput(t)
-	usr, err := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(true), input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(true), input.createdAt)
 	require.NoError(t, err)
 
 	events := usr.Events()
@@ -140,7 +140,7 @@ func TestReconstituteUserRejectsInvalidInputs(t *testing.T) {
 
 func TestUserDeactivateRejectsZeroTimestamp(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(false), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
 
 	err := usr.Deactivate(time.Time{})
 	require.Error(t, err)
@@ -149,7 +149,7 @@ func TestUserDeactivateRejectsZeroTimestamp(t *testing.T) {
 
 func TestUserChangePassword(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(true), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(true), input.createdAt)
 	usr.ClearEvents()
 
 	newHash, err := uservo.NewPasswordHash(validArgon2Hash)
@@ -174,7 +174,7 @@ func TestUserChangePassword(t *testing.T) {
 
 func TestUserDeactivate(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(false), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
 	usr.ClearEvents()
 
 	eventTime := testTime.Add(time.Hour)
@@ -196,7 +196,7 @@ func TestUserDeactivate(t *testing.T) {
 
 func TestUserTouchLogin(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, iamtest.UserDisplayName(t, input.displayName), input.role, input.hash, iamtest.PasswordChange(false), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
 	usr.ClearEvents()
 
 	eventTime := testTime.Add(time.Hour)

@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/gavelspace/application/get",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getsummaries",
     ],
 )
@@ -18,7 +18,7 @@ go_test(
     deps = [
         ":projectrefs",
         "//core/gavelspace/application/get",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getsummaries",
         "//core/project/application/latestanalysis",
         "//core/project/application/list",

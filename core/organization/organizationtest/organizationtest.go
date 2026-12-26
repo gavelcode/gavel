@@ -1,0 +1,28 @@
+package organizationtest
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+)
+
+func TenantDisplayName(tb testing.TB, value string) tenantvo.DisplayName {
+	tb.Helper()
+	name, err := tenantvo.NewDisplayName(value)
+	require.NoError(tb, err)
+	return name
+}
+
+func UserDisplayName(tb testing.TB, value string) uservo.DisplayName {
+	tb.Helper()
+	name, err := uservo.NewDisplayName(value)
+	require.NoError(tb, err)
+	return name
+}
+
+func PasswordChange(required bool) uservo.PasswordChange {
+	return uservo.NewPasswordChange(required)
+}

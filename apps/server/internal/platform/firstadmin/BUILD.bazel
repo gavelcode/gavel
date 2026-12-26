@@ -5,7 +5,7 @@ go_library(
     srcs = ["firstadmin.go"],
     importpath = "github.com/usegavel/gavel/apps/server/internal/platform/firstadmin",
     visibility = ["//apps/server:__subpackages__"],
-    deps = ["//core/iam/infrastructure/crypto"],
+    deps = ["//core/authentication/infrastructure/crypto"],
 )
 
 go_test(

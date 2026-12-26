@@ -9,17 +9,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/session"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	sessionvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/session"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
-	iam "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 )
 
@@ -31,25 +33,25 @@ const (
 type principalSetup struct {
 	at       time.Time
 	alice    user.User
-	sessions *memiam.SessionRepository
-	tokens   *memiam.APITokenRepository
-	resolver *iam.PrincipalResolver
+	sessions *memauth.SessionRepository
+	tokens   *memauth.APITokenRepository
+	resolver *authapi.PrincipalResolver
 }
 
 func newPrincipalSetup(t *testing.T, mustChangePassword bool) principalSetup {
 	t.Helper()
 	occurredAt := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
-	users, sessions, tokens := memiam.NewUserRepository(), memiam.NewSessionRepository(), memiam.NewAPITokenRepository()
+	users, sessions, tokens := memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
 	email, err := uservo.NewEmail("alice@example.com")
 	require.NoError(t, err)
 	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	alice, err := user.NewUser(tenant.NewTenantID(uuid.New()), email, iamtest.UserDisplayName(t, "Alice"), uservo.RoleMaintainer, hash, iamtest.PasswordChange(mustChangePassword), occurredAt)
+	alice, err := user.NewUser(tenant.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleMaintainer, hash, organizationtest.PasswordChange(mustChangePassword), occurredAt)
 	require.NoError(t, err)
 	require.NoError(t, users.Save(context.Background(), alice))
 	return principalSetup{
 		at: occurredAt, alice: alice, sessions: sessions, tokens: tokens,
-		resolver: iam.NewPrincipalResolver(resolveprincipal.NewHandler(users, sessions, tokens)),
+		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(users, sessions, tokens)),
 	}
 }
 
@@ -57,7 +59,7 @@ func TestPrincipalResolverTurnsASessionIntoAPrincipalOfThePerson(t *testing.T) {
 	setup := newPrincipalSetup(t, true)
 	token, err := sessionvo.NewToken(principalSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(token, setup.alice.ID(), iamtest.UserAgent("ua"), iamtest.IPAddress("ip"), setup.at, setup.at.Add(time.Hour))
+	sess, err := session.NewSession(token, setup.alice.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), setup.at, setup.at.Add(time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -78,7 +80,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 	setup := newPrincipalSetup(t, false)
 	secret, err := apitokenvo.NewSecret(principalSecret)
 	require.NoError(t, err)
-	token, err := apitoken.NewAPIToken(secret, setup.alice.TenantID(), setup.alice.ID(), iamtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeRead}, setup.at, setup.at.Add(time.Hour))
+	token, err := apitoken.NewAPIToken(secret, setup.alice.TenantID(), setup.alice.ID(), authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeRead}, setup.at, setup.at.Add(time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, setup.tokens.Save(context.Background(), token))
 
@@ -98,7 +100,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := iam.NewPrincipalResolver(resolveprincipal.NewHandler(memiam.NewUserRepository(), memiam.NewSessionRepository(), memiam.NewAPITokenRepository()))
+	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 
@@ -106,5 +108,5 @@ func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
 }
 
 func TestNewPrincipalResolverPanicsOnNilHandler(t *testing.T) {
-	assert.Panics(t, func() { iam.NewPrincipalResolver(nil) })
+	assert.Panics(t, func() { authapi.NewPrincipalResolver(nil) })
 }

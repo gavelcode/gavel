@@ -9,14 +9,14 @@ import (
 
 	"github.com/google/uuid"
 
+	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
@@ -455,15 +455,15 @@ func (r *limitRecorder) seen() []int {
 }
 
 type limitedTokenFinder struct {
-	inner  iamlistmytokens.Finder
+	inner  authlistmytokens.Finder
 	limits *limitRecorder
 }
 
-func newLimitedTokenFinder(inner iamlistmytokens.Finder, limits *limitRecorder) *limitedTokenFinder {
+func newLimitedTokenFinder(inner authlistmytokens.Finder, limits *limitRecorder) *limitedTokenFinder {
 	return &limitedTokenFinder{inner: inner, limits: limits}
 }
 
-func (f *limitedTokenFinder) ListOfUser(ctx context.Context, userID user.UserID, limit, offset int) ([]iamlistmytokens.TokenRecord, int, error) {
+func (f *limitedTokenFinder) ListOfUser(ctx context.Context, userID user.UserID, limit, offset int) ([]authlistmytokens.TokenRecord, int, error) {
 	f.limits.record(limit)
 	records, total, err := f.inner.ListOfUser(ctx, userID, limit, offset)
 	if err != nil {

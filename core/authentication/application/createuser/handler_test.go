@@ -9,13 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/iam/application/createuser"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/application/createuser"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -23,22 +24,22 @@ var (
 )
 
 type setup struct {
-	tenants *memiam.TenantRepository
-	users   *memiam.UserRepository
-	hasher  *memiam.FakeHasher
+	tenants *memorg.TenantRepository
+	users   *memorg.UserRepository
+	hasher  *memauth.FakeHasher
 	tenant  tenant.Tenant
 	handler *createuser.Handler
 }
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	hasher := memiam.NewFakeHasher()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	hasher := memauth.NewFakeHasher()
 
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(t, err)
-	foundTenant, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Acme"), testTime)
+	foundTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme"), testTime)
 	require.NoError(t, err)
 	foundTenant.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), foundTenant))

@@ -3,8 +3,8 @@ package listmytokens_test
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/iam/application/listmytokens"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 type fakeFinder struct {

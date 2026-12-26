@@ -9,5 +9,5 @@ go_library(
     ],
     importpath = "github.com/usegavel/gavel/core/project/application/latestanalysis",
     visibility = ["//visibility:public"],
-    deps = ["//core/iam/domain/valueobjects/tenant"],
+    deps = ["//core/organization/domain/valueobjects/tenant"],
 )

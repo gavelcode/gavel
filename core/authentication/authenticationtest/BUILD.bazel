@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "authenticationtest",
+    srcs = ["authenticationtest.go"],
+    importpath = "github.com/usegavel/gavel/core/authentication/authenticationtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
+        "@com_github_stretchr_testify//require",
+    ],
+)

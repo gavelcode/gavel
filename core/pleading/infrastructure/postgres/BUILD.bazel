@@ -9,7 +9,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/pleading/infrastructure/postgres",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
@@ -30,7 +30,7 @@ go_test(
     ],
     deps = [
         ":postgres",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/pleading/domain/aggregates",

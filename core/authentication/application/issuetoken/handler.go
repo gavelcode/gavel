@@ -4,28 +4,29 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/repositories"
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users   repositories.UserRepository
-	tokens  repositories.APITokenRepository
+	users   orgrepos.UserRepository
+	tokens  authrepos.APITokenRepository
 	secrets services.SecretGenerator
 }
 
-func NewHandler(users repositories.UserRepository, tokens repositories.APITokenRepository, secrets services.SecretGenerator) *Handler {
+func NewHandler(users orgrepos.UserRepository, tokens authrepos.APITokenRepository, secrets services.SecretGenerator) *Handler {
 	if users == nil {
-		panic("iam/issuetoken: users repository must not be nil")
+		panic("authentication/issuetoken: users repository must not be nil")
 	}
 	if tokens == nil {
-		panic("iam/issuetoken: tokens repository must not be nil")
+		panic("authentication/issuetoken: tokens repository must not be nil")
 	}
 	if secrets == nil {
-		panic("iam/issuetoken: secret generator must not be nil")
+		panic("authentication/issuetoken: secret generator must not be nil")
 	}
 	return &Handler{users: users, tokens: tokens, secrets: secrets}
 }

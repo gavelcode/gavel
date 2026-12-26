@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	tenantagg "github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	useragg "github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/services"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/services"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

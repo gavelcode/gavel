@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = [
+        "apitoken_finder.go",
+        "apitoken_repo.go",
+        "scanner.go",
+        "session_repo.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/infrastructure/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/application/listmytokens",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/platform/infrastructure/database",
+        "@com_github_google_uuid//:uuid",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = [
+        "apitoken_finder_integration_test.go",
+        "integration_test.go",
+    ],
+    deps = [
+        ":postgres",
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/infrastructure/postgres",
+        "//core/organization/organizationtest",
+        "//core/platform/infrastructure/database",
+        "//core/platform/infrastructure/database/testkit",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

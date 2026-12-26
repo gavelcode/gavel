@@ -15,11 +15,11 @@ import (
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	useragg "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	useragg "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -89,7 +89,7 @@ func TestDB(t *testing.T) *database.DB {
 	_, err = sharedDB.ExecContext(ctx, truncateSQL)
 	require.NoError(t, err)
 
-	handler := tenantprovision.NewHandler(pgiam.NewTenantProvisioner(sharedDB), cachedHasher{hash: seedAdminHash})
+	handler := tenantprovision.NewHandler(pgorg.NewTenantProvisioner(sharedDB), cachedHasher{hash: seedAdminHash})
 	cmd, err := tenantprovision.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
 		bootstrap.DefaultAdminDisplayName, SeedAdminPassword, seedTime)

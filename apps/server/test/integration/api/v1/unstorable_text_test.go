@@ -16,6 +16,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -38,13 +44,8 @@ import (
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
@@ -76,13 +77,13 @@ func serverOverPostgres(t *testing.T) storedServer {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	now := func() time.Time { return time.Now().UTC() }
 
-	tenants, users, sessions, tokens := pgiam.NewTenantRepo(dbConn), pgiam.NewUserRepo(dbConn), pgiam.NewSessionRepo(dbConn), pgiam.NewAPITokenRepo(dbConn)
-	login, err := iamlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, "unstorable", "127.0.0.1", now(), time.Hour)
+	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
+	login, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, "unstorable", "127.0.0.1", now(), time.Hour)
 	require.NoError(t, err)
-	session, err := iamlogin.NewHandler(tenants, users, sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	session, err := authlogin.NewHandler(tenants, users, sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
 	require.NoError(t, err)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens)), cookie, now)
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, sessions, tokens)), cookie, now)
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)

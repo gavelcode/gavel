@@ -3,7 +3,7 @@ package search_test
 import (
 	"context"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 )
 

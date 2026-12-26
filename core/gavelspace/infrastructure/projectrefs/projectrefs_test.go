@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/gavelspace/application/get"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getsummaries"
 	"github.com/usegavel/gavel/core/project/application/latestanalysis"
 	"github.com/usegavel/gavel/core/project/application/list"

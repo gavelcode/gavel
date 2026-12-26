@@ -10,7 +10,7 @@ go_library(
         "token_hash.go",
         "user_agent.go",
     ],
-    importpath = "github.com/usegavel/gavel/core/iam/domain/valueobjects/session",
+    importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session",
     visibility = ["//visibility:public"],
     deps = [
         "//core/shared/domain/failure",

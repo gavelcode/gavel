@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/supporting/infrastructure/casefilecoverage"
 )
 

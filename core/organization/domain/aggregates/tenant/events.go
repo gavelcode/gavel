@@ -3,13 +3,13 @@ package tenant
 import (
 	"time"
 
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 const (
-	EventNameTenantCreated   = "iam.tenant_created"
-	EventNameTenantSuspended = "iam.tenant_suspended"
-	EventNameTenantActivated = "iam.tenant_activated"
+	EventNameTenantCreated   = "organization.tenant_created"
+	EventNameTenantSuspended = "organization.tenant_suspended"
+	EventNameTenantActivated = "organization.tenant_activated"
 )
 
 type TenantCreated struct {

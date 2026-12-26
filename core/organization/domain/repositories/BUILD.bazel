@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repositories",
+    srcs = [
+        "tenant_repository.go",
+        "user_repository.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/domain/repositories",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+    ],
+)
+
+go_test(
+    name = "repositories_test",
+    srcs = ["ports_test.go"],
+    deps = [
+        ":repositories",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+    ],
+)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 )
 
 type Handler struct {
@@ -13,7 +13,7 @@ type Handler struct {
 
 func NewHandler(finder Finder) *Handler {
 	if finder == nil {
-		panic("iam/listmytokens: finder must not be nil")
+		panic("authentication/listmytokens: finder must not be nil")
 	}
 	return &Handler{finder: finder}
 }

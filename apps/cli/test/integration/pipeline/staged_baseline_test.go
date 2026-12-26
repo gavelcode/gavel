@@ -21,7 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )

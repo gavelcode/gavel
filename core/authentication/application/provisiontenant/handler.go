@@ -1,30 +1,31 @@
-package provision
+package provisiontenant
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/iam/domain/services"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	authservices "github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	orgservices "github.com/usegavel/gavel/core/organization/domain/services"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 var adminPasswordChange = uservo.PasswordChangeRequired
 
 type Handler struct {
-	provisioner services.TenantProvisioner
-	hasher      services.PasswordHasher
+	provisioner orgservices.TenantProvisioner
+	hasher      authservices.PasswordHasher
 }
 
-func NewHandler(provisioner services.TenantProvisioner, hasher services.PasswordHasher) *Handler {
+func NewHandler(provisioner orgservices.TenantProvisioner, hasher authservices.PasswordHasher) *Handler {
 	if provisioner == nil {
-		panic("iam/tenant/provision: provisioner must not be nil")
+		panic("authentication/provisiontenant: provisioner must not be nil")
 	}
 	if hasher == nil {
-		panic("iam/tenant/provision: password hasher must not be nil")
+		panic("authentication/provisiontenant: password hasher must not be nil")
 	}
 	return &Handler{provisioner: provisioner, hasher: hasher}
 }

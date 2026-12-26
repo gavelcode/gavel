@@ -3,14 +3,14 @@ package apitoken
 import (
 	"time"
 
-	apitokenvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 const (
-	EventNameIssued  = "iam.token_issued"
-	EventNameRevoked = "iam.token_revoked"
+	EventNameIssued  = "authentication.token_issued"
+	EventNameRevoked = "authentication.token_revoked"
 )
 
 type Issued struct {

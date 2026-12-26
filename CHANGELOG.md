@@ -2,6 +2,16 @@
 
 ### Breaking
 
+- **Who must change the password can do nothing else.** Every route but
+  `GET /me`, `POST /me/password` and `DELETE /sessions/current` answers `403`,
+  with a session or a token, and a token cannot be created. Scripts that log in
+  with a first or temporary password must change it first.
+- **A token lasts from 1 to 365 days, or none.** `expires_in_days` of 0, below
+  0 or above 365 is `400`; before, 0 and negatives meant "never" and large
+  values were accepted. A token name is printable text of at most 100 characters.
+- **The server does not start with a setting it cannot read.**
+  `GAVEL_SESSION_TTL_HOURS` and `GAVEL_SECURE_COOKIES` that are not a whole
+  number of at least 1 or true/false stop it, naming the variable and the value.
 - **What a run no longer looks at is not resolved.** Taking a tool out of
   `tooling`, narrowing the `pattern` or adding an `exclude` used to turn the
   debt it covered into resolved debt, and it came back as new. Now it stays in
@@ -223,6 +233,15 @@
 
 ### Server
 
+- **Organization and authentication are two contexts.** Who belongs where
+  and with which role is separate from how someone proves who they are; the
+  password has its own record and tables keep their names. Entering is decided
+  once: a suspended tenant or inactive member loses live sessions and tokens;
+  a session older than the last password change is refused.
+- **Ten wrong passwords refuse the credential for 15 minutes.** The same `401`
+  as any wrong login, also for the right password; `POST /me/password` counts
+  too. Tokens keep working after a password change and `user set-password`
+  lists them (`--revoke-tokens`). A store failure is a `500`, not a `401`.
 - **Fixed: changing the default branch keeps what was accepted.** The project
   remembers the branches it followed before, and while the new default branch
   has no baseline the reference is theirs. Before, everything was new once and
@@ -397,6 +416,8 @@
 
 ### Web
 
+- **Who must change the password is taken to that form first,** and to the
+  login once it is changed.
 - **"Project info" shows what the project analyses.** The target pattern and
   the excludes are those of the latest run that is the state of the default
   branch; the pattern of the project only when no run says it. The page of a

@@ -8,7 +8,9 @@
   nothing else of the project is. Node and the installed dependencies are no
   longer needed wherever `gavel judge` runs. The reports of a test that runs
   inside its package are now named from the workspace, so the new code of
-  those projects counts with its tests.
+  those projects counts with its tests. A language that the project declares
+  counts also in `new_code_coverage` when nothing measured it, and
+  `typescript` covers JavaScript files.
 - **A package that no test touches counts as 0 % coverage.** The coverage run
   asks Bazel for `--combined_report=lcov` and adds the files it lists to the
   measure, so a package without tests lowers the percentage. The coverage by

@@ -20,6 +20,7 @@ go_library(
 go_test(
     name = "lcov_test",
     srcs = [
+        "language_test.go",
         "parser_test.go",
         "perline_test.go",
     ],

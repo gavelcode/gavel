@@ -191,7 +191,7 @@ func (h *Handler) collectNewCode(ctx context.Context, cmd Command, rawLCOV []byt
 		})
 		return newCodeOutcome{}, nil
 	}
-	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, newCodeScope(cmd), cmd.Workspace())
+	nccCmd, err := measurenewcode.NewQuery(rawLCOV, changed, newCodeScope(cmd), cmd.Workspace(), cmd.Languages())
 	if err != nil {
 		return newCodeOutcome{}, fmt.Errorf("new code coverage: %w", err)
 	}

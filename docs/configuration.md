@@ -260,7 +260,8 @@ b.go, c.go and 4 more` (three names at most). Tests, `testdata` and generated
 files (by name, or by the `// Code generated … DO NOT EDIT.` header of a Go file)
 never count, and neither do lines without code (types, interfaces, constants,
 imports). A language counts when the report has lines of it or the project
-declares it in `tooling`, TypeScript and JavaScript included. A TypeScript
+declares it in `tooling`; declaring `typescript` covers JavaScript files too. `new_code_coverage`
+follows the same rule. A TypeScript
 file that no `vitest_test` loads is counted with the lines Vitest reports for
 it when `coverage.include` in its configuration lists it, and with Gavel's
 estimate of its lines otherwise. A report with no

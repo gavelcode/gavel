@@ -326,6 +326,20 @@ func TestATypeScriptFileThatNoTestRunsCountsAsNotCoveredNextToAMeasuredRustCrate
 	assert.Contains(t, got.stdout, "not run by any test: frontend/src/checkout.ts")
 }
 
+func TestNewTypeScriptThatNoTestRunsFailsTheNewCodeCoverageOfAProjectThatDeclaresItEvenIfOnlyRustWasMeasured(t *testing.T) {
+	workspace := workspaceWith(t, strings.Replace(fullstackGavelYAML, "        min: 90\n", "        min: 1\n      new_code_coverage:\n        min: 80\n", 1))
+	writeFile(t, filepath.Join(workspace, "backend", "src", "lib.rs"), "pub fn one() -> u32 {\n    1\n}\n")
+	commitWorkspace(t, workspace)
+	writeFile(t, filepath.Join(workspace, "frontend", "src", "pay.ts"), "export const pay = (total: number) => {\n  return total * 2;\n};\n")
+	withFakeBazel(t, workspace, "TN:\nSF:backend/src/lib.rs\nDA:1,1\nDA:2,1\nend_of_record\n")
+
+	got := gavel(t, "judge", "--no-baseline-update")
+
+	assert.Equal(t, 1, got.code, got.stdout+got.stderr)
+	assert.Contains(t, got.stdout, "new code coverage")
+	assert.Contains(t, got.stdout, "frontend/src/pay.ts")
+}
+
 type fixedKeys struct{}
 
 func (fixedKeys) KeyOf(context.Context, string) (string, bool, error) { return "key", true, nil }

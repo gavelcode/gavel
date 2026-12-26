@@ -1,8 +1,6 @@
 package services
 
 import (
-	"slices"
-
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
@@ -31,7 +29,7 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 	}
 	for _, file := range lineless {
 		name := code.LanguageOf(file.Path())
-		if name == "" || (!measured[name] && !slices.Contains(declaredLanguages, name)) {
+		if !languageCounts(name, measured, declaredLanguages) {
 			continue
 		}
 		executable := code.ExecutableLinesOf(file.Path())

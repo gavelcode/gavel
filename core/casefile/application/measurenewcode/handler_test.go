@@ -56,7 +56,7 @@ var projectScope = targetscope.New("//core/...", []string{"//core/gen/..."})
 func execute(t *testing.T, parser fakePerLineParser, code fakeSourceCode, changed map[string][]int) measurenewcode.Result {
 	t.Helper()
 	handler := measurenewcode.NewHandler(parser, code)
-	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, projectScope, "/work")
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, projectScope, "/work", nil)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), query)
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestExecute_TheOwnerOfAnExactTargetDecidesWhichMissingFilesCount(t *testing
 	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
 	code := fakeSourceCode{owners: map[string]string{"core/a/sub/x.go": "core/a", "core/a/z/y.go": "core/a/z"}}
 	handler := measurenewcode.NewHandler(parser, code)
-	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), map[string][]int{"core/a/sub/x.go": {1}, "core/a/z/y.go": {1}}, targetscope.New("//core/a:a", nil), "/work")
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), map[string][]int{"core/a/sub/x.go": {1}, "core/a/z/y.go": {1}}, targetscope.New("//core/a:a", nil), "/work", nil)
 	require.NoError(t, err)
 
 	result, err := handler.Execute(context.Background(), query)
@@ -162,7 +162,7 @@ func TestExecute_TheOwnerOfAnExactTargetDecidesWhichMissingFilesCount(t *testing
 
 func TestExecute_ParserError(t *testing.T) {
 	handler := measurenewcode.NewHandler(fakePerLineParser{err: fmt.Errorf("bad lcov")}, fakeSourceCode{})
-	query, err := measurenewcode.NewQuery([]byte("data"), map[string][]int{"core/a/main.go": {1}}, projectScope, "/work")
+	query, err := measurenewcode.NewQuery([]byte("data"), map[string][]int{"core/a/main.go": {1}}, projectScope, "/work", nil)
 	require.NoError(t, err)
 
 	_, err = handler.Execute(context.Background(), query)
@@ -171,11 +171,37 @@ func TestExecute_ParserError(t *testing.T) {
 }
 
 func TestNewQuery_EmptyLCOV(t *testing.T) {
-	_, err := measurenewcode.NewQuery(nil, map[string][]int{"f": {1}}, projectScope, "/work")
+	_, err := measurenewcode.NewQuery(nil, map[string][]int{"f": {1}}, projectScope, "/work", nil)
 	assert.ErrorIs(t, err, measurenewcode.ErrInvalidQuery)
 }
 
 func TestNewQuery_EmptyChangedLines(t *testing.T) {
-	_, err := measurenewcode.NewQuery([]byte("data"), nil, projectScope, "/work")
+	_, err := measurenewcode.NewQuery([]byte("data"), nil, projectScope, "/work", nil)
 	assert.ErrorIs(t, err, measurenewcode.ErrInvalidQuery)
+}
+
+func TestExecute_ADeclaredLanguageThatNothingMeasuredCountsItsChangedLinesAsNotCovered(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+	handler := measurenewcode.NewHandler(parser, fakeSourceCode{owners: map[string]string{"core/a/m.py": "core/a"}})
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), map[string][]int{"core/a/m.py": {1, 2}}, projectScope, "/work", []string{"go", "python"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Evidence.NewCodeCoverage.CoverableLines)
+	assert.Equal(t, 0, result.Evidence.NewCodeCoverage.CoveredLines)
+	assert.Equal(t, []string{"core/a/m.py"}, result.Evidence.NewCodeCoverage.UnmeasuredFiles)
+}
+
+func TestExecute_ALanguageNeitherMeasuredNorDeclaredIsNotCounted(t *testing.T) {
+	parser := fakePerLineParser{result: map[string]map[int]int{"core/a/main.go": {1: 1}}}
+	handler := measurenewcode.NewHandler(parser, fakeSourceCode{owners: map[string]string{"core/a/m.py": "core/a"}})
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), map[string][]int{"core/a/m.py": {1, 2}}, projectScope, "/work", []string{"go"})
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, result.Evidence.NewCodeCoverage.CoverableLines)
 }

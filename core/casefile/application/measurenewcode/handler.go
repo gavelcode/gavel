@@ -63,5 +63,5 @@ func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
 func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) map[string][]int {
 	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
 	belongsToProject := func(file string) bool { return query.Scope().HasFile(file, owner) }
-	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine)
+	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, query.DeclaredLanguages())
 }

@@ -169,7 +169,7 @@ func TestANewFileNobodyMeasuredFailsTheSameLocallyAndOnTheServer(t *testing.T) {
 
 func mustQuery(t *testing.T, changed map[string][]int) measurenewcode.Query {
 	t.Helper()
-	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, targetscope.New("//core/...", nil), "/ws")
+	query, err := measurenewcode.NewQuery([]byte("SF:x\n"), changed, targetscope.New("//core/...", nil), "/ws", nil)
 	require.NoError(t, err)
 	return query
 }

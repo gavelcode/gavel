@@ -155,3 +155,32 @@ func TestCountedFilesSkipsALinelessFileWithUnknownLanguageOrNoExecutableLines(t 
 
 	assert.Equal(t, []string{"a.go"}, pathsOf(services.CountedFiles(code, reported, []string{"go"})))
 }
+
+func TestCountedFilesCountsAJavaScriptFileWithoutLinesWhenTypeScriptIsDeclared(t *testing.T) {
+	code := fakeCoverageSources{
+		languages:  map[string]string{"pay.js": "javascript", "eslint.config.js": "javascript"},
+		executable: map[string][]int{"pay.js": {1, 2}},
+	}
+	reported := []coverage.File{
+		coverage.NewFile("c.rs", "rust", map[int]int{1: 1}),
+		coverage.NewSummarizedFile("pay.js", "javascript", 0, 0),
+		coverage.NewSummarizedFile("eslint.config.js", "javascript", 0, 0),
+	}
+
+	counted := services.CountedFiles(code, reported, []string{"rust", "typescript"})
+
+	assert.Equal(t, []string{"c.rs", "pay.js"}, pathsOf(counted))
+}
+
+func TestCountedFilesDoesNotCountATypeScriptFileWhenOnlyJavaScriptIsDeclared(t *testing.T) {
+	code := fakeCoverageSources{
+		languages:  map[string]string{"a.ts": "typescript"},
+		executable: map[string][]int{"a.ts": {1}},
+	}
+	reported := []coverage.File{
+		coverage.NewFile("c.rs", "rust", map[int]int{1: 1}),
+		coverage.NewSummarizedFile("a.ts", "typescript", 0, 0),
+	}
+
+	assert.Equal(t, []string{"c.rs"}, pathsOf(services.CountedFiles(code, reported, []string{"javascript"})))
+}

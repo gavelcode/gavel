@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "baseline_of.go",
         "counted_files.go",
+        "counted_language.go",
         "executable_changes.go",
         "judging_policies.go",
     ],

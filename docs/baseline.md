@@ -115,6 +115,22 @@ cannot bring back what the later one fixed. The CLI sends the moment its
 analysis started; a start later than the moment the server opened the case file
 counts as that moment.
 
+## What a run can resolve
+
+A run resolves a finding or an architecture violation of the baseline only
+when it looked where that item was seen. The baseline keeps, for each item,
+who reported it (the tool or the checker) and where (the file, or the
+directory of the package), and a run says what it looked at: the tools that
+submitted evidence and the `pattern` and `exclude` of the project it ran for.
+An item the run did not look at stays in the baseline and is an existing item
+when the run comes back to it, instead of resolved first and new afterwards.
+An item whose origin is not known (a baseline from before this rule) is
+resolved as it always was.
+
+The rule is in `core/casefile/domain/valueobjects/standing` (`origin.go` and
+the `answersFor...` methods of `standing.go`); the formats of the files are
+written by `core/casefile/infrastructure/baselinefile/files.go`.
+
 ## Baselines and branches
 
 The quality gate always compares against the project's **default branch**

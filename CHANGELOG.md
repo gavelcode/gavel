@@ -2,6 +2,19 @@
 
 ### Breaking
 
+- **What a run no longer looks at is not resolved.** Taking a tool out of
+  `tooling`, narrowing the `pattern` or adding an `exclude` used to turn the
+  debt it covered into resolved debt, and it came back as new. Now it stays in
+  the baseline. Update the CLI and the server together.
+- **New format of `.gavel/baseline/<project>/findings` and `architecture`.**
+  A line can be `<fingerprint>\t<source>\t<file>` (`<id>\t<source>\t<directory>`
+  in architecture). An older CLI reads those lines wrongly: everybody has to
+  update. Fields with a tab or a line break are written quoted.
+- **A passing `gavel lint` adds nothing to the baseline** when a rule was not
+  evaluated (coverage, which lint does not collect). It still removes what was
+  resolved.
+- **A judged run keeps what may become the baseline.** A run over part of the
+  project never touches a baseline, however many times it is finalized.
 - **Gavel no longer runs `npx vitest`.** TypeScript is measured through
   Bazel, like every other language: a TypeScript project needs a Bazel test
   (`vitest_test`), otherwise its files count as 0 %, or as not measured when
@@ -210,6 +223,11 @@
 
 ### Server
 
+- **`scope` in `POST /casefiles`.** An optional `{pattern, excludes}` says what
+  the run looked at; absent means everything, and a pattern that cannot be read
+  answers `400`. `GET /projects/{key}/baseline` sends `finding_origins` and
+  `violation_origins`, and each ruling has a `state`
+  (`passed`, `failed`, `not_evaluated`, `incomplete`). Migration `00023`.
 - **`only_state=true` on `GET /casefiles` and `GET /projects/{key}/casefiles`**
   lists only the judged runs that are not absolute; `gavel trends` and the MCP
   ask for it.

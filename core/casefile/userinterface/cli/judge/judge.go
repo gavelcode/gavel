@@ -172,18 +172,20 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	}
 
 	comparedBranches := map[string]string{}
-	if !opts.Absolute {
-		blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL)
-		if err != nil {
+	var onlyTheBranch []preparebaseline.HandlerOption
+	if opts.Absolute {
+		onlyTheBranch = append(onlyTheBranch, preparebaseline.WithOnlyTheComparedBranch())
+	}
+	blResult, err := prepareBaselines(ctx, deps, view.TenantID, view.Projects, sent, opts.ServerURL, onlyTheBranch...)
+	if err != nil {
+		return err
+	}
+	for _, prepared := range blResult.Baselines {
+		comparedBranches[prepared.ProjectName] = prepared.Branch
+	}
+	if !opts.JSONOutput && !opts.Absolute {
+		if err := printBaselineStatus(writer, blResult); err != nil {
 			return err
-		}
-		for _, prepared := range blResult.Baselines {
-			comparedBranches[prepared.ProjectName] = prepared.Branch
-		}
-		if !opts.JSONOutput {
-			if err := printBaselineStatus(writer, blResult); err != nil {
-				return err
-			}
 		}
 	}
 	if !opts.JSONOutput {

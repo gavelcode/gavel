@@ -100,6 +100,47 @@ func TestNewCodeWithoutTestsFailsWhenTheServerFollowsAnotherBranchThanGavelYaml(
 	assert.Contains(t, onTheServer.Rulings["new_code_coverage"].Detail, "core/refund/refund.go")
 }
 
+func TestAnAbsoluteRunAlsoComparesNewCodeWithTheBranchTheServerFollows(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, "new_code_coverage", gatepolicy.StrategyMinNewCodeCoverage, gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 80)))
+	projects := memproject.NewProjectRepository()
+	project := saveProjectWithGate(t, projects, gate)
+	cfRepo := memcf.NewCaseFileRepository()
+	serverBaselines := memcf.NewBaselineRepository()
+	policies := judgingPolicies(projects)
+	server := casefilev1.New(casefilev1.Deps{
+		CreateCaseFile:   createcasefile.NewHandler(cfRepo, policies),
+		IngestEvidence:   ingestevidence.NewHandler(cfRepo, ingestevidence.DiscardedFileCoverage{}),
+		FinalizeCaseFile: finalize.NewHandler(cfRepo, policies, serverBaselines, recordbaseline.NewHandler(cfRepo, policies, serverBaselines)),
+		GetBaseline:      getbaseline.NewHandler(policies, baselinefinder.New(serverBaselines)),
+		ProjectIDs:       &fakeProjectIDs{id: project.ID().String()},
+		Now:              func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
+	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "develop"}})
+	require.NoError(t, err)
+	prepared, err := preparebaseline.NewHandler(casefiletest.NewBaselines(), preparebaseline.WithFetcher(baselineOfTheHandler{handler: server, projects: projects, project: project}), preparebaseline.WithOnlyTheServerBaseline(), preparebaseline.WithOnlyTheComparedBranch()).Execute(context.Background(), prepare)
+	require.NoError(t, err)
+
+	changed := &changedOnlyOnTheBranch{branch: "main", lines: map[string][]int{"core/refund/refund.go": {1, 2, 3, 4, 5, 6, 7, 8}}}
+	parser := lcov.NewParser()
+	collector := collectevidence.NewHandler(
+		emptyFindings{}, measuredCoverage{data: []byte("SF:core/known/known.go\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n")}, nil,
+		parsefind.NewHandler(map[string]parsefind.Parser{"sarif": sarif.NewParser()}),
+		parsecov.NewHandler(map[string]parsecov.Parser{"lcov": parser}, goSources{}),
+		measurenewcode.NewHandler(parser, goSources{}),
+		collectevidence.WithChangedLinesSource(changed),
+	)
+	collect, err := collectevidence.NewCommand("/ws", "//core/...", "core", prepared.Baselines[0].Branch, []string{"go"}, false)
+	require.NoError(t, err)
+	collected, err := collector.Execute(context.Background(), collect)
+	require.NoError(t, err)
+
+	onTheServer := runOnTheServer(t, server, project.ID().String(), "c1", collected.Evidences, gen.Passed)
+
+	assert.Equal(t, []string{"main"}, changed.asked)
+	assert.Equal(t, "fail", onTheServer.Outcome)
+	assert.Contains(t, onTheServer.Rulings["new_code_coverage"].Detail, "core/refund/refund.go")
+}
+
 type emptyFindings struct{}
 
 func (emptyFindings) CollectFindings(context.Context, string, []string, map[string][]string, []string) ([]evidencedto.Evidence, []collectevidence.RawFile, string, []string, error) {

@@ -19,6 +19,7 @@ type Handler struct {
 	fetcher    BaselineFetcher
 	serverOnly bool
 	strict     bool
+	onlyBranch bool
 	log        *slog.Logger
 }
 
@@ -45,6 +46,10 @@ func WithOnlyTheServerBaseline() HandlerOption {
 
 func WithFailWhenTheServerBaselineIsUnreadable() HandlerOption {
 	return func(h *Handler) { h.strict = true }
+}
+
+func WithOnlyTheComparedBranch() HandlerOption {
+	return func(h *Handler) { h.onlyBranch = true }
 }
 
 func WithBaselineLogger(log *slog.Logger) HandlerOption {
@@ -77,6 +82,9 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 	compared, err := h.comparedBranch(ctx, input)
 	if err != nil {
 		return ProjectBaseline{}, err
+	}
+	if h.onlyBranch {
+		return ProjectBaseline{ProjectName: input.Name, Branch: compared}, nil
 	}
 
 	if h.fetcher != nil {

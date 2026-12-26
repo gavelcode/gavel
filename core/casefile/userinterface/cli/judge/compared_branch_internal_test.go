@@ -69,3 +69,20 @@ func TestRun_ADelegatedRunFindsTheNewCodeAgainstTheDeclaredBranchWhenTheServerDo
 	require.NoError(t, err)
 	assert.Equal(t, []string{"main"}, recorded.asked)
 }
+
+func TestRun_AnAbsoluteDelegatedRunFindsTheNewCodeAgainstTheDefaultBranchOfTheServer(t *testing.T) {
+	server := &judgingServer{hasGate: true, branch: "trunk", judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+	recorded := &recordedChangedLines{}
+	seed := func(dependencies *deps) {
+		dependencies.collectEvH = collectevidence.NewHandler(
+			stubFindingsCollector{}, lcovOfNothing{}, nil,
+			testFindingsHandler(), testCoverageHandler(), measurenewcode.NewHandler(noPerLine{}, noSourceCode{}),
+			collectevidence.WithChangedLinesSource(recorded),
+		)
+	}
+
+	_, err := runDelegatedSeeded(t, server, newProjectWithGate(t, "core", "//core/..."), seed, &bytes.Buffer{}, &bytes.Buffer{}, "--absolute")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"trunk"}, recorded.asked)
+}

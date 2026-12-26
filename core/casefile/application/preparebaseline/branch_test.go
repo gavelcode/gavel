@@ -89,3 +89,19 @@ func TestExecuteFailsWhenTheServerAnswersABranchThatIsNotOne(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "core")
 }
+
+func TestExecuteAsksOnlyTheBranchWhenTheRunGoesOnWithoutABaseline(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{
+		branches:  map[string]string{"core": "trunk"},
+		baselines: map[string]*preparebaseline.RemoteBaseline{"core": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true}},
+	}
+	handler := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheComparedBranch())
+
+	result, err := handler.Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", result.Baselines[0].Branch)
+	assert.False(t, result.Baselines[0].HasPrevious)
+	assert.False(t, casefiletest.HasBaseline(t, baselines, testTenant, testProjectID, "main"), "no baseline is staged for a run that goes on without one")
+}

@@ -106,8 +106,9 @@ func TestReadReported_AReportBelongsToTheAspectThatReportedItAndNotToEveryAspect
 	writeFile(t, dir, "pkg/pkg.archtest.sarif", `{"go":true}`)
 	reported := []reportedFile{{name: "pkg/pkg.archtest.sarif", path: filepath.Join(dir, "pkg/pkg.archtest.sarif"), aspects: []string{"go_archtest_submission_aspect"}}}
 
-	files := readReported(reported, archtestsOfTwoLanguages())
+	files, err := readReported(reported, archtestsOfTwoLanguages())
 
+	require.NoError(t, err)
 	require.Len(t, files, 1)
 	assert.Equal(t, "go_archtest_submission_aspect", files[0].Tool)
 }

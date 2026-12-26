@@ -110,6 +110,8 @@
   reported the same finding with different severities, the verdict counted the
   worst while the text, JSON, MCP and `gavel report` lists showed the first;
   they now show the worst.
+- **Fixed: `gavel watch` fails a build whose report it cannot open**, like
+  `gavel judge`; before, it skipped the report and showed the target clean.
 - **Fixed: `gavel report` reads the verdict of every project**, also of one
   whose name has a slash; before, a failing one could leave the check green.
 - **Fixed: new code counts before it is committed.** Changed lines are those

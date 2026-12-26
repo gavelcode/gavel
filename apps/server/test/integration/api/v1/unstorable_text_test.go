@@ -238,14 +238,14 @@ type authenticationOverPostgres struct {
 func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	t.Helper()
 	testkit.TestDB(t)
-	db, err := database.Open(context.Background(), testkit.TestDSN(t))
+	store, err := database.Open(context.Background(), testkit.TestDSN(t))
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
 	now := func() time.Time { return time.Now().UTC() }
-	tenants, users := pgorg.NewTenantRepo(db), pgorg.NewUserRepo(db)
-	sessions, tokens, credentials := pgauth.NewSessionRepo(db), pgauth.NewAPITokenRepo(db), pgauth.NewPasswordCredentialRepo(db)
+	tenants, users := pgorg.NewTenantRepo(store), pgorg.NewUserRepo(store)
+	sessions, tokens, credentials := pgauth.NewSessionRepo(store), pgauth.NewAPITokenRepo(store), pgauth.NewPasswordCredentialRepo(store)
 	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
-	members := newMembersFor(db, tenants, users)
+	members := newMembersFor(store, tenants, users)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
 	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -256,13 +256,13 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 		ChangePassword: authchangepw.NewHandler(credentials, sessions, hasher, now),
 		IssueToken:     authissuetoken.NewHandler(members, credentials, tokens, secrets),
 		RevokeToken:    authrevoketoken.NewHandler(tokens),
-		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(db)),
+		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(store)),
 		CreateUser:     authcreateuser.NewHandler(members, credentials, hasher),
 		Cookie:         cookie,
 		DefaultTenant:  bootstrap.DefaultTenantSlug,
 		Now:            now,
 	})}
-	return authenticationOverPostgres{mux: apiv1.NewMux(server, middleware, logger), db: db}
+	return authenticationOverPostgres{mux: apiv1.NewMux(server, middleware, logger), db: store}
 }
 
 func (a authenticationOverPostgres) send(t *testing.T, method, target, body string, cookie *http.Cookie, bearer string) *httptest.ResponseRecorder {

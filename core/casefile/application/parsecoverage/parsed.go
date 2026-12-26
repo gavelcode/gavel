@@ -13,7 +13,7 @@ type File struct {
 	CoveredLines int
 }
 
-func (f File) toDomain(language string) coverage.File {
+func (f File) toDomain(language coverage.Language) coverage.File {
 	if len(f.Lines) > 0 {
 		return coverage.NewFile(f.Path, language, f.Lines)
 	}

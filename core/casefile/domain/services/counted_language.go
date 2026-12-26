@@ -1,13 +1,15 @@
 package services
 
-import "slices"
+import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 
-func languageCounts(language string, measured map[string]bool, declared []string) bool {
-	if language == "" {
+func languageCounts(language coverage.Language, measured, declared []coverage.Language) bool {
+	if language.IsZero() {
 		return false
 	}
-	if measured[language] || slices.Contains(declared, language) {
-		return true
+	for _, known := range append(append([]coverage.Language{}, measured...), declared...) {
+		if known.Covers(language) {
+			return true
+		}
 	}
-	return language == "javascript" && slices.Contains(declared, "typescript")
+	return false
 }

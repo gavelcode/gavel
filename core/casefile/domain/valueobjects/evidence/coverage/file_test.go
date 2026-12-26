@@ -9,7 +9,7 @@ import (
 )
 
 func TestFileWithLinesCountsByHits(t *testing.T) {
-	file := coverage.NewFile("a.go", "go", map[int]int{1: 3, 2: 0, 3: 1})
+	file := coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 3, 2: 0, 3: 1})
 
 	assert.Equal(t, 3, file.TotalLines())
 	assert.Equal(t, 2, file.CoveredLines())
@@ -18,14 +18,14 @@ func TestFileWithLinesCountsByHits(t *testing.T) {
 }
 
 func TestFileWithLinesIgnoresItsSummary(t *testing.T) {
-	file := coverage.NewFile("a.go", "go", map[int]int{1: 0})
+	file := coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 0})
 
 	assert.Equal(t, 1, file.TotalLines())
 	assert.Equal(t, 0, file.CoveredLines())
 }
 
 func TestSummarizedFileCountsByItsTotals(t *testing.T) {
-	file := coverage.NewSummarizedFile("a.go", "go", 10, 4)
+	file := coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 10, 4)
 
 	assert.Equal(t, 10, file.TotalLines())
 	assert.Equal(t, 4, file.CoveredLines())
@@ -34,33 +34,33 @@ func TestSummarizedFileCountsByItsTotals(t *testing.T) {
 }
 
 func TestFileWithoutLinesNorTotalsHasNoLines(t *testing.T) {
-	file := coverage.NewSummarizedFile("a.go", "go", 0, 0)
+	file := coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 0, 0)
 
 	assert.False(t, file.HasLines())
 	assert.False(t, file.NotRunByAnyTest())
 }
 
 func TestFileWithCountableLinesAndNoneCoveredIsNotRunByAnyTest(t *testing.T) {
-	assert.True(t, coverage.NewFile("a.go", "go", map[int]int{1: 0, 2: 0}).NotRunByAnyTest())
-	assert.True(t, coverage.NewSummarizedFile("a.go", "go", 5, 0).NotRunByAnyTest())
-	assert.False(t, coverage.NewSummarizedFile("a.go", "go", 5, 1).NotRunByAnyTest())
+	assert.True(t, coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 0, 2: 0}).NotRunByAnyTest())
+	assert.True(t, coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 5, 0).NotRunByAnyTest())
+	assert.False(t, coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 5, 1).NotRunByAnyTest())
 }
 
 func TestFileWithoutPathIsNeverNotRunByAnyTest(t *testing.T) {
-	assert.False(t, coverage.NewFile("", "", map[int]int{1: 0}).NotRunByAnyTest())
-	assert.False(t, coverage.NewSummarizedFile("", "", 5, 0).NotRunByAnyTest())
+	assert.False(t, coverage.NewFile("", coverage.NewLanguage(""), map[int]int{1: 0}).NotRunByAnyTest())
+	assert.False(t, coverage.NewSummarizedFile("", coverage.NewLanguage(""), 5, 0).NotRunByAnyTest())
 }
 
 func TestFileLanguage(t *testing.T) {
-	assert.Equal(t, "go", coverage.NewFile("a.go", "go", nil).Language())
-	assert.Equal(t, "other", coverage.NewFile("a.xyz", "", nil).Language())
-	assert.Equal(t, "", coverage.NewFile("", "", nil).Language())
-	assert.Equal(t, "", coverage.NewFile("", "go", nil).Language())
+	assert.Equal(t, coverage.NewLanguage("go"), coverage.NewFile("a.go", coverage.NewLanguage("go"), nil).Language())
+	assert.Equal(t, coverage.NewLanguage("other"), coverage.NewFile("a.xyz", coverage.NewLanguage(""), nil).Language())
+	assert.True(t, coverage.NewFile("", coverage.NewLanguage(""), nil).Language().IsZero())
+	assert.True(t, coverage.NewFile("", coverage.NewLanguage("go"), nil).Language().IsZero())
 }
 
 func TestFileCopiesItsLinesInAndOut(t *testing.T) {
 	lines := map[int]int{1: 1}
-	file := coverage.NewFile("a.go", "go", lines)
+	file := coverage.NewFile("a.go", coverage.NewLanguage("go"), lines)
 	lines[2] = 1
 	file.Lines()[3] = 1
 
@@ -68,10 +68,10 @@ func TestFileCopiesItsLinesInAndOut(t *testing.T) {
 }
 
 func TestFileWithoutCoverageHasAllItsExecutableLinesAtZero(t *testing.T) {
-	file := coverage.NewSummarizedFile("a.go", "go", 9, 9).WithoutCoverage([]int{4, 7})
+	file := coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 9, 9).WithoutCoverage([]int{4, 7})
 
 	assert.Equal(t, "a.go", file.Path())
-	assert.Equal(t, "go", file.Language())
+	assert.Equal(t, coverage.NewLanguage("go"), file.Language())
 	assert.Equal(t, map[int]int{4: 0, 7: 0}, file.Lines())
 	assert.Equal(t, 2, file.TotalLines())
 	assert.Equal(t, 0, file.CoveredLines())

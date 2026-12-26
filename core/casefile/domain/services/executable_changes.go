@@ -1,15 +1,17 @@
 package services
 
+import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+
 type ChangedSources interface {
-	LanguageOf(file string) string
+	LanguageOf(file string) coverage.Language
 	ExecutableLines(file string, lines []int) []int
 }
 
-func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []string) map[string][]int {
-	measured := make(map[string]bool)
+func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []coverage.Language) map[string][]int {
+	var measured []coverage.Language
 	for file := range perLine {
-		if language := code.LanguageOf(file); language != "" {
-			measured[language] = true
+		if language := code.LanguageOf(file); !language.IsZero() {
+			measured = append(measured, language)
 		}
 	}
 	result := make(map[string][]int)

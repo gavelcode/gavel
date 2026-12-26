@@ -169,6 +169,16 @@ func adminSession(t *testing.T, serverURL string) *http.Cookie {
 	return login(t, client, serverURL, adminEmail, newPassword)
 }
 
+func settledSession(t *testing.T, serverURL, email, temporary string) *http.Cookie {
+	t.Helper()
+	client := &http.Client{}
+	cookie := login(t, client, serverURL, email, temporary)
+	status, body := sendJSON(t, http.MethodPost, serverURL+"/api/v1/me/password",
+		fmt.Sprintf(`{"current_password":"%s","new_password":"%s"}`, temporary, newPassword), cookie, "")
+	require.Equal(t, 204, status, string(body))
+	return login(t, client, serverURL, email, newPassword)
+}
+
 func createToken(t *testing.T, serverURL string, cookie *http.Cookie, scopes string) string {
 	t.Helper()
 	status, body := sendJSON(t, http.MethodPost, serverURL+"/api/v1/me/tokens",
@@ -557,8 +567,8 @@ func TestServer_ReadOnlyUsersCannotSubmitResults(t *testing.T) {
 		require.Equal(t, 201, status, string(body))
 	}
 
-	viewerCookie := login(t, &http.Client{}, srv.URL, "viewer@example.com", "e2e-user-password-1!")
-	formerCookie := login(t, &http.Client{}, srv.URL, "former@example.com", "e2e-user-password-1!")
+	viewerCookie := settledSession(t, srv.URL, "viewer@example.com", "e2e-user-password-1!")
+	formerCookie := settledSession(t, srv.URL, "former@example.com", "e2e-user-password-1!")
 	formerToken := createToken(t, srv.URL, formerCookie, `["ingest"]`)
 
 	status, body = sendJSON(t, http.MethodPost, api+"/casefiles", openCaseFile, nil, formerToken)

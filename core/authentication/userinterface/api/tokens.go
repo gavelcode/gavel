@@ -8,6 +8,9 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/listtokens"
+	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -104,4 +107,47 @@ func (h *Handler) DeleteMyToken(ctx context.Context, req gen.DeleteMyTokenReques
 		}
 	}
 	return gen.DeleteMyToken204Response{}, nil
+}
+
+func (h *Handler) ListUserTokens(ctx context.Context, req gen.ListUserTokensRequestObject) (gen.ListUserTokensResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.ListUserTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	limit, offset := httpx.PageFromCursor(req.Params.Limit, req.Params.Cursor)
+	query, err := listtokens.NewQuery(principal.TenantID, req.Id.String(), h.deps.Now(), limit, offset)
+	if err != nil {
+		return gen.ListUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	res, err := h.deps.ListUserTokens.Execute(ctx, query)
+	if err != nil {
+		if errors.Is(err, members.ErrMemberNotFound) {
+			return gen.ListUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+		}
+		return nil, fmt.Errorf("list the tokens of a person: %w", err)
+	}
+	items := make([]gen.TokenSummary, 0, len(res.Tokens))
+	for _, t := range res.Tokens {
+		items = append(items, tokenSummaryFromView(t))
+	}
+	return gen.ListUserTokens200JSONResponse{Items: items, NextCursor: httpx.NextCursor(offset+len(items), res.Total)}, nil
+}
+
+func (h *Handler) RevokeUserTokens(ctx context.Context, req gen.RevokeUserTokensRequestObject) (gen.RevokeUserTokensResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.RevokeUserTokens401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	cmd, err := revokealltokens.NewCommand(principal.TenantID, req.Id.String(), h.deps.Now())
+	if err != nil {
+		return gen.RevokeUserTokens400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	res, err := h.deps.RevokeUserTokens.Execute(ctx, cmd)
+	if err != nil {
+		if errors.Is(err, members.ErrMemberNotFound) {
+			return gen.RevokeUserTokens404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+		}
+		return nil, fmt.Errorf("revoke the tokens of a person: %w", err)
+	}
+	return gen.RevokeUserTokens200JSONResponse{Revoked: res.Revoked}, nil
 }

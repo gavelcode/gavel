@@ -211,6 +211,11 @@ var routePermissions = map[string]level{
 	"GET /findings/history":              reader,
 	"GET /search":                        reader,
 	"POST /admin/users":                  administrator,
+	"GET /admin/users":                   administrator,
+	"PATCH /admin/users/{id}":            administrator,
+	"POST /admin/users/{id}/password":    administrator,
+	"GET /admin/users/{id}/tokens":       administrator,
+	"DELETE /admin/users/{id}/tokens":    administrator,
 }
 
 type caller struct {

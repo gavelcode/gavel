@@ -12,6 +12,7 @@ type Result struct {
 	Email              string
 	DisplayName        string
 	Role               string
+	Permissions        []string
 	MustChangePassword bool
 	SessionToken       string
 	SessionExpiresAt   time.Time

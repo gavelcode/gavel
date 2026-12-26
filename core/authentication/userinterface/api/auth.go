@@ -10,8 +10,11 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	"github.com/usegavel/gavel/core/authentication/application/listtokens"
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
+	"github.com/usegavel/gavel/core/authentication/application/resetpassword"
+	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -20,16 +23,19 @@ import (
 )
 
 type Deps struct {
-	Login          *login.Handler
-	Logout         *logout.Handler
-	ChangePassword *changepassword.Handler
-	IssueToken     *issuetoken.Handler
-	RevokeToken    *revoketoken.Handler
-	ListMyTokens   *listmytokens.Handler
-	CreateUser     *createuser.Handler
-	Cookie         auth.SessionCookie
-	DefaultTenant  string
-	Now            func() time.Time
+	Login            *login.Handler
+	Logout           *logout.Handler
+	ChangePassword   *changepassword.Handler
+	IssueToken       *issuetoken.Handler
+	RevokeToken      *revoketoken.Handler
+	ListMyTokens     *listmytokens.Handler
+	CreateUser       *createuser.Handler
+	ResetPassword    *resetpassword.Handler
+	ListUserTokens   *listtokens.Handler
+	RevokeUserTokens *revokealltokens.Handler
+	Cookie           auth.SessionCookie
+	DefaultTenant    string
+	Now              func() time.Time
 }
 
 type Handler struct {

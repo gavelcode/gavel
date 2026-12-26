@@ -111,7 +111,12 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 
 		authed.Group(func(people chi.Router) {
 			people.Use(authMiddleware.Require(user.PermissionManagePeople))
+			people.Get("/admin/users", wrap.ListUsers)
 			people.Post("/admin/users", wrap.CreateUser)
+			people.Patch("/admin/users/{id}", wrap.UpdateUser)
+			people.Post("/admin/users/{id}/password", wrap.SetUserPassword)
+			people.Get("/admin/users/{id}/tokens", wrap.ListUserTokens)
+			people.Delete("/admin/users/{id}/tokens", wrap.RevokeUserTokens)
 		})
 
 		authed.Group(func(admin chi.Router) {

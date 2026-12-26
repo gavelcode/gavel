@@ -109,6 +109,18 @@ func TestExecuteLoginSuccess(t *testing.T) {
 	assert.False(t, result.MustChangePassword)
 }
 
+func TestExecuteSaysWhatTheRoleOfWhoSignedInMayDo(t *testing.T) {
+	setup := newSetup(t)
+	cmd, err := login.NewCommand("acme", "alice@example.com", "hunter22", testTime, 24*time.Hour)
+	require.NoError(t, err)
+
+	result, err := setup.handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, uservo.RoleAdmin.Permissions().Strings(), result.Permissions)
+	assert.Contains(t, result.Permissions, "manage_people")
+}
+
 func TestExecuteReportsThatThePasswordMustBeChanged(t *testing.T) {
 	setup := newSetup(t)
 	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())

@@ -143,6 +143,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Email:              member.Email.String(),
 		DisplayName:        member.DisplayName,
 		Role:               member.Role.String(),
+		Permissions:        member.Role.Permissions().Strings(),
 		MustChangePassword: verdict == services.ChangePasswordOnly,
 		SessionToken:       sessionToken.Reveal(),
 		SessionExpiresAt:   expiresAt,

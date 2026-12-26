@@ -1,5 +1,33 @@
 paths:
   /admin/users:
+    get:
+      summary: List the people of the organization
+      description: |
+        Needs the permission to manage people. `q` keeps who has it in the
+        email or the name, without telling upper from lower case.
+      operationId: listUsers
+      tags: [users]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '../shared/common.yaml#/components/parameters/Limit'
+        - $ref: '../shared/common.yaml#/components/parameters/Cursor'
+      responses:
+        "200":
+          description: People sorted by email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
     post:
       summary: Create a user (admin only)
       operationId: createUser
@@ -30,8 +58,103 @@ paths:
               schema:
                 $ref: '../shared/common.yaml#/components/schemas/Problem'
 
+  /admin/users/{id}:
+    patch:
+      summary: Change the role of a person, or deactivate or activate them
+      description: |
+        Needs the permission to manage people. Send `role`, `is_active` or
+        both; with both, the role changes first and a refusal of the second
+        leaves the first done. Deactivating ends
+        their sessions and tokens at once; activating gives their tokens
+        back but not the sessions they had. The last administrator of the
+        organization can be neither demoted nor deactivated.
+      operationId: updateUser
+      tags: [users]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        "200":
+          description: The person as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The change would leave the organization without an administrator, or somebody else changed the person at the same time.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
+
 components:
   schemas:
+    UserSummary:
+      type: object
+      required: [id, email, display_name, role, is_active, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [admin, maintainer, viewer]
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    UserList:
+      type: object
+      required: [items, next_cursor, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+        next_cursor:
+          type: string
+          nullable: true
+          description: |
+            Opaque cursor for the next page, or `null` when there is none.
+        total:
+          type: integer
+          description: People that match, whatever the page.
+
+    UpdateUserRequest:
+      type: object
+      minProperties: 1
+      properties:
+        role:
+          type: string
+          enum: [admin, maintainer, viewer]
+        is_active:
+          type: boolean
+
     CreateUserRequest:
       type: object
       required: [email, display_name, password]

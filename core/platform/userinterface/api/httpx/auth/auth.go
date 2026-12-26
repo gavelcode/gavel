@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
 
@@ -21,7 +19,7 @@ type PrincipalResolver interface {
 var ErrUnauthenticated = errors.New("unauthenticated")
 
 type PasswordChangeGate interface {
-	Permits(method, routePattern string) bool
+	Permits(operation string) bool
 }
 
 type Middleware struct {
@@ -49,6 +47,17 @@ func NewMiddleware(resolve PrincipalResolver, cookie SessionCookie, now Clock, l
 }
 
 func (m *Middleware) Authenticate(next http.Handler) http.Handler {
+	return m.authenticate("", next)
+}
+
+func (m *Middleware) AuthenticateFor(operation string) func(http.Handler) http.Handler {
+	if operation == "" {
+		panic("middleware/auth: an operation must be named")
+	}
+	return func(next http.Handler) http.Handler { return m.authenticate(operation, next) }
+}
+
+func (m *Middleware) authenticate(operation string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		principal, err := m.resolve(request)
 		if errors.Is(err, ErrUnauthenticated) {
@@ -59,7 +68,7 @@ func (m *Middleware) Authenticate(next http.Handler) http.Handler {
 			httpx.WriteInternal(m.Logger, writer, request, err)
 			return
 		}
-		if principal.MustChangePassword && !m.Gate.Permits(request.Method, routePattern(request)) {
+		if principal.MustChangePassword && (operation == "" || !m.Gate.Permits(operation)) {
 			httpx.WriteProblem(writer, http.StatusForbidden, passwordMustChangeDetail)
 			return
 		}
@@ -69,14 +78,6 @@ func (m *Middleware) Authenticate(next http.Handler) http.Handler {
 }
 
 const passwordMustChangeDetail = "the password must be changed before anything else"
-
-func routePattern(request *http.Request) string {
-	routes := chi.RouteContext(request.Context())
-	if routes == nil {
-		return ""
-	}
-	return routes.RoutePattern()
-}
 
 func (m *Middleware) RequireRole(roles ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
@@ -85,10 +86,21 @@ func serverOverPostgres(t *testing.T) storedServer {
 	now := func() time.Time { return time.Now().UTC() }
 
 	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
-	login, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, now(), time.Hour)
+	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
+	credentials := pgauth.NewPasswordCredentialRepo(dbConn)
+	signIn := func(plain string) authlogin.Result {
+		command, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, plain, now(), time.Hour)
+		require.NoError(t, err)
+		opened, err := authlogin.NewHandler(newMembersFor(dbConn, tenants, users), credentials, sessions, hasher, secrets).Execute(ctx, command)
+		require.NoError(t, err)
+		return opened
+	}
+	first := signIn(testkit.SeedAdminPassword)
+	change, err := authchangepw.NewCommand(first.UserID, testkit.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	_, err = authchangepw.NewHandler(credentials, sessions, hasher).Execute(ctx, change)
 	require.NoError(t, err)
+	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
 	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 

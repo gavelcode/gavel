@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/spf13/cobra"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
@@ -73,7 +72,6 @@ import (
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/sourceblob"
-	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -166,7 +164,7 @@ func serveCmd() *cobra.Command {
 			}
 
 			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
-			router := mountRootRouter(apiv1.NewMux(server, authMw, logger), logger)
+			router := apiv1.NewRouter(server, authMw, logger, frontendHandler(logger))
 			return serveHTTP(cmd.Context(), cfg, router, sessions, logger)
 		},
 	}
@@ -441,23 +439,13 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	return server, authMw, sessionRepo
 }
 
-func mountRootRouter(v1Mux http.Handler, logger *slog.Logger) http.Handler {
-	router := chi.NewRouter()
-	router.HandleFunc("/healthz", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte("ok"))
-	})
-	router.Mount("/api/v1", v1Mux)
-	router.HandleFunc("/api/*", func(writer http.ResponseWriter, _ *http.Request) {
-		http.Error(writer, "not found", http.StatusNotFound)
-	})
+func frontendHandler(logger *slog.Logger) http.Handler {
 	frontendFS, err := frontend.Load()
 	if err != nil {
 		logger.Warn("frontend assets not found, serving API only", "err", err)
-		return httpx.NoSniff(router)
+		return nil
 	}
-	router.Mount("/", spa.Handler(frontendFS))
-	return httpx.NoSniff(router)
+	return spa.Handler(frontendFS)
 }
 
 func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgauth.SessionRepo, logger *slog.Logger) error {

@@ -91,6 +91,7 @@ var testNow = time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC)
 
 type testFixture struct {
 	mux         http.Handler
+	router      http.Handler
 	tenants     *memorg.TenantRepository
 	users       *memorg.UserRepository
 	sessions    *memauth.SessionRepository
@@ -251,10 +252,13 @@ func newTestFixture(t *testing.T) *testFixture {
 			SaveSource: savesource.NewHandler(supportingprojectids.New(projIDH), blobs),
 		}),
 	}
-	mux := apiv1.NewMux(server, authMw, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	mux := apiv1.NewMux(server, authMw, quiet)
+	router := apiv1.NewRouter(server, authMw, quiet, nil)
 
 	return &testFixture{
 		mux:         mux,
+		router:      router,
 		tenants:     tenants,
 		users:       users,
 		sessions:    sessions,

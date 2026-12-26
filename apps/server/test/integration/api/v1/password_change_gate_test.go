@@ -1,8 +1,11 @@
 package v1integration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -18,10 +21,40 @@ import (
 
 const mustChangeTitle = "the password must be changed before anything else"
 
+const mountedAt = "/api/v1"
+
 var routesOpenToWhoMustChangeThePassword = map[string]bool{
 	"GET /me":                  true,
 	"POST /me/password":        true,
 	"DELETE /sessions/current": true,
+}
+
+func callMounted(router http.Handler, method, path string, body any, apply credential) *httptest.ResponseRecorder {
+	payload := []byte("{}")
+	if body != nil {
+		payload, _ = json.Marshal(body)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), method, mountedAt+path, bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	apply(req)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func mountedRouteKeys(t *testing.T, router http.Handler) []string {
+	t.Helper()
+	routes, ok := router.(chi.Routes)
+	require.True(t, ok, "the router must be a chi router")
+	var keys []string
+	require.NoError(t, chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if strings.HasPrefix(route, mountedAt+"/") {
+			keys = append(keys, method+" "+strings.TrimPrefix(route, mountedAt))
+		}
+		return nil
+	}))
+	sort.Strings(keys)
+	return keys
 }
 
 func TestWhoMustChangeThePasswordIsRefusedOnEveryRouteButThreeWithASessionAndWithAToken(t *testing.T) {
@@ -43,14 +76,7 @@ func TestWhoMustChangeThePasswordIsRefusedOnEveryRouteButThreeWithASessionAndWit
 	stored.ClearEvents()
 	require.NoError(t, fixture.credentials.Save(ctx, stored))
 
-	routes, ok := fixture.mux.(chi.Routes)
-	require.True(t, ok, "the mux must be a chi router")
-	var keys []string
-	require.NoError(t, chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		keys = append(keys, method+" "+route)
-		return nil
-	}))
-	sort.Strings(keys)
+	keys := mountedRouteKeys(t, fixture.router)
 
 	callers := map[string]credential{
 		"session": func(req *http.Request) { req.AddCookie(fixture.loginCookie(t, "temporary@example.com", "replacedpw!")) },
@@ -62,9 +88,12 @@ func TestWhoMustChangeThePasswordIsRefusedOnEveryRouteButThreeWithASessionAndWit
 		method, pattern, _ := strings.Cut(key, " ")
 		for name, apply := range callers {
 			t.Run(key+" "+name, func(t *testing.T) {
-				res := fixture.call(method, concretePath(pattern), apply)
+				res := callMounted(fixture.router, method, concretePath(pattern), nil, apply)
 				if want == open || routesOpenToWhoMustChangeThePassword[key] {
 					assert.NotContains(t, res.Body.String(), mustChangeTitle, key)
+					if routesOpenToWhoMustChangeThePassword[key] {
+						assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, res.Code, "%s: %s", key, res.Body.String())
+					}
 					return
 				}
 				assert.Equal(t, http.StatusForbidden, res.Code, "%s: %s", key, res.Body.String())
@@ -104,4 +133,48 @@ func mustEmail(t *testing.T, text string) uservo.Email {
 	email, err := uservo.NewEmail(text)
 	require.NoError(t, err)
 	return email
+}
+
+func TestWhoMustChangeThePasswordCanDoItAndThenWorkNormallyThroughTheMountedServer(t *testing.T) {
+	fixture := newTestFixture(t)
+	ctx := context.Background()
+	slug, err := tenantvo.NewSlug(defaultTenantSlug)
+	require.NoError(t, err)
+	home, err := fixture.tenants.BySlug(ctx, slug)
+	require.NoError(t, err)
+	member := seedUser(t, ctx, fixture.users, fixture.credentials, fixture.hasher, home, "flow@example.com", "Flow", uservo.RoleAdmin, "temporarypw!")
+	stored, err := fixture.credentials.ByUserID(ctx, member.ID())
+	require.NoError(t, err)
+	hash, err := fixture.hasher.Hash(authenticationtest.Password(t, "replacedpw!"))
+	require.NoError(t, err)
+	require.NoError(t, stored.ReplaceWithTemporary(hash, testNow))
+	stored.ClearEvents()
+	require.NoError(t, fixture.credentials.Save(ctx, stored))
+
+	login := func(pw string) (*http.Cookie, *httptest.ResponseRecorder) {
+		res := callMounted(fixture.router, http.MethodPost, "/sessions", map[string]string{"email": "flow@example.com", "password": pw}, func(*http.Request) {})
+		for _, c := range res.Result().Cookies() {
+			if c.Name == sessionCookieName {
+				return c, res
+			}
+		}
+		return nil, res
+	}
+	as := func(cookie *http.Cookie) credential { return func(req *http.Request) { req.AddCookie(cookie) } }
+
+	cookie, res := login("replacedpw!")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Equal(t, http.StatusOK, callMounted(fixture.router, http.MethodGet, "/me", nil, as(cookie)).Code)
+	refused := callMounted(fixture.router, http.MethodGet, "/projects", nil, as(cookie))
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.Contains(t, refused.Body.String(), mustChangeTitle)
+
+	changed := callMounted(fixture.router, http.MethodPost, "/me/password", map[string]string{"current_password": "replacedpw!", "new_password": "brandnewpw1!"}, as(cookie))
+	require.Less(t, changed.Code, 300, changed.Body.String())
+	assert.Equal(t, http.StatusUnauthorized, callMounted(fixture.router, http.MethodGet, "/me", nil, as(cookie)).Code, "the old session is refused")
+
+	fresh, res := login("brandnewpw1!")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	assert.Equal(t, http.StatusOK, callMounted(fixture.router, http.MethodGet, "/projects", nil, as(fresh)).Code)
+	assert.Equal(t, http.StatusNoContent, callMounted(fixture.router, http.MethodDelete, "/sessions/current", nil, as(fresh)).Code)
 }

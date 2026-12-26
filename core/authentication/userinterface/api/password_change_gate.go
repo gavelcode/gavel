@@ -2,14 +2,14 @@ package api
 
 import "github.com/usegavel/gavel/core/authentication/domain/services"
 
+const (
+	ReadOwnProfile    = string(services.ReadOwnProfile)
+	ChangeOwnPassword = string(services.ChangeOwnPassword)
+	EndOwnSession     = string(services.EndOwnSession)
+)
+
 type PasswordChangeGate struct{}
 
-var ownOperations = map[string]services.Operation{
-	"GET /me":                  services.ReadOwnProfile,
-	"POST /me/password":        services.ChangeOwnPassword,
-	"DELETE /sessions/current": services.EndOwnSession,
-}
-
-func (PasswordChangeGate) Permits(method, routePattern string) bool {
-	return services.PermittedWhileChangingPassword(ownOperations[method+" "+routePattern])
+func (PasswordChangeGate) Permits(operation string) bool {
+	return services.PermittedWhileChangingPassword(services.Operation(operation))
 }

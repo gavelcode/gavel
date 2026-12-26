@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -437,13 +436,11 @@ func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Disca
 
 type permitNothing struct{}
 
-func (permitNothing) Permits(string, string) bool { return false }
+func (permitNothing) Permits(string) bool { return false }
 
-type permitRoute struct{ method, pattern string }
+type permitOperation string
 
-func (p permitRoute) Permits(method, pattern string) bool {
-	return method == p.method && pattern == p.pattern
-}
+func (p permitOperation) Permits(operation string) bool { return operation == string(p) }
 
 func TestNewMiddlewarePanicsOnNilLoggerOrGate(t *testing.T) {
 	assert.Panics(t, func() { auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{}, nil, nil, permitNothing{}) })
@@ -507,36 +504,37 @@ func (f fixedResolver) Resolve(context.Context, string, string, time.Time) (auth
 	return f.principal, nil
 }
 
-func TestAuthenticateRefusesByDefaultWhoMustChangeThePassword(t *testing.T) {
-	allowed := permitRoute{method: "GET", pattern: "/me"}
+func TestAuthenticateRefusesWhoMustChangeThePasswordUnlessTheOperationIsNamedAndPermitted(t *testing.T) {
+	gate := permitOperation("read-profile")
+	mustChange := auth.Principal{Role: "admin", MustChangePassword: true}
+	viaToken := auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}
 	tests := []struct {
-		name        string
-		principal   auth.Principal
-		method, uri string
-		want        int
+		name      string
+		principal auth.Principal
+		operation string
+		want      int
 	}{
-		{"settled session anywhere", auth.Principal{Role: "admin"}, "GET", "/anything", http.StatusOK},
-		{"must change, listed route", auth.Principal{Role: "admin", MustChangePassword: true}, "GET", "/me", http.StatusOK},
-		{"must change, another route", auth.Principal{Role: "admin", MustChangePassword: true}, "GET", "/projects", http.StatusForbidden},
-		{"must change, listed path other method", auth.Principal{Role: "admin", MustChangePassword: true}, "DELETE", "/me", http.StatusForbidden},
-		{"must change through a token, another route", auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}, "GET", "/projects", http.StatusForbidden},
-		{"must change through a token, listed route", auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}, "GET", "/me", http.StatusOK},
+		{"settled, plain", auth.Principal{Role: "admin"}, "", http.StatusOK},
+		{"settled, any operation", auth.Principal{Role: "admin"}, "other", http.StatusOK},
+		{"must change, plain", mustChange, "", http.StatusForbidden},
+		{"must change, permitted operation", mustChange, "read-profile", http.StatusOK},
+		{"must change, operation not permitted", mustChange, "create-token", http.StatusForbidden},
+		{"token must change, plain", viaToken, "", http.StatusForbidden},
+		{"token must change, permitted operation", viaToken, "read-profile", http.StatusOK},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mw := auth.NewMiddleware(fixedResolver{principal: tc.principal}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), allowed)
-			router := chi.NewRouter()
-			router.Group(func(authed chi.Router) {
-				authed.Use(mw.Authenticate)
-				authed.HandleFunc("/*", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-				authed.Get("/me", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-				authed.Delete("/me", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-			})
-			req := httptest.NewRequestWithContext(context.Background(), tc.method, tc.uri, nil)
+			mw := auth.NewMiddleware(fixedResolver{principal: tc.principal}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), gate)
+			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+			handler := mw.Authenticate(next)
+			if tc.operation != "" {
+				handler = mw.AuthenticateFor(tc.operation)(next)
+			}
+			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 			req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
 			rec := httptest.NewRecorder()
 
-			router.ServeHTTP(rec, req)
+			handler.ServeHTTP(rec, req)
 
 			assert.Equal(t, tc.want, rec.Code)
 			if tc.want == http.StatusForbidden {

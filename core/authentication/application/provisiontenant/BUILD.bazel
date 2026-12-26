@@ -35,6 +35,7 @@ go_test(
         "//core/authentication/infrastructure/organizationmembers",
         "//core/organization/application/adduser",
         "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
         "//core/organization/application/tenant/provision",
         "//core/organization/domain/valueobjects/tenant",

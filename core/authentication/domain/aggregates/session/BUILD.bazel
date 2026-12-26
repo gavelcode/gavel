@@ -21,6 +21,7 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
+        "session_empty_vo_test.go",
         "session_helpers_test.go",
         "session_test.go",
     ],

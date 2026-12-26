@@ -88,6 +88,7 @@ go_test(
     ],
     deps = [
         ":database",
+        "//core/authentication/application/revoketoken",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",

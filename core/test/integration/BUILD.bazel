@@ -19,6 +19,7 @@ go_test(
         "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revoketoken",
         "//core/authentication/authenticationtest",
+        "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/infrastructure/memory",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/evidencedto",

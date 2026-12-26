@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "auth.go",
         "mappers.go",
+        "password_change_gate.go",
         "principals.go",
         "sessions.go",
         "tokens.go",
@@ -21,6 +22,10 @@ go_library(
         "//core/authentication/application/logout",
         "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revoketoken",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/services",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/session",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -33,6 +38,7 @@ go_test(
     name = "api_test",
     srcs = [
         "handler_test.go",
+        "password_change_gate_test.go",
         "principals_test.go",
     ],
     deps = [
@@ -49,6 +55,7 @@ go_test(
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
@@ -56,6 +63,7 @@ go_test(
         "//core/authentication/infrastructure/organizationmembers",
         "//core/organization/application/adduser",
         "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
         "//core/organization/application/tenant/provision",
         "//core/organization/domain/aggregates/tenant",

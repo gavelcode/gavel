@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
     name = "authenticationtest",
-    srcs = ["authenticationtest.go"],
+    srcs = [
+        "authenticationtest.go",
+        "world.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/authentication/authenticationtest",
     visibility = ["//visibility:public"],
     deps = [
@@ -12,13 +15,19 @@ go_library(
         "//core/authentication/domain/services",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
+        "//core/authentication/infrastructure/memory",
         "//core/authentication/infrastructure/organizationmembers",
         "//core/organization/application/adduser",
         "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
         "//core/organization/application/tenant/provision",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/memory",
+        "//core/organization/organizationtest",
         "@com_github_stretchr_testify//require",
     ],
 )

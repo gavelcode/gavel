@@ -3,25 +3,47 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "services",
     srcs = [
+        "admittance.go",
         "hasher.go",
+        "passwordchecker.go",
         "secret_generator.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/services",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
+        "//core/organization/domain/valueobjects/user",
     ],
 )
 
 go_test(
     name = "services_test",
-    srcs = ["ports_test.go"],
+    srcs = [
+        "admittance_test.go",
+        "passwordchecker_test.go",
+        "ports_test.go",
+    ],
     deps = [
         ":services",
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/aggregates/session",
+        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
+        "//core/authentication/infrastructure/memory",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
     ],
 )

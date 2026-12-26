@@ -4,6 +4,7 @@ go_library(
     name = "v1",
     srcs = [
         "mux.go",
+        "router.go",
         "server.go",
     ],
     importpath = "github.com/usegavel/gavel/apps/server/internal/api/v1",

@@ -9,6 +9,7 @@ go_library(
         "//core/authentication/application/members",
         "//core/organization/application/adduser",
         "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
         "//core/organization/application/tenant/provision",
         "//core/organization/domain/aggregates/tenant",

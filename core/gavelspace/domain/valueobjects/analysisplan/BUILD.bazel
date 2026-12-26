@@ -7,7 +7,6 @@ go_library(
         "coverage_options.go",
         "errors.go",
         "plan.go",
-        "scope.go",
     ],
     importpath = "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan",
     visibility = ["//visibility:public"],
@@ -23,7 +22,6 @@ go_test(
         "bridge_test.go",
         "coverage_options_test.go",
         "plan_test.go",
-        "scope_test.go",
     ],
     deps = [
         ":analysisplan",

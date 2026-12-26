@@ -25,6 +25,7 @@ go_test(
     srcs = ["translator_test.go"],
     deps = [
         ":projectpolicy",
+        "//core/casefile/domain/valueobjects",
         "//core/casefile/domain/valueobjects/evidence",
         "//core/casefile/domain/valueobjects/judgingpolicy",
         "//core/casefile/domain/valueobjects/qualitygate",

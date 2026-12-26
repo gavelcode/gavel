@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -147,7 +148,7 @@ func TestParseShouldRejectExcludeOutsideProjectScope(t *testing.T) {
 
 	_, err := gavelconfig.Parse(data)
 
-	require.ErrorIs(t, err, analysisplan.ErrInvalidPlan)
+	require.ErrorIs(t, err, projectvo.ErrInvalidProject)
 	assert.Contains(t, err.Error(), `projects[0] "backend": exclude: `)
 }
 
@@ -481,5 +482,37 @@ func TestParseShouldKeepABlankDefaultBranchAsDeclared(t *testing.T) {
 		require.NoError(t, err, value)
 		_, declared := only(t, config).DefaultBranch()
 		assert.True(t, declared, value)
+	}
+}
+
+func TestParseDecidesWhichExcludesBelongToThePattern(t *testing.T) {
+	tests := []struct {
+		pattern string
+		exclude string
+		valid   bool
+	}{
+		{"//app/...", "//app:legacy", true},
+		{"//app/...", "//app/gen:all", true},
+		{"//app/...", "//app/gen", true},
+		{"//app", "//app-other/...", false},
+		{"//app:lib", "//app:library", false},
+		{"//app", "//app/...", false},
+		{"//app", "//app:app", true},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.pattern+" minus "+tcase.exclude, func(t *testing.T) {
+			data := []byte("name: my-monorepo\nprojects:\n  - name: backend\n    pattern: " + tcase.pattern + "\n    exclude:\n      - " + tcase.exclude + "\n")
+
+			config, err := gavelconfig.Parse(data)
+
+			if tcase.valid {
+				require.NoError(t, err)
+				assert.Equal(t, []string{tcase.exclude}, excludesOf(only(t, config).Plan()))
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `projects[0] "backend": exclude: `)
+			assert.Contains(t, err.Error(), tcase.exclude)
+		})
 	}
 }

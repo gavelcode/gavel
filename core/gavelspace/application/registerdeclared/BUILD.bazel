@@ -28,6 +28,7 @@ go_test(
         "//core/gavelspace/domain/valueobjects/analysisplan",
         "//core/gavelspace/domain/valueobjects/declaredproject",
         "//core/iam/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
         "//core/project/projecttest",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",

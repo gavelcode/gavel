@@ -29,6 +29,8 @@ go_test(
     embed = [":measurenewcode"],
     deps = [
         "//core/casefile/application/targetscope",
+        "//core/project/domain/valueobjects",
+        "//core/project/projecttest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

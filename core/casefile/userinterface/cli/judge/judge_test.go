@@ -311,7 +311,7 @@ func (f fakeFinder) LoadFromConfig(_ string) (loadgavelspace.Declaration, error)
 	for _, fixture := range f.projects {
 		plan, planned := f.plans[fixture.ID()]
 		if !planned {
-			scope, err := analysisplan.NewScope(fixture.Pattern(), nil)
+			scope, err := projectvo.NewScope(fixture.Pattern(), nil)
 			if err != nil {
 				return loadgavelspace.Declaration{}, fmt.Errorf("fake scope: %w", err)
 			}
@@ -799,6 +799,18 @@ func TestRun_TargetFileInTheRootPackageOfTheProjectIsAnalysed(t *testing.T) {
 	assert.Len(t, got["projects"].([]any), 1)
 }
 
+func TestRun_TargetFileOfAPackageNamedAsAnNpmScopeIsAnalysed(t *testing.T) {
+	ui := newProject(t, "ui", "//packages/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{ui}}
+
+	buf, err := newTargetFileRun(t, "//packages/@acme/ui:all", finder, "--target-file=packages/@acme/ui/button.tsx", "--json")
+
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Len(t, got["projects"].([]any), 1)
+}
+
 func TestRun_TargetFileNoProjectCoversIsAnError(t *testing.T) {
 	core := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{core}}
@@ -814,7 +826,7 @@ func TestRun_TargetFileExcludedByTheProjectIsAnError(t *testing.T) {
 	core := newProject(t, "core", "//core/...")
 	exclude, err := projectvo.NewTargetPattern("//core/gen/...")
 	require.NoError(t, err)
-	scope, err := analysisplan.NewScope(core.Pattern(), []projectvo.TargetPattern{exclude})
+	scope, err := projectvo.NewScope(core.Pattern(), []projectvo.TargetPattern{exclude})
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
@@ -2136,7 +2148,7 @@ func (c *capturingCoverage) CollectCoverage(_ context.Context, _ string, _ []str
 
 func TestRun_HandsTheCoverageOptionsOfTheProjectToTheCoverageCollector(t *testing.T) {
 	proj := newProject(t, "web", "//apps/web/...")
-	scope, err := analysisplan.NewScope(proj.Pattern(), nil)
+	scope, err := projectvo.NewScope(proj.Pattern(), nil)
 	require.NoError(t, err)
 	options, err := analysisplan.NewCoverageOptions("small,medium,large", "-slow", "//apps/web/...")
 	require.NoError(t, err)

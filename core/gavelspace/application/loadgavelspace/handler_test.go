@@ -84,7 +84,7 @@ func declared(t *testing.T, name, pattern string, opts ...declaredOption) declar
 	for _, exclude := range spec.excludes {
 		parsed = append(parsed, projecttest.TargetPattern(t, exclude))
 	}
-	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), parsed)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), parsed)
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, spec.selection, spec.bridges, spec.coverage)
 	require.NoError(t, err)

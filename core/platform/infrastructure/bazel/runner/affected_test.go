@@ -12,15 +12,45 @@ import (
 )
 
 func TestBuildRdepsQuery_DefaultScope(t *testing.T) {
-	got := buildRdepsQuery("file1.go file2.go", "")
+	got, err := buildRdepsQuery("file1.go file2.go", "")
 
+	require.NoError(t, err)
 	assert.Equal(t, `rdeps(//..., set(file1.go file2.go))`, got)
 }
 
 func TestBuildRdepsQuery_WithProjectScope(t *testing.T) {
-	got := buildRdepsQuery("file1.go", "//core/...")
+	got, err := buildRdepsQuery("file1.go", "//core/...")
 
-	assert.Equal(t, `rdeps(//core/..., set(file1.go))`, got)
+	require.NoError(t, err)
+	assert.Equal(t, `rdeps("//core/...", set(file1.go))`, got)
+}
+
+func TestBuildRdepsQuery_QuotesAScopeWhoseNamesMeanSomethingInTheQueryLanguage(t *testing.T) {
+	for _, scope := range []string{"//libs/(group)/...", "//packages/@acme/ui:all", "//a+b=c/..."} {
+		t.Run(scope, func(t *testing.T) {
+			got, err := buildRdepsQuery("f.go", scope)
+
+			require.NoError(t, err)
+			assert.Equal(t, `rdeps("`+scope+`", set(f.go))`, got)
+		})
+	}
+}
+
+func TestBuildRdepsQuery_ASuppliedScopeThatCannotBeQuotedIsAnError(t *testing.T) {
+	_, err := buildRdepsQuery("f.go", `//a"b'c`)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot be written in a Bazel query")
+}
+
+func TestFindAffectedTargets_AScopeThatCannotBeQuotedRunsNothing(t *testing.T) {
+	fake := &fakeRunner{}
+	resolver := NewBazelTargetResolver(fake)
+
+	_, err := resolver.FindAffectedTargets(t.Context(), "/ws", []string{"/ws/a.go"}, `//a"b'c`)
+
+	require.Error(t, err)
+	assert.Empty(t, fake.calls)
 }
 
 func TestBuildAffectedFileSet_StripsWorkspacePrefix(t *testing.T) {

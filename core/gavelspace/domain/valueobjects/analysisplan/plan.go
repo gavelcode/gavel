@@ -3,16 +3,18 @@ package analysisplan
 import (
 	"fmt"
 	"slices"
+
+	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Plan struct {
-	scope     Scope
+	scope     valueobjects.Scope
 	selection map[string][]string
 	bridges   []Bridge
 	coverage  CoverageOptions
 }
 
-func NewPlan(scope Scope, selection map[string][]string, bridges []Bridge, coverage CoverageOptions) (Plan, error) {
+func NewPlan(scope valueobjects.Scope, selection map[string][]string, bridges []Bridge, coverage CoverageOptions) (Plan, error) {
 	selectedTools := make(map[string]bool)
 	for _, tools := range selection {
 		for _, tool := range tools {
@@ -37,7 +39,7 @@ func NewPlan(scope Scope, selection map[string][]string, bridges []Bridge, cover
 	}, nil
 }
 
-func (plan Plan) Scope() Scope { return plan.scope }
+func (plan Plan) Scope() valueobjects.Scope { return plan.scope }
 
 func (plan Plan) Selection() map[string][]string { return copySelection(plan.selection) }
 

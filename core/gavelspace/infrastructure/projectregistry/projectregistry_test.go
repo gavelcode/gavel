@@ -31,7 +31,7 @@ func intp(value int) *int { return &value }
 
 func declare(t *testing.T, name, pattern, branch string, languages []string, gate ...declaredproject.GateRule) declaredproject.Project {
 	t.Helper()
-	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	scope, err := valueobjects.NewScope(projecttest.TargetPattern(t, pattern), nil)
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestRegisterWithoutDefaultBranchKeepsWhatTheProjectContextDecides(t *testin
 
 func TestRegisterAndPreviewRefuseABlankDeclaredBranch(t *testing.T) {
 	registry, _ := newRegistry()
-	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, "//core/..."), nil)
+	scope, err := valueobjects.NewScope(projecttest.TargetPattern(t, "//core/..."), nil)
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)

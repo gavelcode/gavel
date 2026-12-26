@@ -17,9 +17,16 @@ func planBridge(t *testing.T, name string) analysisplan.Bridge {
 	return bridge
 }
 
-func coreScope(t *testing.T) analysisplan.Scope {
+func pattern(t *testing.T, value string) valueobjects.TargetPattern {
 	t.Helper()
-	scope, err := analysisplan.NewScope(pattern(t, "//core/..."), []valueobjects.TargetPattern{pattern(t, "//core/gen/...")})
+	parsed, err := valueobjects.NewTargetPattern(value)
+	require.NoError(t, err)
+	return parsed
+}
+
+func coreScope(t *testing.T) valueobjects.Scope {
+	t.Helper()
+	scope, err := valueobjects.NewScope(pattern(t, "//core/..."), []valueobjects.TargetPattern{pattern(t, "//core/gen/...")})
 	require.NoError(t, err)
 	return scope
 }

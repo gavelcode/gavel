@@ -21,6 +21,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
@@ -53,7 +54,7 @@ func (f fakeRules) Preview(_ tenant.TenantID, declared declaredproject.Project) 
 
 func newProject(t *testing.T, name, pattern string) declaredproject.Project {
 	t.Helper()
-	scope, err := analysisplan.NewScope(projecttest.TargetPattern(t, pattern), nil)
+	scope, err := projectvo.NewScope(projecttest.TargetPattern(t, pattern), nil)
 	require.NoError(t, err)
 	plan, err := analysisplan.NewPlan(scope, nil, nil, analysisplan.CoverageOptions{})
 	require.NoError(t, err)

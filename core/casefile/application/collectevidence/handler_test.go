@@ -972,6 +972,48 @@ func TestExecute_FilesOutsideTheProjectDoNotCountAsUnmeasured(t *testing.T) {
 	assert.Empty(t, measured.UnmeasuredFiles)
 }
 
+func TestExecute_FilesOfAnExcludedPackageDoNotCountAsUnmeasured(t *testing.T) {
+	measured := executeWithPattern(t, "//core/...", []string{"//core/gen:all"}, "", map[string][]int{
+		"core/gen/api.go": {1},
+		"core/app/a.go":   {1},
+	})
+
+	assert.Equal(t, []string{"core/app/a.go"}, measured.UnmeasuredFiles)
+}
+
+func TestExecute_FilesOfAPackageWhoseOneTargetIsExcludedStillCount(t *testing.T) {
+	measured := executeWithPattern(t, "//core/...", []string{"//core/gen"}, "", map[string][]int{
+		"core/gen/api.go": {1},
+	})
+
+	assert.Equal(t, []string{"core/gen/api.go"}, measured.UnmeasuredFiles)
+}
+
+func TestExecute_AnExcludeThatIsNotAPatternIsAnErrorBeforeAnythingRuns(t *testing.T) {
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, false,
+		collectevidence.WithExcludePatterns([]string{"nope"}))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"nope"`)
+}
+
+func TestExecute_AScopedRunOfAPackageNamedAsAnNpmScopeIsAnalysed(t *testing.T) {
+	coverage := &fakeCoverageCollector{}
+	handler := newHandler(&fakeFindingsCollector{}, coverage, &fakeArchCollector{})
+	cmd, err := collectevidence.NewCommand("/ws", "//packages/...", "ui", "main", []string{"typescript"}, false,
+		collectevidence.WithScopedTargets([]string{"//packages/@acme/ui:all"}))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, `^//packages/@acme/ui:`, coverage.options.InstrumentationFilter)
+}
+
 func TestExecute_FilesTheInstrumentationFilterLeavesOutDoNotCount(t *testing.T) {
 	measured := executeWithPattern(t, "//core/...", nil, "^//core/domain", map[string][]int{
 		"core/domain/a.go": {1},

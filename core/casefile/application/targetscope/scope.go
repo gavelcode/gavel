@@ -1,15 +1,32 @@
 package targetscope
 
 import (
+	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Scope struct {
-	patterns              []string
-	excludes              []string
+	patterns              []projectvo.TargetPattern
+	scopes                []projectvo.Scope
+	excludes              []projectvo.TargetPattern
 	instrumentationFilter string
+}
+
+func ParsePatterns(values []string) ([]projectvo.TargetPattern, error) {
+	parsed := make([]projectvo.TargetPattern, 0, len(values))
+	for _, value := range values {
+		pattern, err := projectvo.NewTargetPattern(value)
+		if err != nil {
+			return nil, fmt.Errorf("pattern %q: %w", value, err)
+		}
+		parsed = append(parsed, pattern)
+	}
+	return parsed, nil
 }
 
 type Option func(*Scope)
@@ -18,16 +35,36 @@ func WithInstrumentationFilter(filter string) Option {
 	return func(scope *Scope) { scope.instrumentationFilter = filter }
 }
 
-func New(pattern string, excludes []string, opts ...Option) Scope {
-	return Of([]string{pattern}, excludes, opts...)
+func New(pattern projectvo.TargetPattern, excludes []projectvo.TargetPattern, opts ...Option) Scope {
+	return Of([]projectvo.TargetPattern{pattern}, excludes, opts...)
 }
 
-func Of(patterns, excludes []string, opts ...Option) Scope {
-	scope := Scope{patterns: append([]string(nil), patterns...), excludes: append([]string(nil), excludes...)}
+func Of(patterns, excludes []projectvo.TargetPattern, opts ...Option) Scope {
+	scope := Scope{patterns: slices.Clone(patterns), excludes: slices.Clone(excludes)}
+	for _, pattern := range patterns {
+		if inside, ok := excludesWithin(pattern, excludes); ok {
+			if each, err := projectvo.NewScope(pattern, inside); err == nil {
+				scope.scopes = append(scope.scopes, each)
+			}
+		}
+	}
 	for _, opt := range opts {
 		opt(&scope)
 	}
 	return scope
+}
+
+func excludesWithin(pattern projectvo.TargetPattern, excludes []projectvo.TargetPattern) ([]projectvo.TargetPattern, bool) {
+	var inside []projectvo.TargetPattern
+	for _, exclude := range excludes {
+		if exclude.Contains(pattern) {
+			return nil, false
+		}
+		if pattern.Contains(exclude) {
+			inside = append(inside, exclude)
+		}
+	}
+	return inside, true
 }
 
 func (scope Scope) InstrumentationFilter() string {
@@ -36,52 +73,67 @@ func (scope Scope) InstrumentationFilter() string {
 	}
 	var expressions []string
 	for _, pattern := range scope.patterns {
-		if expression := labelExpression(pattern, false); expression != "" {
+		if expression := inclusionExpression(pattern); expression != "" {
 			expressions = append(expressions, expression)
 		}
 	}
 	for _, exclude := range scope.excludes {
-		if expression := labelExpression(exclude, true); expression != "" {
+		if expression := exclusionExpression(exclude); expression != "" {
 			expressions = append(expressions, "-"+expression)
 		}
 	}
 	return strings.Join(expressions, ",")
 }
 
-func labelExpression(pattern string, exactTargets bool) string {
-	if pattern == "" {
+func inclusionExpression(pattern projectvo.TargetPattern) string {
+	if pattern.IsZero() {
 		return ""
 	}
-	if strings.HasSuffix(pattern, "...") {
-		prefix := strings.TrimSuffix(pattern, "...")
-		if strings.HasSuffix(prefix, "//") {
-			return "^" + regexp.QuoteMeta(prefix)
-		}
-		return "^" + regexp.QuoteMeta(strings.TrimSuffix(prefix, "/")) + "[/:]"
+	if pattern.IsRecursive() {
+		return recursiveExpression(pattern.Directory())
 	}
-	pkg, name := pattern, ""
-	if index := strings.LastIndex(pattern, ":"); index >= 0 {
-		pkg, name = pattern[:index], pattern[index+1:]
+	return "^" + regexp.QuoteMeta("//"+pattern.Directory()) + ":"
+}
+
+func exclusionExpression(pattern projectvo.TargetPattern) string {
+	if pattern.IsZero() {
+		return ""
 	}
-	if exactTargets && name != "" && name != "all" && name != "*" {
-		return "^" + regexp.QuoteMeta(pkg+":"+name) + "$"
+	if name, single := pattern.SingleTarget(); single {
+		return "^" + regexp.QuoteMeta("//"+pattern.Directory()+":"+name) + "$"
 	}
-	return "^" + regexp.QuoteMeta(pkg) + ":"
+	return inclusionExpression(pattern)
+}
+
+func recursiveExpression(directory string) string {
+	if directory == "" {
+		return "^//"
+	}
+	return "^" + regexp.QuoteMeta("//"+directory) + "[/:]"
 }
 
 func (scope Scope) Narrow(targets []string) []string {
 	var narrowed []string
 	for _, target := range targets {
-		if scope.ContainsTarget(target) && !scope.excludesTarget(target) {
+		if scope.hasTarget(target) {
 			narrowed = append(narrowed, target)
 		}
 	}
 	return narrowed
 }
 
+func (scope Scope) hasTarget(target string) bool {
+	for _, each := range scope.scopes {
+		if each.HasTarget(target) {
+			return true
+		}
+	}
+	return false
+}
+
 func (scope Scope) ContainsTarget(target string) bool {
 	for _, pattern := range scope.patterns {
-		if matchesTarget(target, pattern) {
+		if pattern.CoversTarget(target) {
 			return true
 		}
 	}
@@ -91,50 +143,41 @@ func (scope Scope) ContainsTarget(target string) bool {
 type PackageOwner func(file string) (string, bool)
 
 func (scope Scope) HasFile(file string, owner PackageOwner) bool {
-	pkg, known := ownerOf(file, owner)
-	if !scope.containsPackage(pkg, known) {
+	directory, known := ownerOf(file, owner)
+	if !scope.hasFileIn(file, directory, known) {
 		return false
 	}
-	for _, exclude := range scope.excludes {
-		if strings.HasSuffix(exclude, "...") && packageMatches(pkg, exclude) {
-			return false
+	return scope.instrumented(file, "//"+directory)
+}
+
+func (scope Scope) hasFileIn(file, directory string, ownerKnown bool) bool {
+	for _, each := range scope.scopes {
+		if ownerKnown && each.HasPackage(directory) {
+			return true
+		}
+		if !ownerKnown && each.HasFile(file) {
+			return true
 		}
 	}
-	return scope.instrumented(file, pkg)
+	return false
 }
 
 func ownerOf(file string, owner PackageOwner) (string, bool) {
 	if owner != nil {
 		if dir, known := owner(file); known {
-			return "//" + dir, true
+			return dir, true
 		}
-		return packageOfFile(file), false
+		return directoryOfFile(file), false
 	}
-	return packageOfFile(file), true
+	return directoryOfFile(file), true
 }
 
-func (scope Scope) containsPackage(pkg string, ownerKnown bool) bool {
-	for _, pattern := range scope.patterns {
-		if strings.HasSuffix(pattern, "...") {
-			if packageMatches(pkg, pattern) {
-				return true
-			}
-			continue
-		}
-		if !ownerKnown || packageMatches(pkg, pattern) {
-			return true
-		}
+func directoryOfFile(file string) string {
+	dir := path.Dir(file)
+	if dir == "." {
+		return ""
 	}
-	return false
-}
-
-func (scope Scope) excludesTarget(target string) bool {
-	for _, exclude := range scope.excludes {
-		if matchesTarget(target, exclude) {
-			return true
-		}
-	}
-	return false
+	return dir
 }
 
 func (scope Scope) instrumented(file, pkg string) bool {
@@ -158,7 +201,7 @@ func (scope Scope) instrumented(file, pkg string) bool {
 		}
 	}
 	for _, exclusion := range exclusions {
-		if exclusion.MatchString(pkg) {
+		if exclusion.MatchString(pkg) || exclusion.MatchString(pkg+":") {
 			return false
 		}
 	}
@@ -192,38 +235,4 @@ func splitFilter(filter string) []string {
 		}
 	}
 	return append(parts, current.String())
-}
-
-func packageOf(target string) string {
-	if i := strings.LastIndex(target, ":"); i >= 0 {
-		return target[:i]
-	}
-	return target
-}
-
-func packageOfFile(file string) string {
-	dir := path.Dir(file)
-	if dir == "." {
-		dir = ""
-	}
-	return "//" + dir
-}
-
-func withinPackages(pkg, pattern string) bool {
-	base := strings.TrimSuffix(strings.TrimSuffix(pattern, "..."), "/")
-	return pkg == base || strings.HasPrefix(pkg, base+"/")
-}
-
-func matchesTarget(target, pattern string) bool {
-	if !strings.HasSuffix(pattern, "...") {
-		return target == pattern
-	}
-	return withinPackages(packageOf(target), pattern)
-}
-
-func packageMatches(pkg, pattern string) bool {
-	if strings.HasSuffix(pattern, "...") {
-		return withinPackages(pkg, pattern)
-	}
-	return packageOf(pattern) == pkg
 }

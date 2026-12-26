@@ -29,6 +29,7 @@ go_library(
         "//core/casefile/application/latestverdicts",
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
+        "//core/casefile/application/runscope",
         "//core/casefile/application/searchcasefiles",
         "//core/casefile/application/searchfindings",
         "//core/casefile/domain/aggregates/baseline",

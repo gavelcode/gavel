@@ -708,6 +708,7 @@ export interface components {
             coverage_percent?: number | null;
             absolute: boolean;
             created_at: string;
+            scope?: components["schemas"]["RunScope"];
         };
         CaseFileDetail: components["schemas"]["CaseFile"] & {
             evidences: components["schemas"]["Evidence"][];
@@ -928,6 +929,10 @@ export interface components {
         UpdateDefaultBranchRequest: {
             default_branch: string;
         };
+        RunScope: {
+            pattern: string;
+            excludes?: string[];
+        };
         FindingOrigin: {
             source?: string;
             file?: string;
@@ -935,10 +940,6 @@ export interface components {
         ViolationOrigin: {
             source?: string;
             directory?: string;
-        };
-        RunScope: {
-            pattern: string;
-            excludes?: string[];
         };
         IngestFileCoverage: {
             file_path: string;

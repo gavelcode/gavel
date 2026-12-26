@@ -433,7 +433,9 @@ components:
 
   schemas:
     CaseFile:
-      description: Case-file summary as returned in lists.
+      description: |
+        Case-file summary as returned in lists. `scope` is what the run looked
+        at; it is absent when the run did not say it.
       type: object
       required:
         - id
@@ -489,6 +491,8 @@ components:
         created_at:
           type: string
           format: date-time
+        scope:
+          $ref: '#/components/schemas/RunScope'
 
     CaseFileDetail:
       allOf:
@@ -741,7 +745,8 @@ components:
       type: object
       required: [pattern]
       description: |
-        What the run looked at. Absent means everything. A finding or an
+        What the run looked at. In a request, absent means everything. In a
+        case file, absent means the run did not say it. A finding or an
         architecture violation of the baseline that lies outside it is
         neither resolved nor reported by this run.
       properties:

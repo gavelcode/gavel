@@ -14,7 +14,7 @@ import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
 import { useVisibleRows } from "@/shared/lib/use-visible-rows";
 import { TopBar } from "@/shared/ui/top-bar";
-import { ArrowLeft, GitCommit, GitBranch, Calendar } from "lucide-react";
+import { ArrowLeft, GitCommit, GitBranch, Calendar, Target } from "lucide-react";
 import { timeAgo } from "@/shared/lib/format";
 import type { Severity as SeverityType } from "@/entities/finding/model";
 
@@ -77,6 +77,15 @@ export function CaseFileDetailPage() {
             <GitBranch className="h-4 w-4" />
             {caseFile.branch}
           </span>
+          {caseFile.scope && (
+            <span className="inline-flex items-center gap-1.5" title="What the run looked at">
+              <Target className="h-4 w-4" />
+              <code className="text-xs">{caseFile.scope.pattern}</code>
+              {caseFile.scope.excludes.length > 0 && (
+                <span className="text-xs">excluding {caseFile.scope.excludes.join(", ")}</span>
+              )}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-4 w-4" />
             <span title={caseFile.createdAt}>{timeAgo(caseFile.createdAt)}</span>

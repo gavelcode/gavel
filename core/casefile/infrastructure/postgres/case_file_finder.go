@@ -3,11 +3,13 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -59,7 +61,7 @@ func listCaseFilesIn(ctx context.Context, transaction *database.Tx, tenantID ten
 		       CASE WHEN cov.total_lines > 0
 		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
-		       c.created_at, c.is_fresh_evaluation
+		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
 		`+coverageJoin+where+`
 		ORDER BY `+listOrder(filters)+`
@@ -129,6 +131,7 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	var verdictOutcome sql.NullString
 	var coveragePct sql.NullFloat64
 	var startedAtStr, createdAtStr string
+	var scopePattern, scopeExcludes sql.NullString
 
 	err := transaction.QueryRowContext(ctx, `
 		SELECT c.id, c.project_id, c.commit_sha, c.branch, c.started_at,
@@ -137,13 +140,13 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 		       CASE WHEN cov.total_lines > 0
 		            THEN (cov.covered_lines * 100.0) / cov.total_lines
 		            ELSE NULL END,
-		       c.created_at, c.is_fresh_evaluation
+		       c.created_at, c.is_fresh_evaluation, c.scope_pattern, c.scope_excludes
 		FROM casefiles c
 		`+coverageJoin+`
 		WHERE c.id = ? AND c.tenant_id = ?
 	`, caseFileID.String(), tenantID.UUID()).Scan(&detail.ID, &detail.ProjectID, &detail.CommitSHA, &detail.Branch, &startedAtStr,
 		&verdictOutcome, &detail.TotalFindings, &detail.NewFindings, &detail.ExistingFindings,
-		&detail.ResolvedFindings, &coveragePct, &createdAtStr, &detail.Absolute)
+		&detail.ResolvedFindings, &coveragePct, &createdAtStr, &detail.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -152,6 +155,10 @@ func getCaseFileIn(ctx context.Context, transaction *database.Tx, tenantID tenan
 	}
 
 	detail.VerdictOutcome = verdictOutcome.String
+	detail.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
+	if err != nil {
+		return nil, fmt.Errorf("case file %s scope: %w", detail.ID, err)
+	}
 	if coveragePct.Valid {
 		detail.CoveragePercent = &coveragePct.Float64
 	}
@@ -234,15 +241,20 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	var verdictOutcome sql.NullString
 	var coveragePct sql.NullFloat64
 	var startedAtStr, createdAtStr string
+	var scopePattern, scopeExcludes sql.NullString
 
 	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.CommitSHA, &summary.Branch, &startedAtStr,
 		&verdictOutcome, &summary.TotalFindings, &summary.NewFindings, &summary.ExistingFindings,
-		&summary.ResolvedFindings, &coveragePct, &createdAtStr, &summary.Absolute)
+		&summary.ResolvedFindings, &coveragePct, &createdAtStr, &summary.Absolute, &scopePattern, &scopeExcludes)
 	if err != nil {
 		return casefilelist.CaseFileSummary{}, err
 	}
 
 	summary.VerdictOutcome = verdictOutcome.String
+	summary.Scope, err = scopeViewOf(scopePattern, scopeExcludes)
+	if err != nil {
+		return casefilelist.CaseFileSummary{}, fmt.Errorf("case file %s scope: %w", summary.ID, err)
+	}
 	if coveragePct.Valid {
 		summary.CoveragePercent = &coveragePct.Float64
 	}
@@ -256,4 +268,17 @@ func scanCaseFileSummary(rows *sql.Rows) (casefilelist.CaseFileSummary, error) {
 	}
 
 	return summary, nil
+}
+
+func scopeViewOf(pattern, excludes sql.NullString) (*runscope.Scope, error) {
+	if !pattern.Valid {
+		return nil, nil
+	}
+	listed := []string{}
+	if excludes.Valid {
+		if err := json.Unmarshal([]byte(excludes.String), &listed); err != nil {
+			return nil, fmt.Errorf("read the excludes: %w", err)
+		}
+	}
+	return &runscope.Scope{Pattern: pattern.String, Excludes: listed}, nil
 }

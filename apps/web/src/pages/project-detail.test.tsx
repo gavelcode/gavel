@@ -114,6 +114,58 @@ describe("Project Detail", () => {
   });
 });
 
+describe("Project Detail — what the project analyses", () => {
+  const stateRun = (scope?: { pattern: string; excludes?: string[] }, commit = "state00") => ({
+    ...wireCaseFiles(1)[0],
+    commit_sha: commit,
+    ...(scope ? { scope } : {}),
+  });
+
+  function answerTrend(items: unknown[]) {
+    server.use(
+      http.get("/api/v1/casefiles", ({ request }) => {
+        const only = new URL(request.url).searchParams.get("only_state");
+        return HttpResponse.json({ items: only === "true" ? items : [], total: items.length });
+      }),
+    );
+  }
+
+  it("shows the pattern and the excludes of the latest run that is the state of the default branch", async () => {
+    answerTrend([stateRun({ pattern: "//new/...", excludes: ["//new/gen/...", "//new/old/..."] })]);
+
+    renderDetailPage();
+
+    expect(await screen.findByText("//new/...")).toBeInTheDocument();
+    expect(screen.getByText("//new/gen/..., //new/old/...")).toBeInTheDocument();
+    expect(screen.queryByText("//services/payment/...", { selector: "dd" })).not.toBeInTheDocument();
+  });
+
+  it("takes the latest run that says its scope when the newest one does not", async () => {
+    answerTrend([stateRun(undefined, "silent0"), stateRun({ pattern: "//older/..." }, "older00")]);
+
+    renderDetailPage();
+
+    expect(await screen.findByText("//older/...")).toBeInTheDocument();
+  });
+
+  it("shows the pattern of the project only when no run says it", async () => {
+    answerTrend([stateRun(undefined)]);
+
+    renderDetailPage();
+
+    expect(await screen.findByText("//services/payment/...", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.queryByText("Excludes")).not.toBeInTheDocument();
+  });
+
+  it("shows the pattern of the project while there is no run at all", async () => {
+    answerTrend([]);
+
+    renderDetailPage();
+
+    expect(await screen.findByText("//services/payment/...", { selector: "dd" })).toBeInTheDocument();
+  });
+});
+
 describe("Project Detail — findings", () => {
   it("titles the list with the project total and reads it to the end", async () => {
     const user = userEvent.setup();

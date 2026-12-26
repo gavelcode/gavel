@@ -105,6 +105,8 @@ export function ProjectDetailPage() {
 
   const casefiles = casefilesData?.items ?? [];
   const trendCasefiles = trendData?.items ?? [];
+  const analysed = trendCasefiles.find((cf) => cf.scope !== null)?.scope ?? null;
+  const analysedPattern = analysed?.pattern ?? project.targetPattern;
 
   const coverageTrend = [...trendCasefiles]
     .filter((cf) => cf.coveragePercent !== null)
@@ -178,10 +180,16 @@ export function ProjectDetailPage() {
           <Card className="p-4">
             <div className="mb-3.5 text-label font-medium">Project info</div>
             <dl className="space-y-2 text-xs">
-              {project.targetPattern && (
+              {analysedPattern && (
                 <>
                   <dt className="text-muted-foreground">Target pattern</dt>
-                  <dd className="font-mono">{project.targetPattern}</dd>
+                  <dd className="font-mono">{analysedPattern}</dd>
+                </>
+              )}
+              {analysed && analysed.excludes.length > 0 && (
+                <>
+                  <dt className="text-muted-foreground">Excludes</dt>
+                  <dd className="font-mono">{analysed.excludes.join(", ")}</dd>
                 </>
               )}
               {project.languages.length > 0 && (

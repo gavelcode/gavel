@@ -397,6 +397,11 @@
 
 ### Web
 
+- **"Project info" shows what the project analyses.** The target pattern and
+  the excludes are those of the latest run that is the state of the default
+  branch; the pattern of the project only when no run says it. The page of a
+  case file shows its scope next to the commit and the branch. The case file
+  views of the API carry `scope`.
 - **A case file shows its rulings.** The page lists each rule of the gate with
   passed, failed or incomplete and its detail, so a failed run without a pull
   request says why. The overview card shows only the run it has when no run

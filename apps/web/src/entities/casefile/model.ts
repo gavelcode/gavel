@@ -1,3 +1,8 @@
+export interface RunScope {
+  pattern: string;
+  excludes: string[];
+}
+
 export interface CaseFile {
   id: string;
   projectId: string;
@@ -12,6 +17,7 @@ export interface CaseFile {
   coveragePercent: number | null;
   absolute: boolean;
   createdAt: string;
+  scope: RunScope | null;
 }
 
 export interface EvidenceSummary {

@@ -358,9 +358,11 @@ type CaseFile struct {
 	NewFindings      int32              `json:"new_findings"`
 	ProjectId        openapi_types.UUID `json:"project_id"`
 	ResolvedFindings int32              `json:"resolved_findings"`
-	StartedAt        time.Time          `json:"started_at"`
-	TotalFindings    int32              `json:"total_findings"`
-	VerdictOutcome   string             `json:"verdict_outcome"`
+
+	Scope          *RunScope `json:"scope,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
+	TotalFindings  int32     `json:"total_findings"`
+	VerdictOutcome string    `json:"verdict_outcome"`
 }
 
 type CaseFileDetail struct {
@@ -376,9 +378,11 @@ type CaseFileDetail struct {
 	ProjectId        openapi_types.UUID `json:"project_id"`
 	ResolvedFindings int32              `json:"resolved_findings"`
 	Rulings          []Ruling           `json:"rulings"`
-	StartedAt        time.Time          `json:"started_at"`
-	TotalFindings    int32              `json:"total_findings"`
-	VerdictOutcome   string             `json:"verdict_outcome"`
+
+	Scope          *RunScope `json:"scope,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
+	TotalFindings  int32     `json:"total_findings"`
+	VerdictOutcome string    `json:"verdict_outcome"`
 }
 
 type CaseFileList struct {

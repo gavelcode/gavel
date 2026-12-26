@@ -75,11 +75,6 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 		return Principal{}, ErrUnauthenticated
 	}
 
-	scopes := token.Scopes().GrantableTo(member.Role).Effective()
-	scopeStrings := make([]string, 0, len(scopes))
-	for _, s := range scopes {
-		scopeStrings = append(scopeStrings, s.String())
-	}
 	recorded, err := token.RecordUse(query.OccurredAt())
 	if err != nil {
 		return Principal{}, fmt.Errorf("record the use of the token: %w", err)
@@ -92,7 +87,14 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	principal := principalOf(member, verdict)
 	principal.ViaAPIToken = true
 	principal.APITokenID = token.ID().String()
-	principal.Scopes = scopeStrings
+	permitted := token.Scopes().Permit(member.Role)
+	principal.Permissions = permitted.Strings()
+	principal.WhyNot = map[string]string{}
+	for _, permission := range uservo.AllPermissions() {
+		if !permitted.Contains(permission) {
+			principal.WhyNot[permission.String()] = token.Scopes().WhyNot(permission)
+		}
+	}
 	return principal, nil
 }
 
@@ -114,7 +116,7 @@ func (h *Handler) resolveCookie(ctx context.Context, query Query) (Principal, er
 	if err != nil {
 		return Principal{}, err
 	}
-	verdict := services.AdmitSession(member.Admitted, credential, opened, query.OccurredAt())
+	verdict := services.AdmitSession(member.Admitted, member.ActiveSince, credential, opened, query.OccurredAt())
 	if verdict == services.Refused {
 		return Principal{}, ErrUnauthenticated
 	}
@@ -147,5 +149,6 @@ func principalOf(member members.Member, verdict services.Verdict) Principal {
 		DisplayName:        member.DisplayName,
 		Role:               member.Role.String(),
 		MustChangePassword: verdict == services.ChangePasswordOnly,
+		Permissions:        member.Role.Permissions().Strings(),
 	}
 }

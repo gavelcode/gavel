@@ -4,10 +4,11 @@ import { vi } from "vitest";
 import { renderApp } from "@/test/render";
 import "@/test/msw-server";
 import { AppLayout } from "./sidebar";
+import { adminPermissions, viewerPermissions } from "@/test/permissions";
 
 describe("SidebarNav", () => {
   it("should contain only Gavelspaces and API Tokens in nav (yaml-canonical: removed top-level Projects/Issues/PR Checks/Case Files)", () => {
-    renderApp(<AppLayout />, { auth: { user: { id: 2, email: "viewer@local", displayName: "Viewer", role: "viewer", mustChangePassword: false } } });
+    renderApp(<AppLayout />, { auth: { user: { id: 2, email: "viewer@local", displayName: "Viewer", role: "viewer", mustChangePassword: false, permissions: viewerPermissions } } });
 
     expect(screen.getByRole("link", { name: /gavelspaces/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /api tokens/i })).toBeInTheDocument();
@@ -33,12 +34,22 @@ describe("SidebarNav", () => {
   });
 
   it("should show admin nav items only for admin users", () => {
-    renderApp(<AppLayout />, { auth: { user: { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false } } });
+    renderApp(<AppLayout />, { auth: { user: { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false, permissions: adminPermissions } } });
     expect(screen.getByRole("link", { name: /users/i })).toBeInTheDocument();
   });
 
   it("should hide admin nav items for non-admin users", () => {
-    renderApp(<AppLayout />, { auth: { user: { id: 2, email: "viewer@local", displayName: "Viewer", role: "viewer", mustChangePassword: false } } });
+    renderApp(<AppLayout />, { auth: { user: { id: 2, email: "viewer@local", displayName: "Viewer", role: "viewer", mustChangePassword: false, permissions: viewerPermissions } } });
+    expect(screen.queryByRole("link", { name: /users/i })).not.toBeInTheDocument();
+  });
+
+  it("shows Users to whoever may manage people, whatever their role is called", () => {
+    renderApp(<AppLayout />, { auth: { user: { id: 3, email: "boss@local", displayName: "Boss", role: "maintainer", mustChangePassword: false, permissions: ["view_results", "manage_people"] } } });
+    expect(screen.getByRole("link", { name: /users/i })).toBeInTheDocument();
+  });
+
+  it("hides Users from an administrator whose role no longer carries the permission", () => {
+    renderApp(<AppLayout />, { auth: { user: { id: 4, email: "old@local", displayName: "Old", role: "admin", mustChangePassword: false, permissions: viewerPermissions } } });
     expect(screen.queryByRole("link", { name: /users/i })).not.toBeInTheDocument();
   });
 

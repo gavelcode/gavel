@@ -341,6 +341,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
 	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo))
+	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})
@@ -423,18 +424,22 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),
 		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
-			Login:          loginH,
-			Logout:         logoutH,
-			ChangePassword: changePwH,
-			IssueToken:     issueTokenH,
-			RevokeToken:    revokeTokenH,
-			ListMyTokens:   listTokensH,
-			CreateUser:     createUserH,
-			Cookie:         cookie,
-			DefaultTenant:  bootstrap.DefaultTenantSlug,
-			Now:            time.Now,
+			Login:            loginH,
+			Logout:           logoutH,
+			ChangePassword:   changePwH,
+			IssueToken:       issueTokenH,
+			RevokeToken:      revokeTokenH,
+			ListMyTokens:     listTokensH,
+			CreateUser:       createUserH,
+			ResetPassword:    people.reset,
+			ListUserTokens:   people.listTokens,
+			RevokeUserTokens: people.revokeTokens,
+			Cookie:           cookie,
+			DefaultTenant:    bootstrap.DefaultTenantSlug,
+			Now:              time.Now,
 		}),
-		OpsHandler: opsv1.New(),
+		OrganizationHandler: people.organization,
+		OpsHandler:          opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
 			ListPleadings:   plListH,
 			GetPleading:     plGetH,

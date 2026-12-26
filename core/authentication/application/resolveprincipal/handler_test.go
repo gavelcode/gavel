@@ -22,6 +22,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -80,7 +81,26 @@ func TestExecuteResolvesViaCookie(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, setup.user.ID().String(), p.UserID)
 	assert.False(t, p.ViaAPIToken)
-	assert.Empty(t, p.Scopes)
+	assert.Equal(t, uservo.RoleAdmin.Permissions().Strings(), p.Permissions)
+}
+
+func TestExecuteGivesASessionWhatItsRoleMay(t *testing.T) {
+	for _, role := range []uservo.Role{uservo.RoleViewer, uservo.RoleMaintainer, uservo.RoleAdmin} {
+		t.Run(role.String(), func(t *testing.T) {
+			setup := newSetup(t)
+			member := setup.world.Member(t, "bob@example.com", role, false)
+			sess := authenticationtest.NewSession(t, validSession, member.ID(), testTime, testTime.Add(time.Hour))
+			sess.ClearEvents()
+			require.NoError(t, setup.sessions.Save(context.Background(), sess))
+
+			query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(time.Minute))
+			require.NoError(t, err)
+			p, err := setup.handler.Execute(context.Background(), query)
+
+			require.NoError(t, err)
+			assert.Equal(t, role.Permissions().Strings(), p.Permissions)
+		})
+	}
 }
 
 func TestExecuteResolvesViaBearer(t *testing.T) {
@@ -95,22 +115,46 @@ func TestExecuteResolvesViaBearer(t *testing.T) {
 
 	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
 	require.NoError(t, err)
-	p, err := setup.handler.Execute(context.Background(), query)
+	resolved, err := setup.handler.Execute(context.Background(), query)
 	require.NoError(t, err)
-	assert.Equal(t, setup.user.ID().String(), p.UserID)
-	assert.True(t, p.ViaAPIToken)
-	assert.Equal(t, tok.ID().String(), p.APITokenID)
-	assert.ElementsMatch(t, []string{"ingest", "read"}, p.Scopes)
+	assert.Equal(t, setup.user.ID().String(), resolved.UserID)
+	assert.True(t, resolved.ViaAPIToken)
+	assert.Equal(t, tok.ID().String(), resolved.APITokenID)
+	assert.Equal(t, []string{"view_results", "read_for_judging", "submit_results"}, resolved.Permissions)
+	assert.Equal(t, "it needs the project_sync scope", resolved.WhyNot["sync_projects"])
+	assert.Equal(t, "it needs the admin scope", resolved.WhyNot["manage_people"])
+	assert.NotContains(t, resolved.WhyNot, "submit_results")
 }
 
-func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
+func TestExecuteSaysWhySomethingIsNotAllowedToATokenWhoseOwnerLostTheRole(t *testing.T) {
+	setup := newSetup(t)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
+	scopes := apitokenvo.Scopes{apitokenvo.ScopeAdmin}
+	tok, err := apitoken.NewAPIToken(secret, tenant.NewTenantID(uuid.New()), setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+	demoted, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
+		uservo.RoleViewer, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
+	require.NoError(t, err)
+	require.NoError(t, setup.users.Save(context.Background(), demoted))
+
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	p, err := setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "the role of its owner does not allow it", p.WhyNot["manage_people"])
+}
+
+func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T) {
 	tests := []struct {
 		role uservo.Role
 		want []string
 	}{
-		{role: uservo.RoleAdmin, want: []string{"ingest", "read", "project_sync", "admin"}},
-		{role: uservo.RoleMaintainer, want: []string{"ingest", "read"}},
-		{role: uservo.RoleViewer, want: []string{"read"}},
+		{role: uservo.RoleAdmin, want: uservo.RoleAdmin.Permissions().Strings()},
+		{role: uservo.RoleMaintainer, want: []string{"view_results", "read_for_judging", "submit_results"}},
+		{role: uservo.RoleViewer, want: []string{"view_results", "read_for_judging"}},
 	}
 
 	for _, tcase := range tests {
@@ -125,7 +169,7 @@ func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
 			require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
 			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-				tcase.role, true, setup.user.CreatedAt(), setup.user.Version())
+				tcase.role, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 			require.NoError(t, err)
 			require.NoError(t, setup.users.Save(context.Background(), owner))
 
@@ -134,12 +178,12 @@ func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
 			p, err := setup.handler.Execute(context.Background(), query)
 			require.NoError(t, err)
 			assert.Equal(t, tcase.role.String(), p.Role)
-			assert.ElementsMatch(t, tcase.want, p.Scopes)
+			assert.Equal(t, tcase.want, p.Permissions)
 		})
 	}
 }
 
-func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testing.T) {
+func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing.T) {
 	setup := newSetup(t)
 	secret, err := apitokenvo.NewSecret(validSecret)
 	require.NoError(t, err)
@@ -148,7 +192,7 @@ func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testin
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.Version())
+		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 	require.NoError(t, err)
 	require.NoError(t, setup.users.Save(context.Background(), admin))
 
@@ -157,7 +201,7 @@ func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testin
 	p, err := setup.handler.Execute(context.Background(), query)
 
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"admin", "read"}, p.Scopes)
+	assert.Equal(t, []string{"view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"}, p.Permissions)
 }
 
 func TestExecuteRejectsNoCredentials(t *testing.T) {
@@ -202,7 +246,7 @@ func TestExecuteRejectsRevokedToken(t *testing.T) {
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup := newSetup(t)
-	require.NoError(t, setup.user.Deactivate(testTime.Add(time.Minute)))
+	require.NoError(t, setup.user.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Minute)))
 	setup.user.ClearEvents()
 	require.NoError(t, setup.users.Save(context.Background(), setup.user))
 

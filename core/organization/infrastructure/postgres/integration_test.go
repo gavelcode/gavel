@@ -179,11 +179,11 @@ func TestUserRepoSaveAdvancesTheVersionAndRefusesAStaleOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Version())
 
-	require.NoError(t, first.Deactivate(testTime.Add(time.Hour)))
+	require.NoError(t, first.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Hour)))
 	first.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), first))
 
-	require.NoError(t, second.Deactivate(testTime.Add(2*time.Hour)))
+	require.NoError(t, second.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(2*time.Hour)))
 	second.ClearEvents()
 	err = repo.Save(context.Background(), second)
 	require.ErrorIs(t, err, useragg.ErrConcurrentUpdate)

@@ -50,232 +50,13 @@ func newAuthFixture(t *testing.T) (*auth.Middleware, string) {
 			"valid-session": {UserID: "u-1", TenantID: "t-1", Email: "auth@example.com", Role: "admin"},
 		},
 		bearers: map[string]auth.Principal{
-			"valid-token": {UserID: "u-1", TenantID: "t-1", Role: "admin", ViaAPIToken: true, Scopes: []string{"ingest"}, APITokenID: "k-1"},
+			"valid-token": {UserID: "u-1", TenantID: "t-1", Role: "admin", ViaAPIToken: true, Permissions: []string{"submit_results"}, APITokenID: "k-1"},
 		},
 	}
 	cookie := auth.SessionCookie{Name: "session", TTL: 24 * time.Hour}
 	middleware := auth.NewMiddleware(resolver, cookie, func() time.Time { return fixedNow }, discardLogger(), permitNothing{})
 
 	return middleware, "valid-session"
-}
-
-func TestRequireRoleAllowsMatchingRole(t *testing.T) {
-	principal := &auth.Principal{Role: "admin"}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireRole("admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestRequireRoleRejectsWrongRole(t *testing.T) {
-	principal := &auth.Principal{Role: "viewer"}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireRole("admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-}
-
-func TestRequireRoleRejectsNoPrincipal(t *testing.T) {
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireRole("admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-}
-
-func TestRequireScopeOrRoleAllowsSessionWithRole(t *testing.T) {
-	principal := &auth.Principal{Role: "admin", ViaAPIToken: false}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScopeOrRole("ingest", "admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestRequireScopeOrRoleAllowsTokenWithScope(t *testing.T) {
-	principal := &auth.Principal{ViaAPIToken: true, Scopes: []string{"ingest"}}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScopeOrRole("ingest", "admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestRequireScopeOrRoleRejectsTokenMissingScope(t *testing.T) {
-	principal := &auth.Principal{ViaAPIToken: true, Scopes: []string{"read"}}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScopeOrRole("ingest", "admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-}
-
-func TestRequireScopeOrRoleRejectsSessionWrongRole(t *testing.T) {
-	principal := &auth.Principal{Role: "viewer", ViaAPIToken: false}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScopeOrRole("ingest", "admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-}
-
-func TestRequireScopeAllowsSessionUser(t *testing.T) {
-	principal := &auth.Principal{Role: "admin", ViaAPIToken: false}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScope("ingest")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestRequireScopeAllowsTokenWithScope(t *testing.T) {
-	principal := &auth.Principal{ViaAPIToken: true, Scopes: []string{"ingest", "read"}}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScope("ingest")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestRequireScopeRejectsTokenMissingScope(t *testing.T) {
-	principal := &auth.Principal{ViaAPIToken: true, Scopes: []string{"read"}}
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScope("ingest")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	ctx := auth.WithPrincipal(req.Context(), principal)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-}
-
-func TestRequireScopeRejectsNoPrincipal(t *testing.T) {
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScope("ingest")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-}
-
-func TestRequireScopeOrRoleRejectsNoPrincipal(t *testing.T) {
-	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-	})
-
-	middleware := (&auth.Middleware{}).RequireScopeOrRole("ingest", "admin")
-	handler := middleware(inner)
-
-	req := httptest.NewRequest("GET", "/", nil)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
 func TestAuthenticateWithValidCookieSetsPrincipal(t *testing.T) {
@@ -358,51 +139,6 @@ func TestNewMiddlewareDefaultsClock(t *testing.T) {
 	assert.NotNil(t, mw)
 }
 
-func TestRequireAnyScope(t *testing.T) {
-	tests := []struct {
-		name      string
-		principal *auth.Principal
-		want      int
-	}{
-		{name: "session", principal: &auth.Principal{Role: "viewer"}, want: http.StatusOK},
-		{name: "token with the first scope", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"read"}}, want: http.StatusOK},
-		{name: "token with the second scope", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"ingest"}}, want: http.StatusOK},
-		{name: "token with neither", principal: &auth.Principal{ViaAPIToken: true, Scopes: []string{"project_sync"}}, want: http.StatusForbidden},
-		{name: "token without scopes", principal: &auth.Principal{ViaAPIToken: true}, want: http.StatusForbidden},
-		{name: "no principal", principal: nil, want: http.StatusUnauthorized},
-	}
-
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
-			inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-				writer.WriteHeader(http.StatusOK)
-			})
-			handler := (&auth.Middleware{}).RequireAnyScope("read", "ingest")(inner)
-			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
-			if tcase.principal != nil {
-				req = req.WithContext(auth.WithPrincipal(req.Context(), tcase.principal))
-			}
-			rec := httptest.NewRecorder()
-
-			handler.ServeHTTP(rec, req)
-
-			assert.Equal(t, tcase.want, rec.Code)
-		})
-	}
-}
-
-func TestRequireAnyScopeNamesTheScopesInTheRefusal(t *testing.T) {
-	inner := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
-	handler := (&auth.Middleware{}).RequireAnyScope("read", "ingest")(inner)
-	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
-	req = req.WithContext(auth.WithPrincipal(req.Context(), &auth.Principal{ViaAPIToken: true, Scopes: []string{"project_sync"}}))
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	assert.Contains(t, rec.Body.String(), "missing scope: read or ingest")
-}
-
 func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
 	mw, _ := newAuthFixture(t)
 	var captured *auth.Principal
@@ -418,7 +154,7 @@ func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	require.NotNil(t, captured)
 	assert.True(t, captured.ViaAPIToken)
-	assert.Equal(t, []string{"ingest"}, captured.Scopes)
+	assert.Equal(t, []string{"submit_results"}, captured.Permissions)
 }
 
 func TestAuthenticateAsksTheResolverWithTheClockOfTheMiddleware(t *testing.T) {
@@ -507,7 +243,7 @@ func (f fixedResolver) Resolve(context.Context, string, string, time.Time) (auth
 func TestAuthenticateRefusesWhoMustChangeThePasswordUnlessTheOperationIsNamedAndPermitted(t *testing.T) {
 	gate := permitOperation("read-profile")
 	mustChange := auth.Principal{Role: "admin", MustChangePassword: true}
-	viaToken := auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}
+	viaToken := auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Permissions: []string{"manage_people"}}
 	tests := []struct {
 		name      string
 		principal auth.Principal
@@ -559,4 +295,79 @@ func TestAuthenticateDoesNotLogAClientThatHungUpAsAnInternalError(t *testing.T) 
 	assert.NotContains(t, logged.String(), "level=ERROR")
 	assert.NotContains(t, rec.Body.String(), "internal error")
 	assert.Equal(t, 499, rec.Code)
+}
+
+type namedPermission struct{ value, words string }
+
+func (permission namedPermission) String() string { return permission.value }
+func (permission namedPermission) Words() string  { return permission.words }
+
+var managePeople = namedPermission{value: "manage_people", words: "manage people"}
+
+func TestRequireAllowsWhoHoldsThePermission(t *testing.T) {
+	principal := &auth.Principal{Role: "viewer", Permissions: []string{"view_results", "manage_people"}}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Equal(t, http.StatusOK, recorder.Code)
+}
+
+func TestRequireRefusesWhoLacksThePermissionAndSaysWhichInPlainWords(t *testing.T) {
+	principal := &auth.Principal{Role: "admin", Permissions: []string{"view_results"}}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "you may not manage people")
+}
+
+func TestRequireSaysWhatAnAPITokenNeedsInsteadOfAskingForARole(t *testing.T) {
+	principal := &auth.Principal{
+		Role: "admin", ViaAPIToken: true, Permissions: []string{"view_results"},
+		WhyNot: map[string]string{"manage_people": "it needs the admin scope"},
+	}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "this token may not manage people: it needs the admin scope")
+}
+
+func TestRequireKeepsTheSimpleTextForASessionEvenWhenThereIsAReason(t *testing.T) {
+	principal := &auth.Principal{Role: "viewer", Permissions: []string{"view_results"}, WhyNot: map[string]string{"manage_people": "it needs the admin scope"}}
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), principal))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assert.Contains(t, recorder.Body.String(), "you may not manage people")
+	assert.NotContains(t, recorder.Body.String(), "token")
+}
+
+func TestRequireRejectsNoPrincipal(t *testing.T) {
+	inner := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) })
+	handler := (&auth.Middleware{}).Require(managePeople)(inner)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, recorder.Code)
 }

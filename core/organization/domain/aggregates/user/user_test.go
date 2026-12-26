@@ -107,19 +107,34 @@ func TestReconstituteUser(t *testing.T) {
 	id := uservo.NewUserID(uuid.New())
 	input := validUserInput(t)
 
-	usr, err := user.ReconstituteUser(id, input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, 3)
+	usr, err := user.ReconstituteUser(id, input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, input.createdAt.Add(time.Hour), 3)
 	require.NoError(t, err)
 	assert.True(t, id.Equal(usr.ID()))
 	assert.True(t, usr.IsActive())
 	assert.Equal(t, 3, usr.Version())
+	assert.Equal(t, input.createdAt.Add(time.Hour), usr.ActiveSince())
 	assert.Empty(t, usr.Events())
+}
+
+func TestReconstituteUserRefusesAZeroActiveSince(t *testing.T) {
+	input := validUserInput(t)
+
+	_, err := user.ReconstituteUser(uservo.NewUserID(uuid.New()), input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, time.Time{}, 1)
+
+	require.ErrorIs(t, err, uservo.ErrInvalidUser)
+}
+
+func TestANewUserIsActiveSinceTheyWereCreated(t *testing.T) {
+	member := memberWith(t, uservo.RoleViewer)
+
+	assert.Equal(t, member.CreatedAt(), member.ActiveSince())
 }
 
 func TestReconstituteUserRejectsInvalidInputs(t *testing.T) {
 	id := uservo.NewUserID(uuid.New())
 	input := validUserInput(t)
 
-	_, err := user.ReconstituteUser(id, input.tenantID, input.email, "  ", input.role, true, input.createdAt, 1)
+	_, err := user.ReconstituteUser(id, input.tenantID, input.email, "  ", input.role, true, input.createdAt, input.createdAt, 1)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
@@ -129,7 +144,7 @@ func TestUserDeactivateRejectsZeroTimestamp(t *testing.T) {
 	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
 	require.NoError(t, err)
 
-	err = usr.Deactivate(time.Time{})
+	err = usr.Deactivate(otherAdministrators(t, 1), time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
@@ -141,7 +156,7 @@ func TestUserDeactivate(t *testing.T) {
 	usr.ClearEvents()
 
 	eventTime := testTime.Add(time.Hour)
-	err = usr.Deactivate(eventTime)
+	err = usr.Deactivate(otherAdministrators(t, 1), eventTime)
 	require.NoError(t, err)
 	assert.False(t, usr.IsActive())
 
@@ -152,7 +167,7 @@ func TestUserDeactivate(t *testing.T) {
 	assert.True(t, deactivated.UserID().Equal(usr.ID()))
 	assert.Equal(t, eventTime, deactivated.OccurredAt())
 
-	err = usr.Deactivate(eventTime.Add(time.Hour))
+	err = usr.Deactivate(otherAdministrators(t, 1), eventTime.Add(time.Hour))
 	require.Error(t, err, "Deactivate on already-inactive user must be rejected")
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
@@ -160,7 +175,7 @@ func TestUserDeactivate(t *testing.T) {
 func TestReconstituteUserRejectsAVersionBelowOne(t *testing.T) {
 	input := validUserInput(t)
 	for _, version := range []int{0, -1} {
-		_, err := user.ReconstituteUser(uservo.NewUserID(uuid.New()), input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, version)
+		_, err := user.ReconstituteUser(uservo.NewUserID(uuid.New()), input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, input.createdAt, version)
 		require.ErrorIs(t, err, uservo.ErrInvalidUser, "version %d", version)
 	}
 }

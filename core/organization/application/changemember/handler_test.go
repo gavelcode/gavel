@@ -1,0 +1,248 @@
+package changemember_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/organization/application/changemember"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/shared/application/apperr"
+)
+
+var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
+
+type office struct {
+	users    *memorg.UserRepository
+	tenantID tenant.TenantID
+	handler  *changemember.Handler
+}
+
+func newOffice(t *testing.T) office {
+	t.Helper()
+	users := memorg.NewUserRepository()
+	return office{users: users, tenantID: tenant.NewTenantID(uuid.New()), handler: changemember.NewHandler(users)}
+}
+
+func (o office) member(t *testing.T, email string, role uservo.Role) user.User {
+	t.Helper()
+	created, err := user.NewUser(o.tenantID, organizationtest.UserEmail(t, email), organizationtest.UserDisplayName(t, "Person"), role, testTime)
+	require.NoError(t, err)
+	created.ClearEvents()
+	require.NoError(t, o.users.Save(context.Background(), created))
+	return created
+}
+
+func (o office) stored(t *testing.T, member user.User) *user.User {
+	t.Helper()
+	found, err := o.users.ByID(context.Background(), member.ID())
+	require.NoError(t, err)
+	return &found
+}
+
+func (o office) change(t *testing.T, member user.User, role *string, active *bool, at time.Time) (changemember.Result, error) {
+	t.Helper()
+	cmd, err := changemember.NewCommand(o.tenantID.String(), member.ID().String(), role, active, at)
+	require.NoError(t, err)
+	result, err := o.handler.Execute(context.Background(), cmd)
+	if err != nil {
+		return changemember.Result{}, fmt.Errorf("change the member: %w", err)
+	}
+	return result, nil
+}
+
+func text(value string) *string { return &value }
+
+func flag(value bool) *bool { return &value }
+
+func TestExecuteChangesOnlyTheRole(t *testing.T) {
+	office := newOffice(t)
+	member := office.member(t, "a@example.com", uservo.RoleViewer)
+
+	result, err := office.change(t, member, text("maintainer"), nil, testTime.Add(time.Hour))
+
+	require.NoError(t, err)
+	assert.Equal(t, "maintainer", result.Role)
+	assert.True(t, result.IsActive)
+	require.Len(t, result.Events, 1)
+	assert.Equal(t, user.EventNameUserRoleChanged, result.Events[0].Name)
+}
+
+func TestExecuteDeactivatesAndActivatesAgain(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	member := office.member(t, "a@example.com", uservo.RoleViewer)
+
+	off, err := office.change(t, member, nil, flag(false), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	on, err := office.change(t, member, nil, flag(true), testTime.Add(2*time.Hour))
+
+	require.NoError(t, err)
+	assert.False(t, off.IsActive)
+	assert.True(t, on.IsActive)
+	assert.Equal(t, testTime.Add(2*time.Hour), office.stored(t, member).ActiveSince())
+}
+
+func TestExecuteChangesTheRoleAndDeactivatesAtOnceWhenAnotherAdministratorRemains(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	member := office.member(t, "a@example.com", uservo.RoleAdmin)
+
+	result, err := office.change(t, member, text("viewer"), flag(false), testTime.Add(time.Hour))
+
+	require.NoError(t, err)
+	assert.Equal(t, "viewer", result.Role)
+	assert.False(t, result.IsActive)
+	assert.Len(t, result.Events, 2)
+	stored := office.stored(t, member)
+	assert.Equal(t, uservo.RoleViewer, stored.Role())
+	assert.False(t, stored.IsActive())
+	assert.Equal(t, 2, stored.Version())
+}
+
+func TestExecuteLeavesTheLastAdministratorAsTheyWereWhenAskedToDemoteAndDeactivateThem(t *testing.T) {
+	office := newOffice(t)
+	last := office.member(t, "a@example.com", uservo.RoleAdmin)
+
+	_, err := office.change(t, last, text("viewer"), flag(false), testTime.Add(time.Hour))
+
+	require.ErrorIs(t, err, user.ErrLastAdministrator)
+	assert.Equal(t, apperr.Conflict, apperr.Of(err))
+	stored := office.stored(t, last)
+	assert.Equal(t, uservo.RoleAdmin, stored.Role())
+	assert.True(t, stored.IsActive())
+	assert.Equal(t, 1, stored.Version())
+}
+
+func TestExecuteLeavesWhoWasActivatedAsTheyWereWhenTheRoleIsRefused(t *testing.T) {
+	office := newOffice(t)
+	last := office.member(t, "a@example.com", uservo.RoleAdmin)
+
+	_, err := office.change(t, last, nil, flag(false), testTime.Add(time.Hour))
+
+	require.ErrorIs(t, err, user.ErrLastAdministrator)
+	assert.True(t, office.stored(t, last).IsActive())
+}
+
+func TestExecuteChangesNothingWhenAskedForWhatIsAlreadySo(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	member := office.member(t, "a@example.com", uservo.RoleMaintainer)
+	before := office.stored(t, member)
+
+	result, err := office.change(t, member, text("maintainer"), flag(true), testTime.Add(time.Hour))
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Events)
+	assert.Equal(t, "maintainer", result.Role)
+	assert.True(t, result.IsActive)
+	after := office.stored(t, member)
+	assert.Equal(t, before.Version(), after.Version())
+	assert.Equal(t, before.ActiveSince(), after.ActiveSince())
+}
+
+func TestExecuteRepeatedRequestChangesOnceAndTheSecondIsTheSame(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	member := office.member(t, "a@example.com", uservo.RoleViewer)
+
+	first, err := office.change(t, member, text("maintainer"), flag(false), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	version := office.stored(t, member).Version()
+	second, err := office.change(t, member, text("maintainer"), flag(false), testTime.Add(2*time.Hour))
+
+	require.NoError(t, err)
+	assert.Len(t, first.Events, 2)
+	assert.Empty(t, second.Events)
+	assert.Equal(t, first.Role, second.Role)
+	assert.Equal(t, first.IsActive, second.IsActive)
+	assert.Equal(t, version, office.stored(t, member).Version())
+}
+
+func TestExecuteActivatesFirstSoTheRoleRuleSeesTheResult(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	away := office.member(t, "a@example.com", uservo.RoleViewer)
+	_, err := office.change(t, away, nil, flag(false), testTime.Add(time.Hour))
+	require.NoError(t, err)
+
+	result, err := office.change(t, away, text("admin"), flag(true), testTime.Add(2*time.Hour))
+
+	require.NoError(t, err)
+	assert.Equal(t, "admin", result.Role)
+	assert.True(t, result.IsActive)
+}
+
+func TestExecuteDoesNotFindWhoBelongsToAnotherOrganization(t *testing.T) {
+	office := newOffice(t)
+	stranger := newOffice(t).member(t, "z@example.com", uservo.RoleViewer)
+
+	_, err := office.change(t, stranger, text("admin"), nil, testTime)
+
+	assert.ErrorIs(t, err, user.ErrUserNotFound)
+}
+
+func TestNewCommandRefusesWhatCannotBeDone(t *testing.T) {
+	tenantID, userID := uuid.NewString(), uuid.NewString()
+	for name, build := range map[string]func() error{
+		"nothing asked": func() error {
+			_, err := changemember.NewCommand(tenantID, userID, nil, nil, testTime)
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+		"a role that does not exist": func() error {
+			_, err := changemember.NewCommand(tenantID, userID, text("owner"), nil, testTime)
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+		"an empty role": func() error {
+			_, err := changemember.NewCommand(tenantID, userID, text(" "), nil, testTime)
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+		"not a tenant": func() error {
+			_, err := changemember.NewCommand("nope", userID, text("viewer"), nil, testTime)
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+		"not a person": func() error {
+			_, err := changemember.NewCommand(tenantID, "nope", text("viewer"), nil, testTime)
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+		"no time": func() error {
+			_, err := changemember.NewCommand(tenantID, userID, text("viewer"), nil, time.Time{})
+			if err != nil {
+				return fmt.Errorf("build the command: %w", err)
+			}
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, build(), changemember.ErrInvalidCommand)
+		})
+	}
+}
+
+func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
+	assert.Panics(t, func() { changemember.NewHandler(nil) })
+}

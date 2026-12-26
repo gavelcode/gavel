@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "postgres",
     srcs = [
+        "member_finder.go",
         "tenant_provisioner.go",
         "tenant_repo.go",
         "user_repo.go",
@@ -10,6 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/infrastructure/postgres",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/application/listmembers",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
@@ -25,10 +27,13 @@ go_test(
     name = "postgres_test",
     srcs = [
         "integration_test.go",
+        "member_changes_integration_test.go",
+        "member_finder_integration_test.go",
         "tenant_provisioner_integration_test.go",
     ],
     deps = [
         ":postgres",
+        "//core/organization/application/listmembers",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",

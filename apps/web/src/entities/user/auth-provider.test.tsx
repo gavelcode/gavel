@@ -1,4 +1,4 @@
-import { screen, render } from "@testing-library/react";
+import { screen, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -79,5 +79,83 @@ describe("AuthProvider", () => {
     await screen.findByText("hello Admin");
     await userEvent.click(screen.getByText("logout"));
     expect(await screen.findByText("not authenticated")).toBeInTheDocument();
+  });
+
+  it("asks who is signed in again and takes what the server says now", async () => {
+    function Refresher() {
+      const { user, refresh } = useAuth();
+      return (
+        <div>
+          <span>role {user?.role ?? "none"}</span>
+          <span>can {user?.permissions.join(",") ?? "nothing"}</span>
+          <button onClick={() => void refresh()}>refresh</button>
+        </div>
+      );
+    }
+    const userEventSetup = userEvent.setup();
+    renderWithProviders(
+      <AuthProvider>
+        <Refresher />
+      </AuthProvider>,
+    );
+    await screen.findByText("role admin");
+    server.use(
+      http.get("/api/v1/me", () =>
+        HttpResponse.json({ id: 1, email: "admin@local", display_name: "Admin", role: "viewer", must_change_password: false, permissions: ["view_results"] }),
+      ),
+    );
+
+    await userEventSetup.click(screen.getByRole("button", { name: "refresh" }));
+
+    expect(await screen.findByText("role viewer")).toBeInTheDocument();
+    expect(screen.getByText("can view_results")).toBeInTheDocument();
+  });
+
+  it("forgets the user when the server no longer knows the session", async () => {
+    function Refresher() {
+      const { user, refresh } = useAuth();
+      return (
+        <div>
+          <span>{user ? "signed in" : "signed out"}</span>
+          <button onClick={() => void refresh()}>refresh</button>
+        </div>
+      );
+    }
+    const userEventSetup = userEvent.setup();
+    renderWithProviders(
+      <AuthProvider>
+        <Refresher />
+      </AuthProvider>,
+    );
+    await screen.findByText("signed in");
+    server.use(http.get("/api/v1/me", () => HttpResponse.json({ title: "Unauthorized" }, { status: 401 })));
+
+    await userEventSetup.click(screen.getByRole("button", { name: "refresh" }));
+
+    expect(await screen.findByText("signed out")).toBeInTheDocument();
+  });
+
+  it("keeps the user when the server cannot be reached to ask again", async () => {
+    function Refresher() {
+      const { user, refresh } = useAuth();
+      return (
+        <div>
+          <span>{user ? "signed in" : "signed out"}</span>
+          <button onClick={() => void refresh()}>refresh</button>
+        </div>
+      );
+    }
+    const userEventSetup = userEvent.setup();
+    renderWithProviders(
+      <AuthProvider>
+        <Refresher />
+      </AuthProvider>,
+    );
+    await screen.findByText("signed in");
+    server.use(http.get("/api/v1/me", () => HttpResponse.json({ title: "boom" }, { status: 500 })));
+
+    await userEventSetup.click(screen.getByRole("button", { name: "refresh" }));
+
+    await waitFor(() => expect(screen.getByText("signed in")).toBeInTheDocument());
   });
 });

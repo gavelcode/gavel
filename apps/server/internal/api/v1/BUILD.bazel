@@ -12,11 +12,11 @@ go_library(
         "//apps/server:__subpackages__",
     ],
     deps = [
-        "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/userinterface/api",
         "//core/casefile/userinterface/api",
         "//core/gavelspace/userinterface/api",
         "//core/organization/domain/valueobjects/user",
+        "//core/organization/userinterface/api",
         "//core/platform/infrastructure/database",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",

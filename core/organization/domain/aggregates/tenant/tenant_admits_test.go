@@ -45,7 +45,7 @@ func TestDoesNotAdmitAnyoneWhileTheTenantIsSuspended(t *testing.T) {
 func TestDoesNotAdmitADeactivatedMember(t *testing.T) {
 	acme := newTenantNamed(t, "acme")
 	member := newMember(t, acme)
-	require.NoError(t, member.Deactivate(orgTestTime.Add(1)))
+	require.NoError(t, member.Deactivate(organizationtest.OtherAdministrators(t, 1), orgTestTime.Add(1)))
 
 	assert.False(t, acme.Admits(member))
 }

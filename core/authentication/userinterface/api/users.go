@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
+	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/application/resetpassword"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -46,4 +48,31 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 		}
 	}
 	return createdUserFromResult(res), nil
+}
+
+func (h *Handler) SetUserPassword(ctx context.Context, req gen.SetUserPasswordRequestObject) (gen.SetUserPasswordResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.SetUserPassword401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	if req.Body == nil {
+		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+	cmd, err := resetpassword.NewCommand(principal.TenantID, req.Id.String(), principal.UserID, req.Body.Password, h.deps.Now())
+	if err != nil {
+		return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	if _, err := h.deps.ResetPassword.Execute(ctx, cmd); err != nil {
+		switch {
+		case errors.Is(err, resetpassword.ErrOwnPassword):
+			return gen.SetUserPassword409JSONResponse(httpx.NewProblem(http.StatusConflict, resetpassword.ErrOwnPassword.Error())), nil
+		case errors.Is(err, members.ErrMemberNotFound):
+			return gen.SetUserPassword404JSONResponse{NotFoundJSONResponse: httpx.NotFound("person not found")}, nil
+		case apperr.Of(err) == apperr.Validation:
+			return gen.SetUserPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		default:
+			return nil, fmt.Errorf("give a temporary password: %w", err)
+		}
+	}
+	return gen.SetUserPassword204Response{}, nil
 }

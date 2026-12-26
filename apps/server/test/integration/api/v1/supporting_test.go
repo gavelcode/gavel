@@ -218,7 +218,8 @@ func TestEveryListOfTheContractCapsTheLimitItSendsToItsFinder(t *testing.T) {
 			fixture.limits.reset()
 
 			query := url.Values{"limit": {"100000"}, "q": {"core"}, "project_id": {projectID}}
-			res := fixture.do(t, http.MethodGet, exampleRequestPath(operation.path)+"?"+query.Encode(), nil, cookie)
+			path := strings.ReplaceAll(exampleRequestPath(operation.path), "00000000-0000-0000-0000-000000000001", fixture.viewer.ID().String())
+			res := fixture.do(t, http.MethodGet, path+"?"+query.Encode(), nil, cookie)
 			require.Less(t, res.Code, http.StatusInternalServerError, res.Body.String())
 
 			seen := fixture.limits.seen()

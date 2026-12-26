@@ -211,6 +211,11 @@ var routePermissions = map[string]level{
 	"GET /findings/history":              reader,
 	"GET /search":                        reader,
 	"POST /admin/users":                  administrator,
+	"GET /admin/users":                   administrator,
+	"PATCH /admin/users/{id}":            administrator,
+	"POST /admin/users/{id}/password":    administrator,
+	"GET /admin/users/{id}/tokens":       administrator,
+	"DELETE /admin/users/{id}/tokens":    administrator,
 }
 
 type caller struct {
@@ -257,7 +262,7 @@ func (l level) allows(who caller) bool {
 	case projectSync:
 		return (who.session && who.role == scopeAdmin) || who.holds("project_sync")
 	case pullRequest:
-		return (who.session && who.role == scopeAdmin) || who.holds("ingest")
+		return (who.session && who.canWrite()) || who.holds("ingest")
 	case credentials:
 		return who.session || who.holds(scopeAdmin)
 	case administrator:
@@ -390,6 +395,54 @@ func TestPermissionTable(t *testing.T) {
 	}
 }
 
+func TestARefusedTokenSaysWhichScopeItNeeds(t *testing.T) {
+	fixture := newTestFixture(t)
+	callers := seedCallers(t, fixture)
+	tests := []struct {
+		caller string
+		method string
+		path   string
+		want   string
+	}{
+		{caller: "administrator token admin", method: http.MethodPost, path: "/casefiles", want: "this token may not submit results: it needs the ingest scope"},
+		{caller: "administrator token read", method: http.MethodPost, path: "/admin/users", want: "this token may not manage people: it needs the admin scope"},
+		{caller: "administrator token ingest", method: http.MethodGet, path: "/projects", want: "this token may not view results: it needs the read or admin scope"},
+		{caller: "viewer session", method: http.MethodPost, path: "/casefiles", want: "you may not submit results"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.caller+" "+tcase.method+" "+tcase.path, func(t *testing.T) {
+			res := fixture.call(tcase.method, tcase.path, callers.credentials[tcase.caller])
+
+			require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+			assert.Contains(t, res.Body.String(), tcase.want)
+		})
+	}
+}
+
+func TestARefusalSaysWhichPermissionIsMissing(t *testing.T) {
+	fixture := newTestFixture(t)
+	callers := seedCallers(t, fixture)
+	tests := []struct {
+		caller string
+		method string
+		path   string
+		words  string
+	}{
+		{caller: "viewer session", method: http.MethodPost, path: "/admin/users", words: "manage people"},
+		{caller: "viewer session", method: http.MethodPost, path: "/casefiles", words: "submit results"},
+		{caller: "maintainer session", method: http.MethodPost, path: "/projects", words: "keep projects in step with their configuration"},
+		{caller: "maintainer session", method: http.MethodPost, path: "/gavelspaces", words: "administer projects and gavelspaces"},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.caller+" "+tcase.method+" "+tcase.path, func(t *testing.T) {
+			res := fixture.call(tcase.method, tcase.path, callers.credentials[tcase.caller])
+
+			require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+			assert.Contains(t, res.Body.String(), "you may not "+tcase.words)
+		})
+	}
+}
+
 var pathParam = regexp.MustCompile(`\{([^}]+)\}`)
 
 func concretePath(pattern string) string {
@@ -471,7 +524,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	storedFormer, err := fixture.users.ByID(ctx, former.ID())
 	require.NoError(t, err)
 	demoted, err := user.ReconstituteUser(former.ID(), former.TenantID(), former.Email(), former.DisplayName(),
-		uservo.RoleViewer, true, former.CreatedAt(), storedFormer.Version())
+		uservo.RoleViewer, true, former.CreatedAt(), former.ActiveSince(), storedFormer.Version())
 	require.NoError(t, err)
 	require.NoError(t, fixture.users.Save(ctx, demoted))
 	add(caller{name: "demoted administrator token admin", token: true, role: "viewer", scope: scopeAdmin}, asBearer(demotedSecret))
@@ -483,7 +536,7 @@ func seedCallers(t *testing.T, fixture *testFixture) callerSet {
 	storedLowered, err := fixture.users.ByID(ctx, lowered.ID())
 	require.NoError(t, err)
 	maintainer, err := user.ReconstituteUser(lowered.ID(), lowered.TenantID(), lowered.Email(), lowered.DisplayName(),
-		uservo.RoleMaintainer, true, lowered.CreatedAt(), storedLowered.Version())
+		uservo.RoleMaintainer, true, lowered.CreatedAt(), lowered.ActiveSince(), storedLowered.Version())
 	require.NoError(t, err)
 	require.NoError(t, fixture.users.Save(ctx, maintainer))
 	add(caller{name: "demoted to maintainer token project_sync", token: true, role: "maintainer", scope: "project_sync"}, asBearer(loweredSync))

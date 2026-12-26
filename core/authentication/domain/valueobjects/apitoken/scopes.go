@@ -1,6 +1,10 @@
 package apitoken
 
-import "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+import (
+	"strings"
+
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+)
 
 type Scopes []Scope
 
@@ -23,11 +27,29 @@ func (s Scopes) GrantableTo(role user.Role) Scopes {
 	return kept
 }
 
-func (s Scopes) Effective() Scopes {
-	if !s.Contains(ScopeAdmin) || s.Contains(ScopeRead) {
-		return s
+func (s Scopes) Give() user.Permissions {
+	given := user.Permissions{}
+	for _, sc := range s {
+		given = given.Union(sc.Gives())
 	}
-	effective := make(Scopes, len(s), len(s)+1)
-	copy(effective, s)
-	return append(effective, ScopeRead)
+	return given
+}
+
+func (s Scopes) Permit(role user.Role) user.Permissions {
+	return s.GrantableTo(role).Give()
+}
+
+func (s Scopes) WhyNot(permission user.Permission) string {
+	for _, held := range s {
+		if held.Gives().Contains(permission) {
+			return "the role of its owner does not allow it"
+		}
+	}
+	var needed []string
+	for _, scope := range []Scope{ScopeRead, ScopeIngest, ScopeProjectSync, ScopeAdmin} {
+		if scope.Gives().Contains(permission) {
+			needed = append(needed, scope.String())
+		}
+	}
+	return "it needs the " + strings.Join(needed, " or ") + " scope"
 }

@@ -36,3 +36,10 @@ func UserDisplayName(tb testing.TB, value string) uservo.DisplayName {
 	require.NoError(tb, err)
 	return name
 }
+
+func OtherAdministrators(tb testing.TB, count int) uservo.OtherAdministrators {
+	tb.Helper()
+	others, err := uservo.NewOtherAdministrators(count)
+	require.NoError(tb, err)
+	return others
+}

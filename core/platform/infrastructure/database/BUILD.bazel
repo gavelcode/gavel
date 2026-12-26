@@ -37,6 +37,7 @@ go_library(
         "migrations/00023_what_a_run_looked_at.sql",
         "migrations/00024_former_default_branches.sql",
         "migrations/00025_password_credentials.sql",
+        "migrations/00026_users_active_since.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -85,6 +86,7 @@ go_test(
         "migrations/00023_what_a_run_looked_at.sql",
         "migrations/00024_former_default_branches.sql",
         "migrations/00025_password_credentials.sql",
+        "migrations/00026_users_active_since.sql",
     ],
     deps = [
         ":database",

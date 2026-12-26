@@ -8,8 +8,9 @@ import { server } from "@/test/msw-server";
 import { Routes, Route } from "react-router-dom";
 import { LoginPage } from "./login";
 import { ProfilePage } from "./profile";
+import { adminPermissions } from "@/test/permissions";
 
-const settled = { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false };
+const settled = { id: 1, email: "admin@local", displayName: "Admin", role: "admin", mustChangePassword: false, permissions: adminPermissions };
 
 describe("Profile — Change Password", () => {
   it("should show current user info (email, name, role)", () => {
@@ -166,7 +167,7 @@ describe("Profile — tokens that survive a password change", () => {
 });
 
 describe("Profile — who must change the password", () => {
-  const mustChange = { id: 1, email: "new@local", displayName: "New", role: "admin", mustChangePassword: true };
+  const mustChange = { id: 1, email: "new@local", displayName: "New", role: "admin", mustChangePassword: true, permissions: adminPermissions };
 
   it("should say the password must be changed first", () => {
     renderApp(<ProfilePage />, { auth: { user: mustChange } });

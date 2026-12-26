@@ -160,11 +160,120 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
+  /admin/users/{id}/password:
+    post:
+      summary: Give a person a temporary password
+      description: |
+        Needs the permission to manage people. The person has to change it
+        when they sign in, and their sessions end now. Changing one's own
+        password is done with `POST /me/password`, which asks for the
+        current one: this refuses with `409`.
+      operationId: setUserPassword
+      tags: [users]
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemporaryPasswordRequest'
+      responses:
+        "204":
+          description: The password was replaced.
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: It is the password of the person who asks.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
+
+  /admin/users/{id}/tokens:
+    get:
+      summary: List the API tokens of a person
+      description: Needs the permission to manage people.
+      operationId: listUserTokens
+      tags: [tokens]
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+        - $ref: '../shared/common.yaml#/components/parameters/Limit'
+        - $ref: '../shared/common.yaml#/components/parameters/Cursor'
+      responses:
+        "200":
+          description: Tokens sorted by `created_at` desc.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenList'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+    delete:
+      summary: Revoke every API token of a person that still works
+      description: Needs the permission to manage people.
+      operationId: revokeUserTokens
+      tags: [tokens]
+      parameters:
+        - $ref: '#/components/parameters/UserID'
+      responses:
+        "200":
+          description: How many tokens were revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokedTokens'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+
 components:
+  parameters:
+    UserID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
   schemas:
+    TemporaryPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+
+    RevokedTokens:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: integer
+          minimum: 0
+
     Me:
       type: object
-      required: [id, email, display_name, role, tenant_id, must_change_password]
+      required: [id, email, display_name, role, permissions, tenant_id, must_change_password]
       properties:
         id:
           type: string
@@ -177,6 +286,19 @@ components:
         role:
           type: string
           enum: [admin, maintainer, viewer]
+        permissions:
+          type: array
+          description: What the role may do, in the words of the domain.
+          items:
+            type: string
+            enum:
+              - view_results
+              - read_for_judging
+              - submit_results
+              - sync_projects
+              - administer_projects
+              - manage_people
+              - manage_own_credentials
         tenant_id:
           type: string
           format: uuid

@@ -15,6 +15,7 @@ import (
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
@@ -468,6 +469,24 @@ func (f *limitedTokenFinder) ListOfUser(ctx context.Context, userID user.UserID,
 	records, total, err := f.inner.ListOfUser(ctx, userID, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the tokens of the user: %w", err)
+	}
+	return records, total, nil
+}
+
+type limitedMemberFinder struct {
+	inner  listmembers.Finder
+	limits *limitRecorder
+}
+
+func newLimitedMemberFinder(inner listmembers.Finder, limits *limitRecorder) *limitedMemberFinder {
+	return &limitedMemberFinder{inner: inner, limits: limits}
+}
+
+func (f *limitedMemberFinder) Find(ctx context.Context, tenantID tenant.TenantID, text string, limit, offset int) ([]listmembers.Member, int, error) {
+	f.limits.record(limit)
+	records, total, err := f.inner.Find(ctx, tenantID, text, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("find the members of the organization: %w", err)
 	}
 	return records, total, nil
 }

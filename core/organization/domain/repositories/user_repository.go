@@ -13,4 +13,5 @@ type UserRepository interface {
 	ByID(ctx context.Context, id uservo.UserID) (user.User, error)
 	ByEmail(ctx context.Context, tenantID tenant.TenantID, email uservo.Email) (user.User, error)
 	CountByTenant(ctx context.Context, tenantID tenant.TenantID) (int, error)
+	ChangeMember(ctx context.Context, tenantID tenant.TenantID, userID uservo.UserID, change func(member *user.User, others uservo.OtherAdministrators) error) error
 }

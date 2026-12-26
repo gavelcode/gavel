@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
+import { mayDo } from "@/entities/user/model";
 import { useTheme } from "@/shared/lib/use-theme";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { Button } from "@/shared/ui/button";
@@ -175,7 +176,7 @@ export function AppLayout() {
           <div className="my-2 h-px bg-border" />
           <SectionLabel collapsed={collapsed}>Settings</SectionLabel>
           <NavItem to="/tokens" icon={<Key className="h-3.5 w-3.5" />} label="API Tokens" collapsed={collapsed} onClick={closeSidebar} />
-          {user?.role === "admin" && (
+          {mayDo(user, "manage_people") && (
             <NavItem to="/admin/users" icon={<Users className="h-3.5 w-3.5" />} label="Users" collapsed={collapsed} onClick={closeSidebar} />
           )}
         </nav>

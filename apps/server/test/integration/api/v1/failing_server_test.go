@@ -17,6 +17,26 @@ func (failingServer) CreateUser(context.Context, gen.CreateUserRequestObject) (g
 	return nil, errSecretStorage
 }
 
+func (failingServer) ListUsers(context.Context, gen.ListUsersRequestObject) (gen.ListUsersResponseObject, error) {
+	return nil, errSecretStorage
+}
+
+func (failingServer) UpdateUser(context.Context, gen.UpdateUserRequestObject) (gen.UpdateUserResponseObject, error) {
+	return nil, errSecretStorage
+}
+
+func (failingServer) SetUserPassword(context.Context, gen.SetUserPasswordRequestObject) (gen.SetUserPasswordResponseObject, error) {
+	return nil, errSecretStorage
+}
+
+func (failingServer) ListUserTokens(context.Context, gen.ListUserTokensRequestObject) (gen.ListUserTokensResponseObject, error) {
+	return nil, errSecretStorage
+}
+
+func (failingServer) RevokeUserTokens(context.Context, gen.RevokeUserTokensRequestObject) (gen.RevokeUserTokensResponseObject, error) {
+	return nil, errSecretStorage
+}
+
 func (failingServer) ListCaseFiles(context.Context, gen.ListCaseFilesRequestObject) (gen.ListCaseFilesResponseObject, error) {
 	return nil, errSecretStorage
 }

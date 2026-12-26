@@ -18,6 +18,7 @@ func meFromLogin(res login.Result) gen.Me {
 		Email:              types.Email(res.Email),
 		DisplayName:        res.DisplayName,
 		Role:               gen.MeRole(res.Role),
+		Permissions:        permissionsOf(res.Permissions),
 		TenantId:           httpx.ParseUUIDOrZero(res.TenantID),
 		MustChangePassword: res.MustChangePassword,
 	}
@@ -29,6 +30,7 @@ func meFromPrincipal(principal *auth.Principal) gen.Me {
 		Email:              types.Email(principal.Email),
 		DisplayName:        principal.DisplayName,
 		Role:               gen.MeRole(principal.Role),
+		Permissions:        permissionsOf(principal.Permissions),
 		TenantId:           httpx.ParseUUIDOrZero(principal.TenantID),
 		MustChangePassword: principal.MustChangePassword,
 	}
@@ -64,4 +66,12 @@ func createdUserFromResult(res createuser.Result) gen.CreateUser201JSONResponse 
 		Email: types.Email(res.Email),
 		Role:  gen.CreatedUserRole(res.Role),
 	}
+}
+
+func permissionsOf(names []string) []gen.MePermissions {
+	permissions := make([]gen.MePermissions, 0, len(names))
+	for _, name := range names {
+		permissions = append(permissions, gen.MePermissions(name))
+	}
+	return permissions
 }

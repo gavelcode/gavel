@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "temporarypassword",
+    srcs = ["giver.go"],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/temporarypassword",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/services",
+        "//core/authentication/domain/valueobjects/password",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/application/event",
+    ],
+)

@@ -16,6 +16,7 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -58,6 +59,7 @@ func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
 	assert.Equal(t, scene.result.TenantID, found.TenantID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
+	assert.Equal(t, testTime, found.ActiveSince)
 }
 
 func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
@@ -82,7 +84,7 @@ func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
 	require.NoError(t, err)
 	member, err := scene.users.ByID(context.Background(), id)
 	require.NoError(t, err)
-	require.NoError(t, member.Deactivate(testTime.Add(time.Hour)))
+	require.NoError(t, member.Deactivate(organizationtest.OtherAdministrators(t, 1), testTime.Add(time.Hour)))
 	member.ClearEvents()
 	require.NoError(t, scene.users.Save(context.Background(), member))
 

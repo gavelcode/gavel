@@ -101,7 +101,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 	require.NoError(t, err)
 
 	foundUser := seedInternalUser(t, tenantID, true)
-	require.NoError(t, foundUser.Deactivate(internalTestTime.Add(time.Minute)))
+	require.NoError(t, foundUser.Deactivate(organizationtest.OtherAdministrators(t, 1), internalTestTime.Add(time.Minute)))
 	foundUser.ClearEvents()
 
 	handler := NewHandler(
@@ -153,7 +153,7 @@ func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {
-		require.NoError(t, foundUser.Deactivate(internalTestTime.Add(time.Minute)))
+		require.NoError(t, foundUser.Deactivate(organizationtest.OtherAdministrators(t, 1), internalTestTime.Add(time.Minute)))
 		foundUser.ClearEvents()
 	}
 	return foundUser

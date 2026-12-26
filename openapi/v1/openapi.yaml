@@ -120,6 +120,12 @@ paths:
 
   /admin/users:
     $ref: 'organization/organization.yaml#/paths/~1admin~1users'
+  /admin/users/{id}:
+    $ref: 'organization/organization.yaml#/paths/~1admin~1users~1{id}'
+  /admin/users/{id}/password:
+    $ref: 'authentication/authentication.yaml#/paths/~1admin~1users~1{id}~1password'
+  /admin/users/{id}/tokens:
+    $ref: 'authentication/authentication.yaml#/paths/~1admin~1users~1{id}~1tokens'
 
 components:
   securitySchemes:
@@ -136,7 +142,8 @@ components:
         needs the `read` scope, which `admin` includes; `ingest` reads only
         the project and its baseline, what submitting a run needs.
         `GET /me` answers any valid token. A person with a session reads
-        whatever the role allows.
+        whatever the role allows. Managing people needs the `admin` scope
+        of a token whose owner is an administrator.
 
   parameters:
     Limit:

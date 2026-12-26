@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,9 +19,12 @@ import (
 	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlisttokens "github.com/usegavel/gavel/core/authentication/application/listtokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
+	authresetpassword "github.com/usegavel/gavel/core/authentication/application/resetpassword"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authrevokealltokens "github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -45,12 +49,15 @@ import (
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
+	"github.com/usegavel/gavel/core/organization/application/listmembers"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	organizationv1 "github.com/usegavel/gavel/core/organization/userinterface/api"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -109,6 +116,7 @@ type testFixture struct {
 	searches    *searchStore
 	blobs       *blobStore
 	limits      *limitRecorder
+	clock       *movingClock
 	admin       user.User
 	viewer      user.User
 	defTenantID string
@@ -144,9 +152,14 @@ func newTestFixture(t *testing.T) *testFixture {
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
 	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
+	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
+	listUserTokensH := authlisttokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister)
+	revokeUserTokensH := authrevokealltokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister, revokeTokenH)
+	resetPasswordH := authresetpassword.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher)
 	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens))
 
-	clock := func() time.Time { return testNow }
+	ticking := &movingClock{now: testNow}
+	clock := ticking.Now
 	gsStore := newGavelspaceStore(clock)
 	gsStore.limits = limits
 	gsCreateH := gscreate.NewHandler(gsStore)
@@ -194,7 +207,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	blobs := newBlobStore()
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
-	authMw := auth.NewMiddleware(resolveH, cookie, func() time.Time { return testNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
@@ -217,16 +230,24 @@ func newTestFixture(t *testing.T) *testFixture {
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),
 		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
-			Login:          loginH,
-			Logout:         logoutH,
-			ChangePassword: changePwH,
-			IssueToken:     issueTokenH,
-			RevokeToken:    revokeTokenH,
-			ListMyTokens:   listTokensH,
-			CreateUser:     createUserH,
-			Cookie:         cookie,
-			DefaultTenant:  defaultTenantSlug,
-			Now:            clock,
+			Login:            loginH,
+			Logout:           logoutH,
+			ChangePassword:   changePwH,
+			IssueToken:       issueTokenH,
+			RevokeToken:      revokeTokenH,
+			ListMyTokens:     listTokensH,
+			CreateUser:       createUserH,
+			ResetPassword:    resetPasswordH,
+			ListUserTokens:   listUserTokensH,
+			RevokeUserTokens: revokeUserTokensH,
+			Cookie:           cookie,
+			DefaultTenant:    defaultTenantSlug,
+			Now:              clock,
+		}),
+		OrganizationHandler: organizationv1.New(organizationv1.Deps{
+			ListMembers:  listmembers.NewHandler(newLimitedMemberFinder(memorg.NewMemberFinder(users), limits)),
+			ChangeMember: changemember.NewHandler(users),
+			Now:          clock,
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
@@ -276,6 +297,7 @@ func newTestFixture(t *testing.T) *testFixture {
 		searches:    srStore,
 		blobs:       blobs,
 		limits:      limits,
+		clock:       ticking,
 		admin:       admin,
 		viewer:      viewer,
 		defTenantID: defaultTenant.ID().String(),
@@ -361,4 +383,21 @@ func mustDecode(t *testing.T, body []byte, dst any) {
 
 func judgingPolicies(projects projectrepo.ProjectRepository) *projectpolicy.Translator {
 	return projectpolicy.NewTranslator(getpolicy.NewHandler(projects))
+}
+
+type movingClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *movingClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *movingClock) advance(by time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(by)
 }

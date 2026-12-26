@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
@@ -54,7 +55,7 @@ func (m *Members) Add(ctx context.Context, member members.NewMember) (members.Me
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("add member: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, true)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, true, member.OccurredAt)
 }
 
 func (m *Members) ByTenantAndEmail(ctx context.Context, tenantID tenantvo.TenantID, email uservo.Email) (members.Member, error) {
@@ -66,7 +67,7 @@ func (m *Members) ByTenantAndEmail(ctx context.Context, tenantID tenantvo.Tenant
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by email: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.ActiveSince)
 }
 
 func (m *Members) ByID(ctx context.Context, userID uservo.UserID) (members.Member, error) {
@@ -78,7 +79,7 @@ func (m *Members) ByID(ctx context.Context, userID uservo.UserID) (members.Membe
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by id: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.ActiveSince)
 }
 
 func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email uservo.Email) (members.Member, error) {
@@ -90,7 +91,7 @@ func (m *Members) BySlugAndEmail(ctx context.Context, slug tenantvo.Slug, email 
 	if err != nil {
 		return members.Member{}, translate(fmt.Errorf("find member by slug: %w", err))
 	}
-	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted)
+	return memberOf(result.UserID, result.TenantID, result.Email, result.DisplayName, result.Role, result.Admitted, result.ActiveSince)
 }
 
 func (m *Members) Provision(ctx context.Context, organization members.NewOrganization) (members.Organization, error) {
@@ -109,14 +110,14 @@ func (m *Members) Provision(ctx context.Context, organization members.NewOrganiz
 		return members.Organization{}, fmt.Errorf("provisioned tenant id: %w", err)
 	}
 	admin, err := memberOf(result.AdminUserID, result.TenantID, organization.AdminEmail.String(),
-		organization.AdminDisplayName.String(), uservo.RoleAdmin.String(), true)
+		organization.AdminDisplayName.String(), uservo.RoleAdmin.String(), true, organization.OccurredAt)
 	if err != nil {
 		return members.Organization{}, err
 	}
 	return members.Organization{TenantID: tenantID, Admin: admin}, nil
 }
 
-func memberOf(userID, tenantID, email, displayName, role string, admitted bool) (members.Member, error) {
+func memberOf(userID, tenantID, email, displayName, role string, admitted bool, activeSince time.Time) (members.Member, error) {
 	parsedUser, err := uservo.ParseUserID(userID)
 	if err != nil {
 		return members.Member{}, fmt.Errorf("member id %q: %w", userID, err)
@@ -133,7 +134,7 @@ func memberOf(userID, tenantID, email, displayName, role string, admitted bool) 
 	if err != nil {
 		return members.Member{}, fmt.Errorf("member role: %w", err)
 	}
-	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted}, nil
+	return members.Member{UserID: parsedUser, TenantID: parsedTenant, Email: parsedEmail, DisplayName: displayName, Role: parsedRole, Admitted: admitted, ActiveSince: activeSince}, nil
 }
 
 func translate(err error) error {

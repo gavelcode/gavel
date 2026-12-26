@@ -10,6 +10,8 @@ import (
 const (
 	EventNameUserCreated     = "organization.user_created"
 	EventNameUserDeactivated = "organization.user_deactivated"
+	EventNameUserReactivated = "organization.user_reactivated"
+	EventNameUserRoleChanged = "organization.user_role_changed"
 )
 
 type UserCreated struct {
@@ -49,3 +51,33 @@ func NewUserDeactivated(userID uservo.UserID, occurredAt time.Time) UserDeactiva
 func (e UserDeactivated) EventName() string     { return EventNameUserDeactivated }
 func (e UserDeactivated) OccurredAt() time.Time { return e.occurredAt }
 func (e UserDeactivated) UserID() uservo.UserID { return e.userID }
+
+type UserReactivated struct {
+	userID     uservo.UserID
+	occurredAt time.Time
+}
+
+func NewUserReactivated(userID uservo.UserID, occurredAt time.Time) UserReactivated {
+	return UserReactivated{userID: userID, occurredAt: occurredAt}
+}
+
+func (e UserReactivated) EventName() string     { return EventNameUserReactivated }
+func (e UserReactivated) OccurredAt() time.Time { return e.occurredAt }
+func (e UserReactivated) UserID() uservo.UserID { return e.userID }
+
+type UserRoleChanged struct {
+	userID     uservo.UserID
+	previous   uservo.Role
+	role       uservo.Role
+	occurredAt time.Time
+}
+
+func NewUserRoleChanged(userID uservo.UserID, previous, role uservo.Role, occurredAt time.Time) UserRoleChanged {
+	return UserRoleChanged{userID: userID, previous: previous, role: role, occurredAt: occurredAt}
+}
+
+func (e UserRoleChanged) EventName() string     { return EventNameUserRoleChanged }
+func (e UserRoleChanged) OccurredAt() time.Time { return e.occurredAt }
+func (e UserRoleChanged) UserID() uservo.UserID { return e.userID }
+func (e UserRoleChanged) Previous() uservo.Role { return e.previous }
+func (e UserRoleChanged) Role() uservo.Role     { return e.role }

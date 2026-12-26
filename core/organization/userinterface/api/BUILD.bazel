@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "api",
+    srcs = [
+        "handler.go",
+        "mappers.go",
+        "users.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/userinterface/api",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/application/changemember",
+        "//core/organization/application/listmembers",
+        "//core/platform/userinterface/api/gen",
+        "//core/platform/userinterface/api/httpx",
+        "//core/platform/userinterface/api/httpx/auth",
+        "//core/shared/application/apperr",
+        "@com_github_oapi_codegen_runtime//types",
+    ],
+)

@@ -1,4 +1,4 @@
-package deactivateuser
+package resetpassword
 
 import "github.com/usegavel/gavel/core/shared/application/event"
 

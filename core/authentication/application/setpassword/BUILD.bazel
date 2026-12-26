@@ -12,7 +12,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/application/members",
-        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/application/temporarypassword",
         "//core/authentication/domain/repositories",
         "//core/authentication/domain/services",
         "//core/authentication/domain/valueobjects/password",

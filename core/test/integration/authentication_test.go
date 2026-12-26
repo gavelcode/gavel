@@ -18,7 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
+	"github.com/usegavel/gavel/core/organization/application/changemember"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -35,7 +35,7 @@ type authenticationFixture struct {
 	revokeToken *revoketoken.Handler
 	listTokens  *listmytokens.Handler
 	changePw    *changepassword.Handler
-	deactivate  *deactivateuser.Handler
+	deactivate  *changemember.Handler
 	resolve     *resolveprincipal.Handler
 	suspend     *tenantsuspend.Handler
 }
@@ -59,7 +59,7 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
 		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now),
-		deactivate:  deactivateuser.NewHandler(users),
+		deactivate:  changemember.NewHandler(users),
 		resolve:     resolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens),
 		suspend:     tenantsuspend.NewHandler(tenants),
 	}
@@ -188,11 +188,13 @@ func TestAuthenticationLifecycle_DeactivateUser(t *testing.T) {
 	ctx := context.Background()
 
 	tenantID := mustCreateTenant(t, fixture)
+	_ = mustCreateUser(t, fixture, tenantID, "owner@example.com", "password123")
 	userID := mustCreateUser(t, fixture, tenantID, "dave@example.com", "password123")
 
 	_ = mustLogin(t, fixture, "acme", "dave@example.com", "password123")
 
-	deactivateCmd, err := deactivateuser.NewCommand(userID, testTime)
+	inactive := false
+	deactivateCmd, err := changemember.NewCommand(tenantID, userID, nil, &inactive, testTime)
 	require.NoError(t, err)
 
 	_, err = fixture.deactivate.Execute(ctx, deactivateCmd)
@@ -277,5 +279,5 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	assert.Equal(t, "admin", principal.Role)
 	assert.True(t, principal.ViaAPIToken)
 	assert.Equal(t, issueResult.TokenID, principal.APITokenID)
-	assert.Contains(t, principal.Scopes, "ingest")
+	assert.Contains(t, principal.Permissions, "submit_results")
 }

@@ -33,6 +33,10 @@ func tenantEmailKey(tenantID tenantagg.TenantID, email uservo.Email) string {
 func (r *UserRepository) Save(_ context.Context, user useragg.User) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.save(user)
+}
+
+func (r *UserRepository) save(user useragg.User) error {
 	key := tenantEmailKey(user.TenantID(), user.Email())
 	if existingID, taken := r.idByTenantEmail[key]; taken && existingID != user.ID().String() {
 		return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email().String())
@@ -45,7 +49,7 @@ func (r *UserRepository) Save(_ context.Context, user useragg.User) error {
 		return fmt.Errorf("%w: %s at version %d", useragg.ErrConcurrentUpdate, user.ID(), user.Version())
 	}
 	next, err := useragg.ReconstituteUser(
-		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.CreatedAt(), user.Version()+1)
+		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.CreatedAt(), user.ActiveSince(), user.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance user version: %w", err)
 	}
@@ -87,4 +91,33 @@ func (r *UserRepository) CountByTenant(_ context.Context, tenantID tenantagg.Ten
 		}
 	}
 	return count, nil
+}
+
+func (r *UserRepository) ChangeMember(
+	_ context.Context, tenantID tenantagg.TenantID, userID uservo.UserID,
+	change func(member *useragg.User, others uservo.OtherAdministrators) error,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	member, ok := r.byID[userID.String()]
+	if !ok || !member.TenantID().Equal(tenantID) {
+		return fmt.Errorf("%w: %s", useragg.ErrUserNotFound, userID.String())
+	}
+	remaining := 0
+	for _, other := range r.byID {
+		if other.TenantID().Equal(tenantID) && other.IsActive() && other.Role().IsAdmin() && !other.ID().Equal(member.ID()) {
+			remaining++
+		}
+	}
+	others, err := uservo.NewOtherAdministrators(remaining)
+	if err != nil {
+		return fmt.Errorf("count the other administrators: %w", err)
+	}
+	if err := change(&member, others); err != nil {
+		return fmt.Errorf("change member %s: %w", userID.String(), err)
+	}
+	if len(member.Events()) == 0 {
+		return nil
+	}
+	return r.save(member)
 }

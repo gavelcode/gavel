@@ -6,6 +6,8 @@ go_library(
         "display_name.go",
         "email.go",
         "errors.go",
+        "other_administrators.go",
+        "permission.go",
         "role.go",
         "user_id.go",
     ],
@@ -22,6 +24,8 @@ go_test(
     srcs = [
         "display_name_test.go",
         "email_test.go",
+        "other_administrators_test.go",
+        "permission_test.go",
         "role_test.go",
         "user_id_test.go",
     ],

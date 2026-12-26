@@ -38,15 +38,26 @@ func NewScope(raw string) (Scope, error) {
 
 func (s Scope) String() string { return s.value }
 
-func (s Scope) GrantableTo(role user.Role) bool {
-	switch {
-	case s.Equal(ScopeRead):
-		return true
-	case s.Equal(ScopeIngest):
-		return role.Equal(user.RoleMaintainer) || role.IsAdmin()
+func (s Scope) Gives() user.Permissions {
+	switch s.value {
+	case ScopeRead.value:
+		return user.NewPermissions(user.PermissionViewResults, user.PermissionReadForJudging)
+	case ScopeIngest.value:
+		return user.NewPermissions(user.PermissionSubmitResults, user.PermissionReadForJudging)
+	case ScopeProjectSync.value:
+		return user.NewPermissions(user.PermissionSyncProjects)
+	case ScopeAdmin.value:
+		return user.NewPermissions(
+			user.PermissionViewResults, user.PermissionReadForJudging, user.PermissionAdministerProjects,
+			user.PermissionManagePeople, user.PermissionManageOwnCredentials)
 	default:
-		return role.IsAdmin()
+		return user.Permissions{}
 	}
+}
+
+func (s Scope) GrantableTo(role user.Role) bool {
+	given := s.Gives()
+	return !given.IsEmpty() && given.AllIn(role.Permissions())
 }
 
 func (s Scope) Equal(other Scope) bool { return s.value == other.value }

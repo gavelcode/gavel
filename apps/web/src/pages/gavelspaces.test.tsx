@@ -11,6 +11,7 @@ import { pagedHandler, wireGavelspaces } from "@/test/paged-handler";
 import { GavelspacesPage } from "./gavelspaces";
 import { GavelspaceDetailPage } from "./gavelspace-detail";
 import { OverviewTab } from "./gavelspace/overview";
+import { adminPermissions } from "@/test/permissions";
 
 function renderDetailPage(name = "acme-corp") {
   const queryClient = new QueryClient({
@@ -27,6 +28,7 @@ function renderDetailPage(name = "acme-corp") {
             displayName: "Admin",
             role: "admin",
             mustChangePassword: false,
+            permissions: adminPermissions,
           },
           loading: false,
           login: async () => {},

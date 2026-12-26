@@ -74,7 +74,7 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 		uuid.New(), tenantID, settledID, apitoken.HashSecret(secret).String(), secret.Prefix(), createdAt)
 	require.NoError(t, err)
 
-	_, err = provider.UpTo(ctx, 25)
+	_, err = provider.UpTo(ctx, 26)
 	require.NoError(t, err)
 
 	credentials := pgauth.NewPasswordCredentialRepo(migrated)
@@ -103,7 +103,7 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveSession.UserID().String())
 	assert.True(t, settled.ChangedAt().Equal(liveSession.PasswordSetAt()), "the session belongs to the password the person had")
-	assert.Equal(t, services.Admitted, services.AdmitSession(true, settled, liveSession, createdAt.AddDate(1, 0, 0)), "nobody is thrown out by the upgrade")
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, member.ActiveSince(), settled, liveSession, createdAt.AddDate(1, 0, 0)), "nobody is thrown out by the upgrade")
 	liveToken, err := pgauth.NewAPITokenRepo(migrated).ByTokenHash(ctx, apitoken.HashSecret(secret))
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveToken.UserID().String())
@@ -162,7 +162,7 @@ func TestTokensStoredWithUnprintableOrLongNamesCanStillBeReadAndRevokedAfterThei
 		require.NoError(t, err)
 	}
 
-	_, err = provider.UpTo(ctx, 25)
+	_, err = provider.UpTo(ctx, 26)
 	require.NoError(t, err)
 
 	repo := pgauth.NewAPITokenRepo(migrated)
@@ -180,4 +180,62 @@ func TestTokensStoredWithUnprintableOrLongNamesCanStillBeReadAndRevokedAfterThei
 	require.NoError(t, err)
 	assert.Equal(t, len(names), total)
 	assert.Len(t, listed, len(names))
+}
+
+const activeSinceMigrationDatabase = "test_active_since_migration"
+
+func TestPeopleOfBeforeAreActiveSinceTheyWereCreatedAndKeepTheirSessions(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, activeSinceMigrationDatabase)
+	_, err := provider.UpTo(ctx, 25)
+	require.NoError(t, err)
+	hasher := argon2.New(rand.Reader)
+	chosen, err := password.NewPassword("ReviewPass1!")
+	require.NoError(t, err)
+	hash, err := hasher.Hash(ctx, chosen)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("cccccccc-1111-0000-0000-000000000001")
+	activeID := uuid.MustParse("cccccccc-1111-0000-0000-0000000000a1")
+	inactiveID := uuid.MustParse("cccccccc-1111-0000-0000-0000000000a2")
+	createdAt := time.Date(2026, time.March, 1, 9, 0, 0, 0, time.UTC)
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO iam_tenants (id, slug, display_name, status, created_at) VALUES ($1, 'acme', 'Acme', 'active', $2)`, tenantID, createdAt)
+	require.NoError(t, err)
+	for _, person := range []struct {
+		id     uuid.UUID
+		email  string
+		active bool
+	}{{activeID, "active@acme.test", true}, {inactiveID, "inactive@acme.test", false}} {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO iam_users (id, tenant_id, email, display_name, role, is_active, created_at) VALUES ($1, $2, $3, 'Person', 'admin', $4, $5)`,
+			person.id, tenantID, person.email, person.active, createdAt)
+		require.NoError(t, err)
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO authentication_password_credentials (user_id, password_hash, must_change, changed_at) VALUES ($1, $2, false, $3)`,
+			person.id, hash.String(), createdAt)
+		require.NoError(t, err)
+	}
+	sessionToken, err := sessionvo.NewToken(sessionTokenText)
+	require.NoError(t, err)
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, password_set_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+		uuid.New(), sessionvo.HashToken(sessionToken).String(), activeID, createdAt.Add(time.Hour), createdAt.AddDate(10, 0, 0), createdAt)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 26)
+	require.NoError(t, err)
+
+	users := pgorg.NewUserRepo(migrated)
+	for _, id := range []uuid.UUID{activeID, inactiveID} {
+		person, err := users.ByID(ctx, uservo.NewUserID(id))
+		require.NoError(t, err)
+		assert.True(t, createdAt.Equal(person.ActiveSince()), "nobody is thrown out by the upgrade: they are active since they were created")
+	}
+	credential, err := pgauth.NewPasswordCredentialRepo(migrated).ByUserID(ctx, uservo.NewUserID(activeID))
+	require.NoError(t, err)
+	liveSession, err := pgauth.NewSessionRepo(migrated).ByTokenHash(ctx, sessionvo.HashToken(sessionToken))
+	require.NoError(t, err)
+	person, err := users.ByID(ctx, uservo.NewUserID(activeID))
+	require.NoError(t, err)
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, person.ActiveSince(), credential, liveSession, createdAt.AddDate(1, 0, 0)))
 }

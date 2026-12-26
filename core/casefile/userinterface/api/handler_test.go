@@ -232,6 +232,8 @@ func TestGetCaseFile_ReturnsDetail(t *testing.T) {
 	assert.Equal(t, "code_quality", jsonResp.Rulings[0].Subtype)
 	assert.True(t, jsonResp.Rulings[0].Passed)
 	assert.Equal(t, "0 findings", jsonResp.Rulings[0].Detail)
+	require.NotNil(t, jsonResp.Rulings[0].State)
+	assert.Equal(t, "passed", *jsonResp.Rulings[0].State)
 }
 
 func TestGetCaseFile_NotFoundReturns404(t *testing.T) {
@@ -1422,6 +1424,7 @@ func TestFinalizeCaseFile_JudgesTheRunWithTheGateOfTheProject(t *testing.T) {
 	subtypes := make([]string, 0, len(*judged.Verdict.Rulings))
 	for _, ruling := range *judged.Verdict.Rulings {
 		subtypes = append(subtypes, ruling.Subtype)
+		require.NotNil(t, ruling.State, ruling.Subtype)
 	}
 	assert.Contains(t, subtypes, "tests")
 }

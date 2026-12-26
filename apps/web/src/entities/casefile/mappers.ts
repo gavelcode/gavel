@@ -1,5 +1,5 @@
 import type { components } from "@/shared/api/v1.gen";
-import type { CaseFile, CaseFileDetail, EvidenceSummary, RulingView } from "./model";
+import type { CaseFile, CaseFileDetail, EvidenceSummary, RulingState, RulingView } from "./model";
 
 export type CaseFileDTO = components["schemas"]["CaseFile"];
 export type CaseFileDetailDTO = components["schemas"]["CaseFileDetail"];
@@ -38,7 +38,20 @@ function toRulingView(dto: RulingViewDTO): RulingView {
     subtype: dto.subtype,
     passed: dto.passed,
     detail: dto.detail,
+    state: stateOf(dto),
   };
+}
+
+function stateOf(dto: RulingViewDTO): RulingState {
+  switch (dto.state) {
+    case "failed":
+    case "not_evaluated":
+    case "incomplete":
+    case "passed":
+      return dto.state;
+    default:
+      return dto.passed ? "passed" : "failed";
+  }
 }
 
 export function toCaseFileDetail(dto: CaseFileDetailDTO): CaseFileDetail {

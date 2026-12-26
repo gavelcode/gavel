@@ -614,7 +614,7 @@ func gateOf(project declaredworkspace.Project) sendtoserver.Gate {
 }
 
 func rulingLine(ruling finalize.RulingView, last bool) string {
-	if ruling.NotEvaluated {
+	if ruling.WasNotEvaluated() {
 		return ui.RulingNotEvaluatedLine(ruling.Subtype, last)
 	}
 	return ui.RulingLine(ruling.Subtype, ruling.Passed, ruling.Detail, last)

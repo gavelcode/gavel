@@ -88,7 +88,7 @@ func TestJudgeArgs_AllFlags(t *testing.T) {
 }
 
 func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
-	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"coverage","passed":true,"evaluated":false,"detail":""},{"subtype":"findings","passed":true,"evaluated":true,"detail":""}]}]}`)
+	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"coverage","passed":true,"state":"not_evaluated","detail":""},{"subtype":"findings","passed":true,"state":"passed","detail":""}]}]}`)
 
 	result, err := formatJudgeOutput(input, 0)
 

@@ -222,6 +222,9 @@ func TestEvaluateAlwaysRulesOnToolExecution(t *testing.T) {
 	assert.Equal(t, "pmd: crashed", hardRuling.Detail())
 	assert.True(t, softRuling.Passed())
 	assert.Equal(t, "incomplete analysis — semgrep: partial", softRuling.Detail())
+	assert.Equal(t, "passed", clean.State().String())
+	assert.Equal(t, "failed", hardRuling.State().String())
+	assert.Equal(t, "incomplete", softRuling.State().String())
 }
 
 func TestEvaluateRulesOnTheTestsOnlyWhenTheirResultIsKnown(t *testing.T) {

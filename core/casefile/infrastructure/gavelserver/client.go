@@ -241,11 +241,18 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 	return sendtoserver.Judgement{}, failure
 }
 
+func stateOf(ruling gavelapi.Ruling) string {
+	if ruling.State == nil {
+		return ""
+	}
+	return *ruling.State
+}
+
 func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
 	var rulings []sendtoserver.Ruling
 	if finalized.Verdict.Rulings != nil {
 		for _, ruling := range *finalized.Verdict.Rulings {
-			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
+			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling)})
 		}
 	}
 	return sendtoserver.Judgement{

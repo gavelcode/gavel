@@ -392,10 +392,10 @@ func (r *Repository) saveRulings(ctx context.Context, transaction *database.Tx, 
 			return err
 		}
 		_, err = transaction.ExecContext(ctx, `
-			INSERT INTO rulings (casefile_id, subtype, passed, detail, conditions, sort_order)
-			VALUES (?, ?, ?, ?, ?, ?)
+			INSERT INTO rulings (casefile_id, subtype, passed, detail, conditions, sort_order, state)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 		`, caseFileID, ruling.Subtype().String(),
-			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, position)
+			database.BoolToInt(ruling.Passed()), ruling.Detail(), conditions, position, ruling.State().String())
 		if err != nil {
 			return err
 		}
@@ -870,7 +870,7 @@ func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeS
 	}
 
 	rows, err := r.transaction.QueryContext(ctx, `
-		SELECT subtype, passed, detail, conditions
+		SELECT subtype, detail, conditions, state
 		FROM rulings WHERE casefile_id = ? ORDER BY sort_order
 	`, caseFileID)
 	if err != nil {
@@ -880,11 +880,14 @@ func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeS
 
 	var rulings []verdict.Ruling
 	for rows.Next() {
-		var subtypeStr, detail string
-		var passedInt int
+		var subtypeStr, detail, stateStr string
 		var conditionsJSON *string
-		if err := rows.Scan(&subtypeStr, &passedInt, &detail, &conditionsJSON); err != nil {
+		if err := rows.Scan(&subtypeStr, &detail, &conditionsJSON, &stateStr); err != nil {
 			return verdict.Result{}, err
+		}
+		state, err := verdict.NewState(stateStr)
+		if err != nil {
+			return verdict.Result{}, fmt.Errorf("read the state of a ruling: %w", err)
 		}
 		subtype, err := evidence.NewSubtype(subtypeStr)
 		if err != nil {
@@ -894,7 +897,7 @@ func (r reading) loadVerdict(ctx context.Context, caseFileID uuid.UUID, outcomeS
 		if err != nil {
 			return verdict.Result{}, err
 		}
-		rulings = append(rulings, verdict.NewRuling(subtype, passedInt != 0, detail, conditions...))
+		rulings = append(rulings, verdict.ReconstituteRuling(subtype, state, detail, conditions...))
 	}
 	if err := rows.Err(); err != nil {
 		return verdict.Result{}, err

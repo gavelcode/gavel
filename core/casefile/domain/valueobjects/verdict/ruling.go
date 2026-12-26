@@ -9,6 +9,7 @@ type Ruling struct {
 	conditions []Condition
 
 	notEvaluated bool
+	incomplete   bool
 }
 
 func NewRuling(subtype evidence.Subtype, passed bool, detail string, conditions ...Condition) Ruling {
@@ -24,6 +25,29 @@ func NewRuling(subtype evidence.Subtype, passed bool, detail string, conditions 
 
 func NotEvaluated(subtype evidence.Subtype) Ruling {
 	return Ruling{subtype: subtype, passed: true, notEvaluated: true}
+}
+
+func Incomplete(subtype evidence.Subtype, detail string) Ruling {
+	return Ruling{subtype: subtype, passed: true, detail: detail, incomplete: true}
+}
+
+func ReconstituteRuling(subtype evidence.Subtype, state State, detail string, conditions ...Condition) Ruling {
+	ruling := NewRuling(subtype, !state.Equal(StateFailed), detail, conditions...)
+	ruling.notEvaluated = state.Equal(StateNotEvaluated)
+	ruling.incomplete = state.Equal(StateIncomplete)
+	return ruling
+}
+
+func (r Ruling) State() State {
+	switch {
+	case r.notEvaluated:
+		return StateNotEvaluated
+	case !r.passed:
+		return StateFailed
+	case r.incomplete:
+		return StateIncomplete
+	}
+	return StatePassed
 }
 
 func (r Ruling) Evaluated() bool { return !r.notEvaluated }

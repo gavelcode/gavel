@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -174,6 +175,41 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 
 		_, compared := judged.Changes()
 		assert.False(t, compared)
+	})
+
+	t.Run("a judged case file reads back the state of each of its rulings", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		failure, err := toolexecution.NewDegradedFailure("tool", "analysed part")
+		require.NoError(t, err)
+		degraded, err := toolexecution.NewContent([]toolexecution.Failure{failure})
+		require.NoError(t, err)
+		submitted, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, Source(t, "tool"), degraded, Epoch)
+		require.NoError(t, err)
+		require.NoError(t, run.AddEvidence(submitted, Epoch))
+		strategy, err := qualitygate.NewCountBySeverity(0, 0, 0)
+		require.NoError(t, err)
+		quality, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, strategy)
+		require.NoError(t, err)
+		percent, err := qualitygate.NewMinPercentage(50)
+		require.NoError(t, err)
+		coverage, err := qualitygate.NewRule(evidence.SubtypeCoverage, percent)
+		require.NoError(t, err)
+		gate, err := qualitygate.NewGate([]qualitygate.Rule{quality, coverage})
+		require.NoError(t, err)
+		_, _, err = run.Judge(gate, circumstances.New().WithoutTests(), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		judged, _ := stored.Verdict()
+		states := map[string]string{}
+		for _, ruling := range judged.Rulings() {
+			states[ruling.Subtype().String()] = ruling.State().String()
+		}
+		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tool_execution": "incomplete"}, states)
 	})
 
 	t.Run("an open case file has no changes", func(t *testing.T) {

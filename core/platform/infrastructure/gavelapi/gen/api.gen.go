@@ -809,9 +809,11 @@ type ResolvePleadingRequest struct {
 type ResolvePleadingRequestOutcome string
 
 type Ruling struct {
-	Detail  string `json:"detail"`
-	Passed  bool   `json:"passed"`
-	Subtype string `json:"subtype"`
+	Detail string `json:"detail"`
+	Passed bool   `json:"passed"`
+
+	State   *string `json:"state,omitempty"`
+	Subtype string  `json:"subtype"`
 }
 
 type SearchResult struct {

@@ -723,6 +723,7 @@ export interface components {
             subtype: string;
             passed: boolean;
             detail: string;
+            state?: string;
         };
         CaseFileList: {
             items: components["schemas"]["CaseFile"][];

@@ -530,6 +530,14 @@ components:
           type: boolean
         detail:
           type: string
+        state:
+          type: string
+          description: >-
+            One of passed, failed, not_evaluated, incomplete. not_evaluated: the run did not collect the
+            evidence the rule needs, so it neither passes nor fails (passed stays
+            true for readers that predate state). incomplete: it passed over an
+            analysis that did not cover everything. Absent in an answer from a
+            server that predates it; read passed then.
 
     CaseFileList:
       type: object

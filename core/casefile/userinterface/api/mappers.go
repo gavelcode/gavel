@@ -8,6 +8,13 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
 
+func stateOf(state string) *string {
+	if state == "" {
+		return nil
+	}
+	return &state
+}
+
 func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 	caseF := gen.CaseFile{
 		Id:               httpx.ParseUUIDOrZero(summary.ID),
@@ -43,7 +50,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 	rulings := make([]gen.Ruling, 0, len(src.Rulings))
 	for _, r := range src.Rulings {
 		rulings = append(rulings, gen.Ruling{
-			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail,
+			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State),
 		})
 	}
 	detail := gen.CaseFileDetail{

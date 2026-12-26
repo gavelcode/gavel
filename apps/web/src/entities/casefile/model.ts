@@ -21,10 +21,13 @@ export interface EvidenceSummary {
   collectedAt: string;
 }
 
+export type RulingState = "passed" | "failed" | "not_evaluated" | "incomplete";
+
 export interface RulingView {
   subtype: string;
   passed: boolean;
   detail: string;
+  state: RulingState;
 }
 
 export interface CaseFileDetail extends CaseFile {

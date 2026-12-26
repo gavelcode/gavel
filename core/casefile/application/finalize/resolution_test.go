@@ -181,3 +181,13 @@ func TestExecuteSaysNothingWasFixedWhenAToolOnlyAnalysedPartAndStillRecordsTheBa
 		}
 	}
 }
+
+func TestExecuteSaysAToolThatAnalysedOnlyPartLeftTheRulingIncomplete(t *testing.T) {
+	run := runWithToolFailure(t, false, true, true, 0)
+
+	states := map[string]string{}
+	for _, ruling := range run.result.Verdict.Rulings {
+		states[ruling.Subtype] = ruling.State
+	}
+	assert.Equal(t, "incomplete", states[evidence.SubtypeToolExecution.String()])
+}

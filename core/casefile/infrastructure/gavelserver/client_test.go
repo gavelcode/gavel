@@ -1114,7 +1114,7 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 			"case_file_id": "00000000-0000-0000-0000-000000000003",
 			"verdict": map[string]any{
 				"outcome": "fail", "evaluated_at": now.Format(time.RFC3339),
-				"rulings": []any{map[string]any{"subtype": "coverage", "passed": false, "detail": "70% (min 80%)"}},
+				"rulings": []any{map[string]any{"subtype": "coverage", "passed": false, "detail": "70% (min 80%)", "state": "failed"}},
 			},
 			"counters": map[string]any{
 				"findings_count": 10, "coverage_percent": 92.5, "new_count": 2,
@@ -1132,7 +1132,7 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	assert.Equal(t, sendtoserver.Judgement{
 		Verdict: sendtoserver.Verdict{
 			Outcome: "fail", EvaluatedAt: now,
-			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)"}},
+			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)", State: "failed"}},
 		},
 		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)

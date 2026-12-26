@@ -6,12 +6,17 @@ interface RulingsCardProps {
   rulings: RulingView[];
 }
 
-const INCOMPLETE_ANALYSIS = "incomplete analysis";
-
 function stateOf(ruling: RulingView): { status: "pass" | "fail" | "warn"; label: string } {
-  if (!ruling.passed) return { status: "fail", label: "Failed" };
-  if (ruling.detail.startsWith(INCOMPLETE_ANALYSIS)) return { status: "warn", label: "Incomplete" };
-  return { status: "pass", label: "Passed" };
+  switch (ruling.state) {
+    case "failed":
+      return { status: "fail", label: "Failed" };
+    case "incomplete":
+      return { status: "warn", label: "Incomplete" };
+    case "not_evaluated":
+      return { status: "warn", label: "Not evaluated" };
+    default:
+      return { status: "pass", label: "Passed" };
+  }
 }
 
 export function RulingsCard({ rulings }: RulingsCardProps) {

@@ -132,7 +132,7 @@ func toolExecutionRuling(held dossier.Dossier) verdict.Ruling {
 		return verdict.NewRuling(evidence.SubtypeToolExecution, false, toolExecutionReasons(hard))
 	}
 	if len(degraded) > 0 {
-		return verdict.NewRuling(evidence.SubtypeToolExecution, true, "incomplete analysis — "+toolExecutionReasons(degraded))
+		return verdict.Incomplete(evidence.SubtypeToolExecution, "incomplete analysis — "+toolExecutionReasons(degraded))
 	}
 	return verdict.NewRuling(evidence.SubtypeToolExecution, true, "")
 }

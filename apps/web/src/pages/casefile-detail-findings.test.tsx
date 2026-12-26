@@ -60,7 +60,7 @@ describe("CaseFile Detail — absolute run", () => {
   });
 });
 
-function serveRulings(rulings: { subtype: string; passed: boolean; detail: string }[]) {
+function serveRulings(rulings: { subtype: string; passed: boolean; detail: string; state?: string }[]) {
   server.use(
     http.get("/api/v1/casefiles/:id", ({ params }) =>
       HttpResponse.json({
@@ -92,7 +92,7 @@ describe("CaseFile Detail — rulings", () => {
 
   it("does not call an incomplete analysis passed", async () => {
     serveRulings([
-      { subtype: "tool_execution", passed: true, detail: "incomplete analysis — archtest (typescript): analysed nothing in this project" },
+      { subtype: "tool_execution", passed: true, state: "incomplete", detail: "archtest (typescript): analysed nothing in this project" },
     ]);
 
     renderDetailPage();
@@ -101,6 +101,29 @@ describe("CaseFile Detail — rulings", () => {
     expect(within(rulings).getByText("Incomplete")).toBeInTheDocument();
     expect(within(rulings).queryByText("Passed")).not.toBeInTheDocument();
     expect(within(rulings).getByText(/analysed nothing in this project/)).toBeInTheDocument();
+  });
+
+  it("does not call a rule that was not evaluated passed", async () => {
+    serveRulings([
+      { subtype: "coverage", passed: true, state: "not_evaluated", detail: "" },
+    ]);
+
+    renderDetailPage();
+
+    const rulings = await screen.findByRole("region", { name: "Quality gate rulings" });
+    expect(within(rulings).getByText("Not evaluated")).toBeInTheDocument();
+    expect(within(rulings).queryByText("Passed")).not.toBeInTheDocument();
+  });
+
+  it("reads the state and not the text of the detail", async () => {
+    serveRulings([
+      { subtype: "tool_execution", passed: true, state: "passed", detail: "incomplete analysis is only text here" },
+    ]);
+
+    renderDetailPage();
+
+    const rulings = await screen.findByRole("region", { name: "Quality gate rulings" });
+    expect(within(rulings).getByText("Passed")).toBeInTheDocument();
   });
 
   it("shows no rulings card when the run has none", async () => {

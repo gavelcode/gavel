@@ -130,10 +130,10 @@ type judgeRuling struct {
 	Subtype   string `json:"subtype"`
 	Passed    bool   `json:"passed"`
 	Detail    string `json:"detail"`
-	Evaluated *bool  `json:"evaluated"`
+	State     string `json:"state"`
 }
 
-func (ruling judgeRuling) notEvaluated() bool { return ruling.Evaluated != nil && !*ruling.Evaluated }
+func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }
 
 func (ruling judgeRuling) status() string {
 	switch {

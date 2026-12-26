@@ -38,8 +38,7 @@ func toVerdictView(declared verdict.Result) VerdictView {
 			Subtype: judgedRuling.Subtype().String(),
 			Passed:  judgedRuling.Passed(),
 			Detail:  judgedRuling.Detail(),
-
-			NotEvaluated: !judgedRuling.Evaluated(),
+			State:   judgedRuling.State().String(),
 		})
 	}
 	return VerdictView{

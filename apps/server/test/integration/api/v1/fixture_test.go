@@ -136,9 +136,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	admin := seedUser(ctx, t, users, credentials, hasher, defaultTenant, adminEmail, "Admin", uservo.RoleAdmin, adminPassword)
 	viewer := seedUser(ctx, t, users, credentials, hasher, defaultTenant, viewerEmail, "Viewer", uservo.RoleViewer, viewerPassword)
 
-	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets)
+	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessions)
-	changePwH := authchangepw.NewHandler(credentials, sessions, hasher)
+	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now)
 	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}

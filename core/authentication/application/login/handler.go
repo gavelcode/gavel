@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
@@ -37,7 +38,7 @@ type Handler struct {
 
 func NewHandler(
 	ctx context.Context, organization members.Members, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository,
-	hasher services.PasswordHasher, secrets services.SecretGenerator,
+	hasher services.PasswordHasher, secrets services.SecretGenerator, now func() time.Time,
 ) *Handler {
 	if organization == nil {
 		panic("authentication/login: members must not be nil")
@@ -58,7 +59,7 @@ func NewHandler(
 	if err != nil {
 		panic(fmt.Sprintf("authentication/login: prepare the hash that stands in for a missing one: %v", err))
 	}
-	return &Handler{members: organization, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: passwordcheck.NewChecker(credentials, hasher)}
+	return &Handler{members: organization, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: passwordcheck.NewChecker(credentials, hasher, now)}
 }
 
 func (h *Handler) refuse(ctx context.Context, cmd Command) (Result, error) {
@@ -98,7 +99,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return h.refuse(ctx, cmd)
 	}
 
-	checked, err := h.checker.Check(ctx, member.UserID, cmd.PlainPassword(), cmd.OccurredAt())
+	checked, err := h.checker.Check(ctx, member.UserID, cmd.PlainPassword())
 	if err != nil {
 		return Result{}, fmt.Errorf("check the password: %w", err)
 	}

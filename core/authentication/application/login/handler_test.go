@@ -3,6 +3,7 @@ package login_test
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,7 +79,7 @@ func newSetup(t *testing.T) *setup {
 		secrets:     secrets,
 		tenant:      foundTenant,
 		user:        foundUser,
-		handler:     login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets),
+		handler:     login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, testClock.Now),
 	}
 }
 
@@ -239,11 +240,31 @@ func (h *countingHasher) Verify(ctx context.Context, attempt string, hash passwo
 }
 
 func (s *setup) handlerWith(hasher *countingHasher) *login.Handler {
-	return login.NewHandler(context.Background(), authenticationtest.Members(s.tenants, s.users), s.credentials, s.sessions, hasher, s.secrets)
+	return login.NewHandler(context.Background(), authenticationtest.Members(s.tenants, s.users), s.credentials, s.sessions, hasher, s.secrets, testClock.Now)
 }
+
+type settableClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *settableClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *settableClock) Set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
+}
+
+var testClock = &settableClock{now: testTime}
 
 func attemptAt(t *testing.T, handler *login.Handler, plain string, at time.Time) (login.Result, error) {
 	t.Helper()
+	testClock.Set(at)
 	cmd, err := login.NewCommand("acme", "alice@example.com", plain, at, time.Hour)
 	require.NoError(t, err)
 	result, err := handler.Execute(context.Background(), cmd)
@@ -328,14 +349,14 @@ func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
 	}
 }
 
-func TestTheAttemptIsRecordedBeforeThePasswordIsChecked(t *testing.T) {
+func TestACheckThatCannotFinishCountsNothing(t *testing.T) {
 	world := newSetup(t)
 	hasher := &countingHasher{FakeHasher: world.hasher, verifyErr: assert.AnError}
 
 	_, err := attemptAt(t, world.handlerWith(hasher), "hunter22", testTime.Add(time.Minute))
 
 	require.ErrorIs(t, err, assert.AnError)
-	assert.Equal(t, 1, failedAttemptsOf(t, world), "an attempt that never ended still counts")
+	assert.Zero(t, failedAttemptsOf(t, world), "only a password found wrong is a failure")
 }
 
 func TestAttemptsStartOverWhenThePasswordIsRight(t *testing.T) {

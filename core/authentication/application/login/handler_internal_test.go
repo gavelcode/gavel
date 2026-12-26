@@ -30,24 +30,24 @@ func aliceCommand() Command {
 
 func newHandlerWith(t *testing.T, organization members.Members, sessions *stubSessionRepo, hasher *stubHasher, secrets *stubSecrets) *Handler {
 	t.Helper()
-	return NewHandler(context.Background(), organization, &stubCredentials{credential: seedInternalCredential(t)}, sessions, hasher, secrets)
+	return NewHandler(context.Background(), organization, &stubCredentials{credential: seedInternalCredential(t)}, sessions, hasher, secrets, time.Now)
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(context.Background(), nil, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+		NewHandler(context.Background(), nil, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{}, time.Now)
 	})
 	assert.Panics(t, func() {
-		NewHandler(context.Background(), &stubMembers{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+		NewHandler(context.Background(), &stubMembers{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{}, time.Now)
 	})
 	assert.Panics(t, func() {
-		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, nil, &stubHasher{}, &stubSecrets{})
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, nil, &stubHasher{}, &stubSecrets{}, time.Now)
 	})
 	assert.Panics(t, func() {
-		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil, &stubSecrets{})
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil, &stubSecrets{}, time.Now)
 	})
 	assert.Panics(t, func() {
-		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, nil)
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, nil, time.Now)
 	})
 }
 
@@ -83,7 +83,7 @@ func TestExecuteReturnsErrorOnMembersInfraFailure(t *testing.T) {
 
 func TestExecuteReturnsErrorOnCredentialInfraFailure(t *testing.T) {
 	handler := NewHandler(context.Background(), &stubMembers{member: admittedMember(t)}, &stubCredentials{err: errors.New("db broken")},
-		&stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+		&stubSessionRepo{}, &stubHasher{}, &stubSecrets{}, time.Now)
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 

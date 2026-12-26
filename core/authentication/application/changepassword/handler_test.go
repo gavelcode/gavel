@@ -2,6 +2,8 @@ package changepassword_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -22,6 +25,25 @@ var (
 )
 
 const validSession = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+var clock = &settableClock{now: testTime}
+
+type settableClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *settableClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *settableClock) Set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
+}
 
 type setup struct {
 	credentials *memauth.PasswordCredentialRepository
@@ -51,7 +73,7 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 		sessions:    sessions,
 		hasher:      hasher,
 		userID:      userID,
-		handler:     changepassword.NewHandler(credentials, sessions, hasher),
+		handler:     changepassword.NewHandler(credentials, sessions, hasher, clock.Now),
 	}
 }
 
@@ -144,17 +166,90 @@ func TestAfterTenWrongCurrentPasswordsTheRightOneIsRefusedForFifteenMinutes(t *t
 		last = testTime.Add(time.Duration(i) * time.Second)
 		wrong, err := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", last)
 		require.NoError(t, err)
+		clock.Set(last)
 		_, err = setup.handler.Execute(context.Background(), wrong)
 		require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
 	}
 
 	right, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(time.Minute))
 	require.NoError(t, err)
+	clock.Set(last.Add(time.Minute))
 	_, err = setup.handler.Execute(context.Background(), right)
 	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong, "the right password is refused while the credential refuses attempts")
 
 	later, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(passwordcredential.LockDuration))
 	require.NoError(t, err)
+	clock.Set(last.Add(passwordcredential.LockDuration))
 	_, err = setup.handler.Execute(context.Background(), later)
 	require.NoError(t, err)
+}
+
+type rivalOnSave struct {
+	repositories.PasswordCredentialRepository
+	rival func()
+	times int
+}
+
+func (r *rivalOnSave) Save(ctx context.Context, credential passwordcredential.PasswordCredential) error {
+	if r.times > 0 {
+		r.times--
+		r.rival()
+		return passwordcredential.ErrConcurrentUpdate
+	}
+	if err := r.PasswordCredentialRepository.Save(ctx, credential); err != nil {
+		return fmt.Errorf("save the credential: %w", err)
+	}
+	return nil
+}
+
+func (s *setup) withRival(rival func(), times int) *changepassword.Handler {
+	return changepassword.NewHandler(&rivalOnSave{PasswordCredentialRepository: s.credentials, rival: rival, times: times}, s.sessions, s.hasher, clock.Now)
+}
+
+func (s *setup) stored(t *testing.T) passwordcredential.PasswordCredential {
+	t.Helper()
+	credential, err := s.credentials.ByUserID(context.Background(), s.userID)
+	require.NoError(t, err)
+	return credential
+}
+
+func TestAChangeOfPasswordGoesThroughWhileSomebodyElseWritesFailures(t *testing.T) {
+	setup := newSetup(t, false)
+	handler := setup.withRival(func() {
+		stored := setup.stored(t)
+		require.NoError(t, stored.RecordFailure(testTime))
+		require.NoError(t, setup.credentials.Save(context.Background(), stored))
+	}, 3)
+	cmd, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	stored := setup.stored(t)
+	ok, err := setup.hasher.Verify(context.Background(), "newPassword!", stored.Hash())
+	require.NoError(t, err)
+	assert.True(t, ok, "the new password is the one stored")
+	assert.Zero(t, stored.FailedAttempts())
+}
+
+func TestAChangeOfPasswordIsRefusedWhenAnotherPasswordWasSetMeanwhile(t *testing.T) {
+	setup := newSetup(t, false)
+	handler := setup.withRival(func() {
+		stored := setup.stored(t)
+		other, err := setup.hasher.Hash(context.Background(), authenticationtest.Password(t, "somebody-elses-one"))
+		require.NoError(t, err)
+		require.NoError(t, stored.Change(other, testTime.Add(time.Second)))
+		require.NoError(t, setup.credentials.Save(context.Background(), stored))
+	}, 1)
+	cmd, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
+	stored := setup.stored(t)
+	ok, err := setup.hasher.Verify(context.Background(), "somebody-elses-one", stored.Hash())
+	require.NoError(t, err)
+	assert.True(t, ok)
 }

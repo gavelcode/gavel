@@ -52,8 +52,8 @@ func newAdmission(t *testing.T, pool *database.DB) admission {
 	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)
 	return admission{
 		db: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
-		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator()),
-		change:  changepassword.NewHandler(credentials, sessions, hasher),
+		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now),
+		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now),
 		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens),
 	}
 }

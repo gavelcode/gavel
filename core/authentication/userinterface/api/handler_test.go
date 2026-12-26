@@ -106,9 +106,9 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen),
+		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen, time.Now),
 		Logout:         logout.NewHandler(sessionRepo),
-		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher),
+		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher, time.Now),
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),

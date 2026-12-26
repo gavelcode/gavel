@@ -38,7 +38,7 @@ func loginAgainstPostgres(t *testing.T) (*login.Handler, func(plain string) (log
 			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
 			memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
 		),
-		credentials, pgauth.NewSessionRepo(database), hasher, memauth.NewFakeSecretGenerator(),
+		credentials, pgauth.NewSessionRepo(database), hasher, memauth.NewFakeSecretGenerator(), time.Now,
 	)
 	attempt := func(plain string) (login.Result, error) {
 		cmd, err := login.NewCommand("acme", "alice@example.com", plain, testTime.Add(time.Hour), time.Hour)
@@ -52,6 +52,24 @@ func TestFiveLoginsAtOnceWithTheRightPasswordAllEnter(t *testing.T) {
 	_, attempt := loginAgainstPostgres(t)
 	var group sync.WaitGroup
 	errs := make([]error, 5)
+	for i := range errs {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			_, errs[i] = attempt("hunter22")
+		}()
+	}
+	group.Wait()
+
+	for i, err := range errs {
+		assert.NoError(t, err, "login %d", i)
+	}
+}
+
+func TestThirtyLoginsAtOnceWithTheRightPasswordAllEnterOnPostgres(t *testing.T) {
+	_, attempt := loginAgainstPostgres(t)
+	var group sync.WaitGroup
+	errs := make([]error, 30)
 	for i := range errs {
 		group.Add(1)
 		go func() {

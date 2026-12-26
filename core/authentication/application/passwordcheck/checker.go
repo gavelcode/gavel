@@ -34,89 +34,67 @@ func (o Outcome) Credential() passwordcredential.PasswordCredential { return o.c
 type Checker struct {
 	credentials repositories.PasswordCredentialRepository
 	hasher      services.PasswordHasher
+	now         func() time.Time
 }
 
-func NewChecker(credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *Checker {
+func NewChecker(credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher, now func() time.Time) *Checker {
 	if credentials == nil {
 		panic("passwordcheck: checker needs the credentials repository")
 	}
 	if hasher == nil {
 		panic("passwordcheck: checker needs the password hasher")
 	}
-	return &Checker{credentials: credentials, hasher: hasher}
+	if now == nil {
+		panic("passwordcheck: checker needs a clock")
+	}
+	return &Checker{credentials: credentials, hasher: hasher, now: now}
 }
 
-func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string, at time.Time) (Outcome, error) {
-	recorded, outcome, err := c.record(ctx, userID, at)
-	if err != nil || outcome != nil {
-		return orRefused(outcome), err
+func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string) (Outcome, error) {
+	first, err := c.credentials.ByUserID(ctx, userID)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("find password credential: %w", err)
 	}
-
-	ok, err := c.hasher.Verify(ctx, plain, recorded.Hash())
+	if first.RefusesAttemptsAt(c.now()) {
+		return Outcome{result: AttemptsRefused}, nil
+	}
+	right, err := c.hasher.Verify(ctx, plain, first.Hash())
 	if err != nil {
 		return Outcome{}, fmt.Errorf("verify password: %w", err)
 	}
-	if !ok {
-		return Outcome{result: WrongPassword}, nil
-	}
-	return c.clear(ctx, userID, recorded.Hash().String())
-}
-
-func orRefused(outcome *Outcome) Outcome {
-	if outcome == nil {
-		return Outcome{}
-	}
-	return *outcome
-}
-
-func (c *Checker) record(ctx context.Context, userID user.UserID, attemptedAt time.Time) (passwordcredential.PasswordCredential, *Outcome, error) {
 	for try := 0; try < maxWriteTries; try++ {
-		credential, err := c.credentials.ByUserID(ctx, userID)
-		if err != nil {
-			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("find password credential: %w", err)
-		}
-		if credential.RefusesAttemptsAt(attemptedAt) {
-			return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
-		}
-		if err := credential.RecordFailure(attemptedAt); err != nil {
-			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("record the attempt: %w", err)
-		}
-		err = c.credentials.Save(ctx, credential)
-		if errors.Is(err, passwordcredential.ErrConcurrentUpdate) {
-			continue
-		}
-		if err != nil {
-			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("save the attempt: %w", err)
-		}
-		saved, err := c.credentials.ByUserID(ctx, userID)
-		if err != nil {
-			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("read the password credential again: %w", err)
-		}
-		return saved, nil, nil
-	}
-	return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
-}
-
-func (c *Checker) clear(ctx context.Context, userID user.UserID, verifiedHash string) (Outcome, error) {
-	for try := 0; try < maxWriteTries; try++ {
-		credential, err := c.credentials.ByUserID(ctx, userID)
+		current, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
 			return Outcome{}, fmt.Errorf("read the password credential again: %w", err)
 		}
-		if credential.Hash().String() != verifiedHash {
+		at := c.now()
+		if !current.Hash().Equal(first.Hash()) || current.RefusesAttemptsAt(at) {
 			return Outcome{result: AttemptsRefused}, nil
 		}
-		credential.ClearAttempts()
-		err = c.credentials.Save(ctx, credential)
+		if right && current.FailedAttempts() == 0 {
+			return Outcome{result: RightPassword, credential: current}, nil
+		}
+		if right {
+			current.ClearAttempts()
+		} else if err := current.RecordFailure(at); err != nil {
+			return Outcome{}, fmt.Errorf("record the failure: %w", err)
+		}
+		err = c.credentials.Save(ctx, current)
 		if errors.Is(err, passwordcredential.ErrConcurrentUpdate) {
 			continue
 		}
 		if err != nil {
-			return Outcome{}, fmt.Errorf("clear the attempts: %w", err)
+			return Outcome{}, fmt.Errorf("save the attempts of the password: %w", err)
+		}
+		if !right {
+			return Outcome{result: WrongPassword}, nil
 		}
 		saved, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
-			return Outcome{}, fmt.Errorf("read the password credential again: %w", err)
+			return Outcome{}, fmt.Errorf("read the password credential after clearing the failures: %w", err)
+		}
+		if !saved.Hash().Equal(first.Hash()) {
+			return Outcome{result: AttemptsRefused}, nil
 		}
 		return Outcome{result: RightPassword, credential: saved}, nil
 	}

@@ -303,9 +303,9 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	hasher := argon2.New(rand.Reader)
 	secrets := crypto.NewSecretGenerator(rand.Reader)
 
-	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets)
+	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessionRepo)
-	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher)
+	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now)
 	createUserH := authcreateuser.NewHandler(members, credentialRepo, hasher)
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)

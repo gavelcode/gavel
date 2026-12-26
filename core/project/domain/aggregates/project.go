@@ -17,16 +17,17 @@ import (
 const initialDefaultBranch = "main"
 
 type Project struct {
-	id            valueobjects.ProjectID
-	tenantID      tenant.TenantID
-	key           valueobjects.Key
-	name          valueobjects.Name
-	targetPattern valueobjects.TargetPattern
-	defaultBranch valueobjects.Branch
-	languages     []language.Language
-	gatePolicy    gatepolicy.Policy
-	version       int
-	events        []event.DomainEvent
+	id             valueobjects.ProjectID
+	tenantID       tenant.TenantID
+	key            valueobjects.Key
+	name           valueobjects.Name
+	targetPattern  valueobjects.TargetPattern
+	defaultBranch  valueobjects.Branch
+	formerBranches []valueobjects.Branch
+	languages      []language.Language
+	gatePolicy     gatepolicy.Policy
+	version        int
+	events         []event.DomainEvent
 }
 
 type Option func(*Project) error
@@ -82,7 +83,7 @@ func ReconstituteProject(
 	projectID valueobjects.ProjectID, tenantID tenant.TenantID,
 	key valueobjects.Key, name valueobjects.Name, branch valueobjects.Branch,
 	targetPattern valueobjects.TargetPattern, languages []language.Language,
-	gatePolicy gatepolicy.Policy,
+	gatePolicy gatepolicy.Policy, formerDefaultBranches []valueobjects.Branch,
 	version int,
 ) (Project, error) {
 	if projectID.IsZero() {
@@ -103,19 +104,23 @@ func ReconstituteProject(
 	if branch.IsZero() {
 		return Project{}, fmt.Errorf("%w: a stored project must have a default branch", valueobjects.ErrInvalidProject)
 	}
+	if err := checkFormerBranches(formerDefaultBranches, branch); err != nil {
+		return Project{}, err
+	}
 	if version < 1 {
 		return Project{}, fmt.Errorf("%w: a stored project has a version of at least 1, got %d", valueobjects.ErrInvalidProject, version)
 	}
 	return Project{
-		id:            projectID,
-		tenantID:      tenantID,
-		key:           key,
-		name:          name,
-		targetPattern: targetPattern,
-		defaultBranch: branch,
-		languages:     distinctLanguages(languages),
-		gatePolicy:    gatePolicy,
-		version:       version,
+		id:             projectID,
+		tenantID:       tenantID,
+		key:            key,
+		name:           name,
+		targetPattern:  targetPattern,
+		defaultBranch:  branch,
+		formerBranches: slices.Clone(formerDefaultBranches),
+		languages:      distinctLanguages(languages),
+		gatePolicy:     gatePolicy,
+		version:        version,
 	}, nil
 }
 
@@ -159,9 +164,20 @@ func (p *Project) FollowDefaultBranch(branch valueobjects.Branch, occurredAt tim
 	if p.defaultBranch.Equal(branch) {
 		return false, nil
 	}
+	former := []valueobjects.Branch{p.defaultBranch}
+	for _, remembered := range p.formerBranches {
+		if !remembered.Equal(branch) && !remembered.Equal(p.defaultBranch) {
+			former = append(former, remembered)
+		}
+	}
+	p.formerBranches = former
 	p.defaultBranch = branch
 	p.events = append(p.events, NewDefaultBranchChanged(p.id, occurredAt))
 	return true, nil
+}
+
+func (p Project) FormerDefaultBranches() []valueobjects.Branch {
+	return slices.Clone(p.formerBranches)
 }
 
 func (p Project) Languages() []language.Language {
@@ -234,4 +250,19 @@ func sameLanguages(current, adopted []language.Language) bool {
 		}
 	}
 	return true
+}
+
+func checkFormerBranches(former []valueobjects.Branch, current valueobjects.Branch) error {
+	for index, candidate := range former {
+		if candidate.IsZero() {
+			return fmt.Errorf("%w: a stored former default branch must not be empty", valueobjects.ErrInvalidProject)
+		}
+		if candidate.Equal(current) {
+			return fmt.Errorf("%w: the default branch %s is also listed as a former one", valueobjects.ErrInvalidProject, current)
+		}
+		if slices.ContainsFunc(former[:index], candidate.Equal) {
+			return fmt.Errorf("%w: former default branch %s is listed twice", valueobjects.ErrInvalidProject, candidate)
+		}
+	}
+	return nil
 }

@@ -11,7 +11,6 @@ import (
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilerepo "github.com/usegavel/gavel/core/casefile/domain/repositories"
 	"github.com/usegavel/gavel/core/casefile/domain/services"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/comparison"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
@@ -67,9 +66,8 @@ func NewHandler(
 }
 
 type finalization struct {
-	caseFile      casefileagg.CaseFile
-	defaultBranch casefilevo.Branch
-	policy        judgingpolicy.Policy
+	caseFile casefileagg.CaseFile
+	policy   judgingpolicy.Policy
 }
 
 type ruling struct {
@@ -107,7 +105,7 @@ func (h *Handler) judge(ctx context.Context, run finalization, cmd Command) (Res
 	circumstance := cmd.circumstances()
 	var reference standing.Standing
 	if !run.caseFile.IsAbsolute() {
-		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.defaultBranch)
+		reference, err = h.loadReference(ctx, run.caseFile.TenantID(), run.caseFile.ProjectID(), run.policy.ReferenceBranches())
 		if err != nil {
 			return Result{}, err
 		}
@@ -188,7 +186,7 @@ func (h *Handler) open(ctx context.Context, cmd Command) (finalization, error) {
 	if err != nil {
 		return finalization{}, fmt.Errorf("load project policy: %w", err)
 	}
-	return finalization{caseFile: caseFile, defaultBranch: policy.DefaultBranch(), policy: policy}, nil
+	return finalization{caseFile: caseFile, policy: policy}, nil
 }
 
 func buildCounters(coveragePercent float64, findingsCount int, found changes.Changes, compared bool) Counters {

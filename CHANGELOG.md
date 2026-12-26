@@ -223,6 +223,11 @@
 
 ### Server
 
+- **Fixed: changing the default branch keeps what was accepted.** The project
+  remembers the branches it followed before; a branch without a baseline of
+  its own compares with the first of the default branch and the former ones
+  that has one, and starts its baseline from it. `GET /projects/{key}/baseline`
+  answers the same reference. Migration `00024`.
 - **`scope` in `POST /casefiles`.** An optional `{pattern, excludes}` says what
   the run looked at; absent means everything, and a pattern that cannot be read
   answers `400`. `GET /projects/{key}/baseline` sends `finding_origins` and

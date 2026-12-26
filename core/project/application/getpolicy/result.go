@@ -1,10 +1,11 @@
 package getpolicy
 
 type Result struct {
-	ProjectID     string
-	Name          string
-	DefaultBranch string
-	GateRules     []GateRule
+	ProjectID             string
+	Name                  string
+	DefaultBranch         string
+	FormerDefaultBranches []string
+	GateRules             []GateRule
 }
 
 type GateRule struct {

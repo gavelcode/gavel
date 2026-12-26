@@ -14,8 +14,8 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func (h *Handler) loadReference(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, defaultBranch casefilevo.Branch) (standing.Standing, error) {
-	found, ok, err := services.BaselineOf(ctx, h.baselines, tenantID, projectID, defaultBranch)
+func (h *Handler) loadReference(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, referenceBranches []casefilevo.Branch) (standing.Standing, error) {
+	found, ok, err := services.FirstBaselineOf(ctx, h.baselines, tenantID, projectID, referenceBranches)
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("load reference baseline: %w", err)
 	}

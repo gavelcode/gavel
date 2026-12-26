@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -47,20 +48,23 @@ func (r *Repository) Save(ctx context.Context, project aggregates.Project) error
 
 func (r *Repository) writeProject(ctx context.Context, transaction *database.Tx, project aggregates.Project) error {
 	var result sql.Result
-	var err error
+	former, err := formerBranchesColumn(project)
+	if err != nil {
+		return err
+	}
 	if project.Version() == 0 {
 		result, err = transaction.ExecContext(ctx, `
-			INSERT INTO projects (id, key, name, target_pattern, default_branch, tenant_id, version)
-			VALUES (?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO projects (id, key, name, target_pattern, default_branch, former_default_branches, tenant_id, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (id) DO NOTHING
 		`, project.ID().UUID(), project.Key().String(), project.Name().String(),
-			project.Pattern().String(), project.DefaultBranch().String(), project.TenantID().UUID())
+			project.Pattern().String(), project.DefaultBranch().String(), former, project.TenantID().UUID())
 	} else {
 		result, err = transaction.ExecContext(ctx, `
 			UPDATE projects
-			SET name = ?, target_pattern = ?, default_branch = ?, updated_at = ?, version = version + 1
+			SET name = ?, target_pattern = ?, default_branch = ?, former_default_branches = ?, updated_at = ?, version = version + 1
 			WHERE id = ? AND tenant_id = ? AND version = ?
-		`, project.Name().String(), project.Pattern().String(), project.DefaultBranch().String(), database.Now(),
+		`, project.Name().String(), project.Pattern().String(), project.DefaultBranch().String(), former, database.Now(),
 			project.ID().UUID(), project.TenantID().UUID(), project.Version())
 	}
 	if err != nil {
@@ -151,10 +155,11 @@ type reading struct {
 func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectID valueobjects.ProjectID) (aggregates.Project, error) {
 	var idVal uuid.UUID
 	var key, name, targetPattern, branch string
+	var formerColumn string
 	var version int
 	err := r.transaction.QueryRowContext(ctx,
-		"SELECT id, key, name, target_pattern, default_branch, version FROM projects WHERE id = ? AND tenant_id = ?",
-		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &version)
+		"SELECT id, key, name, target_pattern, default_branch, former_default_branches, version FROM projects WHERE id = ? AND tenant_id = ?",
+		projectID.UUID(), tenantID.UUID()).Scan(&idVal, &key, &name, &targetPattern, &branch, &formerColumn, &version)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return aggregates.Project{}, fmt.Errorf("%w: %s", aggregates.ErrProjectNotFound, projectID.String())
@@ -188,7 +193,11 @@ func (r reading) project(ctx context.Context, tenantID tenant.TenantID, projectI
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("default branch: %w", err))
 	}
-	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, version)
+	former, err := formerBranchesFrom(formerColumn)
+	if err != nil {
+		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("former default branches: %w", err))
+	}
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(idVal), tenantID, keyValue, nameValue, branchValue, pattern, languages, gatePolicy, former, version)
 	if err != nil {
 		return aggregates.Project{}, unreadable(projectID.String(), fmt.Errorf("reconstitute: %w", err))
 	}
@@ -260,4 +269,33 @@ func (r reading) loadGatePolicy(ctx context.Context, projectID uuid.UUID) (gatep
 		return gatepolicy.Policy{}, fmt.Errorf("build gate policy: %w", err)
 	}
 	return policy, nil
+}
+
+func formerBranchesColumn(project aggregates.Project) (string, error) {
+	former := project.FormerDefaultBranches()
+	names := make([]string, 0, len(former))
+	for _, branch := range former {
+		names = append(names, branch.String())
+	}
+	encoded, err := json.Marshal(names)
+	if err != nil {
+		return "", fmt.Errorf("encode former default branches: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func formerBranchesFrom(column string) ([]valueobjects.Branch, error) {
+	var names []string
+	if err := json.Unmarshal([]byte(column), &names); err != nil {
+		return nil, fmt.Errorf("decode: %w", err)
+	}
+	branches := make([]valueobjects.Branch, 0, len(names))
+	for _, name := range names {
+		branch, err := valueobjects.NewBranch(name)
+		if err != nil {
+			return nil, fmt.Errorf("branch %q: %w", name, err)
+		}
+		branches = append(branches, branch)
+	}
+	return branches, nil
 }

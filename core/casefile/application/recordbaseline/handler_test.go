@@ -578,3 +578,64 @@ func TestExecuteOfARunThatSubmittedASubtypeWithoutFindingsClearsOnlyThatSubtype(
 	require.NoError(t, err)
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"q1"}, evidence.SubtypeSAST: nil}, world.stored(t, "main").Findings().BySubtype())
 }
+
+func TestExecuteTheFirstRunOfTheNewDefaultBranchStartsFromTheBaselineOfTheBranchItReplaced(t *testing.T) {
+	world := newWorldFollowing("trunk", "main")
+	world.seed(t, "main", measuring("fp-a", "fp-b"))
+	id := world.judged(t, run{branch: "trunk", findings: []string{"fp-a", "fp-b", "fp-c"}, outcome: fails})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "trunk").Fingerprints(), "what the run refused does not become accepted")
+	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteThePassingFirstRunOfTheNewDefaultBranchAcceptsWhatItSaw(t *testing.T) {
+	world := newWorldFollowing("trunk", "main")
+	world.seed(t, "main", measuring("fp-a", "fp-b"))
+	id := world.judged(t, run{branch: "trunk", findings: []string{"fp-a"}})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-a"}, world.stored(t, "trunk").Fingerprints())
+}
+
+func TestExecuteAFeatureBranchJudgedBeforeTheNewDefaultBranchRanSeedsItWithTheReferenceNotLess(t *testing.T) {
+	world := newWorldFollowing("trunk", "main")
+	world.seed(t, "main", measuring("fp-a", "fp-b"))
+	id := world.judged(t, run{branch: "feature", findings: []string{"fp-a", "fp-b", "fp-d"}, outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "feature").Fingerprints())
+	assert.Equal(t, []string{"fp-a", "fp-b"}, world.stored(t, "trunk").Fingerprints())
+}
+
+func TestExecuteTakesTheReferenceFromTheFirstFormerBranchThatHasABaseline(t *testing.T) {
+	world := newWorldFollowing("release", "dev", "trunk", "main")
+	world.seed(t, "trunk", measuring("fp-trunk"))
+	world.seed(t, "main", measuring("fp-main"))
+	id := world.judged(t, run{branch: "release", findings: []string{"fp-trunk", "fp-new"}, outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-trunk"}, world.stored(t, "release").Fingerprints())
+}
+
+func TestExecuteAFirstRunOfABranchThatIsTheDefaultAgainUsesItsOwnBaselineNotTheFormerOnes(t *testing.T) {
+	world := newWorldFollowing("main", "trunk")
+	world.seed(t, "main", measuring("fp-main"))
+	world.seed(t, "trunk", measuring("fp-trunk"))
+	id := world.judged(t, run{branch: "main", findings: []string{"fp-main", "fp-new"}, outcome: fails})
+
+	_, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-main"}, world.stored(t, "main").Fingerprints())
+	assert.Equal(t, []string{"fp-trunk"}, world.stored(t, "trunk").Fingerprints())
+}

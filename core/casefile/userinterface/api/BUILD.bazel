@@ -31,6 +31,7 @@ go_library(
 go_test(
     name = "api_test",
     srcs = [
+        "default_branch_change_test.go",
         "fakes_test.go",
         "findings_history_test.go",
         "first_run_branch_test.go",

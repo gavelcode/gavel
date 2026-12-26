@@ -254,7 +254,7 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 	gate := policyOf(t, "code_quality")
 
 	project, err := aggregates.ReconstituteProject(projectID, testTenant, projecttest.Key(t, "my-service"), projecttest.Name(t, "My Service"), mustBranch(t, "develop"),
-		projecttest.TargetPattern(t, "//my-service/..."), []language.Language{mustLanguage(t, "java")}, gate, 4)
+		projecttest.TargetPattern(t, "//my-service/..."), []language.Language{mustLanguage(t, "java")}, gate, nil, 4)
 
 	require.NoError(t, err)
 	assert.True(t, projectID.Equal(project.ID()))
@@ -271,7 +271,7 @@ func TestReconstituteProjectRestoresEveryField(t *testing.T) {
 
 func TestReconstituteProjectKeepsTheLanguagesDistinct(t *testing.T) {
 	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"),
-		projecttest.TargetPattern(t, "//a/..."), []language.Language{mustLanguage(t, "go"), mustLanguage(t, "Go")}, gatepolicy.Policy{}, 1)
+		projecttest.TargetPattern(t, "//a/..."), []language.Language{mustLanguage(t, "go"), mustLanguage(t, "Go")}, gatepolicy.Policy{}, nil, 1)
 
 	require.NoError(t, err)
 	assert.Equal(t, []language.Language{mustLanguage(t, "go")}, project.Languages())
@@ -280,10 +280,10 @@ func TestReconstituteProjectKeepsTheLanguagesDistinct(t *testing.T) {
 func TestReconstituteProjectRefusesAZeroIdAndAZeroTenant(t *testing.T) {
 	pattern := projecttest.TargetPattern(t, "//a/...")
 
-	_, err := aggregates.ReconstituteProject(valueobjects.ProjectID{}, testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, 1)
+	_, err := aggregates.ReconstituteProject(valueobjects.ProjectID{}, testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, nil, 1)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 
-	_, err = aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), tenant.TenantID{}, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, 1)
+	_, err = aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), tenant.TenantID{}, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "main"), pattern, nil, gatepolicy.Policy{}, nil, 1)
 	require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
 }
 
@@ -309,7 +309,7 @@ func TestReconstituteProjectRejectsWhatAStoredProjectCannotBe(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			_, err := aggregates.ReconstituteProject(projectID, testTenant, tcase.key, tcase.pname, tcase.branch, tcase.pattern, nil, gatepolicy.Policy{}, tcase.version)
+			_, err := aggregates.ReconstituteProject(projectID, testTenant, tcase.key, tcase.pname, tcase.branch, tcase.pattern, nil, gatepolicy.Policy{}, nil, tcase.version)
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, valueobjects.ErrInvalidProject)
@@ -411,4 +411,115 @@ func TestAdoptLanguagesRefusesAZeroLanguage(t *testing.T) {
 	assert.False(t, changed)
 	assert.Empty(t, project.Languages())
 	assert.Empty(t, project.Events())
+}
+
+func branchNames(branches []valueobjects.Branch) []string {
+	names := make([]string, 0, len(branches))
+	for _, branch := range branches {
+		names = append(names, branch.String())
+	}
+	return names
+}
+
+func follow(t *testing.T, project *aggregates.Project, name string) {
+	t.Helper()
+	_, err := project.FollowDefaultBranch(mustBranch(t, name), testTime)
+	require.NoError(t, err)
+}
+
+func TestANewProjectHasFollowedNoOtherBranch(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	assert.Empty(t, project.FormerDefaultBranches())
+}
+
+func TestFollowDefaultBranchRemembersTheBranchItLeaves(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	follow(t, &project, "trunk")
+
+	assert.Equal(t, []string{"main"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestFollowDefaultBranchPutsTheLastBranchLeftFirst(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	follow(t, &project, "trunk")
+	follow(t, &project, "dev")
+	follow(t, &project, "release")
+
+	assert.Equal(t, "release", project.DefaultBranch().String())
+	assert.Equal(t, []string{"dev", "trunk", "main"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestFollowDefaultBranchTakesTheNewBranchOutOfTheFormerOnes(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	follow(t, &project, "trunk")
+	follow(t, &project, "dev")
+
+	follow(t, &project, "main")
+
+	assert.Equal(t, "main", project.DefaultBranch().String())
+	assert.Equal(t, []string{"dev", "trunk"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestFollowDefaultBranchListsEachBranchOnce(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+
+	follow(t, &project, "trunk")
+	follow(t, &project, "main")
+	follow(t, &project, "trunk")
+	follow(t, &project, "main")
+
+	assert.Equal(t, []string{"trunk"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestFollowingTheSameBranchAgainChangesNoFormerBranch(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	follow(t, &project, "trunk")
+
+	changed, err := project.FollowDefaultBranch(mustBranch(t, "trunk"), testTime)
+
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Equal(t, []string{"main"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestFormerDefaultBranchesAreACopy(t *testing.T) {
+	project := newProject(t, "//my-service/...")
+	follow(t, &project, "trunk")
+
+	project.FormerDefaultBranches()[0] = mustBranch(t, "tampered")
+
+	assert.Equal(t, []string{"main"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestReconstituteProjectRestoresTheFormerBranchesAsACopy(t *testing.T) {
+	former := []valueobjects.Branch{mustBranch(t, "dev"), mustBranch(t, "main")}
+
+	project, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "trunk"),
+		projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, former, 2)
+	former[0] = mustBranch(t, "tampered")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"dev", "main"}, branchNames(project.FormerDefaultBranches()))
+}
+
+func TestReconstituteProjectRejectsFormerBranchesThatCannotBeStored(t *testing.T) {
+	tests := []struct {
+		name   string
+		former []valueobjects.Branch
+	}{
+		{name: "a zero branch", former: []valueobjects.Branch{{}}},
+		{name: "the current branch", former: []valueobjects.Branch{mustBranch(t, "trunk")}},
+		{name: "a branch twice", former: []valueobjects.Branch{mustBranch(t, "dev"), mustBranch(t, "dev")}},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.name, func(t *testing.T) {
+			_, err := aggregates.ReconstituteProject(valueobjects.NewProjectID(uuid.New()), testTenant, projecttest.Key(t, "k"), projecttest.Name(t, "n"), mustBranch(t, "trunk"),
+				projecttest.TargetPattern(t, "//a/..."), nil, gatepolicy.Policy{}, tcase.former, 2)
+
+			require.ErrorIs(t, err, valueobjects.ErrInvalidProject)
+		})
+	}
 }

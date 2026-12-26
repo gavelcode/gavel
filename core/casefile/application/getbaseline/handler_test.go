@@ -247,3 +247,51 @@ func TestExecuteReturnsNoSubtypesWhenThereIsNoBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{}, res.FingerprintsBySubtype)
 }
+
+func TestExecuteWithoutABranchAnswersTheBaselineOfTheBranchTheProjectFollowedBefore(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"a", "b"}, nil))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, res.Fingerprints)
+	assert.True(t, res.HasPrevious)
+}
+
+func TestExecuteAnswersTheBaselineOfTheNewDefaultBranchOnceItHasOne(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"a", "b"}, nil))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "trunk", casefiletest.Standing([]string{"a"}, nil))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, ""))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a"}, res.Fingerprints)
+}
+
+func TestExecuteFallsBackToTheReferenceOfTheProjectForABranchWithoutABaseline(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "trunk", casefiletest.Standing([]string{"fp-trunk"}, nil))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "release", former: []string{"dev", "trunk", "main"}}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-trunk"}, res.Fingerprints)
+}
+
+func TestExecuteKeepsTheOwnBaselineOfARequestedBranchOverTheReference(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-main"}, nil))
+	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "feature", casefiletest.Standing([]string{"fp-feature"}, nil))
+	handler := getbaseline.NewHandler(&fakePolicies{t: t, defaultBranch: "trunk", former: []string{"main"}}, baselinefinder.New(baselines))
+
+	res, err := handler.Execute(context.Background(), newQuery(t, "feature"))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-feature"}, res.Fingerprints)
+}

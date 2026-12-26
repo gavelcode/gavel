@@ -42,7 +42,15 @@ func (translator *Translator) ForProject(ctx context.Context, tenantID tenant.Te
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("default branch: %w", err)
 	}
-	policy, err := judgingpolicy.New(defaultBranch, gate)
+	former := make([]casefilevo.Branch, 0, len(published.FormerDefaultBranches))
+	for _, name := range published.FormerDefaultBranches {
+		branch, err := casefilevo.NewBranch(name)
+		if err != nil {
+			return judgingpolicy.Policy{}, fmt.Errorf("former default branch: %w", err)
+		}
+		former = append(former, branch)
+	}
+	policy, err := judgingpolicy.New(defaultBranch, gate, judgingpolicy.WithFormerDefaultBranches(former))
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("judging policy: %w", err)
 	}

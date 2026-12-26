@@ -191,7 +191,7 @@ func newProject(t *testing.T) aggregates.Project {
 func storedProject(t *testing.T) aggregates.Project {
 	t.Helper()
 	project := newProject(t)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), nil, 1)
 	require.NoError(t, err)
 	return stored
 }
@@ -210,4 +210,29 @@ func mustLanguage(t *testing.T, name string) language.Language {
 	lang, err := language.NewLanguage(name)
 	require.NoError(t, err)
 	return lang
+}
+
+func TestProjectRepositoryKeepsTheBranchesTheProjectFollowedBefore(t *testing.T) {
+	repo := memory.NewProjectRepository()
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "former"), projecttest.Name(t, "former"), projecttest.TargetPattern(t, "//former/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+	stored, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	for _, name := range []string{"trunk", "dev"} {
+		branch, err := valueobjects.NewBranch(name)
+		require.NoError(t, err)
+		_, err = stored.FollowDefaultBranch(branch, projecttest.Moment)
+		require.NoError(t, err)
+	}
+	require.NoError(t, repo.Save(ctx, stored))
+
+	found, err := repo.FindByID(ctx, testTenantID, project.ID())
+
+	require.NoError(t, err)
+	former := found.FormerDefaultBranches()
+	require.Len(t, former, 2)
+	assert.Equal(t, "trunk", former[0].String())
+	assert.Equal(t, "main", former[1].String())
 }

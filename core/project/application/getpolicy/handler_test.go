@@ -131,3 +131,30 @@ func TestExecuteProjectOfAnotherTenantIsNotFound(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, apperr.NotFound, apperr.Of(err))
 }
+
+func TestExecutePublishesTheBranchesTheProjectFollowedBefore(t *testing.T) {
+	repo := projectmemory.NewProjectRepository()
+	project := seedProject(t, repo, gatepolicy.Policy{})
+	stored, err := repo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	for _, name := range []string{"trunk", "dev"} {
+		_, err = stored.FollowDefaultBranch(mustBranch(t, name), testTime)
+		require.NoError(t, err)
+	}
+	require.NoError(t, repo.Save(context.Background(), stored))
+	query, err := getpolicy.NewQuery(testTenant.String(), project.ID().String())
+	require.NoError(t, err)
+
+	result, err := getpolicy.NewHandler(repo).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, "dev", result.DefaultBranch)
+	assert.Equal(t, []string{"trunk", "main"}, result.FormerDefaultBranches)
+}
+
+func mustBranch(t *testing.T, name string) valueobjects.Branch {
+	t.Helper()
+	branch, err := valueobjects.NewBranch(name)
+	require.NoError(t, err)
+	return branch
+}

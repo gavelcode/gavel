@@ -32,16 +32,6 @@ jobs:
             https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
           sudo chmod +x /usr/local/bin/bazel
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Install pnpm
-        run: npm install -g pnpm@9.15.4
-
-      - name: Install web deps
-        run: cd apps/web && pnpm install --frozen-lockfile
-
       - name: Build
         run: bazel build //...
 
@@ -146,19 +136,11 @@ jobs:
           key: bazel-onboarding-${{ matrix.os }}-${{ matrix.example }}-${{ hashFiles('MODULE.bazel.lock', '.bazelversion') }}
           restore-keys: bazel-onboarding-${{ matrix.os }}-${{ matrix.example }}-
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Install Bazelisk and pnpm
-        run: npm install -g @bazel/bazelisk pnpm@9.15.4
-
-      - name: Install example frontend deps
+      - name: Install Bazelisk
         run: |
-          if [ -f "examples/${{ matrix.example }}/frontend/package.json" ]; then
-            cd "examples/${{ matrix.example }}/frontend"
-            pnpm install --frozen-lockfile
-          fi
+          sudo curl -fsSL -o /usr/local/bin/bazel \
+            https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+          sudo chmod +x /usr/local/bin/bazel
 
       - name: Build the distributed gavel binary
         run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/gavel" ./apps/cli/cmd/gavel
@@ -197,6 +179,38 @@ jobs:
               and ([$files[] | select(.file_path | test("baseline_probe.go")) | .covered_lines] == [0])' result.json > /dev/null \
             || fail "coverage delta not reproducible (expected baseline_probe.go uncovered and the only new file in the coverage)"
           echo "new-vs-baseline delta reproduced: 4 new findings, 1 new arch violation, 1 new uncovered file"
+
+      - name: Assert the TypeScript and Rust of one workspace are measured through Bazel
+        if: matrix.example == 'rust-fullstack-repo'
+        working-directory: examples/rust-fullstack-repo
+        run: |
+          fail() { echo "::error::$1 on ${{ matrix.os }}"; exit 1; }
+          jq -e '[.projects[] | select(.name == "web-app") | .coverage_by_file[]] as $files
+            | ($files | map(.file_path) | sort | length == 3 and all(startswith("frontend/src/")))
+              and ([$files[] | select(.file_path | endswith("CheckoutPage.tsx")) | .covered_lines] == [0])' result.json > /dev/null \
+            || fail "coverage of web-app not reproducible (expected the three files below frontend/src, CheckoutPage.tsx at 0 covered lines)"
+          jq -e '[.projects[] | select(.name == "rest-api") | .coverage_by_file[].file_path]
+            | length > 0 and all(endswith(".rs"))' result.json > /dev/null \
+            || fail "coverage of rest-api not reproducible (expected only .rs files)"
+          cat > "$RUNNER_TEMP/mixed.yaml" <<'YAML'
+          name: example-rust-fullstack-repo-mixed
+          projects:
+            - name: whole
+              pattern: //...
+              tooling:
+                rust: [clippy]
+                typescript: [eslint]
+              quality_gate:
+                coverage:
+                  min: 1
+          YAML
+          "$RUNNER_TEMP/gavel" init --from="$RUNNER_TEMP/mixed.yaml" --force
+          "$RUNNER_TEMP/gavel" judge --json --no-baseline-update > mixed.json || true
+          jq -e '[.projects[].coverage_by_file[].file_path] as $files
+            | ($files | any(endswith(".rs"))) and ($files | any(endswith(".tsx")))
+              and ($files | all(startswith("backend/") or startswith("frontend/")))' mixed.json > /dev/null \
+            || fail "a project that declares Rust and TypeScript must have files of both, all below backend/ or frontend/"
+          echo "rust-fullstack-repo measured through Bazel: web-app, rest-api and the mixed project"
 
   e2e:
     runs-on: ubuntu-latest

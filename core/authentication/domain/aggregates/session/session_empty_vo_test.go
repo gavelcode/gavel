@@ -13,12 +13,12 @@ import (
 )
 
 func TestNewSessionRefusesEmptyValueObjects(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	createdAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	token, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
 
-	_, err = session.NewSession(sessionvo.Token{}, uservo.NewUserID(uuid.New()), at, at.Add(time.Hour))
+	_, err = session.NewSession(sessionvo.Token{}, uservo.NewUserID(uuid.New()), createdAt, createdAt.Add(time.Hour))
 	require.ErrorIs(t, err, sessionvo.ErrInvalid, "token")
-	_, err = session.NewSession(token, uservo.UserID{}, at, at.Add(time.Hour))
+	_, err = session.NewSession(token, uservo.UserID{}, createdAt, createdAt.Add(time.Hour))
 	require.ErrorIs(t, err, sessionvo.ErrInvalid, "user id")
 }

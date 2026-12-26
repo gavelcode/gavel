@@ -3,6 +3,7 @@ package provisiontenant_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -52,95 +54,103 @@ func (s *setup) handler(credentials *failingCredentials) *provisiontenant.Handle
 }
 
 func TestExecuteProvisionsTenantWithAdminAndItsCredential(t *testing.T) {
-	s := newSetup()
+	world := newSetup()
 	cmd, err := provisiontenant.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	require.NoError(t, err)
 
-	result, err := s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+	result, err := world.handler(&failingCredentials{}).Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TenantID)
 	assert.NotEmpty(t, result.AdminUserID)
-	slug, _ := tenantvo.NewSlug("acme")
-	savedTenant, err := s.tenants.BySlug(context.Background(), slug)
+	slug := organizationtest.TenantSlug(t, "acme")
+	savedTenant, err := world.tenants.BySlug(context.Background(), slug)
 	require.NoError(t, err)
 	assert.True(t, savedTenant.Status().IsActive())
-	email, _ := uservo.NewEmail("admin@acme.com")
-	admin, err := s.users.ByEmail(context.Background(), savedTenant.ID(), email)
+	email := organizationtest.UserEmail(t, "admin@acme.com")
+	admin, err := world.users.ByEmail(context.Background(), savedTenant.ID(), email)
 	require.NoError(t, err)
 	assert.Equal(t, uservo.RoleAdmin, admin.Role())
-	credential, err := s.credentials.ByUserID(context.Background(), admin.ID())
+	credential, err := world.credentials.ByUserID(context.Background(), admin.ID())
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange(), "the provisioned admin must rotate its password on first login")
 }
 
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
-	s := newSetup()
-	first, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), first)
+	world := newSetup()
+	first, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), first)
 	require.NoError(t, err)
 
-	second, _ := provisiontenant.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), second)
+	second, err := provisiontenant.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), second)
 
 	require.ErrorIs(t, err, members.ErrSlugTaken)
 }
 
 func TestExecuteRefusesToRepeatAProvisionThatIsComplete(t *testing.T) {
-	s := newSetup()
-	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+	world := newSetup()
+	cmd, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, members.ErrSlugTaken)
 }
 
 func TestExecuteGivesACredentialToTheAdministratorLeftWithoutOne(t *testing.T) {
-	s := newSetup()
-	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	world := newSetup()
+	cmd, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
 	failing := &failingCredentials{failures: 1}
-	handler := s.handler(failing)
+	handler := world.handler(failing)
 
-	_, err := handler.Execute(context.Background(), cmd)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "the credential could not be stored")
 
 	result, err := handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err, "repeating the request completes it")
-	slug, _ := tenantvo.NewSlug("acme")
-	savedTenant, err := s.tenants.BySlug(context.Background(), slug)
+	slug := organizationtest.TenantSlug(t, "acme")
+	savedTenant, err := world.tenants.BySlug(context.Background(), slug)
 	require.NoError(t, err)
 	assert.Equal(t, savedTenant.ID().String(), result.TenantID)
 	uid, err := uservo.ParseUserID(result.AdminUserID)
 	require.NoError(t, err)
-	_, err = s.credentials.ByUserID(context.Background(), uid)
+	_, err = world.credentials.ByUserID(context.Background(), uid)
 	require.NoError(t, err)
 }
 
 func TestExecuteDoesNotCompleteAnotherAdministratorOfATakenSlug(t *testing.T) {
-	s := newSetup()
-	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	world := newSetup()
+	cmd, err := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
 	failing := &failingCredentials{failures: 1}
-	handler := s.handler(failing)
-	_, err := handler.Execute(context.Background(), cmd)
+	handler := world.handler(failing)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 
-	other, _ := provisiontenant.NewCommand("acme", "Acme", "other@acme.com", "Administrator", "s3cret-pass", testTime)
+	other, err := provisiontenant.NewCommand("acme", "Acme", "other@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), other)
 
 	require.ErrorIs(t, err, members.ErrSlugTaken)
 }
 
 func TestExecuteRejectsInvalidSlugAndEmail(t *testing.T) {
-	s := newSetup()
-	badSlug, _ := provisiontenant.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), badSlug)
+	world := newSetup()
+	badSlug, err := provisiontenant.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), badSlug)
 	require.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 
-	badEmail, _ := provisiontenant.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
-	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), badEmail)
+	badEmail, err := provisiontenant.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+	_, err = world.handler(&failingCredentials{}).Execute(context.Background(), badEmail)
 	require.ErrorIs(t, err, uservo.ErrInvalidEmail)
 }
 
@@ -169,10 +179,10 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	s := newSetup()
-	assert.Panics(t, func() { provisiontenant.NewHandler(nil, s.credentials, memauth.NewFakeHasher()) })
-	assert.Panics(t, func() { provisiontenant.NewHandler(s.organization, nil, memauth.NewFakeHasher()) })
-	assert.Panics(t, func() { provisiontenant.NewHandler(s.organization, s.credentials, nil) })
+	world := newSetup()
+	assert.Panics(t, func() { provisiontenant.NewHandler(nil, world.credentials, memauth.NewFakeHasher()) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, nil, memauth.NewFakeHasher()) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, world.credentials, nil) })
 }
 
 type failingCredentials struct {
@@ -185,5 +195,8 @@ func (f *failingCredentials) Save(ctx context.Context, credential passwordcreden
 		f.failures--
 		return errors.New("database went away")
 	}
-	return f.PasswordCredentialRepository.Save(ctx, credential)
+	if err := f.PasswordCredentialRepository.Save(ctx, credential); err != nil {
+		return fmt.Errorf("save the credential: %w", err)
+	}
+	return nil
 }

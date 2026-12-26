@@ -15,7 +15,7 @@ type Token struct {
 	value string
 }
 
-func (token Token) IsZero() bool { return token.value == "" }
+func (t Token) IsZero() bool { return t.value == "" }
 
 func NewToken(raw string) (Token, error) {
 	if strings.TrimSpace(raw) == "" {
@@ -42,6 +42,10 @@ func (t Token) MarshalText() ([]byte, error) { return []byte(redaction.Text), ni
 
 func (t Token) MarshalJSON() ([]byte, error) { return []byte(`"` + redaction.Text + `"`), nil }
 
-func (t Token) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redaction.Text)) }
+func (t Token) Format(state fmt.State, _ rune) {
+	if _, err := state.Write([]byte(redaction.Text)); err != nil {
+		return
+	}
+}
 
 func (t Token) Equal(other Token) bool { return t.value == other.value }

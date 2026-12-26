@@ -114,7 +114,7 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 	var isRevoked bool
 	var version int
 	if err := row.Scan(&idVal, &tenantIDVal, &userIDVal, &name, &hashRaw, &prefix, &scopesRaw, &createdAt, &expiresAt, &lastUsedAt, &isRevoked, &version); err != nil {
-		return apitoken.APIToken{}, err
+		return apitoken.APIToken{}, fmt.Errorf("scan api token: %w", err)
 	}
 
 	tokenID := apitokenvo.NewAPITokenID(idVal)
@@ -138,8 +138,12 @@ func (r *APITokenRepo) scanRow(row scanner) (apitoken.APIToken, error) {
 		scopes = append(scopes, sc)
 	}
 
-	return apitoken.ReconstituteAPIToken(
+	tok, err := apitoken.ReconstituteAPIToken(
 		tokenID, tenantID, userID, name, hash, prefix, scopes,
 		createdAt.Time, expiresAt.Time, lastUsedAt.Time, isRevoked, version,
 	)
+	if err != nil {
+		return apitoken.APIToken{}, fmt.Errorf("reconstitute api token: %w", err)
+	}
+	return tok, nil
 }

@@ -22,10 +22,10 @@ type Handler struct {
 }
 
 func NewHandler(
-	m members.Members, credentials repositories.PasswordCredentialRepository,
+	organization members.Members, credentials repositories.PasswordCredentialRepository,
 	sessions repositories.SessionRepository, hasher services.PasswordHasher,
 ) *Handler {
-	if m == nil {
+	if organization == nil {
 		panic("authentication/setpassword: members must not be nil")
 	}
 	if credentials == nil {
@@ -37,17 +37,17 @@ func NewHandler(
 	if hasher == nil {
 		panic("authentication/setpassword: password hasher must not be nil")
 	}
-	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher}
+	return &Handler{members: organization, credentials: credentials, sessions: sessions, hasher: hasher}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	slug, err := tenantvo.NewSlug(cmd.TenantSlug())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w", err)
 	}
 	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w", err)
 	}
 	member, err := h.members.BySlugAndEmail(ctx, slug, email)
 	if err != nil {

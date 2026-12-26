@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,38 +41,42 @@ type admission struct {
 	hasher      *memauth.FakeHasher
 }
 
-func newAdmission(t *testing.T, db *database.DB) admission {
+func newAdmission(t *testing.T, pool *database.DB) admission {
 	t.Helper()
-	tenants, users := pgorg.NewTenantRepo(db), pgorg.NewUserRepo(db)
+	tenants, users := pgorg.NewTenantRepo(pool), pgorg.NewUserRepo(pool)
 	members := organizationmembers.New(
 		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
-		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(db)),
+		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
 	)
 	hasher := memauth.NewFakeHasher()
-	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(db), pgauth.NewSessionRepo(db), pgauth.NewAPITokenRepo(db)
+	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)
 	return admission{
-		db: db, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
-		login:   login.NewHandler(members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator()),
+		db: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
+		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator()),
 		change:  changepassword.NewHandler(credentials, sessions, hasher),
 		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens),
 	}
 }
 
-func (a admission) logIn(t *testing.T, email, plain string, at time.Time) (login.Result, error) {
+func (adm admission) logIn(t *testing.T, email, plain string, at time.Time) (login.Result, error) {
 	t.Helper()
 	cmd, err := login.NewCommand("acme", email, plain, at, time.Hour)
 	require.NoError(t, err)
-	return a.login.Execute(context.Background(), cmd)
+	result, err := adm.login.Execute(context.Background(), cmd)
+	if err != nil {
+		return login.Result{}, fmt.Errorf("log in %s: %w", email, err)
+	}
+	return result, nil
 }
 
 func TestTheOldPasswordNeverComesBackWhileItIsBeingChanged(t *testing.T) {
-	db := setupDB(t)
-	tenant := seedTenant(t, db, "acme")
-	a := newAdmission(t, db)
+	pool := setupDB(t)
+	tenant := seedTenant(t, pool, "acme")
+	adm := newAdmission(t, pool)
 	for round := 0; round < 10; round++ {
 		email := "round" + string(rune('a'+round)) + "@example.com"
-		member := seedUser(t, db, tenant.ID(), email)
-		authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "old-password", false, testTime)
+		member := seedUser(t, pool, tenant.ID(), email)
+		authenticationtest.Credential(t, adm.credentials, adm.hasher, member.ID(), "old-password", false, testTime)
 		var changed atomic.Bool
 		var stop atomic.Bool
 		var violations atomic.Int32
@@ -82,7 +87,7 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChanged(t *testing.T) {
 				defer group.Done()
 				for !stop.Load() {
 					afterTheChange := changed.Load()
-					_, err := a.logIn(t, email, "old-password", testTime.Add(time.Hour))
+					_, err := adm.logIn(t, email, "old-password", testTime.Add(time.Hour))
 					if err == nil && afterTheChange {
 						violations.Add(1)
 					}
@@ -92,9 +97,9 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChanged(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 		cmd, err := changepassword.NewCommand(member.ID().String(), "old-password", "brand-new-password", testTime.Add(2*time.Hour))
 		require.NoError(t, err)
-		_, err = a.change.Execute(context.Background(), cmd)
+		_, err = adm.change.Execute(context.Background(), cmd)
 		for tries := 0; err != nil && tries < 20; tries++ {
-			_, err = a.change.Execute(context.Background(), cmd)
+			_, err = adm.change.Execute(context.Background(), cmd)
 		}
 		require.NoError(t, err)
 		changed.Store(true)
@@ -103,41 +108,41 @@ func TestTheOldPasswordNeverComesBackWhileItIsBeingChanged(t *testing.T) {
 		group.Wait()
 
 		assert.Zero(t, violations.Load(), "round %d: the old password opened a session after the change", round)
-		_, err = a.logIn(t, email, "old-password", testTime.Add(3*time.Hour))
+		_, err = adm.logIn(t, email, "old-password", testTime.Add(3*time.Hour))
 		require.ErrorIs(t, err, login.ErrInvalidCredentials, "round %d", round)
 	}
 }
 
 func TestASuspendedTenantLosesItsLiveSessionAndTokenOnPostgres(t *testing.T) {
-	db := setupDB(t)
-	tenant := seedTenant(t, db, "acme")
-	member := seedUser(t, db, tenant.ID(), "alice@example.com")
-	a := newAdmission(t, db)
-	authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "hunter22", false, testTime)
-	opened, err := a.logIn(t, "alice@example.com", "hunter22", testTime.Add(time.Minute))
+	pool := setupDB(t)
+	tenant := seedTenant(t, pool, "acme")
+	member := seedUser(t, pool, tenant.ID(), "alice@example.com")
+	adm := newAdmission(t, pool)
+	authenticationtest.Credential(t, adm.credentials, adm.hasher, member.ID(), "hunter22", false, testTime)
+	opened, err := adm.logIn(t, "alice@example.com", "hunter22", testTime.Add(time.Minute))
 	require.NoError(t, err)
 	secret, err := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
 	issued, err := apitoken.NewAPIToken(secret, tenant.ID(), member.ID(), authenticationtest.APITokenName(t, "ci"),
 		apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, time.Time{})
 	require.NoError(t, err)
-	require.NoError(t, a.tokens.Save(context.Background(), issued))
+	require.NoError(t, adm.tokens.Save(context.Background(), issued))
 	resolveAt := testTime.Add(2 * time.Minute)
 	query := func(cookie, bearer string) (resolveprincipal.Principal, error) {
 		q, qErr := resolveprincipal.NewQuery(cookie, bearer, resolveAt)
 		require.NoError(t, qErr)
-		return a.resolve.Execute(context.Background(), q)
+		return adm.resolve.Execute(context.Background(), q)
 	}
 	_, err = query(opened.SessionToken, "")
 	require.NoError(t, err)
 	_, err = query("", secret.Reveal())
 	require.NoError(t, err)
 
-	_, err = db.ExecContext(context.Background(), `UPDATE iam_tenants SET status = 'suspended' WHERE id = ?`, tenant.ID().UUID())
+	_, err = pool.ExecContext(context.Background(), `UPDATE iam_tenants SET status = 'suspended' WHERE id = ?`, tenant.ID().UUID())
 	require.NoError(t, err)
 
 	_, err = query(opened.SessionToken, "")
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 	_, err = query("", secret.Reveal())
 	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
@@ -145,12 +150,12 @@ func TestASuspendedTenantLosesItsLiveSessionAndTokenOnPostgres(t *testing.T) {
 func TestAStoreThatIsDownIsAnErrorNotAnUnauthenticated(t *testing.T) {
 	private, err := database.Open(context.Background(), testkit.TestDSN(t))
 	require.NoError(t, err)
-	a := newAdmission(t, private)
+	adm := newAdmission(t, private)
 	require.NoError(t, private.Close())
 	q, err := resolveprincipal.NewQuery("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "", testTime)
 	require.NoError(t, err)
 
-	_, err = a.resolve.Execute(context.Background(), q)
+	_, err = adm.resolve.Execute(context.Background(), q)
 
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, resolveprincipal.ErrUnauthenticated)

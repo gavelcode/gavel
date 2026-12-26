@@ -5,9 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
-
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
@@ -37,10 +36,10 @@ type Handler struct {
 }
 
 func NewHandler(
-	m members.Members, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository,
+	ctx context.Context, organization members.Members, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository,
 	hasher services.PasswordHasher, secrets services.SecretGenerator,
 ) *Handler {
-	if m == nil {
+	if organization == nil {
 		panic("authentication/login: members must not be nil")
 	}
 	if credentials == nil {
@@ -55,11 +54,11 @@ func NewHandler(
 	if secrets == nil {
 		panic("authentication/login: secret generator must not be nil")
 	}
-	decoy, err := hasher.Hash(context.Background(), decoyPassword)
+	decoy, err := hasher.Hash(ctx, decoyPassword)
 	if err != nil {
 		panic(fmt.Sprintf("authentication/login: prepare the hash that stands in for a missing one: %v", err))
 	}
-	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: passwordcheck.NewChecker(credentials, hasher)}
+	return &Handler{members: organization, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: passwordcheck.NewChecker(credentials, hasher)}
 }
 
 func (h *Handler) refuse(ctx context.Context, cmd Command) (Result, error) {

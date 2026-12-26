@@ -69,16 +69,16 @@ func orRefused(outcome *Outcome) Outcome {
 	return *outcome
 }
 
-func (c *Checker) record(ctx context.Context, userID user.UserID, at time.Time) (passwordcredential.PasswordCredential, *Outcome, error) {
+func (c *Checker) record(ctx context.Context, userID user.UserID, attemptedAt time.Time) (passwordcredential.PasswordCredential, *Outcome, error) {
 	for try := 0; try < maxWriteTries; try++ {
 		credential, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
 			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("find password credential: %w", err)
 		}
-		if credential.RefusesAttemptsAt(at) {
+		if credential.RefusesAttemptsAt(attemptedAt) {
 			return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
 		}
-		if err := credential.RecordAttempt(at); err != nil {
+		if err := credential.RecordAttempt(attemptedAt); err != nil {
 			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("record the attempt: %w", err)
 		}
 		err = c.credentials.Save(ctx, credential)

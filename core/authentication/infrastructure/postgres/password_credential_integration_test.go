@@ -28,7 +28,7 @@ func TestPasswordCredentialRepoRoundTripsAndAdvancesTheVersion(t *testing.T) {
 	assert.True(t, testTime.Equal(saved.ChangedAt()))
 	assert.True(t, saved.LastAttemptAt().IsZero())
 
-	saved.RecordAttempt(testTime.Add(time.Minute))
+	require.NoError(t, saved.RecordAttempt(testTime.Add(time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), saved))
 	got, err := repo.ByUserID(context.Background(), member.ID())
 	require.NoError(t, err)
@@ -48,9 +48,9 @@ func TestPasswordCredentialRepoRefusesAStaleVersion(t *testing.T) {
 	second, err := repo.ByUserID(context.Background(), member.ID())
 	require.NoError(t, err)
 
-	first.RecordAttempt(testTime.Add(time.Minute))
+	require.NoError(t, first.RecordAttempt(testTime.Add(time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), first))
-	second.RecordAttempt(testTime.Add(2 * time.Minute))
+	require.NoError(t, second.RecordAttempt(testTime.Add(2*time.Minute)))
 	err = repo.Save(context.Background(), second)
 
 	assert.ErrorIs(t, err, passwordcredential.ErrConcurrentUpdate)

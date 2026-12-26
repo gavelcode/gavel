@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,9 +52,11 @@ func TestHasherDifferentSaltsProduceDifferentHashes(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, hashA.String(), hashB.String(), "different salts must yield different hashes")
 
-	ok, _ := hasher.Verify(context.Background(), "samepass", hashA)
+	ok, err := hasher.Verify(context.Background(), "samepass", hashA)
+	require.NoError(t, err)
 	assert.True(t, ok)
-	ok, _ = hasher.Verify(context.Background(), "samepass", hashB)
+	ok, err = hasher.Verify(context.Background(), "samepass", hashB)
+	require.NoError(t, err)
 	assert.True(t, ok)
 }
 
@@ -84,7 +87,11 @@ type gatedReader struct {
 func (g *gatedReader) Read(p []byte) (int, error) {
 	g.once.Do(func() { close(g.entered) })
 	<-g.release
-	return rand.Read(p)
+	n, err := rand.Read(p)
+	if err != nil {
+		return n, fmt.Errorf("gated reader: %w", err)
+	}
+	return n, nil
 }
 
 func TestHashingWaitsForAFreeSlotAndStopsWaitingWhenTheRequestEnds(t *testing.T) {
@@ -118,7 +125,7 @@ func TestHashingWaitsForAFreeSlotAndStopsWaitingWhenTheRequestEnds(t *testing.T)
 func TestNoMoreHashesRunAtOnceThanTheConcurrencyAllows(t *testing.T) {
 	config := argon2.Config{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8, Concurrency: 2}
 	var running, peak atomic.Int32
-	counting := readerFunc(func(p []byte) (int, error) {
+	counting := readerFunc(func(buf []byte) (int, error) {
 		now := running.Add(1)
 		for {
 			seen := peak.Load()
@@ -128,7 +135,7 @@ func TestNoMoreHashesRunAtOnceThanTheConcurrencyAllows(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 		running.Add(-1)
-		return rand.Read(p)
+		return rand.Read(buf)
 	})
 	hasher := argon2.NewWithConfig(counting, config)
 	var group sync.WaitGroup

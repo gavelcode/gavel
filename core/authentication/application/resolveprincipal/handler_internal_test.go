@@ -3,6 +3,7 @@ package resolveprincipal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
@@ -63,7 +65,7 @@ func TestResolveBearerReturnsErrorOnTokenRepoInfraFailure(t *testing.T) {
 }
 
 func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
-	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	hash := apitokenvo.HashSecret(secret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	userID := uservo.NewUserID(uuid.New())
@@ -87,7 +89,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 }
 
 func TestResolveBearerRejectsInactiveUser(t *testing.T) {
-	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	hash := apitokenvo.HashSecret(secret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	userID := uservo.NewUserID(uuid.New())
@@ -128,10 +130,8 @@ func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 }
 
 func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
-	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	userID := uservo.NewUserID(uuid.New())
-	sess, err := session.NewSession(tok, userID, internalTestTime, internalTestTime.Add(time.Hour))
-	require.NoError(t, err)
+	sess := authenticationtest.NewSession(t, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", userID, internalTestTime, internalTestTime.Add(time.Hour))
 	sess.ClearEvents()
 
 	handler := NewHandler(
@@ -141,14 +141,14 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 		&stubTokenRepo{},
 	)
 	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
-	_, err = handler.Execute(context.Background(), q)
+	_, err := handler.Execute(context.Background(), q)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "find member")
 }
 
 func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.User {
 	t.Helper()
-	email, _ := uservo.NewEmail("alice@example.com")
+	email := organizationtest.UserEmail(t, "alice@example.com")
 	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
@@ -217,7 +217,11 @@ func (r *stubCredentials) Save(_ context.Context, _ passwordcredential.PasswordC
 func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (passwordcredential.PasswordCredential, error) {
 	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	if err != nil {
-		return passwordcredential.PasswordCredential{}, err
+		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password hash: %w", err)
 	}
-	return passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
+	credential, err := passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
+	if err != nil {
+		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password credential: %w", err)
+	}
+	return credential, nil
 }

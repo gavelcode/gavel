@@ -3,6 +3,7 @@ package issuetoken
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
@@ -70,7 +72,7 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 
 func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
-	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	secrets := &stubSecrets{secret: secret}
 	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, &stubTokenRepo{}, secrets)
 
@@ -82,7 +84,7 @@ func TestExecuteReturnsErrorOnNewAPITokenDomainFailure(t *testing.T) {
 
 func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 	foundUser := seedInternalUser(t)
-	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	secrets := &stubSecrets{secret: secret}
 	tokenRepo := &stubTokenRepo{saveErr: errors.New("save broken")}
 	handler := NewHandler(&stubMembers{member: memberOf(foundUser)}, &stubCredentials{}, tokenRepo, secrets)
@@ -96,7 +98,7 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 func seedInternalUser(t *testing.T) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
+	email := organizationtest.UserEmail(t, "alice@example.com")
 	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
@@ -127,9 +129,13 @@ func (r *stubCredentials) Save(_ context.Context, _ passwordcredential.PasswordC
 func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (passwordcredential.PasswordCredential, error) {
 	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	if err != nil {
-		return passwordcredential.PasswordCredential{}, err
+		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password hash: %w", err)
 	}
-	return passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
+	credential, err := passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
+	if err != nil {
+		return passwordcredential.PasswordCredential{}, fmt.Errorf("stub password credential: %w", err)
+	}
+	return credential, nil
 }
 
 type stubTokenRepo struct {

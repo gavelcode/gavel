@@ -87,7 +87,7 @@ func ReconstituteAPIToken(
 	}
 	nameVO, err := apitokenvo.NewName(name)
 	if err != nil {
-		return APIToken{}, err
+		return APIToken{}, fmt.Errorf("naming a stored token: %w", err)
 	}
 	if err := validateAPITokenFields(nameVO, scopes, createdAt, expiresAt); err != nil {
 		return APIToken{}, err
@@ -155,17 +155,17 @@ func (token *APIToken) HasScope(s apitokenvo.Scope) bool {
 
 const UseRecordInterval = time.Hour
 
-func (token *APIToken) RecordUse(at time.Time) (bool, error) {
-	if at.IsZero() {
+func (token *APIToken) RecordUse(usedAt time.Time) (bool, error) {
+	if usedAt.IsZero() {
 		return false, fmt.Errorf("%w: usage timestamp must not be zero", apitokenvo.ErrInvalid)
 	}
 	if token.isRevoked {
 		return false, nil
 	}
-	if !token.lastUsedAt.IsZero() && at.Before(token.lastUsedAt.Add(UseRecordInterval)) {
+	if !token.lastUsedAt.IsZero() && usedAt.Before(token.lastUsedAt.Add(UseRecordInterval)) {
 		return false, nil
 	}
-	token.lastUsedAt = at
+	token.lastUsedAt = usedAt
 	return true, nil
 }
 

@@ -2,6 +2,7 @@ package memory
 
 import (
 	"encoding/base64"
+	"fmt"
 	"sync"
 	"sync/atomic"
 
@@ -23,14 +24,22 @@ func (g *FakeSecretGenerator) NewSessionToken() (session.Token, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := encodeFakeBody(g.n.Add(1))
-	return session.NewToken(raw)
+	token, err := session.NewToken(raw)
+	if err != nil {
+		return session.Token{}, fmt.Errorf("fake session token: %w", err)
+	}
+	return token, nil
 }
 
 func (g *FakeSecretGenerator) NewAPITokenSecret() (apitoken.Secret, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := "gav_" + encodeFakeBody(g.n.Add(1))
-	return apitoken.NewSecret(raw)
+	secret, err := apitoken.NewSecret(raw)
+	if err != nil {
+		return apitoken.Secret{}, fmt.Errorf("fake api token secret: %w", err)
+	}
+	return secret, nil
 }
 
 const (

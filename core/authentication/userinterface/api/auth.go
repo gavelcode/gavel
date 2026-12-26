@@ -69,7 +69,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 		if errors.Is(err, login.ErrInvalidCredentials) {
 			return gen.CreateSession401JSONResponse{InvalidCredentialsJSONResponse: httpx.InvalidCredentials(login.ErrInvalidCredentials.Error())}, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("log in: %w", err)
 	}
 
 	return sessionCreated{
@@ -121,7 +121,7 @@ func (h *Handler) ChangeMyPassword(ctx context.Context, req gen.ChangeMyPassword
 		case apperr.Of(err) == apperr.Validation:
 			return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("change password: %w", err)
 		}
 	}
 	return passwordChanged{cookie: h.deps.Cookie}, nil

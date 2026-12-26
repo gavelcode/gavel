@@ -43,4 +43,8 @@ func (p Password) MarshalText() ([]byte, error) { return []byte(Redacted), nil }
 
 func (p Password) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `"`), nil }
 
-func (p Password) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(Redacted)) }
+func (p Password) Format(state fmt.State, _ rune) {
+	if _, err := state.Write([]byte(Redacted)); err != nil {
+		return
+	}
+}

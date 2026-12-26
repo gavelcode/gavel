@@ -53,7 +53,9 @@ func TestHashSessionToken(t *testing.T) {
 }
 
 func TestSessionTokenHashEqual(t *testing.T) {
-	a, _ := session.NewTokenHash(validHash)
-	b, _ := session.NewTokenHash(strings.ToUpper(validHash))
+	a, err := session.NewTokenHash(validHash)
+	require.NoError(t, err)
+	b, err := session.NewTokenHash(strings.ToUpper(validHash))
+	require.NoError(t, err)
 	assert.True(t, a.Equal(b))
 }

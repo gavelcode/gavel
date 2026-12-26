@@ -19,8 +19,8 @@ type Handler struct {
 	hasher      services.PasswordHasher
 }
 
-func NewHandler(m members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *Handler {
-	if m == nil {
+func NewHandler(organization members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *Handler {
+	if organization == nil {
 		panic("authentication/createuser: members must not be nil")
 	}
 	if credentials == nil {
@@ -29,17 +29,17 @@ func NewHandler(m members.Members, credentials repositories.PasswordCredentialRe
 	if hasher == nil {
 		panic("authentication/createuser: password hasher must not be nil")
 	}
-	return &Handler{members: m, credentials: credentials, hasher: hasher}
+	return &Handler{members: organization, credentials: credentials, hasher: hasher}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w", err)
 	}
 	role, err := uservo.NewRole(cmd.Role())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w", err)
 	}
 	displayName, err := uservo.NewDisplayName(cmd.DisplayName())
 	if err != nil {

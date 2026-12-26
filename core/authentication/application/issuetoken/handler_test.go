@@ -24,23 +24,23 @@ var (
 	testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 )
 
-func newHandler(w authenticationtest.World, tokens *memauth.APITokenRepository) *issuetoken.Handler {
-	return issuetoken.NewHandler(w.Members, w.Credentials, tokens, memauth.NewFakeSecretGenerator())
+func newHandler(world authenticationtest.World, tokens *memauth.APITokenRepository) *issuetoken.Handler {
+	return issuetoken.NewHandler(world.Members, world.Credentials, tokens, memauth.NewFakeSecretGenerator())
 }
 
 func TestExecuteIssuesToken(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
+	world := authenticationtest.NewWorld(t, testTime)
 	tokens := memauth.NewAPITokenRepository()
-	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	foundUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
 	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest", "read"}, testTime, days(1))
 	require.NoError(t, err)
 
-	result, err := newHandler(w, tokens).Execute(context.Background(), cmd)
+	result, err := newHandler(world, tokens).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TokenID)
 	assert.Equal(t, foundUser.ID().String(), result.UserID)
-	assert.Equal(t, w.Tenant.ID().String(), result.TenantID)
+	assert.Equal(t, world.Tenant.ID().String(), result.TenantID)
 	assert.Equal(t, "ci-bot", result.Name)
 	assert.Equal(t, []string{"ingest", "read"}, result.Scopes)
 	assert.NotEmpty(t, result.PlainSecret, "plaintext must be returned exactly once")
@@ -48,31 +48,34 @@ func TestExecuteIssuesToken(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, apitoken.EventNameIssued, result.Events[0].Name)
 
-	id, _ := apitokenvo.ParseAPITokenID(result.TokenID)
+	id, err := apitokenvo.ParseAPITokenID(result.TokenID)
+	require.NoError(t, err)
 	saved, err := tokens.ByID(context.Background(), id)
 	require.NoError(t, err)
 	assert.False(t, saved.IsRevoked())
 }
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
-	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
-	w.Deactivate(t, foundUser)
+	world := authenticationtest.NewWorld(t, testTime)
+	foundUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	world.Deactivate(t, foundUser)
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, days(1))
-	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
+	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"ingest"}, testTime, days(1))
+	require.NoError(t, err)
+	_, err = newHandler(world, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestExecuteRejectsAMemberOfASuspendedTenant(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
-	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
-	w.Suspend(t)
+	world := authenticationtest.NewWorld(t, testTime)
+	foundUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	world.Suspend(t)
 	tokens := memauth.NewAPITokenRepository()
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
-	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
+	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
+	require.NoError(t, err)
+	_, err = newHandler(world, tokens).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
 	saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
@@ -81,12 +84,13 @@ func TestExecuteRejectsAMemberOfASuspendedTenant(t *testing.T) {
 }
 
 func TestExecuteRejectsAMemberWhoMustChangeThePassword(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
-	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, true)
+	world := authenticationtest.NewWorld(t, testTime)
+	foundUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, true)
 	tokens := memauth.NewAPITokenRepository()
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
-	_, err := newHandler(w, tokens).Execute(context.Background(), cmd)
+	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read"}, testTime, days(1))
+	require.NoError(t, err)
+	_, err = newHandler(world, tokens).Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, issuetoken.ErrPasswordMustChange)
 	assert.Equal(t, apperr.Forbidden, apperr.Of(err))
@@ -96,20 +100,22 @@ func TestExecuteRejectsAMemberWhoMustChangeThePassword(t *testing.T) {
 }
 
 func TestExecuteRejectsMissingUser(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
+	world := authenticationtest.NewWorld(t, testTime)
 
-	cmd, _ := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, days(1))
-	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
+	cmd, err := issuetoken.NewCommand(uuid.NewString(), "ci-bot", []string{"ingest"}, testTime, days(1))
+	require.NoError(t, err)
+	_, err = newHandler(world, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, members.ErrMemberNotFound)
 }
 
 func TestExecuteRejectsUnknownScope(t *testing.T) {
-	w := authenticationtest.NewWorld(t, testTime)
-	foundUser := w.Member(t, "alice@example.com", uservo.RoleAdmin, false)
+	world := authenticationtest.NewWorld(t, testTime)
+	foundUser := world.Member(t, "alice@example.com", uservo.RoleAdmin, false)
 
-	cmd, _ := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, days(1))
-	_, err := newHandler(w, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
+	cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"write"}, testTime, days(1))
+	require.NoError(t, err)
+	_, err = newHandler(world, memauth.NewAPITokenRepository()).Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
@@ -153,13 +159,13 @@ func TestExecuteGrantsScopesByRole(t *testing.T) {
 	for _, role := range roles {
 		for _, scope := range scopes {
 			t.Run(role.String()+" asks "+scope.String(), func(t *testing.T) {
-				w := authenticationtest.NewWorld(t, testTime)
+				world := authenticationtest.NewWorld(t, testTime)
 				tokens := memauth.NewAPITokenRepository()
-				foundUser := w.Member(t, "alice@example.com", role, false)
+				foundUser := world.Member(t, "alice@example.com", role, false)
 				cmd, err := issuetoken.NewCommand(foundUser.ID().String(), "ci-bot", []string{"read", scope.String()}, testTime, apitokenvo.NoDuration())
 				require.NoError(t, err)
 
-				_, err = newHandler(w, tokens).Execute(context.Background(), cmd)
+				_, err = newHandler(world, tokens).Execute(context.Background(), cmd)
 
 				saved, _, listErr := memauth.NewAPITokenFinder(tokens).ListOfUser(context.Background(), foundUser.ID(), 50, 0)
 				require.NoError(t, listErr)

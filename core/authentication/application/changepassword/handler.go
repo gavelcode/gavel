@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
-
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/shared/application/event"

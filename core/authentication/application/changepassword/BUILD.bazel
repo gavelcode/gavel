@@ -29,10 +29,9 @@ go_test(
     ],
     deps = [
         ":changepassword",
+        "//core/authentication/authenticationtest",
         "//core/authentication/domain/aggregates/passwordcredential",
-        "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/valueobjects/password",
-        "//core/authentication/domain/valueobjects/session",
         "//core/authentication/infrastructure/memory",
         "//core/organization/domain/valueobjects/user",
         "//core/shared/domain/failure",

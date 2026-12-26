@@ -1,7 +1,6 @@
 package authenticationtest
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -29,21 +28,21 @@ type World struct {
 	At          time.Time
 }
 
-func NewWorld(tb testing.TB, at time.Time) World {
+func NewWorld(tb testing.TB, now time.Time) World {
 	tb.Helper()
 	tenants := memorg.NewTenantRepository()
 	users := memorg.NewUserRepository()
 	slug, err := tenantvo.NewSlug("acme")
 	require.NoError(tb, err)
-	home, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(tb, "Acme"), at)
+	home, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(tb, "Acme"), now)
 	require.NoError(tb, err)
 	home.ClearEvents()
-	require.NoError(tb, tenants.Save(context.Background(), home))
-	home, err = tenants.ByID(context.Background(), home.ID())
+	require.NoError(tb, tenants.Save(tb.Context(), home))
+	home, err = tenants.ByID(tb.Context(), home.ID())
 	require.NoError(tb, err)
 	return World{
 		Tenants: tenants, Users: users, Credentials: memauth.NewPasswordCredentialRepository(),
-		Hasher: memauth.NewFakeHasher(), Members: Members(tenants, users), Tenant: home, At: at,
+		Hasher: memauth.NewFakeHasher(), Members: Members(tenants, users), Tenant: home, At: now,
 	}
 }
 
@@ -54,8 +53,8 @@ func (w World) Member(tb testing.TB, email string, role uservo.Role, mustChange 
 	created, err := user.NewUser(w.Tenant.ID(), address, organizationtest.UserDisplayName(tb, "Alice"), role, w.At)
 	require.NoError(tb, err)
 	created.ClearEvents()
-	require.NoError(tb, w.Users.Save(context.Background(), created))
-	stored, err := w.Users.ByID(context.Background(), created.ID())
+	require.NoError(tb, w.Users.Save(tb.Context(), created))
+	stored, err := w.Users.ByID(tb.Context(), created.ID())
 	require.NoError(tb, err)
 	Credential(tb, w.Credentials, w.Hasher, stored.ID(), MemberPassword, mustChange, w.At)
 	return stored
@@ -63,18 +62,18 @@ func (w World) Member(tb testing.TB, email string, role uservo.Role, mustChange 
 
 func (w World) Suspend(tb testing.TB) {
 	tb.Helper()
-	current, err := w.Tenants.ByID(context.Background(), w.Tenant.ID())
+	current, err := w.Tenants.ByID(tb.Context(), w.Tenant.ID())
 	require.NoError(tb, err)
 	require.NoError(tb, current.Suspend(w.At.Add(time.Minute)))
 	current.ClearEvents()
-	require.NoError(tb, w.Tenants.Save(context.Background(), current))
+	require.NoError(tb, w.Tenants.Save(tb.Context(), current))
 }
 
 func (w World) Deactivate(tb testing.TB, member user.User) {
 	tb.Helper()
-	current, err := w.Users.ByID(context.Background(), member.ID())
+	current, err := w.Users.ByID(tb.Context(), member.ID())
 	require.NoError(tb, err)
 	require.NoError(tb, current.Deactivate(w.At.Add(time.Minute)))
 	current.ClearEvents()
-	require.NoError(tb, w.Users.Save(context.Background(), current))
+	require.NoError(tb, w.Users.Save(tb.Context(), current))
 }

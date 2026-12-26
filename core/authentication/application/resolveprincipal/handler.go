@@ -24,10 +24,10 @@ type Handler struct {
 }
 
 func NewHandler(
-	m members.Members, credentials authrepos.PasswordCredentialRepository,
+	organization members.Members, credentials authrepos.PasswordCredentialRepository,
 	sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository,
 ) *Handler {
-	if m == nil {
+	if organization == nil {
 		panic("authentication/resolveprincipal: members must not be nil")
 	}
 	if credentials == nil {
@@ -39,7 +39,7 @@ func NewHandler(
 	if tokens == nil {
 		panic("authentication/resolveprincipal: tokens repository must not be nil")
 	}
-	return &Handler{members: m, credentials: credentials, sessions: sessions, tokens: tokens}
+	return &Handler{members: organization, credentials: credentials, sessions: sessions, tokens: tokens}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Principal, error) {

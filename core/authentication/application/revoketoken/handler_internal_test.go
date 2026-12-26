@@ -39,7 +39,7 @@ func TestExecuteReturnsErrorOnTokenSaveFailure(t *testing.T) {
 
 func seedInternalToken(t *testing.T, userID user.UserID) apitoken.APIToken {
 	t.Helper()
-	secret, _ := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	secret := authenticationtest.APITokenSecret(t, "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, internalTestTime, internalTestTime.Add(time.Hour))

@@ -68,7 +68,11 @@ func (h *Hasher) Hash(ctx context.Context, plain password.Password) (password.Pa
 		base64.RawStdEncoding.EncodeToString(salt),
 		base64.RawStdEncoding.EncodeToString(key),
 	)
-	return password.NewPasswordHash(encoded)
+	hash, err := password.NewPasswordHash(encoded)
+	if err != nil {
+		return password.PasswordHash{}, fmt.Errorf("argon2: build hash: %w", err)
+	}
+	return hash, nil
 }
 
 const argon2HashParts = 6

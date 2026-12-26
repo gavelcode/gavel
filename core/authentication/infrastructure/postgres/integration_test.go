@@ -33,7 +33,10 @@ const (
 	validSession = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
-func setupDB(t *testing.T) *database.DB { return testkit.TestDB(t) }
+func setupDB(t *testing.T) *database.DB {
+	t.Helper()
+	return testkit.TestDB(t)
+}
 
 func seedTenant(t *testing.T, database *database.DB, slugRaw string) tenantagg.Tenant {
 	t.Helper()
@@ -75,7 +78,8 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 	assert.True(t, user.ID().Equal(got.UserID()))
 	assert.False(t, got.IsRevoked())
 
-	missing, _ := sessionvo.NewTokenHash(validHash)
+	missing, err := sessionvo.NewTokenHash(validHash)
+	require.NoError(t, err)
 	_, err = repo.ByTokenHash(context.Background(), missing)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, session.ErrNotFound)
@@ -87,13 +91,15 @@ func TestSessionRepoDeleteAllForUser(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
 	require.NoError(t, repo.DeleteAllForUser(context.Background(), user.ID()))
-	_, err := repo.ByTokenHash(context.Background(), sess.TokenHash())
+	_, err = repo.ByTokenHash(context.Background(), sess.TokenHash())
 	require.Error(t, err)
 }
 
@@ -103,8 +109,10 @@ func TestSessionRepoDeleteExpired(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -119,7 +127,8 @@ func TestAPITokenRepoRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
@@ -155,7 +164,8 @@ func TestAPITokenRepoZeroExpiresAtMeansNeverExpires(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "perpetual"), scopes, testTime, time.Time{})
 	require.NoError(t, err)
@@ -185,7 +195,8 @@ func TestAPITokenRepoLastUsedAtRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
@@ -207,7 +218,8 @@ func TestAPITokenRepoRevokedTokenRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(30*24*time.Hour))
 	require.NoError(t, err)
@@ -231,8 +243,10 @@ func TestSessionRepoRevokedSessionRoundTrip(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -251,8 +265,10 @@ func TestSessionRepoDeleteExpiredIncludesRevoked(t *testing.T) {
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -272,27 +288,33 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 	other := seedUser(t, database, tenant.ID(), "bob@example.com")
 
-	tok1, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	sess1, _ := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour))
+	tok1, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	require.NoError(t, err)
+	sess1, err := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	sess1.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess1))
 
-	tok2, _ := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
-	sess2, _ := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour))
+	tok2, err := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+	require.NoError(t, err)
+	sess2, err := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	sess2.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess2))
 
-	tok3, _ := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
-	sess3, _ := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour))
+	tok3, err := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
+	require.NoError(t, err)
+	sess3, err := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	sess3.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess3))
 
 	require.NoError(t, repo.DeleteAllForUser(context.Background(), user.ID()))
 
-	_, err := repo.ByTokenHash(context.Background(), sess1.TokenHash())
-	assert.ErrorIs(t, err, session.ErrNotFound)
+	_, err = repo.ByTokenHash(context.Background(), sess1.TokenHash())
+	require.ErrorIs(t, err, session.ErrNotFound)
 	_, err = repo.ByTokenHash(context.Background(), sess2.TokenHash())
-	assert.ErrorIs(t, err, session.ErrNotFound)
+	require.ErrorIs(t, err, session.ErrNotFound)
 
 	got, err := repo.ByTokenHash(context.Background(), sess3.TokenHash())
 	require.NoError(t, err)
@@ -323,7 +345,7 @@ func TestSessionByTokenHashReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, err = pgauth.NewSessionRepo(database).ByTokenHash(ctx, hash)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.NotErrorIs(t, err, session.ErrNotFound)
 }
 
@@ -370,7 +392,7 @@ func TestAPITokenByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, err := pgauth.NewAPITokenRepo(database).ByID(ctx, apitokenvo.NewAPITokenID(uuid.New()))
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.NotErrorIs(t, err, apitoken.ErrNotFound)
 }
 
@@ -379,7 +401,8 @@ func TestAPITokenRepoRefusesAStaleVersionSoAUseNeverBringsBackARevokedToken(t *t
 	repo := pgauth.NewAPITokenRepo(database)
 	tenant := seedTenant(t, database, "acme")
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, testTime, time.Time{})
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), token))

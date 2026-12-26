@@ -21,7 +21,11 @@ func NewFakeHasher() *FakeHasher { return &FakeHasher{} }
 
 func (h *FakeHasher) Hash(_ context.Context, plain password.Password) (password.PasswordHash, error) {
 	encoded := base64.RawStdEncoding.EncodeToString([]byte(plain.Reveal()))
-	return password.NewPasswordHash(fakeHashPrefix + encoded)
+	hash, err := password.NewPasswordHash(fakeHashPrefix + encoded)
+	if err != nil {
+		return password.PasswordHash{}, fmt.Errorf("fake hasher: %w", err)
+	}
+	return hash, nil
 }
 
 const argon2HashParts = 6

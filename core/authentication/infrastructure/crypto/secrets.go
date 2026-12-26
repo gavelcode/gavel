@@ -27,7 +27,11 @@ func (g *SecretGenerator) NewSessionToken() (session.Token, error) {
 	if err != nil {
 		return session.Token{}, err
 	}
-	return session.NewToken(body)
+	token, err := session.NewToken(body)
+	if err != nil {
+		return session.Token{}, fmt.Errorf("build session token: %w", err)
+	}
+	return token, nil
 }
 
 func (g *SecretGenerator) NewAPITokenSecret() (apitoken.Secret, error) {
@@ -35,7 +39,11 @@ func (g *SecretGenerator) NewAPITokenSecret() (apitoken.Secret, error) {
 	if err != nil {
 		return apitoken.Secret{}, err
 	}
-	return apitoken.NewSecret("gav_" + body)
+	secret, err := apitoken.NewSecret("gav_" + body)
+	if err != nil {
+		return apitoken.Secret{}, fmt.Errorf("build api token secret: %w", err)
+	}
+	return secret, nil
 }
 
 func (g *SecretGenerator) NewRandomSecret() (string, error) {

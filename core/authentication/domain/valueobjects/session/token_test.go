@@ -44,7 +44,9 @@ func TestNewSessionToken(t *testing.T) {
 }
 
 func TestSessionTokenEqual(t *testing.T) {
-	a, _ := session.NewToken(validSessionToken[:43])
-	b, _ := session.NewToken(validSessionToken[:43])
+	a, err := session.NewToken(validSessionToken[:43])
+	require.NoError(t, err)
+	b, err := session.NewToken(validSessionToken[:43])
+	require.NoError(t, err)
 	assert.True(t, a.Equal(b))
 }

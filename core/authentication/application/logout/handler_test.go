@@ -78,16 +78,15 @@ func TestShouldReturnErrorWhenAlreadyRevoked(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = h.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, sessionvo.ErrInvalid)
+	require.ErrorIs(t, err, sessionvo.ErrInvalid)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	_, err := logout.NewCommand("", testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, logout.ErrInvalidCommand)
+	require.ErrorIs(t, err, logout.ErrInvalidCommand)
 
 	_, err = logout.NewCommand("some-token", time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, logout.ErrInvalidCommand)
+	require.ErrorIs(t, err, logout.ErrInvalidCommand)
 }

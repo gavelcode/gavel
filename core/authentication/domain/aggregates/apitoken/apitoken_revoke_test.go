@@ -16,15 +16,15 @@ import (
 )
 
 func TestRevokingATokenAlreadyRevokedSaysSoWithAnErrorOfItsOwn(t *testing.T) {
-	at := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
+	revokedAt := time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 	secret, err := apitokenvo.NewSecret("gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
 	token, err := apitoken.NewAPIToken(secret, tenant.NewTenantID(uuid.New()), uservo.NewUserID(uuid.New()),
-		authenticationtest.APITokenName(t, "ci"), apitokenvo.Scopes{apitokenvo.ScopeRead}, at, time.Time{})
+		authenticationtest.APITokenName(t, "ci"), apitokenvo.Scopes{apitokenvo.ScopeRead}, revokedAt, time.Time{})
 	require.NoError(t, err)
-	require.NoError(t, token.Revoke(at))
+	require.NoError(t, token.Revoke(revokedAt))
 
-	err = token.Revoke(at.Add(time.Minute))
+	err = token.Revoke(revokedAt.Add(time.Minute))
 
 	require.ErrorIs(t, err, apitokenvo.ErrAlreadyRevoked)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)

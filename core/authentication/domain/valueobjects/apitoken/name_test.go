@@ -35,7 +35,7 @@ func TestNewName(t *testing.T) {
 
 			if tcase.wantErr {
 				require.Error(t, err)
-				assert.ErrorIs(t, err, apitoken.ErrInvalid)
+				require.ErrorIs(t, err, apitoken.ErrInvalid)
 				assert.True(t, got.IsZero())
 				return
 			}

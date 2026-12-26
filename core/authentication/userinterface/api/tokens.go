@@ -74,7 +74,7 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 		case apperr.Forbidden:
 			return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, err.Error())), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("issue token: %w", err)
 		}
 	}
 	return createdTokenFromIssue(res), nil
@@ -100,7 +100,7 @@ func (h *Handler) DeleteMyToken(ctx context.Context, req gen.DeleteMyTokenReques
 		case apperr.Validation:
 			return gen.DeleteMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("revoke token: %w", err)
 		}
 	}
 	return gen.DeleteMyToken204Response{}, nil

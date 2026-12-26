@@ -10,10 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
-	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
@@ -59,12 +58,12 @@ func newSetup(t *testing.T, mustChange bool) *setup {
 func TestExecuteChangesPassword(t *testing.T) {
 	setup := newSetup(t, true)
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.userID, testTime, testTime.Add(time.Hour))
+	sess := authenticationtest.NewSession(t, validSession, setup.userID, testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
-	cmd, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	cmd, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
 	result, err := setup.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.Equal(t, setup.userID.String(), result.UserID)
@@ -76,7 +75,8 @@ func TestExecuteChangesPassword(t *testing.T) {
 	assert.False(t, got.MustChange(), "changing the password must clear must-change")
 	assert.Equal(t, testTime.Add(time.Minute), got.ChangedAt())
 
-	ok, _ := setup.hasher.Verify(context.Background(), "newPassword!", got.Hash())
+	ok, err := setup.hasher.Verify(context.Background(), "newPassword!", got.Hash())
+	require.NoError(t, err)
 	assert.True(t, ok)
 
 	_, err = setup.sessions.ByTokenHash(context.Background(), sess.TokenHash())
@@ -85,16 +85,18 @@ func TestExecuteChangesPassword(t *testing.T) {
 
 func TestExecuteRejectsWrongCurrentPassword(t *testing.T) {
 	setup := newSetup(t, false)
-	cmd, _ := changepassword.NewCommand(setup.userID.String(), "wrong", "newPassword!", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	cmd, err := changepassword.NewCommand(setup.userID.String(), "wrong", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
 }
 
 func TestExecuteRejectsMissingUser(t *testing.T) {
 	setup := newSetup(t, false)
-	cmd, _ := changepassword.NewCommand(uuid.NewString(), "hunter22", "newPassword!", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	cmd, err := changepassword.NewCommand(uuid.NewString(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }
@@ -124,9 +126,10 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func TestAWrongCurrentPasswordIsCountedLikeAWrongPasswordAtLogin(t *testing.T) {
 	setup := newSetup(t, false)
-	wrong, _ := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", testTime.Add(time.Minute))
+	wrong, err := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", testTime.Add(time.Minute))
+	require.NoError(t, err)
 
-	_, err := setup.handler.Execute(context.Background(), wrong)
+	_, err = setup.handler.Execute(context.Background(), wrong)
 
 	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
 	stored, err := setup.credentials.ByUserID(context.Background(), setup.userID)
@@ -139,16 +142,19 @@ func TestAfterTenWrongCurrentPasswordsTheRightOneIsRefusedForFifteenMinutes(t *t
 	last := testTime
 	for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
 		last = testTime.Add(time.Duration(i) * time.Second)
-		wrong, _ := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", last)
-		_, err := setup.handler.Execute(context.Background(), wrong)
+		wrong, err := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", last)
+		require.NoError(t, err)
+		_, err = setup.handler.Execute(context.Background(), wrong)
 		require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
 	}
 
-	right, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), right)
+	right, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), right)
 	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong, "the right password is refused while the credential refuses attempts")
 
-	later, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(passwordcredential.LockDuration))
+	later, err := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(passwordcredential.LockDuration))
+	require.NoError(t, err)
 	_, err = setup.handler.Execute(context.Background(), later)
 	require.NoError(t, err)
 }

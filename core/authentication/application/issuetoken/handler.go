@@ -20,10 +20,10 @@ type Handler struct {
 }
 
 func NewHandler(
-	m members.Members, credentials authrepos.PasswordCredentialRepository,
+	organization members.Members, credentials authrepos.PasswordCredentialRepository,
 	tokens authrepos.APITokenRepository, secrets services.SecretGenerator,
 ) *Handler {
-	if m == nil {
+	if organization == nil {
 		panic("authentication/issuetoken: members must not be nil")
 	}
 	if credentials == nil {
@@ -35,7 +35,7 @@ func NewHandler(
 	if secrets == nil {
 		panic("authentication/issuetoken: secret generator must not be nil")
 	}
-	return &Handler{members: m, credentials: credentials, tokens: tokens, secrets: secrets}
+	return &Handler{members: organization, credentials: credentials, tokens: tokens, secrets: secrets}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -104,14 +104,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func parseScopes(raw []string) (apitokenvo.Scopes, error) {
-	out := make(apitokenvo.Scopes, 0, len(raw))
-	for _, r := range raw {
-		s, err := apitokenvo.NewScope(r)
+func parseScopes(rawScopes []string) (apitokenvo.Scopes, error) {
+	out := make(apitokenvo.Scopes, 0, len(rawScopes))
+	for _, raw := range rawScopes {
+		scope, err := apitokenvo.NewScope(raw)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w", err)
 		}
-		out = append(out, s)
+		out = append(out, scope)
 	}
 	return out, nil
 }

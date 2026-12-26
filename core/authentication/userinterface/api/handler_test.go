@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -105,7 +106,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen),
+		Login:          login.NewHandler(context.Background(), authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher, secretGen),
 		Logout:         logout.NewHandler(sessionRepo),
 		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher),
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
@@ -656,7 +657,10 @@ func deleteCurrentSessionWith(t *testing.T, fix testFixture, cookie string) (gen
 	auth.ExposeRawRequest(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		resp, err = fix.handler.DeleteCurrentSession(r.Context(), gen.DeleteCurrentSessionRequestObject{})
 	})).ServeHTTP(httptest.NewRecorder(), req)
-	return resp, err
+	if err != nil {
+		return resp, fmt.Errorf("delete current session: %w", err)
+	}
+	return resp, nil
 }
 
 const unknownSessionCookie = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

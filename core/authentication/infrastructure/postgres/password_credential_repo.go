@@ -84,6 +84,10 @@ func (r *PasswordCredentialRepo) ByUserID(ctx context.Context, userID uservo.Use
 	if err != nil {
 		return passwordcredential.PasswordCredential{}, fmt.Errorf("hydrate password hash: %w", err)
 	}
-	return passwordcredential.ReconstitutePasswordCredential(
+	credential, err := passwordcredential.ReconstitutePasswordCredential(
 		uservo.NewUserID(userIDVal), hash, mustChange, changedAt.Time, attempts, lastAttempt.Time, version)
+	if err != nil {
+		return passwordcredential.PasswordCredential{}, fmt.Errorf("reconstitute password credential: %w", err)
+	}
+	return credential, nil
 }

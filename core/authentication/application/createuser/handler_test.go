@@ -3,6 +3,7 @@ package createuser_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -43,7 +44,11 @@ type countingHasher struct {
 
 func (h *countingHasher) Hash(ctx context.Context, plain password.Password) (password.PasswordHash, error) {
 	h.hashes++
-	return h.FakeHasher.Hash(ctx, plain)
+	hash, err := h.FakeHasher.Hash(ctx, plain)
+	if err != nil {
+		return password.PasswordHash{}, fmt.Errorf("hash with the fake hasher: %w", err)
+	}
+	return hash, nil
 }
 
 func newSetup(t *testing.T) *setup {
@@ -75,82 +80,82 @@ func (s *setup) command(t *testing.T, email, plain string, mustChange bool) crea
 }
 
 func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 
-	result, err := s.handler.Execute(context.Background(), s.command(t, "alice@example.com", "hunter22", true))
+	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
 
 	require.NoError(t, err)
 	assert.Equal(t, "alice@example.com", result.Email)
 	assert.Equal(t, "admin", result.Role)
 	uid, err := uservo.ParseUserID(result.UserID)
 	require.NoError(t, err)
-	saved, err := s.users.ByID(context.Background(), uid)
+	saved, err := world.users.ByID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, saved.IsActive())
-	credential, err := s.credentials.ByUserID(context.Background(), uid)
+	credential, err := world.credentials.ByUserID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 	assert.Equal(t, testTime, credential.ChangedAt())
-	ok, err := s.hasher.Verify(context.Background(), "hunter22", credential.Hash())
+	ok, err := world.hasher.Verify(context.Background(), "hunter22", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
 }
 
 func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 
-	_, err := createuser.NewCommand(s.tenant.ID().String(), "alice@example.com", "Alice", "admin", "short", false, testTime)
+	_, err := createuser.NewCommand(world.tenant.ID().String(), "alice@example.com", "Alice", "admin", "short", false, testTime)
 
 	require.ErrorIs(t, err, createuser.ErrInvalidCommand)
 	require.ErrorIs(t, err, password.ErrInvalid)
-	count, err := s.users.CountByTenant(context.Background(), s.tenant.ID())
+	count, err := world.users.CountByTenant(context.Background(), world.tenant.ID())
 	require.NoError(t, err)
 	assert.Equal(t, 0, count)
-	assert.Equal(t, 0, s.hasher.hashes)
+	assert.Equal(t, 0, world.hasher.hashes)
 }
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 	cmd, err := createuser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", "hunter22", false, testTime)
 	require.NoError(t, err)
 
-	_, err = s.handler.Execute(context.Background(), cmd)
+	_, err = world.handler.Execute(context.Background(), cmd)
 
 	require.ErrorIs(t, err, members.ErrTenantNotFound)
 }
 
 func TestExecuteRejectsSuspendedTenant(t *testing.T) {
-	s := newSetup(t)
-	require.NoError(t, s.tenant.Suspend(testTime.Add(time.Hour)))
-	s.tenant.ClearEvents()
-	require.NoError(t, s.tenants.Save(context.Background(), s.tenant))
+	world := newSetup(t)
+	require.NoError(t, world.tenant.Suspend(testTime.Add(time.Hour)))
+	world.tenant.ClearEvents()
+	require.NoError(t, world.tenants.Save(context.Background(), world.tenant))
 
-	_, err := s.handler.Execute(context.Background(), s.command(t, "alice@example.com", "hunter22", false))
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", false))
 
 	require.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestExecuteRefusesAnEmailThatAlreadyHasACredential(t *testing.T) {
-	s := newSetup(t)
-	_, err := s.handler.Execute(context.Background(), s.command(t, "alice@example.com", "hunter22", false))
+	world := newSetup(t)
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", false))
 	require.NoError(t, err)
 
-	_, err = s.handler.Execute(context.Background(), s.command(t, "alice@example.com", "another-pass", false))
+	_, err = world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "another-pass", false))
 
 	require.ErrorIs(t, err, members.ErrEmailTaken)
 	require.ErrorIs(t, err, user.ErrEmailAlreadyInUse)
 }
 
 func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
-	s := newSetup(t)
-	failing := &failingCredentials{PasswordCredentialRepository: s.credentials, failures: 1}
-	organization := authenticationtest.Members(s.tenants, s.users)
-	handler := createuser.NewHandler(organization, failing, s.hasher)
-	cmd := s.command(t, "alice@example.com", "hunter22", true)
+	world := newSetup(t)
+	failing := &failingCredentials{PasswordCredentialRepository: world.credentials, failures: 1}
+	organization := authenticationtest.Members(world.tenants, world.users)
+	handler := createuser.NewHandler(organization, failing, world.hasher)
+	cmd := world.command(t, "alice@example.com", "hunter22", true)
 
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "the credential could not be stored")
-	count, err := s.users.CountByTenant(context.Background(), s.tenant.ID())
+	count, err := world.users.CountByTenant(context.Background(), world.tenant.ID())
 	require.NoError(t, err)
 	require.Equal(t, 1, count, "the member was added before the failure")
 
@@ -159,10 +164,10 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	require.NoError(t, err, "repeating the request completes it instead of answering a conflict")
 	uid, err := uservo.ParseUserID(result.UserID)
 	require.NoError(t, err)
-	credential, err := s.credentials.ByUserID(context.Background(), uid)
+	credential, err := world.credentials.ByUserID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
-	count, err = s.users.CountByTenant(context.Background(), s.tenant.ID())
+	count, err = world.users.CountByTenant(context.Background(), world.tenant.ID())
 	require.NoError(t, err)
 	assert.Equal(t, 1, count, "no second member")
 }
@@ -183,41 +188,43 @@ func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Com
 func TestExecuteDoesNotCompleteAMemberWithTheRoleOrNameOfAnotherRequest(t *testing.T) {
 	tests := []struct {
 		name   string
-		repeat func(s *setup, t *testing.T) createuser.Command
+		repeat func(t *testing.T, world *setup) createuser.Command
 	}{
-		{name: "other role", repeat: func(s *setup, t *testing.T) createuser.Command {
-			return s.commandAs(t, "alice@example.com", "Alice", "admin")
+		{name: "other role", repeat: func(t *testing.T, world *setup) createuser.Command {
+			t.Helper()
+			return world.commandAs(t, "alice@example.com", "Alice", "admin")
 		}},
-		{name: "other name", repeat: func(s *setup, t *testing.T) createuser.Command {
-			return s.commandAs(t, "alice@example.com", "Alicia", "viewer")
+		{name: "other name", repeat: func(t *testing.T, world *setup) createuser.Command {
+			t.Helper()
+			return world.commandAs(t, "alice@example.com", "Alicia", "viewer")
 		}},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newSetup(t)
-			handler := s.handlerLosingTheCredential(1)
-			_, err := handler.Execute(context.Background(), s.commandAs(t, "alice@example.com", "Alice", "viewer"))
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			world := newSetup(t)
+			handler := world.handlerLosingTheCredential(1)
+			_, err := handler.Execute(context.Background(), world.commandAs(t, "alice@example.com", "Alice", "viewer"))
 			require.Error(t, err)
 
-			_, err = handler.Execute(context.Background(), tc.repeat(s, t))
+			_, err = handler.Execute(context.Background(), testCase.repeat(t, world))
 
 			require.ErrorIs(t, err, createuser.ErrMemberWithoutPassword)
 			assert.Equal(t, failure.Conflict, failure.Of(err))
 			var classified failure.Failure
 			require.ErrorAs(t, err, &classified)
 			assert.Equal(t, "a member with this email exists without a password, as viewer named Alice: repeat the request with that role and name to complete it", classified.Error())
-			uid, lookupErr := s.users.ByEmail(context.Background(), s.tenant.ID(), mustEmail(t, "alice@example.com"))
+			uid, lookupErr := world.users.ByEmail(context.Background(), world.tenant.ID(), mustEmail(t, "alice@example.com"))
 			require.NoError(t, lookupErr)
-			_, credErr := s.credentials.ByUserID(context.Background(), uid.ID())
+			_, credErr := world.credentials.ByUserID(context.Background(), uid.ID())
 			assert.ErrorIs(t, credErr, passwordcredential.ErrNotFound, "nothing was given to the member")
 		})
 	}
 }
 
 func TestExecuteCompletesAMemberWhenTheRepeatedRequestIsTheSame(t *testing.T) {
-	s := newSetup(t)
-	handler := s.handlerLosingTheCredential(1)
-	same := s.commandAs(t, "alice@example.com", "Alice", "viewer")
+	world := newSetup(t)
+	handler := world.handlerLosingTheCredential(1)
+	same := world.commandAs(t, "alice@example.com", "Alice", "viewer")
 	_, err := handler.Execute(context.Background(), same)
 	require.Error(t, err)
 
@@ -268,11 +275,11 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	s := newSetup(t)
-	organization := authenticationtest.Members(s.tenants, s.users)
-	assert.Panics(t, func() { createuser.NewHandler(nil, s.credentials, s.hasher) })
-	assert.Panics(t, func() { createuser.NewHandler(organization, nil, s.hasher) })
-	assert.Panics(t, func() { createuser.NewHandler(organization, s.credentials, nil) })
+	world := newSetup(t)
+	organization := authenticationtest.Members(world.tenants, world.users)
+	assert.Panics(t, func() { createuser.NewHandler(nil, world.credentials, world.hasher) })
+	assert.Panics(t, func() { createuser.NewHandler(organization, nil, world.hasher) })
+	assert.Panics(t, func() { createuser.NewHandler(organization, world.credentials, nil) })
 }
 
 type failingCredentials struct {
@@ -285,5 +292,8 @@ func (f *failingCredentials) Save(ctx context.Context, credential passwordcreden
 		f.failures--
 		return errors.New("database went away")
 	}
-	return f.PasswordCredentialRepository.Save(ctx, credential)
+	if err := f.PasswordCredentialRepository.Save(ctx, credential); err != nil {
+		return fmt.Errorf("save the credential: %w", err)
+	}
+	return nil
 }

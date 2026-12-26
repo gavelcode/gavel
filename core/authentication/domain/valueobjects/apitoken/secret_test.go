@@ -57,8 +57,10 @@ func TestAPITokenSecretPrefixShortValue(t *testing.T) {
 }
 
 func TestAPITokenSecretEqual(t *testing.T) {
-	a, _ := apitoken.NewSecret(validSecret)
-	b, _ := apitoken.NewSecret(validSecret)
+	a, err := apitoken.NewSecret(validSecret)
+	require.NoError(t, err)
+	b, err := apitoken.NewSecret(validSecret)
+	require.NoError(t, err)
 	assert.True(t, a.Equal(b))
 }
 
@@ -90,7 +92,8 @@ func TestNewAPITokenHash(t *testing.T) {
 }
 
 func TestHashAPITokenSecret(t *testing.T) {
-	s, _ := apitoken.NewSecret(validSecret)
+	s, err := apitoken.NewSecret(validSecret)
+	require.NoError(t, err)
 	h1 := apitoken.HashSecret(s)
 	h2 := apitoken.HashSecret(s)
 	assert.True(t, h1.Equal(h2))

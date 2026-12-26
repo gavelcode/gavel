@@ -21,7 +21,7 @@ type Secret struct {
 	value string
 }
 
-func (secret Secret) IsZero() bool { return secret.value == "" }
+func (s Secret) IsZero() bool { return s.value == "" }
 
 func NewSecret(raw string) (Secret, error) {
 	if raw == "" {
@@ -52,7 +52,11 @@ func (s Secret) MarshalText() ([]byte, error) { return []byte(redaction.Text), n
 
 func (s Secret) MarshalJSON() ([]byte, error) { return []byte(`"` + redaction.Text + `"`), nil }
 
-func (s Secret) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redaction.Text)) }
+func (s Secret) Format(state fmt.State, _ rune) {
+	if _, err := state.Write([]byte(redaction.Text)); err != nil {
+		return
+	}
+}
 
 func (s Secret) Prefix() string {
 	if len(s.value) < apiTokenPrefixLen {

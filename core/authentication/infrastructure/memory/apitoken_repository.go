@@ -28,14 +28,14 @@ func NewAPITokenRepository() *APITokenRepository {
 func (r *APITokenRepository) Save(_ context.Context, token apitoken.APIToken) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	id := token.ID().String()
+	tokenID := token.ID().String()
 	hash := token.TokenHash().String()
-	current, exists := r.byID[id]
+	current, exists := r.byID[tokenID]
 	if token.Version() == 0 && exists {
-		return fmt.Errorf("%w: %s", apitoken.ErrConcurrentUpdate, id)
+		return fmt.Errorf("%w: %s", apitoken.ErrConcurrentUpdate, tokenID)
 	}
 	if token.Version() > 0 && (!exists || current.Version() != token.Version()) {
-		return fmt.Errorf("%w: %s at version %d", apitoken.ErrConcurrentUpdate, id, token.Version())
+		return fmt.Errorf("%w: %s at version %d", apitoken.ErrConcurrentUpdate, tokenID, token.Version())
 	}
 	next, err := apitoken.ReconstituteAPIToken(
 		token.ID(), token.TenantID(), token.UserID(), token.Name(), token.TokenHash(), token.TokenPrefix(),
@@ -43,8 +43,8 @@ func (r *APITokenRepository) Save(_ context.Context, token apitoken.APIToken) er
 	if err != nil {
 		return fmt.Errorf("advance api token version: %w", err)
 	}
-	r.byID[id] = next
-	r.idByHash[hash] = id
+	r.byID[tokenID] = next
+	r.idByHash[hash] = tokenID
 	return nil
 }
 

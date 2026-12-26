@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
@@ -37,7 +38,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 		case apperr.Validation:
 			return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("create user: %w", err)
 		}
 	}
 	return createdUserFromResult(res), nil

@@ -1,7 +1,6 @@
 package authenticationtest
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -9,10 +8,12 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
+	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
@@ -28,6 +29,27 @@ func APITokenName(tb testing.TB, value string) apitokenvo.Name {
 	name, err := apitokenvo.NewName(value)
 	require.NoError(tb, err)
 	return name
+}
+
+func APITokenSecret(tb testing.TB, raw string) apitokenvo.Secret {
+	tb.Helper()
+	secret, err := apitokenvo.NewSecret(raw)
+	require.NoError(tb, err)
+	return secret
+}
+
+func SessionToken(tb testing.TB, raw string) sessionvo.Token {
+	tb.Helper()
+	token, err := sessionvo.NewToken(raw)
+	require.NoError(tb, err)
+	return token
+}
+
+func NewSession(tb testing.TB, raw string, userID uservo.UserID, createdAt, expiresAt time.Time) session.Session {
+	tb.Helper()
+	created, err := session.NewSession(SessionToken(tb, raw), userID, createdAt, expiresAt)
+	require.NoError(tb, err)
+	return created
 }
 
 func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
@@ -52,12 +74,12 @@ func Credential(
 	userID uservo.UserID, plain string, mustChange bool, at time.Time,
 ) passwordcredential.PasswordCredential {
 	tb.Helper()
-	hash, err := hasher.Hash(context.Background(), Password(tb, plain))
+	hash, err := hasher.Hash(tb.Context(), Password(tb, plain))
 	require.NoError(tb, err)
 	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, at)
 	require.NoError(tb, err)
-	require.NoError(tb, credentials.Save(context.Background(), credential))
-	saved, err := credentials.ByUserID(context.Background(), userID)
+	require.NoError(tb, credentials.Save(tb.Context(), credential))
+	saved, err := credentials.ByUserID(tb.Context(), userID)
 	require.NoError(tb, err)
 	return saved
 }

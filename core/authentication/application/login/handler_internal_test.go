@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
@@ -18,6 +19,7 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -26,30 +28,41 @@ func aliceCommand() Command {
 	return Command{tenantSlug: "acme", email: "alice@example.com", plainPassword: "hunter22", occurredAt: internalTestTime, sessionTTL: time.Hour}
 }
 
-func newHandlerWith(m members.Members, sessions *stubSessionRepo, hasher *stubHasher, secrets *stubSecrets) *Handler {
-	return NewHandler(m, &stubCredentials{credential: seedInternalCredential(nil)}, sessions, hasher, secrets)
+func newHandlerWith(t *testing.T, organization members.Members, sessions *stubSessionRepo, hasher *stubHasher, secrets *stubSecrets) *Handler {
+	t.Helper()
+	return NewHandler(context.Background(), organization, &stubCredentials{credential: seedInternalCredential(t)}, sessions, hasher, secrets)
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	assert.Panics(t, func() { NewHandler(nil, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{}) })
-	assert.Panics(t, func() { NewHandler(&stubMembers{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{}) })
-	assert.Panics(t, func() { NewHandler(&stubMembers{}, &stubCredentials{}, nil, &stubHasher{}, &stubSecrets{}) })
-	assert.Panics(t, func() { NewHandler(&stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil, &stubSecrets{}) })
-	assert.Panics(t, func() { NewHandler(&stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, nil) })
+	assert.Panics(t, func() {
+		NewHandler(context.Background(), nil, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+	})
+	assert.Panics(t, func() {
+		NewHandler(context.Background(), &stubMembers{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+	})
+	assert.Panics(t, func() {
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, nil, &stubHasher{}, &stubSecrets{})
+	})
+	assert.Panics(t, func() {
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil, &stubSecrets{})
+	})
+	assert.Panics(t, func() {
+		NewHandler(context.Background(), &stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, nil)
+	})
 }
 
 func TestExecuteReturnsErrInvalidCredentialsOnBadSlug(t *testing.T) {
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{})
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{})
 	cmd := aliceCommand()
 	cmd.tenantSlug = "INVALID SLUG!"
 
 	_, err := handler.Execute(context.Background(), cmd)
 
-	assert.ErrorIs(t, err, ErrInvalidCredentials)
+	require.ErrorIs(t, err, ErrInvalidCredentials)
 }
 
 func TestExecuteReturnsErrInvalidCredentialsOnBadEmail(t *testing.T) {
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{})
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{})
 	cmd := aliceCommand()
 	cmd.email = "not-an-email"
 
@@ -59,28 +72,28 @@ func TestExecuteReturnsErrInvalidCredentialsOnBadEmail(t *testing.T) {
 }
 
 func TestExecuteReturnsErrorOnMembersInfraFailure(t *testing.T) {
-	handler := newHandlerWith(&stubMembers{err: errors.New("db broken")}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+	handler := newHandlerWith(t, &stubMembers{err: errors.New("db broken")}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrInvalidCredentials)
+	require.NotErrorIs(t, err, ErrInvalidCredentials)
 	assert.Contains(t, err.Error(), "find member")
 }
 
 func TestExecuteReturnsErrorOnCredentialInfraFailure(t *testing.T) {
-	handler := NewHandler(&stubMembers{member: admittedMember()}, &stubCredentials{err: errors.New("db broken")},
+	handler := NewHandler(context.Background(), &stubMembers{member: admittedMember(t)}, &stubCredentials{err: errors.New("db broken")},
 		&stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrInvalidCredentials)
+	require.NotErrorIs(t, err, ErrInvalidCredentials)
 	assert.Contains(t, err.Error(), "find password credential")
 }
 
 func TestExecuteReturnsErrorOnHasherVerifyFailure(t *testing.T) {
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyErr: errors.New("hasher broken")}, &stubSecrets{})
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{}, &stubHasher{verifyErr: errors.New("hasher broken")}, &stubSecrets{})
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 
@@ -89,7 +102,7 @@ func TestExecuteReturnsErrorOnHasherVerifyFailure(t *testing.T) {
 }
 
 func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{tokenErr: errors.New("entropy depleted")})
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{tokenErr: errors.New("entropy depleted")})
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 
@@ -98,8 +111,8 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 }
 
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
-	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{saveErr: errors.New("save broken")}, &stubHasher{verifyOK: true}, &stubSecrets{token: tok})
+	tok := authenticationtest.SessionToken(t, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{saveErr: errors.New("save broken")}, &stubHasher{verifyOK: true}, &stubSecrets{token: tok})
 
 	_, err := handler.Execute(context.Background(), aliceCommand())
 
@@ -108,8 +121,8 @@ func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 }
 
 func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
-	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{token: tok})
+	tok := authenticationtest.SessionToken(t, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	handler := newHandlerWith(t, &stubMembers{member: admittedMember(t)}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{token: tok})
 	cmd := aliceCommand()
 	cmd.sessionTTL = -time.Hour
 
@@ -119,8 +132,9 @@ func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "new session")
 }
 
-func admittedMember() members.Member {
-	email, _ := uservo.NewEmail("alice@example.com")
+func admittedMember(t *testing.T) members.Member {
+	t.Helper()
+	email := organizationtest.UserEmail(t, "alice@example.com")
 	return members.Member{
 		UserID: uservo.NewUserID(uuid.New()), TenantID: tenantvo.NewTenantID(uuid.New()),
 		Email: email, DisplayName: "Alice", Role: uservo.RoleAdmin, Admitted: true,
@@ -128,15 +142,12 @@ func admittedMember() members.Member {
 }
 
 func seedInternalCredential(t *testing.T) passwordcredential.PasswordCredential {
+	t.Helper()
 	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	if err != nil {
-		panic(err)
-	}
-	c, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash, false, internalTestTime)
-	if err != nil {
-		panic(err)
-	}
-	return c
+	require.NoError(t, err)
+	credential, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash, false, internalTestTime)
+	require.NoError(t, err)
+	return credential
 }
 
 type stubMembers struct {

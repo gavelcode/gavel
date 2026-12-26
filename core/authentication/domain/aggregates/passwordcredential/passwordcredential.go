@@ -51,14 +51,14 @@ func ReconstitutePasswordCredential(
 	}, nil
 }
 
-func validate(userID uservo.UserID, hash password.PasswordHash, at time.Time) error {
+func validate(userID uservo.UserID, hash password.PasswordHash, changedAt time.Time) error {
 	if userID.IsZero() {
 		return fmt.Errorf("%w: a credential belongs to a user", password.ErrInvalid)
 	}
 	if hash.IsZero() {
 		return fmt.Errorf("%w: a credential needs a hash", password.ErrInvalid)
 	}
-	if at.IsZero() {
+	if changedAt.IsZero() {
 		return fmt.Errorf("%w: a credential needs the time it was set", password.ErrInvalid)
 	}
 	return nil
@@ -72,8 +72,8 @@ func (c *PasswordCredential) FailedAttempts() int         { return c.failedAttem
 func (c *PasswordCredential) LastAttemptAt() time.Time    { return c.lastAttemptAt }
 func (c *PasswordCredential) Version() int                { return c.version }
 
-func (c *PasswordCredential) Change(newHash password.PasswordHash, at time.Time) error {
-	if err := validate(c.userID, newHash, at); err != nil {
+func (c *PasswordCredential) Change(newHash password.PasswordHash, changedAt time.Time) error {
+	if err := validate(c.userID, newHash, changedAt); err != nil {
 		return err
 	}
 	if newHash.Equal(c.hash) {
@@ -81,33 +81,33 @@ func (c *PasswordCredential) Change(newHash password.PasswordHash, at time.Time)
 	}
 	c.hash = newHash
 	c.mustChange = false
-	c.changedAt = at
+	c.changedAt = changedAt
 	c.ClearAttempts()
-	c.events = append(c.events, NewPasswordChanged(c.userID, at))
+	c.events = append(c.events, NewPasswordChanged(c.userID, changedAt))
 	return nil
 }
 
-func (c *PasswordCredential) ReplaceWithTemporary(newHash password.PasswordHash, at time.Time) error {
-	if err := validate(c.userID, newHash, at); err != nil {
+func (c *PasswordCredential) ReplaceWithTemporary(newHash password.PasswordHash, changedAt time.Time) error {
+	if err := validate(c.userID, newHash, changedAt); err != nil {
 		return err
 	}
 	c.hash = newHash
 	c.mustChange = true
-	c.changedAt = at
+	c.changedAt = changedAt
 	c.ClearAttempts()
-	c.events = append(c.events, NewPasswordReplaced(c.userID, at))
+	c.events = append(c.events, NewPasswordReplaced(c.userID, changedAt))
 	return nil
 }
 
-func (c *PasswordCredential) RecordAttempt(at time.Time) error {
-	if at.IsZero() {
+func (c *PasswordCredential) RecordAttempt(attemptAt time.Time) error {
+	if attemptAt.IsZero() {
 		return fmt.Errorf("%w: an attempt needs the time it was made", password.ErrInvalid)
 	}
-	if c.failedAttempts >= MaxFailedAttempts && !at.Before(c.lastAttemptAt.Add(LockDuration)) {
+	if c.failedAttempts >= MaxFailedAttempts && !attemptAt.Before(c.lastAttemptAt.Add(LockDuration)) {
 		c.failedAttempts = 0
 	}
 	c.failedAttempts++
-	c.lastAttemptAt = at
+	c.lastAttemptAt = attemptAt
 	return nil
 }
 

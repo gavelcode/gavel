@@ -2,6 +2,7 @@ package resolveprincipal_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -69,8 +70,7 @@ func mustPassword(t *testing.T, raw string) password.Password {
 
 func TestExecuteResolvesViaCookie(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
+	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -85,7 +85,7 @@ func TestExecuteResolvesViaCookie(t *testing.T) {
 
 func TestExecuteResolvesViaBearer(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
@@ -93,7 +93,8 @@ func TestExecuteResolvesViaBearer(t *testing.T) {
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
-	query, _ := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
 	p, err := setup.handler.Execute(context.Background(), query)
 	require.NoError(t, err)
 	assert.Equal(t, setup.user.ID().String(), p.UserID)
@@ -161,39 +162,42 @@ func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testin
 
 func TestExecuteRejectsNoCredentials(t *testing.T) {
 	setup := newSetup(t)
-	query, _ := resolveprincipal.NewQuery("", "", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery("", "", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsExpiredSession(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
+	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
-	query, _ := resolveprincipal.NewQuery(validSession, "", testTime.Add(2*time.Hour))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(2*time.Hour))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsRevokedToken(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	require.NoError(t, tok.Revoke(testTime.Add(time.Minute)))
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
-	query, _ := resolveprincipal.NewQuery("", validSecret, testTime.Add(2*time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsInactiveUser(t *testing.T) {
@@ -202,40 +206,44 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 	setup.user.ClearEvents()
 	require.NoError(t, setup.users.Save(context.Background(), setup.user))
 
-	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
+	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
-	query, _ := resolveprincipal.NewQuery(validSession, "", testTime.Add(2*time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsMalformedCredentials(t *testing.T) {
 	setup := newSetup(t)
-	query, _ := resolveprincipal.NewQuery("not-a-token", "", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
-
-	query, _ = resolveprincipal.NewQuery("", "not-a-bearer", testTime.Add(time.Minute))
+	query, err := resolveprincipal.NewQuery("not-a-token", "", testTime.Add(time.Minute))
+	require.NoError(t, err)
 	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+
+	query, err = resolveprincipal.NewQuery("", "not-a-bearer", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
+	require.Error(t, err)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteBearerTakesPrecedenceOverCookie(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	tok, err := apitoken.NewAPIToken(secret, tenantID, setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
-	query, _ := resolveprincipal.NewQuery(validSession, validSecret, testTime.Add(time.Minute))
+	query, err := resolveprincipal.NewQuery(validSession, validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
 	p, err := setup.handler.Execute(context.Background(), query)
 	require.NoError(t, err)
 	assert.True(t, p.ViaAPIToken, "when both credentials are presented, bearer wins")
@@ -244,15 +252,16 @@ func TestExecuteBearerTakesPrecedenceOverCookie(t *testing.T) {
 func TestExecuteRejectsBearerTokenNotFound(t *testing.T) {
 	setup := newSetup(t)
 	unknownSecret := "gav_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
-	query, _ := resolveprincipal.NewQuery("", unknownSecret, testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery("", unknownSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsBearerTokenUserNotFound(t *testing.T) {
 	setup := newSetup(t)
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	orphanUserID := uservo.NewUserID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
@@ -261,39 +270,41 @@ func TestExecuteRejectsBearerTokenUserNotFound(t *testing.T) {
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
-	query, _ := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
 	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsCookieSessionNotFound(t *testing.T) {
 	setup := newSetup(t)
 	unknownCookie := "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
-	query, _ := resolveprincipal.NewQuery(unknownCookie, "", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery(unknownCookie, "", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRejectsCookieSessionUserNotFound(t *testing.T) {
 	setup := newSetup(t)
-	tok, _ := sessionvo.NewToken(validSession)
 	orphanUserID := uservo.NewUserID(uuid.New())
-	sess, _ := session.NewSession(tok, orphanUserID, testTime, testTime.Add(time.Hour))
+	sess := authenticationtest.NewSession(t, validSession, orphanUserID, testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
-	query, _ := resolveprincipal.NewQuery(validSession, "", testTime.Add(time.Minute))
-	_, err := setup.handler.Execute(context.Background(), query)
+	query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestNewQueryRejectsZeroTime(t *testing.T) {
 	_, err := resolveprincipal.NewQuery("c", "b", time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, resolveprincipal.ErrInvalidQuery)
+	require.ErrorIs(t, err, resolveprincipal.ErrInvalidQuery)
 }
 
 func (s *setup) openSession(t *testing.T, at time.Time) {
@@ -321,7 +332,11 @@ func (s *setup) resolve(t *testing.T, cookie, bearer string, at time.Time) (reso
 	t.Helper()
 	query, err := resolveprincipal.NewQuery(cookie, bearer, at)
 	require.NoError(t, err)
-	return s.handler.Execute(context.Background(), query)
+	principal, err := s.handler.Execute(context.Background(), query)
+	if err != nil {
+		return resolveprincipal.Principal{}, fmt.Errorf("resolve the principal: %w", err)
+	}
+	return principal, nil
 }
 
 func TestExecuteRefusesTheSessionAndTheTokenOfASuspendedTenant(t *testing.T) {
@@ -334,9 +349,9 @@ func TestExecuteRefusesTheSessionAndTheTokenOfASuspendedTenant(t *testing.T) {
 	setup.world.Suspend(t)
 
 	_, err = setup.resolve(t, validSession, "", testTime.Add(2*time.Minute))
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 	_, err = setup.resolve(t, "", validSecret, testTime.Add(2*time.Minute))
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteRefusesASessionOpenedBeforeThePasswordLastChanged(t *testing.T) {
@@ -352,7 +367,7 @@ func TestExecuteRefusesASessionOpenedBeforeThePasswordLastChanged(t *testing.T) 
 
 	_, err = setup.resolve(t, validSession, "", testTime.Add(2*time.Hour))
 
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }
 
 func TestExecuteKeepsTheTokenWorkingAfterThePasswordChanged(t *testing.T) {
@@ -435,7 +450,10 @@ func (r *revokedBeforeTheUseIsSaved) Save(ctx context.Context, token apitoken.AP
 		r.revoke = nil
 		revoke()
 	}
-	return r.APITokenRepository.Save(ctx, token)
+	if err := r.APITokenRepository.Save(ctx, token); err != nil {
+		return fmt.Errorf("save the token: %w", err)
+	}
+	return nil
 }
 
 func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testing.T) {
@@ -459,5 +477,5 @@ func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testi
 	require.NoError(t, err)
 	assert.True(t, stored.IsRevoked())
 	_, err = setup.resolve(t, "", validSecret, testTime.Add(3*time.Minute))
-	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
 }

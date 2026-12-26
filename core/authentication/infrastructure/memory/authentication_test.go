@@ -34,7 +34,8 @@ func TestSessionRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := memauth.NewSessionRepository()
 
-	tok, _ := sessionvo.NewToken(validSession)
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
 	uid := uservo.NewUserID(uuid.New())
 	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
@@ -45,7 +46,8 @@ func TestSessionRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, sess.UserID().Equal(got.UserID()))
 
-	missing, _ := sessionvo.NewTokenHash(validHash)
+	missing, err := sessionvo.NewTokenHash(validHash)
+	require.NoError(t, err)
 	_, err = repo.ByTokenHash(ctx, missing)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, session.ErrNotFound)
@@ -56,17 +58,21 @@ func TestSessionRepositoryDeleteAllForUser(t *testing.T) {
 	repo := memauth.NewSessionRepository()
 
 	uid := uservo.NewUserID(uuid.New())
-	tok1, _ := sessionvo.NewToken(validSession)
-	session1, _ := session.NewSession(tok1, uid, testTime, testTime.Add(24*time.Hour))
+	tok1, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
+	session1, err := session.NewSession(tok1, uid, testTime, testTime.Add(24*time.Hour))
+	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, session1))
 
-	tok2, _ := sessionvo.NewToken(validSession2)
+	tok2, err := sessionvo.NewToken(validSession2)
+	require.NoError(t, err)
 	otherUser := uservo.NewUserID(uuid.New())
-	session2, _ := session.NewSession(tok2, otherUser, testTime, testTime.Add(24*time.Hour))
+	session2, err := session.NewSession(tok2, otherUser, testTime, testTime.Add(24*time.Hour))
+	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, session2))
 
 	require.NoError(t, repo.DeleteAllForUser(ctx, uid))
-	_, err := repo.ByTokenHash(ctx, session1.TokenHash())
+	_, err = repo.ByTokenHash(ctx, session1.TokenHash())
 	require.Error(t, err, "uid's session must be gone")
 
 	_, err = repo.ByTokenHash(ctx, session2.TokenHash())
@@ -77,9 +83,11 @@ func TestSessionRepositoryDeleteExpired(t *testing.T) {
 	ctx := context.Background()
 	repo := memauth.NewSessionRepository()
 
-	tok, _ := sessionvo.NewToken(validSession)
+	tok, err := sessionvo.NewToken(validSession)
+	require.NoError(t, err)
 	uid := uservo.NewUserID(uuid.New())
-	sess, _ := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, sess))
 
 	removed, err := repo.DeleteExpired(ctx, testTime.Add(2*time.Hour))
@@ -94,7 +102,8 @@ func TestAPITokenRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := memauth.NewAPITokenRepository()
 
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
 	tenantID := tenantvo.NewTenantID(uuid.New())
 	uid := uservo.NewUserID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
@@ -115,9 +124,10 @@ func TestAPITokenRepository(t *testing.T) {
 	missingID := apitokenvo.NewAPITokenID(uuid.New())
 	_, err = repo.ByID(ctx, missingID)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrNotFound)
+	require.ErrorIs(t, err, apitoken.ErrNotFound)
 
-	missingHash, _ := apitokenvo.NewSecretHash(validHash)
+	missingHash, err := apitokenvo.NewSecretHash(validHash)
+	require.NoError(t, err)
 	_, err = repo.ByTokenHash(ctx, missingHash)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitoken.ErrNotFound)

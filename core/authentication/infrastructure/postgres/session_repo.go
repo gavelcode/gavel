@@ -67,7 +67,11 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash)
 	}
 	id := sessionvo.NewSessionID(idVal)
 	userID := user.NewUserID(userIDVal)
-	return session.ReconstituteSession(id, tokenHash, userID, createdAt.Time, expiresAt.Time, isRevoked)
+	sess, err := session.ReconstituteSession(id, tokenHash, userID, createdAt.Time, expiresAt.Time, isRevoked)
+	if err != nil {
+		return session.Session{}, fmt.Errorf("reconstitute session: %w", err)
+	}
+	return sess, nil
 }
 
 func (r *SessionRepo) DeleteAllForUser(ctx context.Context, userID user.UserID) error {
@@ -83,6 +87,9 @@ func (r *SessionRepo) DeleteExpired(ctx context.Context, before time.Time) (int6
 	if err != nil {
 		return 0, fmt.Errorf("delete expired sessions: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	deleted, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count expired sessions: %w", err)
+	}
+	return deleted, nil
 }

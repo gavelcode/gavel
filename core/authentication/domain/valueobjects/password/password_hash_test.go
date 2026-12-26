@@ -51,7 +51,9 @@ func TestNewPasswordHash(t *testing.T) {
 }
 
 func TestPasswordHashEqual(t *testing.T) {
-	a, _ := password.NewPasswordHash(validArgon2Hash)
-	b, _ := password.NewPasswordHash(validArgon2Hash)
+	a, err := password.NewPasswordHash(validArgon2Hash)
+	require.NoError(t, err)
+	b, err := password.NewPasswordHash(validArgon2Hash)
+	require.NoError(t, err)
 	assert.True(t, a.Equal(b))
 }

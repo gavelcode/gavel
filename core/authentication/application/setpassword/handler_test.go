@@ -65,54 +65,54 @@ func mustProvision(t *testing.T) provision.Command {
 }
 
 func TestExecuteReplacesThePasswordWithATemporaryOneThatMustBeChanged(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 	cmd, err := setpassword.NewCommand("acme", "Admin@Acme.com", "Temporary-1", testTime.Add(time.Hour))
 	require.NoError(t, err)
 
-	result, err := s.handler.Execute(context.Background(), cmd)
+	result, err := world.handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	assert.Equal(t, s.userID.String(), result.UserID)
-	credential, err := s.credentials.ByUserID(context.Background(), s.userID)
+	assert.Equal(t, world.userID.String(), result.UserID)
+	credential, err := world.credentials.ByUserID(context.Background(), world.userID)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 	assert.True(t, testTime.Add(time.Hour).Equal(credential.ChangedAt()))
-	ok, err := s.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
+	ok, err := world.hasher.Verify(context.Background(), "Temporary-1", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
-	old, err := s.hasher.Verify(context.Background(), "OriginalPass1!", credential.Hash())
+	old, err := world.hasher.Verify(context.Background(), "OriginalPass1!", credential.Hash())
 	require.NoError(t, err)
 	assert.False(t, old)
 }
 
 func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 	token, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
-	open, err := session.NewSession(token, s.userID, testTime, testTime.Add(time.Hour*24))
+	open, err := session.NewSession(token, world.userID, testTime, testTime.Add(time.Hour*24))
 	require.NoError(t, err)
-	require.NoError(t, s.sessions.Save(context.Background(), open))
+	require.NoError(t, world.sessions.Save(context.Background(), open))
 	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", testTime.Add(time.Hour))
 	require.NoError(t, err)
 
-	_, err = s.handler.Execute(context.Background(), cmd)
+	_, err = world.handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
-	_, err = s.sessions.ByTokenHash(context.Background(), sessionvo.HashToken(token))
+	_, err = world.sessions.ByTokenHash(context.Background(), sessionvo.HashToken(token))
 	assert.Error(t, err, "the sessions opened with the old password are gone")
 }
 
 func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
-	s := newSetup(t)
-	other := s.memberWithoutCredential(t)
+	world := newSetup(t)
+	other := world.memberWithoutCredential(t)
 	cmd, err := setpassword.NewCommand("acme", "other@acme.com", "Temporary-1", testTime.Add(time.Hour))
 	require.NoError(t, err)
 
-	result, err := s.handler.Execute(context.Background(), cmd)
+	result, err := world.handler.Execute(context.Background(), cmd)
 
 	require.NoError(t, err)
 	assert.Equal(t, other.String(), result.UserID)
-	credential, err := s.credentials.ByUserID(context.Background(), other)
+	credential, err := world.credentials.ByUserID(context.Background(), other)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 }
@@ -131,31 +131,31 @@ func (s *setup) memberWithoutCredential(t *testing.T) uservo.UserID {
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 	cmd, err := setpassword.NewCommand("acme", "nobody@acme.com", "Temporary-1", testTime)
 	require.NoError(t, err)
 
-	_, err = s.handler.Execute(context.Background(), cmd)
+	_, err = world.handler.Execute(context.Background(), cmd)
 
-	assert.ErrorIs(t, err, members.ErrMemberNotFound)
+	require.ErrorIs(t, err, members.ErrMemberNotFound)
 }
 
 func TestNewCommandRefusesWhatCannotBePasswordOrIdentify(t *testing.T) {
 	_, err := setpassword.NewCommand("acme", "admin@acme.com", "short", testTime)
-	assert.ErrorIs(t, err, password.ErrInvalid)
+	require.ErrorIs(t, err, password.ErrInvalid)
 	_, err = setpassword.NewCommand("", "admin@acme.com", "Temporary-1", testTime)
-	assert.ErrorIs(t, err, setpassword.ErrInvalidCommand)
+	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
 	_, err = setpassword.NewCommand("acme", " ", "Temporary-1", testTime)
-	assert.ErrorIs(t, err, setpassword.ErrInvalidCommand)
+	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
 	_, err = setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", time.Time{})
-	assert.ErrorIs(t, err, setpassword.ErrInvalidCommand)
+	require.ErrorIs(t, err, setpassword.ErrInvalidCommand)
 }
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
-	s := newSetup(t)
+	world := newSetup(t)
 	organization := authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository())
-	assert.Panics(t, func() { setpassword.NewHandler(nil, s.credentials, s.sessions, s.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, nil, s.sessions, s.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, s.credentials, nil, s.hasher) })
-	assert.Panics(t, func() { setpassword.NewHandler(organization, s.credentials, s.sessions, nil) })
+	assert.Panics(t, func() { setpassword.NewHandler(nil, world.credentials, world.sessions, world.hasher) })
+	assert.Panics(t, func() { setpassword.NewHandler(organization, nil, world.sessions, world.hasher) })
+	assert.Panics(t, func() { setpassword.NewHandler(organization, world.credentials, nil, world.hasher) })
+	assert.Panics(t, func() { setpassword.NewHandler(organization, world.credentials, world.sessions, nil) })
 }

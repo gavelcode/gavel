@@ -2,6 +2,7 @@ package revoketoken_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ const validSecret = "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 func seedToken(t *testing.T, tokens *memauth.APITokenRepository, userID user.UserID) apitoken.APIToken {
 	t.Helper()
-	secret, _ := apitokenvo.NewSecret(validSecret)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
 	tenantID := tenant.NewTenantID(uuid.New())
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	tok, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, testTime, testTime.Add(time.Hour))
@@ -51,7 +52,8 @@ func TestExecuteRevokesOwnToken(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, apitoken.EventNameRevoked, result.Events[0].Name)
 
-	got, _ := tokens.ByID(context.Background(), tok.ID())
+	got, err := tokens.ByID(context.Background(), tok.ID())
+	require.NoError(t, err)
 	assert.True(t, got.IsRevoked())
 }
 
@@ -59,45 +61,48 @@ func TestExecuteRejectsForeignToken(t *testing.T) {
 	tokens := memauth.NewAPITokenRepository()
 	tok := seedToken(t, tokens, userA)
 
-	cmd, _ := revoketoken.NewCommand(tok.ID().String(), userB.String(), testTime.Add(time.Minute))
-	_, err := revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
+	cmd, err := revoketoken.NewCommand(tok.ID().String(), userB.String(), testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, revoketoken.ErrUnauthorized)
+	require.ErrorIs(t, err, revoketoken.ErrUnauthorized)
 }
 
 func TestExecuteRejectsMissingToken(t *testing.T) {
 	tokens := memauth.NewAPITokenRepository()
-	cmd, _ := revoketoken.NewCommand(uuid.NewString(), userA.String(), testTime.Add(time.Minute))
-	_, err := revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
+	cmd, err := revoketoken.NewCommand(uuid.NewString(), userA.String(), testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitoken.ErrNotFound)
+	require.ErrorIs(t, err, apitoken.ErrNotFound)
 }
 
 func TestExecuteRejectsDoubleRevoke(t *testing.T) {
 	tokens := memauth.NewAPITokenRepository()
 	tok := seedToken(t, tokens, userA)
 
-	cmd, _ := revoketoken.NewCommand(tok.ID().String(), userA.String(), testTime.Add(time.Minute))
-	_, err := revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
+	cmd, err := revoketoken.NewCommand(tok.ID().String(), userA.String(), testTime.Add(time.Minute))
+	require.NoError(t, err)
+	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
 	_, err = revoketoken.NewHandler(tokens).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
+	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	_, err := revoketoken.NewCommand("", userA.String(), testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
+	require.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 
 	_, err = revoketoken.NewCommand(uuid.NewString(), "", testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
+	require.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 
 	_, err = revoketoken.NewCommand(uuid.NewString(), userA.String(), time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
+	require.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 }
 
 type usedBeforeTheRevocationIsSaved struct {
@@ -111,7 +116,10 @@ func (r *usedBeforeTheRevocationIsSaved) Save(ctx context.Context, token apitoke
 		r.rival = nil
 		rival()
 	}
-	return r.APITokenRepository.Save(ctx, token)
+	if err := r.APITokenRepository.Save(ctx, token); err != nil {
+		return fmt.Errorf("save the token: %w", err)
+	}
+	return nil
 }
 
 func TestARevocationIsNotLostBecauseTheUseOfTheTokenWasSavedAtTheSameMoment(t *testing.T) {

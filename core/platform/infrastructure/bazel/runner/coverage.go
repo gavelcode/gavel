@@ -52,6 +52,7 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 		if len(data) == 0 {
 			continue
 		}
+		data = namedFromWorkspace(workspace, test, data)
 		merged.Write(data)
 		if data[len(data)-1] != '\n' {
 			merged.WriteByte('\n')
@@ -68,19 +69,27 @@ func mergeReportedCoverage(ctx context.Context, cmd CommandRunner, workspace str
 }
 
 func testlogCoveragePath(testlogsDir string, test reportedTest) (string, error) {
-	label := test.label
-	switch {
-	case strings.HasPrefix(label, "@@//"):
-		label = label[len("@@"):]
-	case strings.HasPrefix(label, "@//"):
-		label = label[len("@"):]
+	pkg, name, err := mainRepositoryLabel(test.label)
+	if err != nil {
+		return "", err
 	}
-	pkg, name, found := strings.Cut(label, ":")
-	if !strings.HasPrefix(pkg, "//") || !found || name == "" || strings.Contains(label, "..") {
-		return "", fmt.Errorf("label %q is not a test of the main repository", test.label)
-	}
-	dir := filepath.Join(testlogsDir, filepath.FromSlash(strings.TrimPrefix(pkg, "//")), filepath.FromSlash(name))
+	dir := filepath.Join(testlogsDir, filepath.FromSlash(pkg), filepath.FromSlash(name))
 	return filepath.Join(dir, runShardFolder(test), "coverage.dat"), nil
+}
+
+func mainRepositoryLabel(label string) (string, string, error) {
+	canonical := label
+	switch {
+	case strings.HasPrefix(canonical, "@@//"):
+		canonical = canonical[len("@@"):]
+	case strings.HasPrefix(canonical, "@//"):
+		canonical = canonical[len("@"):]
+	}
+	pkg, name, found := strings.Cut(canonical, ":")
+	if !strings.HasPrefix(pkg, "//") || !found || name == "" || strings.Contains(canonical, "..") {
+		return "", "", fmt.Errorf("label %q is not a test of the main repository", label)
+	}
+	return strings.TrimPrefix(pkg, "//"), name, nil
 }
 
 func runShardFolder(test reportedTest) string {

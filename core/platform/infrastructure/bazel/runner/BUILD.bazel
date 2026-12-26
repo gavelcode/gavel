@@ -13,6 +13,7 @@ go_library(
         "coverage.go",
         "jscoverage.go",
         "query.go",
+        "report_names.go",
         "submissions.go",
         "target_build.go",
     ],

@@ -116,7 +116,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		DisplayName:        foundUser.DisplayName(),
 		Role:               foundUser.Role().String(),
 		MustChangePassword: foundUser.MustChangePassword(),
-		SessionToken:       sessionToken.String(),
+		SessionToken:       sessionToken.Reveal(),
 		SessionExpiresAt:   expiresAt,
 		Events:             event.EventsFromDomain(events),
 	}, nil

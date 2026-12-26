@@ -3,7 +3,10 @@ package apitoken
 import (
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"strings"
+
+	"github.com/usegavel/gavel/core/shared/domain/redaction"
 )
 
 const (
@@ -35,7 +38,19 @@ func NewSecret(raw string) (Secret, error) {
 	return Secret{value: raw}, nil
 }
 
-func (s Secret) String() string { return s.value }
+func (s Secret) Reveal() string { return s.value }
+
+func (s Secret) String() string { return redaction.Text }
+
+func (s Secret) GoString() string { return redaction.Text }
+
+func (s Secret) LogValue() slog.Value { return slog.StringValue(redaction.Text) }
+
+func (s Secret) MarshalText() ([]byte, error) { return []byte(redaction.Text), nil }
+
+func (s Secret) MarshalJSON() ([]byte, error) { return []byte(`"` + redaction.Text + `"`), nil }
+
+func (s Secret) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redaction.Text)) }
 
 func (s Secret) Prefix() string {
 	if len(s.value) < apiTokenPrefixLen {

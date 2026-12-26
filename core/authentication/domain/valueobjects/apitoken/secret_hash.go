@@ -26,7 +26,7 @@ func NewSecretHash(raw string) (SecretHash, error) {
 }
 
 func HashSecret(secret Secret) SecretHash {
-	sum := sha256.Sum256([]byte(secret.String()))
+	sum := sha256.Sum256([]byte(secret.Reveal()))
 	return SecretHash{value: hex.EncodeToString(sum[:])}
 }
 

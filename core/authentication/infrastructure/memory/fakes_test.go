@@ -41,11 +41,11 @@ func TestFakeSecretGeneratorYieldsUniqueTokens(t *testing.T) {
 	require.NoError(t, err)
 	b, err := generator.NewSessionToken()
 	require.NoError(t, err)
-	assert.NotEqual(t, a.String(), b.String())
+	assert.NotEqual(t, a.Reveal(), b.Reveal())
 
 	c, err := generator.NewAPITokenSecret()
 	require.NoError(t, err)
 	d, err := generator.NewAPITokenSecret()
 	require.NoError(t, err)
-	assert.NotEqual(t, c.String(), d.String())
+	assert.NotEqual(t, c.Reveal(), d.Reveal())
 }

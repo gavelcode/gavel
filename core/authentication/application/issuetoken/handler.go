@@ -85,7 +85,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		Name:        token.Name(),
 		TokenPrefix: token.TokenPrefix(),
 		Scopes:      scopeStrings,
-		PlainSecret: secret.String(),
+		PlainSecret: secret.Reveal(),
 		Events:      event.EventsFromDomain(events),
 	}, nil
 }

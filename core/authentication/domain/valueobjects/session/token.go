@@ -3,7 +3,10 @@ package session
 import (
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"strings"
+
+	"github.com/usegavel/gavel/core/shared/domain/redaction"
 )
 
 const sessionTokenLen = 43
@@ -25,6 +28,18 @@ func NewToken(raw string) (Token, error) {
 	return Token{value: raw}, nil
 }
 
-func (t Token) String() string { return t.value }
+func (t Token) Reveal() string { return t.value }
+
+func (t Token) String() string { return redaction.Text }
+
+func (t Token) GoString() string { return redaction.Text }
+
+func (t Token) LogValue() slog.Value { return slog.StringValue(redaction.Text) }
+
+func (t Token) MarshalText() ([]byte, error) { return []byte(redaction.Text), nil }
+
+func (t Token) MarshalJSON() ([]byte, error) { return []byte(`"` + redaction.Text + `"`), nil }
+
+func (t Token) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redaction.Text)) }
 
 func (t Token) Equal(other Token) bool { return t.value == other.value }

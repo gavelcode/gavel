@@ -28,7 +28,7 @@ func NewTokenHash(raw string) (TokenHash, error) {
 }
 
 func HashToken(token Token) TokenHash {
-	sum := sha256.Sum256([]byte(token.String()))
+	sum := sha256.Sum256([]byte(token.Reveal()))
 	return TokenHash{value: hex.EncodeToString(sum[:])}
 }
 

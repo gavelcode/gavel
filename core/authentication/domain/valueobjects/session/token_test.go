@@ -38,7 +38,7 @@ func TestNewSessionToken(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tcase.value, tok.String())
+			assert.Equal(t, tcase.value, tok.Reveal())
 		})
 	}
 }

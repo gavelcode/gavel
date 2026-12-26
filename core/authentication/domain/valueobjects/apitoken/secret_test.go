@@ -39,7 +39,7 @@ func TestNewAPITokenSecret(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tcase.value, sec.String())
+			assert.Equal(t, tcase.value, sec.Reveal())
 		})
 	}
 }

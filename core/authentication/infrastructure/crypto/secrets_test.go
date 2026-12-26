@@ -19,8 +19,8 @@ func TestSecretGeneratorYieldsValidUniqueTokens(t *testing.T) {
 	require.NoError(t, err)
 	b, err := g.NewSessionToken()
 	require.NoError(t, err)
-	assert.NotEqual(t, a.String(), b.String(), "session tokens must be unique across calls")
-	assert.Equal(t, 43, len(a.String()))
+	assert.NotEqual(t, a.Reveal(), b.Reveal(), "session tokens must be unique across calls")
+	assert.Equal(t, 43, len(a.Reveal()))
 }
 
 func TestSecretGeneratorYieldsValidUniqueAPITokens(t *testing.T) {
@@ -30,9 +30,9 @@ func TestSecretGeneratorYieldsValidUniqueAPITokens(t *testing.T) {
 	require.NoError(t, err)
 	b, err := g.NewAPITokenSecret()
 	require.NoError(t, err)
-	assert.NotEqual(t, secretA.String(), b.String())
-	assert.Equal(t, 47, len(secretA.String()), "gav_ prefix + 43-char body")
-	assert.Equal(t, "gav_", secretA.String()[:4])
+	assert.NotEqual(t, secretA.Reveal(), b.Reveal())
+	assert.Equal(t, 47, len(secretA.Reveal()), "gav_ prefix + 43-char body")
+	assert.Equal(t, "gav_", secretA.Reveal()[:4])
 }
 
 func TestSecretGeneratorYieldsUniqueRandomSecrets(t *testing.T) {

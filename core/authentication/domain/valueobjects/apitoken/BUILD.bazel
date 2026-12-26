@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//core/organization/domain/valueobjects/user",
         "//core/shared/domain/failure",
+        "//core/shared/domain/redaction",
         "@com_github_google_uuid//:uuid",
     ],
 )
@@ -27,12 +28,14 @@ go_test(
         "apitoken_id_test.go",
         "name_test.go",
         "scope_test.go",
+        "secret_redaction_test.go",
         "secret_test.go",
         "validity_test.go",
     ],
     deps = [
         ":apitoken",
         "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/redaction",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -39,7 +39,7 @@ func TestShouldRevokeSessionByTokenHash(t *testing.T) {
 	sessions := memauth.NewSessionRepository()
 	sess, token := seedSession(t, sessions)
 
-	cmd, err := logout.NewCommand(token.String(), testTime.Add(time.Minute))
+	cmd, err := logout.NewCommand(token.Reveal(), testTime.Add(time.Minute))
 	require.NoError(t, err)
 
 	result, err := logout.NewHandler(sessions).Execute(context.Background(), cmd)
@@ -59,7 +59,7 @@ func TestShouldReturnErrorWhenSessionNotFound(t *testing.T) {
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
-	cmd, err := logout.NewCommand(token.String(), testTime)
+	cmd, err := logout.NewCommand(token.Reveal(), testTime)
 	require.NoError(t, err)
 
 	_, err = logout.NewHandler(sessions).Execute(context.Background(), cmd)
@@ -71,7 +71,7 @@ func TestShouldReturnErrorWhenAlreadyRevoked(t *testing.T) {
 	sessions := memauth.NewSessionRepository()
 	_, token := seedSession(t, sessions)
 
-	cmd, err := logout.NewCommand(token.String(), testTime.Add(time.Minute))
+	cmd, err := logout.NewCommand(token.Reveal(), testTime.Add(time.Minute))
 	require.NoError(t, err)
 
 	h := logout.NewHandler(sessions)

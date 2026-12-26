@@ -3,11 +3,16 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -36,7 +41,7 @@ func (f *fakeResolver) Resolve(_ context.Context, sessionCookie, bearerToken str
 	return auth.Principal{}, errUnauthenticated
 }
 
-var errUnauthenticated = errors.New("unauthenticated")
+var errUnauthenticated = fmt.Errorf("no such credentials: %w", auth.ErrUnauthenticated)
 
 func newAuthFixture(t *testing.T) (*auth.Middleware, string) {
 	t.Helper()
@@ -50,7 +55,7 @@ func newAuthFixture(t *testing.T) (*auth.Middleware, string) {
 		},
 	}
 	cookie := auth.SessionCookie{Name: "session", TTL: 24 * time.Hour}
-	middleware := auth.NewMiddleware(resolver, cookie, func() time.Time { return fixedNow })
+	middleware := auth.NewMiddleware(resolver, cookie, func() time.Time { return fixedNow }, discardLogger(), permitNothing{})
 
 	return middleware, "valid-session"
 }
@@ -344,12 +349,12 @@ func TestAuthenticateWithInvalidBearerReturns401(t *testing.T) {
 
 func TestNewMiddlewarePanicsOnNilResolver(t *testing.T) {
 	assert.Panics(t, func() {
-		auth.NewMiddleware(nil, auth.SessionCookie{}, nil)
+		auth.NewMiddleware(nil, auth.SessionCookie{}, nil, discardLogger(), permitNothing{})
 	})
 }
 
 func TestNewMiddlewareDefaultsClock(t *testing.T) {
-	mw := auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{Name: "s"}, nil)
+	mw := auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{Name: "s"}, nil, discardLogger(), permitNothing{})
 
 	assert.NotNil(t, mw)
 }
@@ -419,11 +424,124 @@ func TestAuthenticateWithValidBearerSetsAPITokenPrincipal(t *testing.T) {
 
 func TestAuthenticateAsksTheResolverWithTheClockOfTheMiddleware(t *testing.T) {
 	resolver := &fakeResolver{cookies: map[string]auth.Principal{"c": {Role: "admin"}}}
-	mw := auth.NewMiddleware(resolver, auth.SessionCookie{Name: "session"}, func() time.Time { return fixedNow })
+	mw := auth.NewMiddleware(resolver, auth.SessionCookie{Name: "session"}, func() time.Time { return fixedNow }, discardLogger(), permitNothing{})
 	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
 
 	mw.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Equal(t, fixedNow, resolver.seenAt)
+}
+
+func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+type permitNothing struct{}
+
+func (permitNothing) Permits(string, string) bool { return false }
+
+type permitRoute struct{ method, pattern string }
+
+func (p permitRoute) Permits(method, pattern string) bool {
+	return method == p.method && pattern == p.pattern
+}
+
+func TestNewMiddlewarePanicsOnNilLoggerOrGate(t *testing.T) {
+	assert.Panics(t, func() { auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{}, nil, nil, permitNothing{}) })
+	assert.Panics(t, func() { auth.NewMiddleware(&fakeResolver{}, auth.SessionCookie{}, nil, discardLogger(), nil) })
+}
+
+type failingResolver struct{ err error }
+
+func (f failingResolver) Resolve(context.Context, string, string, time.Time) (auth.Principal, error) {
+	return auth.Principal{}, f.err
+}
+
+func TestAuthenticateAnswers401OnlyForWhoIsNotAuthenticated(t *testing.T) {
+	reached := false
+	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })
+
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "unauthenticated", err: auth.ErrUnauthenticated, wantStatus: http.StatusUnauthorized},
+		{name: "unauthenticated wrapped", err: fmt.Errorf("resolve the principal: %w", auth.ErrUnauthenticated), wantStatus: http.StatusUnauthorized},
+		{name: "store down", err: errors.New("dial tcp 10.0.0.1:5432: connection refused"), wantStatus: http.StatusInternalServerError},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logged strings.Builder
+			logger := slog.New(slog.NewTextHandler(&logged, nil))
+			mw := auth.NewMiddleware(failingResolver{err: tc.err}, auth.SessionCookie{Name: "session"}, nil, logger, permitNothing{})
+			req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
+			req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
+			rec := httptest.NewRecorder()
+
+			mw.Authenticate(next).ServeHTTP(rec, req)
+
+			assert.Equal(t, tc.wantStatus, rec.Code)
+			assert.False(t, reached)
+			if tc.wantStatus == http.StatusInternalServerError {
+				assert.Contains(t, rec.Body.String(), "internal error, reference ")
+				assert.NotContains(t, rec.Body.String(), "10.0.0.1", "the cause stays in the log")
+				assert.Contains(t, logged.String(), "connection refused")
+				assert.Contains(t, logged.String(), "reference=")
+			}
+		})
+	}
+}
+
+func TestAuthenticateAnswers401WithoutCredentialsAndNeverAsksTheResolver(t *testing.T) {
+	mw := auth.NewMiddleware(failingResolver{err: errors.New("must not be asked")}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), permitNothing{})
+	rec := httptest.NewRecorder()
+
+	mw.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+type fixedResolver struct{ principal auth.Principal }
+
+func (f fixedResolver) Resolve(context.Context, string, string, time.Time) (auth.Principal, error) {
+	return f.principal, nil
+}
+
+func TestAuthenticateRefusesByDefaultWhoMustChangeThePassword(t *testing.T) {
+	allowed := permitRoute{method: "GET", pattern: "/me"}
+	tests := []struct {
+		name        string
+		principal   auth.Principal
+		method, uri string
+		want        int
+	}{
+		{"settled session anywhere", auth.Principal{Role: "admin"}, "GET", "/anything", http.StatusOK},
+		{"must change, listed route", auth.Principal{Role: "admin", MustChangePassword: true}, "GET", "/me", http.StatusOK},
+		{"must change, another route", auth.Principal{Role: "admin", MustChangePassword: true}, "GET", "/projects", http.StatusForbidden},
+		{"must change, listed path other method", auth.Principal{Role: "admin", MustChangePassword: true}, "DELETE", "/me", http.StatusForbidden},
+		{"must change through a token, another route", auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}, "GET", "/projects", http.StatusForbidden},
+		{"must change through a token, listed route", auth.Principal{Role: "admin", MustChangePassword: true, ViaAPIToken: true, Scopes: []string{"admin"}}, "GET", "/me", http.StatusOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := auth.NewMiddleware(fixedResolver{principal: tc.principal}, auth.SessionCookie{Name: "session"}, nil, discardLogger(), allowed)
+			router := chi.NewRouter()
+			router.Group(func(authed chi.Router) {
+				authed.Use(mw.Authenticate)
+				authed.HandleFunc("/*", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+				authed.Get("/me", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+				authed.Delete("/me", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+			})
+			req := httptest.NewRequestWithContext(context.Background(), tc.method, tc.uri, nil)
+			req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, req)
+
+			assert.Equal(t, tc.want, rec.Code)
+			if tc.want == http.StatusForbidden {
+				assert.Contains(t, rec.Body.String(), "the password must be changed before anything else")
+			}
+		})
+	}
 }

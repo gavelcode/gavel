@@ -141,3 +141,12 @@ func TestVerdictsReadAsWords(t *testing.T) {
 	assert.Equal(t, "admitted", services.Admitted.String())
 	assert.Equal(t, "change-password-only", services.ChangePasswordOnly.String())
 }
+
+func TestOnlyReadingChangingAndLeavingArePermittedWhileThePasswordMustChange(t *testing.T) {
+	permitted := []services.Operation{services.ReadOwnProfile, services.ChangeOwnPassword, services.EndOwnSession}
+	for _, operation := range permitted {
+		assert.True(t, services.PermittedWhileChangingPassword(operation), string(operation))
+	}
+	assert.False(t, services.PermittedWhileChangingPassword(services.Operation("")), "an operation nobody named is refused")
+	assert.False(t, services.PermittedWhileChangingPassword(services.Operation("create-token")))
+}

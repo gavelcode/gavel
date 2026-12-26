@@ -64,6 +64,13 @@ func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool
 	}
 }
 
+func WriteInternal(logger *slog.Logger, writer http.ResponseWriter, req *http.Request, err error) {
+	requireLogger(logger)
+	reference := newReference()
+	logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
+	writeInternal(writer, reference)
+}
+
 func Recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 	requireLogger(logger)
 	return func(next http.Handler) http.Handler {

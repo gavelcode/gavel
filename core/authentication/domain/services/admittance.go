@@ -62,3 +62,20 @@ func settle(memberAdmitted bool, credential passwordcredential.PasswordCredentia
 	}
 	return Admitted
 }
+
+type Operation string
+
+const (
+	ReadOwnProfile    Operation = "read-own-profile"
+	ChangeOwnPassword Operation = "change-own-password"
+	EndOwnSession     Operation = "end-own-session"
+)
+
+func PermittedWhileChangingPassword(operation Operation) bool {
+	switch operation {
+	case ReadOwnProfile, ChangeOwnPassword, EndOwnSession:
+		return true
+	default:
+		return false
+	}
+}

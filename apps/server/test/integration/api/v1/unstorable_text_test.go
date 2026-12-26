@@ -90,7 +90,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	session, err := authlogin.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
 	require.NoError(t, err)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now)
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)

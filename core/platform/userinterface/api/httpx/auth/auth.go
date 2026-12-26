@@ -3,10 +3,13 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
@@ -15,32 +18,64 @@ type PrincipalResolver interface {
 	Resolve(ctx context.Context, sessionCookie, bearerToken string, at time.Time) (Principal, error)
 }
 
+var ErrUnauthenticated = errors.New("unauthenticated")
+
+type PasswordChangeGate interface {
+	Permits(method, routePattern string) bool
+}
+
 type Middleware struct {
 	Resolve PrincipalResolver
 	Cookie  SessionCookie
 	Now     Clock
+	Logger  *slog.Logger
+	Gate    PasswordChangeGate
 }
 
-func NewMiddleware(resolve PrincipalResolver, cookie SessionCookie, now Clock) *Middleware {
+func NewMiddleware(resolve PrincipalResolver, cookie SessionCookie, now Clock, logger *slog.Logger, gate PasswordChangeGate) *Middleware {
 	if resolve == nil {
 		panic("middleware/auth: principal resolver must not be nil")
+	}
+	if logger == nil {
+		panic("middleware/auth: logger must not be nil")
+	}
+	if gate == nil {
+		panic("middleware/auth: password change gate must not be nil")
 	}
 	if now == nil {
 		now = time.Now
 	}
-	return &Middleware{Resolve: resolve, Cookie: cookie, Now: now}
+	return &Middleware{Resolve: resolve, Cookie: cookie, Now: now, Logger: logger, Gate: gate}
 }
 
 func (m *Middleware) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		principal, err := m.resolve(request)
-		if err != nil {
+		if errors.Is(err, ErrUnauthenticated) {
 			httpx.WriteProblem(writer, http.StatusUnauthorized, "unauthenticated")
+			return
+		}
+		if err != nil {
+			httpx.WriteInternal(m.Logger, writer, request, err)
+			return
+		}
+		if principal.MustChangePassword && !m.Gate.Permits(request.Method, routePattern(request)) {
+			httpx.WriteProblem(writer, http.StatusForbidden, passwordMustChangeDetail)
 			return
 		}
 		ctx := WithPrincipal(request.Context(), principal)
 		next.ServeHTTP(writer, request.WithContext(ctx))
 	})
+}
+
+const passwordMustChangeDetail = "the password must be changed before anything else"
+
+func routePattern(request *http.Request) string {
+	routes := chi.RouteContext(request.Context())
+	if routes == nil {
+		return ""
+	}
+	return routes.RoutePattern()
 }
 
 func (m *Middleware) RequireRole(roles ...string) func(http.Handler) http.Handler {
@@ -113,7 +148,7 @@ func (m *Middleware) resolve(request *http.Request) (*Principal, error) {
 	bearer := extractBearer(request.Header.Get("Authorization"))
 	cookie := m.Cookie.Read(request)
 	if bearer == "" && cookie == "" {
-		return nil, errors.New("no credentials")
+		return nil, ErrUnauthenticated
 	}
 
 	principal, err := m.Resolve.Resolve(request.Context(), cookie, bearer, m.Now())

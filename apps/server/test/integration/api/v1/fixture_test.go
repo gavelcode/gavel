@@ -193,7 +193,7 @@ func newTestFixture(t *testing.T) *testFixture {
 	blobs := newBlobStore()
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
-	authMw := auth.NewMiddleware(resolveH, cookie, func() time.Time { return testNow })
+	authMw := auth.NewMiddleware(resolveH, cookie, func() time.Time { return testNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{

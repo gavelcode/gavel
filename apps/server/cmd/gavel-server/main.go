@@ -321,7 +321,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo))
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
-	authMw := auth.NewMiddleware(resolveH, cookie, time.Now)
+	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})
 
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
 	caseFileRepo := casefilepostgres.NewRepository(dbConn)

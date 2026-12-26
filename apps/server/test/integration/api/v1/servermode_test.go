@@ -216,7 +216,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	plFileH := pleadingfile.NewHandler(plMemRepo)
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
-	authMw := auth.NewMiddleware(resolveH, cookie, clock)
+	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{

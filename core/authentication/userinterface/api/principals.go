@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -26,6 +27,9 @@ func (r *PrincipalResolver) Resolve(ctx context.Context, sessionCookie, bearerTo
 		return auth.Principal{}, fmt.Errorf("build the principal query: %w", err)
 	}
 	found, err := r.resolve.Execute(ctx, query)
+	if errors.Is(err, resolveprincipal.ErrUnauthenticated) {
+		return auth.Principal{}, fmt.Errorf("resolve the principal: %w", auth.ErrUnauthenticated)
+	}
 	if err != nil {
 		return auth.Principal{}, fmt.Errorf("resolve the principal: %w", err)
 	}

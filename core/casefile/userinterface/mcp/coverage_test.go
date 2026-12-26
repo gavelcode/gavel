@@ -206,4 +206,3 @@ func TestFormatCoverage_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
 	assert.Contains(t, out, "Rule coverage: NOT EVALUATED")
 	assert.NotContains(t, out, "PASS")
 }
-

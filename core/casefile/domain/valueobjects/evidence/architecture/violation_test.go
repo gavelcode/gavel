@@ -153,3 +153,30 @@ func TestViolationWithBothLayersBlankIsNotStated(t *testing.T) {
 func TestViolationIDKeepsAnEmptyTarget(t *testing.T) {
 	assert.Equal(t, "cycle:a:", architecture.NewViolationID("cycle", "a", "", architecture.Layers{}).String())
 }
+
+func TestAViolationSaysItsSourceDirectoryOnlyWhenItsPackageIsWrittenAsAPath(t *testing.T) {
+	tests := []struct {
+		sourcePkg string
+		want      string
+		known     bool
+	}{
+		{"internal/domain/payment", "internal/domain/payment", true},
+		{"app", "app", true},
+		{"pkg/v1.2/api", "pkg/v1.2/api", true},
+		{"com.api", "", false},
+		{"a.b.c", "", false},
+		{"main.go", "", false},
+		{".", "", false},
+	}
+	for _, tcase := range tests {
+		t.Run(tcase.sourcePkg, func(t *testing.T) {
+			violation, err := architecture.NewViolation("rule", tcase.sourcePkg, "other", "message")
+			require.NoError(t, err)
+
+			directory, known := violation.SourceDirectory()
+
+			assert.Equal(t, tcase.known, known)
+			assert.Equal(t, tcase.want, directory)
+		})
+	}
+}

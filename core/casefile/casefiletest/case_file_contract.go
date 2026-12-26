@@ -28,7 +28,10 @@ type CaseFileSubject struct {
 
 var Epoch = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 
-const rerunDelay = 24 * time.Hour
+const (
+	rerunDelay      = 24 * time.Hour
+	minimumCoverage = 50
+)
 
 func OpenRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt time.Time) casefileagg.CaseFile {
 	tb.Helper()
@@ -191,7 +194,7 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		require.NoError(t, err)
 		quality, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, strategy)
 		require.NoError(t, err)
-		percent, err := qualitygate.NewMinPercentage(50)
+		percent, err := qualitygate.NewMinPercentage(minimumCoverage)
 		require.NoError(t, err)
 		coverage, err := qualitygate.NewRule(evidence.SubtypeCoverage, percent)
 		require.NoError(t, err)

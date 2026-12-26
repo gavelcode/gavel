@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func found(t *testing.T, fingerprint string) finding.Finding {
@@ -68,9 +69,36 @@ func failureEvidence(t *testing.T, tool string) evidence.Content {
 
 func ofEvidences(t *testing.T, held ...evidence.Content) dossier.Dossier {
 	t.Helper()
-	made, err := dossier.Of(held)
+	submissions := make([]dossier.Submission, 0, len(held))
+	for _, content := range held {
+		submissions = append(submissions, dossier.Submitted(casefiletest.Source(t, "tool"), content))
+	}
+	made, err := dossier.Of(submissions)
 	require.NoError(t, err)
 	return made
+}
+
+func ofSubmissions(t *testing.T, submissions ...dossier.Submission) dossier.Dossier {
+	t.Helper()
+	made, err := dossier.Of(submissions)
+	require.NoError(t, err)
+	return made
+}
+
+func foundIn(t *testing.T, fingerprint, file string) finding.Finding {
+	t.Helper()
+	id, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	made, err := finding.NewFinding("tool", "rule", finding.SeverityWarning, file, 1, "msg", id)
+	require.NoError(t, err)
+	return made
+}
+
+func qualityOf(t *testing.T, findings ...finding.Finding) evidence.Content {
+	t.Helper()
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
+	require.NoError(t, err)
+	return content
 }
 
 func TestOfMergesTheEvidenceOfTheSameSubtype(t *testing.T) {
@@ -289,4 +317,87 @@ func TestOfListsTheWorstSeverityOfAFindingTwoEvidencesReportedWithAnother(t *tes
 			assert.Equal(t, listed, content.(finding.Content).Findings())
 		})
 	}
+}
+
+func TestTheObservationFilesEachFindingWithTheSourceThatReportedItAndItsFile(t *testing.T) {
+	made := ofSubmissions(t,
+		dossier.Submitted(casefiletest.Source(t, "clippy"), qualityOf(t, foundIn(t, "a", "src/lib.rs"))),
+		dossier.Submitted(casefiletest.Source(t, "eslint"), qualityOf(t, foundIn(t, "b", "web/app.ts"))),
+	)
+
+	observed, err := made.Standing()
+
+	require.NoError(t, err)
+	clippy, eslint := casefiletest.Source(t, "clippy"), casefiletest.Source(t, "eslint")
+	assert.Equal(t, map[string]standing.Origin{
+		"a": standing.NewOrigin(clippy, "src/lib.rs"),
+		"b": standing.NewOrigin(eslint, "web/app.ts"),
+	}, observed.Findings().Origins())
+}
+
+func TestAFindingTwoSourcesReportedIsFiledWithTheFirstOne(t *testing.T) {
+	made := ofSubmissions(t,
+		dossier.Submitted(casefiletest.Source(t, "clippy"), qualityOf(t, foundIn(t, "a", "x.rs"))),
+		dossier.Submitted(casefiletest.Source(t, "eslint"), qualityOf(t, foundIn(t, "a", "x.rs"))),
+	)
+
+	observed, err := made.Standing()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]standing.Origin{"a": standing.NewOrigin(casefiletest.Source(t, "clippy"), "x.rs")}, observed.Findings().Origins())
+}
+
+func TestTheObservationSaysWhichSourcesSubmittedEachKindEvenWithoutFindings(t *testing.T) {
+	made := ofSubmissions(t,
+		dossier.Submitted(casefiletest.Source(t, "clippy"), qualityOf(t, foundIn(t, "a", "src/lib.rs"))),
+		dossier.Submitted(casefiletest.Source(t, "eslint"), qualityOf(t)),
+	)
+	observed, err := made.Standing()
+	require.NoError(t, err)
+	previous := standing.New(
+		casefiletest.KnownFindings([]string{"typed", "rust", "other"}).WithOrigins(map[string]standing.Origin{
+			"typed": standing.NewOrigin(casefiletest.Source(t, "eslint"), "web/app.ts"),
+			"rust":  standing.NewOrigin(casefiletest.Source(t, "clippy"), "src/gone.rs"),
+			"other": standing.NewOrigin(casefiletest.Source(t, "semgrep"), "src/other.rs"),
+		}), standing.UnknownViolations(), standing.Unmeasured())
+
+	ratcheted := previous.RatchetedBy(observed)
+
+	assert.Equal(t, []string{"other"}, ratcheted.Fingerprints())
+}
+
+func TestTheObservationFilesEachViolationWithItsSourceAndTheDirectoryOfItsPackage(t *testing.T) {
+	pathed, err := architecture.NewViolation("deps", "internal/domain/payment", "internal/infra", "message")
+	require.NoError(t, err)
+	dotted, err := architecture.NewViolation("deps", "com.api", "com.db", "message")
+	require.NoError(t, err)
+	content, err := architecture.NewContent([]architecture.Violation{pathed, dotted})
+	require.NoError(t, err)
+
+	observed, err := ofSubmissions(t, dossier.Submitted(casefiletest.Source(t, "archtest"), content)).Standing()
+
+	require.NoError(t, err)
+	archtest := casefiletest.Source(t, "archtest")
+	assert.Equal(t, map[string]standing.Origin{
+		pathed.ID(): standing.NewOrigin(archtest, "internal/domain/payment"),
+		dotted.ID(): standing.NewOrigin(archtest, ""),
+	}, observed.Violations().Origins())
+}
+
+func TestTheObservationSaysTheScopeItLookedAt(t *testing.T) {
+	pattern, err := projectvo.NewTargetPattern("//backend/...")
+	require.NoError(t, err)
+	scope, err := projectvo.NewScope(pattern, nil)
+	require.NoError(t, err)
+
+	observed, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a")).LookingAt(scope).Standing()
+
+	require.NoError(t, err)
+	looked, scoped := observed.Scope()
+	assert.True(t, scoped)
+	assert.Equal(t, "//backend/...", looked.Pattern().String())
+	unscoped, err := ofEvidences(t, findingsEvidence(t, evidence.SubtypeCodeQuality, "a")).Standing()
+	require.NoError(t, err)
+	_, scoped = unscoped.Scope()
+	assert.False(t, scoped)
 }

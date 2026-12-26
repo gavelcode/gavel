@@ -28,10 +28,10 @@ func OverPartOfTheProject() Option {
 
 func Between(reference, current standing.Standing, doubts ...Option) Comparison {
 	reference = reference.RenamedAfter(current)
+	answered := reference.SpokenAboutBy(current)
 	var fingerprints tracking.IdentifierResult
 	var resolved map[evidence.Subtype]int
 	if current.Findings().IsKnown() {
-		answered := reference.SpokenAboutBy(current)
 		fingerprints = tracking.ClassifyIdentifiers(current.Fingerprints(), answered.Fingerprints())
 		resolved = resolvedBySubtype(answered, current)
 	}
@@ -40,7 +40,7 @@ func Between(reference, current standing.Standing, doubts ...Option) Comparison 
 		current:      current,
 		fingerprints: fingerprints,
 		resolved:     resolved,
-		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), reference.Violations().IDs()),
+		violations:   tracking.ClassifyIdentifiers(current.Violations().IDs(), answered.Violations().IDs()),
 	}
 	for _, doubt := range doubts {
 		doubt(&compared)

@@ -88,6 +88,7 @@ func (finder *repoBackedCaseFileFinder) GetByID(ctx context.Context, tenantID te
 				Subtype: r.Subtype().String(),
 				Passed:  r.Passed(),
 				Detail:  r.Detail(),
+				State:   r.State().String(),
 			})
 		}
 	}
@@ -675,7 +676,7 @@ func TestServerMode_RoundTrip_DashboardSeesTheVerdictOfTheServer(t *testing.T) {
 func toRulings(stored storedCaseFile) []sendtoserver.Ruling {
 	rulings := make([]sendtoserver.Ruling, 0, len(stored.Rulings))
 	for _, ruling := range stored.Rulings {
-		rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
+		rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: ruling.State})
 	}
 	return rulings
 }
@@ -687,6 +688,7 @@ type storedCaseFile struct {
 		Subtype string `json:"subtype"`
 		Passed  bool   `json:"passed"`
 		Detail  string `json:"detail"`
+		State   string `json:"state"`
 	} `json:"rulings"`
 }
 

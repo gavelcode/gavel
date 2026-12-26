@@ -35,7 +35,13 @@ func ruleOf(t *testing.T, subtype evidence.Subtype, strategy qualitygate.Strateg
 
 func dossierOf(t *testing.T, held ...evidence.Content) dossier.Dossier {
 	t.Helper()
-	made, err := dossier.Of(held)
+	source, err := evidence.NewSource("tool")
+	require.NoError(t, err)
+	submissions := make([]dossier.Submission, 0, len(held))
+	for _, content := range held {
+		submissions = append(submissions, dossier.Submitted(source, content))
+	}
+	made, err := dossier.Of(submissions)
 	require.NoError(t, err)
 	return made
 }

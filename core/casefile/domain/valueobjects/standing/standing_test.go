@@ -124,11 +124,11 @@ func TestKeepingCoverageOfStaysUnmeasuredWhenNeitherMeasured(t *testing.T) {
 	assert.False(t, got.Coverage().IsMeasured())
 }
 
-func TestKeepingViolationsOfTakesPreviousWhenNoneListed(t *testing.T) {
+func TestKeepingUnknownOfViolationsTakesPreviousWhenNoneListed(t *testing.T) {
 	previous := standing.New(casefiletest.KnownFindings([]string{"old"}), standing.KnownViolations([]string{"old-v"}), measured(t, 75))
 	current := standing.New(casefiletest.KnownFindings([]string{"new"}), standing.UnknownViolations(), measured(t, 90))
 
-	got := current.KeepingViolationsOf(previous)
+	got := current.KeepingUnknownOf(previous)
 
 	assert.Equal(t, []string{"new"}, got.Fingerprints())
 	assert.Equal(t, []string{"old-v"}, got.ViolationIDs())
@@ -137,17 +137,17 @@ func TestKeepingViolationsOfTakesPreviousWhenNoneListed(t *testing.T) {
 	assert.Empty(t, current.ViolationIDs(), "the receiver is not changed")
 }
 
-func TestKeepingViolationsOfKeepsOwnWhenListed(t *testing.T) {
+func TestKeepingUnknownOfViolationsKeepsOwnWhenListed(t *testing.T) {
 	previous := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"old-v"}), standing.Unmeasured())
 	current := standing.New(standing.UnknownFindings(), standing.KnownViolations([]string{"new-v"}), standing.Unmeasured())
 
-	got := current.KeepingViolationsOf(previous)
+	got := current.KeepingUnknownOf(previous)
 
 	assert.Equal(t, []string{"new-v"}, got.ViolationIDs())
 }
 
-func TestKeepingViolationsOfStaysEmptyWhenNeitherListsAny(t *testing.T) {
-	got := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingViolationsOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+func TestKeepingUnknownOfViolationsStaysEmptyWhenNeitherListsAny(t *testing.T) {
+	got := standing.New(casefiletest.KnownFindings([]string{"a"}), standing.UnknownViolations(), standing.Unmeasured()).KeepingUnknownOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.Empty(t, got.ViolationIDs())
 }
@@ -219,27 +219,27 @@ func TestStandingExposesItsViolations(t *testing.T) {
 	assert.False(t, standing.Standing{}.Violations().IsKnown())
 }
 
-func TestKeepingViolationsOfKeepsKnownEmptyOwn(t *testing.T) {
+func TestKeepingUnknownOfViolationsKeepsKnownEmptyOwn(t *testing.T) {
 	previous := standing.New(standing.UnknownFindings(), known("old-v"), standing.Unmeasured())
 	current := standing.New(casefiletest.KnownFindings([]string{"new"}), known(), standing.Unmeasured())
 
-	got := current.KeepingViolationsOf(previous)
+	got := current.KeepingUnknownOf(previous)
 
 	assert.True(t, got.Violations().IsKnown())
 	assert.Empty(t, got.ViolationIDs())
 }
 
-func TestKeepingViolationsOfStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
+func TestKeepingUnknownOfViolationsStaysUnknownWhenNeitherKnowsThem(t *testing.T) {
 	got := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()).
-		KeepingViolationsOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
+		KeepingUnknownOf(standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()))
 
 	assert.False(t, got.Violations().IsKnown())
 }
 
-func TestKeepingViolationsOfTakesTheKnownEmptyOfThePrevious(t *testing.T) {
+func TestKeepingUnknownOfViolationsTakesTheKnownEmptyOfThePrevious(t *testing.T) {
 	previous := standing.New(standing.UnknownFindings(), known(), standing.Unmeasured())
 
-	got := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()).KeepingViolationsOf(previous)
+	got := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured()).KeepingUnknownOf(previous)
 
 	assert.True(t, got.Violations().IsKnown())
 }

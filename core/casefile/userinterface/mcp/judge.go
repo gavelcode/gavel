@@ -127,10 +127,10 @@ type judgeViolation struct {
 }
 
 type judgeRuling struct {
-	Subtype   string `json:"subtype"`
-	Passed    bool   `json:"passed"`
-	Detail    string `json:"detail"`
-	State     string `json:"state"`
+	Subtype string `json:"subtype"`
+	Passed  bool   `json:"passed"`
+	Detail  string `json:"detail"`
+	State   string `json:"state"`
 }
 
 func (ruling judgeRuling) notEvaluated() bool { return ruling.State == "not_evaluated" }

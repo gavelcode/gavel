@@ -53,6 +53,16 @@ func (av Violation) SourcePkg() string { return av.sourcePkg }
 func (av Violation) TargetPkg() string { return av.targetPkg }
 func (av Violation) Message() string   { return av.message }
 
+func (av Violation) SourceDirectory() (string, bool) {
+	if strings.Contains(av.sourcePkg, "/") {
+		return av.sourcePkg, true
+	}
+	if av.sourcePkg == "." || strings.Contains(av.sourcePkg, ".") {
+		return "", false
+	}
+	return av.sourcePkg, true
+}
+
 func (av Violation) Layers() Layers { return av.layers }
 
 func (av Violation) ID() string {

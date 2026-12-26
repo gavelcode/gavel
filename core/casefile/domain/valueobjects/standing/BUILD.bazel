@@ -7,6 +7,7 @@ go_test(
         "coverage_test.go",
         "file_coverage_test.go",
         "findings_test.go",
+        "origin_test.go",
         "renaming_test.go",
         "standing_test.go",
         "violations_test.go",
@@ -15,6 +16,7 @@ go_test(
         ":standing",
         "//core/casefile/casefiletest",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
@@ -28,6 +30,7 @@ go_library(
         "errors.go",
         "file_coverage.go",
         "findings.go",
+        "origin.go",
         "standing.go",
         "violations.go",
     ],
@@ -35,6 +38,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
 )

@@ -33,6 +33,7 @@ type CaseFile struct {
 	verdict      *verdict.Result
 	changes      *changes.Changes
 	absolute     bool
+	scope        projectvo.Scope
 	version      int
 	events       []event.DomainEvent
 }
@@ -41,6 +42,10 @@ type Option func(*CaseFile)
 
 func Absolute() Option {
 	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func LookingAt(scope projectvo.Scope) Option {
+	return func(cf *CaseFile) { cf.scope = scope }
 }
 
 func CommitFirstSeenAt(moment time.Time) Option {
@@ -175,7 +180,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: submit the evidence before finalizing", ErrNothingToJudge)
 	}
 
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -211,7 +216,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -243,7 +248,7 @@ func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstanc
 }
 
 func (cf *CaseFile) Observed() (standing.Standing, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -255,7 +260,7 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 }
 
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -288,12 +293,20 @@ func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 func (cf *CaseFile) CommitSeenAt() time.Time         { return cf.commitSeenAt }
 
-func (cf *CaseFile) contents() []evidence.Content {
-	held := make([]evidence.Content, 0, len(cf.evidences))
+func (cf *CaseFile) dossier() (dossier.Dossier, error) {
+	held := make([]dossier.Submission, 0, len(cf.evidences))
 	for _, each := range cf.evidences {
-		held = append(held, each.Content())
+		held = append(held, dossier.Submitted(each.Source(), each.Content()))
 	}
-	return held
+	made, err := dossier.Of(held)
+	if err != nil {
+		return dossier.Dossier{}, fmt.Errorf("file the submissions of the case file: %w", err)
+	}
+	return made.LookingAt(cf.scope), nil
+}
+
+func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
+	return cf.scope, !cf.scope.Pattern().IsZero()
 }
 
 func (cf *CaseFile) Evidences() []Evidence {

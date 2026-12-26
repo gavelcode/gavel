@@ -243,11 +243,33 @@ func TestExecuteAToolThatReportsNothingBecauseItIsCleanDoesResolveItsDebt(t *tes
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 	submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
 
-	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go")})
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go"), findingsOfTool("eslint")})
 
 	assert.Equal(t, 1, second.Counters.ResolvedCount)
 	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
 	assert.Equal(t, []string{"fp-go"}, baseline.Standing().Fingerprints())
+}
+
+func TestExecuteAToolTakenOutOfTheRunResolvesNothingAndTheBaselineKeepsItsDebt(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
+	submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
+
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go")})
+
+	assert.Equal(t, "pass", second.Verdict.Outcome)
+	assert.Zero(t, second.Counters.ResolvedCount)
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.ElementsMatch(t, []string{"fp-debt", "fp-go"}, baseline.Standing().Fingerprints())
+
+	third := submitAgain(t, handler, project, "c3", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go"), findingsOfTool("eslint", "fp-debt")})
+
+	assert.Equal(t, 2, third.Delta.ExistingCount)
+	assert.Zero(t, third.Delta.NewCount)
 }
 
 func TestExecuteInvalidCommandRejected(t *testing.T) {

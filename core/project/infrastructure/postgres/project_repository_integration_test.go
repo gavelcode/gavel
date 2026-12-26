@@ -664,7 +664,7 @@ func TestCoreProjectRepoSaveRejectsUpdatingAProjectThatWasNeverStored(t *testing
 
 	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "ghost"), projecttest.Name(t, "Ghost"), projecttest.TargetPattern(t, "//ghost/..."), projecttest.Moment)
 	require.NoError(t, err)
-	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), 1)
+	stored, err := aggregates.ReconstituteProject(project.ID(), testTenantID, project.Key(), project.Name(), project.DefaultBranch(), project.Pattern(), project.Languages(), project.GatePolicy(), nil, 1)
 	require.NoError(t, err)
 
 	err = repo.Save(context.Background(), stored)
@@ -806,4 +806,45 @@ func mustBranch(t *testing.T, name string) valueobjects.Branch {
 	branch, err := valueobjects.NewBranch(name)
 	require.NoError(t, err)
 	return branch
+}
+
+func TestCoreProjectRepoKeepsTheBranchesTheProjectFollowedBefore(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "former"), projecttest.Name(t, "Former"), projecttest.TargetPattern(t, "//former/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+	stored, err := repo.FindByID(ctx, testTenantID, project.ID())
+	require.NoError(t, err)
+	assert.Empty(t, stored.FormerDefaultBranches())
+	for _, name := range []string{"trunk", "dev"} {
+		_, err = stored.FollowDefaultBranch(mustBranch(t, name), time.Now().UTC())
+		require.NoError(t, err)
+	}
+	require.NoError(t, repo.Save(ctx, stored))
+
+	found, err := repo.FindByID(ctx, testTenantID, project.ID())
+
+	require.NoError(t, err)
+	former := found.FormerDefaultBranches()
+	require.Len(t, former, 2)
+	assert.Equal(t, "trunk", former[0].String())
+	assert.Equal(t, "main", former[1].String())
+	assert.Equal(t, "dev", found.DefaultBranch().String())
+}
+
+func TestCoreProjectRepoRefusesAStoredListOfFormerBranchesThatIncludesTheCurrentOne(t *testing.T) {
+	testDB := setupDB(t)
+	repo := projectpostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project, err := aggregates.NewProject(testTenantID, projecttest.Key(t, "corrupt"), projecttest.Name(t, "Corrupt"), projecttest.TargetPattern(t, "//corrupt/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, project))
+	_, err = testDB.ExecContext(ctx, `UPDATE projects SET former_default_branches = '["main"]' WHERE id = ?`, project.ID().UUID())
+	require.NoError(t, err)
+
+	_, err = repo.FindByID(ctx, testTenantID, project.ID())
+
+	require.Error(t, err)
 }

@@ -700,3 +700,77 @@ func TestAStartInTheFutureDoesNotHideTheFindingsOfTheNextRun(t *testing.T) {
 		assert.Equal(t, "next", item.CommitSHA)
 	}
 }
+
+func lookedAt(t *testing.T, pattern string, excludes ...string) casefileagg.Option {
+	t.Helper()
+	parsedPattern, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	parsedExcludes := make([]projectvo.TargetPattern, 0, len(excludes))
+	for _, exclude := range excludes {
+		parsedExclude, err := projectvo.NewTargetPattern(exclude)
+		require.NoError(t, err)
+		parsedExcludes = append(parsedExcludes, parsedExclude)
+	}
+	scope, err := projectvo.NewScope(parsedPattern, parsedExcludes)
+	require.NoError(t, err)
+	return casefileagg.LookingAt(scope)
+}
+
+func TestCaseFileQueryListAndGetPublishWhatTheRunLookedAt(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	looked := newCaseFileAt(t, project.ID(), "looked", "main", time.Now().UTC(), lookedAt(t, "//backend/...", "//backend/legacy/...", "//backend/gen/..."))
+	require.NoError(t, cfRepo.Save(ctx, looked))
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, looked.ID())
+
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].Scope)
+	assert.Equal(t, "//backend/...", items[0].Scope.Pattern)
+	assert.Equal(t, []string{"//backend/legacy/...", "//backend/gen/..."}, items[0].Scope.Excludes)
+	require.NotNil(t, detail.Scope)
+	assert.Equal(t, "//backend/...", detail.Scope.Pattern)
+	assert.Equal(t, []string{"//backend/legacy/...", "//backend/gen/..."}, detail.Scope.Excludes)
+}
+
+func TestCaseFileQueryListAndGetPublishNoScopeForARunThatDidNotSayIt(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	silent := newTestCaseFile(t, project.ID(), "silent", "main")
+	require.NoError(t, cfRepo.Save(ctx, silent))
+
+	items, _, err := query.List(ctx, testTenantID, casefilelist.Filters{ProjectID: project.ID()}, 10, 0)
+	require.NoError(t, err)
+	detail, err := query.GetByID(ctx, testTenantID, silent.ID())
+
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].Scope)
+	assert.Nil(t, detail.Scope)
+}
+
+func TestCaseFileQueryPublishesTheScopeOfARunWithoutExcludesAsAnEmptyList(t *testing.T) {
+	db := setupDB(t)
+	project := insertTestProject(t, db)
+	cfRepo := casefilepostgres.NewRepository(db)
+	query := casefilepostgres.NewCaseFileFinder(db)
+	ctx := context.Background()
+	whole := newCaseFileAt(t, project.ID(), "whole", "main", time.Now().UTC(), lookedAt(t, "//..."))
+	require.NoError(t, cfRepo.Save(ctx, whole))
+
+	detail, err := query.GetByID(ctx, testTenantID, whole.ID())
+
+	require.NoError(t, err)
+	require.NotNil(t, detail.Scope)
+	assert.Equal(t, "//...", detail.Scope.Pattern)
+	assert.Empty(t, detail.Scope.Excludes)
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/judgingpolicy"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
@@ -21,6 +22,7 @@ var (
 
 type fakePolicies struct {
 	defaultBranch string
+	former        []string
 	err           error
 	t             *testing.T
 }
@@ -31,7 +33,11 @@ func (f *fakePolicies) ForProject(_ context.Context, _ tenant.TenantID, _ projec
 	}
 	gate, err := qualitygate.NewGate(nil)
 	require.NoError(f.t, err)
-	policy, err := judgingpolicy.New(casefiletest.Branch(f.t, f.defaultBranch), gate)
+	former := make([]casefilevo.Branch, 0, len(f.former))
+	for _, name := range f.former {
+		former = append(former, casefiletest.Branch(f.t, name))
+	}
+	policy, err := judgingpolicy.New(casefiletest.Branch(f.t, f.defaultBranch), gate, judgingpolicy.WithFormerDefaultBranches(former))
 	require.NoError(f.t, err)
 	return policy, nil
 }

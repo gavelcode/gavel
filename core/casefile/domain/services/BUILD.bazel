@@ -3,10 +3,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "services",
     srcs = [
-        "baseline_of.go",
         "counted_files.go",
         "counted_language.go",
         "executable_changes.go",
+        "first_baseline_of.go",
         "judging_policies.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/services",
@@ -25,9 +25,9 @@ go_library(
 go_test(
     name = "services_test",
     srcs = [
-        "baseline_of_test.go",
         "counted_files_test.go",
         "executable_changes_test.go",
+        "first_baseline_of_test.go",
     ],
     deps = [
         ":services",

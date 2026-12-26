@@ -200,3 +200,17 @@ func TestAFirstRunThatFailedKeepsAReferenceThatTheRunCouldNotRatchet(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, reference, started.Own().Standing())
 }
+
+func TestAFirstRunOnAnotherBranchStartsTheDefaultBranchFromTheReferenceAndNeverFromLess(t *testing.T) {
+	observed := snap([]string{"fp-a", "fp-b", "fp-refused"}, nil, standing.Unmeasured())
+	reference := snap([]string{"fp-a", "fp-b"}, nil, standing.Unmeasured())
+
+	started, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "trunk"), outcomeOf(t, "fail"), observed, reference, firstRunPlace)
+
+	require.NoError(t, err)
+	defaultBranch, startsTheDefault := started.Default()
+	require.True(t, startsTheDefault)
+	assert.Equal(t, branchOf(t, "trunk"), defaultBranch.Branch())
+	assert.Equal(t, []string{"fp-a", "fp-b"}, defaultBranch.Standing().Fingerprints())
+	assert.Equal(t, []string{"fp-a", "fp-b"}, started.Own().Standing().Fingerprints())
+}

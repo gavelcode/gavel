@@ -72,7 +72,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("load project policy: %w", err)
 	}
-	reference, _, err := h.reference(ctx, tenantID, caseFile, policy.DefaultBranch())
+	reference, _, err := h.reference(ctx, tenantID, caseFile, policy.ReferenceBranches())
 	if err != nil {
 		return Result{}, err
 	}
@@ -99,8 +99,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	return Result{}, fmt.Errorf("baseline of %s kept changing, not updated after %d attempts: %w", branch, maxAttempts, baseline.ErrConcurrentUpdate)
 }
 
-func (h *Handler) reference(ctx context.Context, tenantID tenant.TenantID, caseFile casefileagg.CaseFile, defaultBranch casefilevo.Branch) (standing.Standing, bool, error) {
-	found, ok, err := services.BaselineOf(ctx, h.baselines, tenantID, caseFile.ProjectID(), defaultBranch)
+func (h *Handler) reference(ctx context.Context, tenantID tenant.TenantID, caseFile casefileagg.CaseFile, referenceBranches []casefilevo.Branch) (standing.Standing, bool, error) {
+	found, ok, err := services.FirstBaselineOf(ctx, h.baselines, tenantID, caseFile.ProjectID(), referenceBranches)
 	if err != nil {
 		return standing.Standing{}, false, fmt.Errorf("load reference baseline: %w", err)
 	}

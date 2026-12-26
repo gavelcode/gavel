@@ -1,10 +1,13 @@
 package api
 
 import (
+	"slices"
+
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	casefilegetbaseline "github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
@@ -30,6 +33,7 @@ func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 		cp := *summary.CoveragePercent
 		caseF.CoveragePercent = &cp
 	}
+	caseF.Scope = runScopeOf(summary.Scope)
 	return caseF
 }
 
@@ -69,7 +73,19 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 		cp := *src.CoveragePercent
 		detail.CoveragePercent = &cp
 	}
+	detail.Scope = runScopeOf(src.Scope)
 	return detail
+}
+
+func runScopeOf(scope *runscope.Scope) *gen.RunScope {
+	if scope == nil {
+		return nil
+	}
+	excludes := slices.Clone(scope.Excludes)
+	if excludes == nil {
+		excludes = []string{}
+	}
+	return &gen.RunScope{Pattern: scope.Pattern, Excludes: &excludes}
 }
 
 func findingFromView(view findinglist.FindingView) gen.Finding {

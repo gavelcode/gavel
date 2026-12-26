@@ -35,7 +35,32 @@ describe("toCaseFile", () => {
       coveragePercent: 82.5,
       absolute: false,
       createdAt: "2025-03-01T10:00:00Z",
+      scope: null,
     });
+  });
+
+  it("maps what the run looked at", () => {
+    const dto = {
+      id: "cf-4", project_id: "p", commit_sha: "s", branch: "b",
+      started_at: "t", verdict_outcome: "pass", total_findings: 0,
+      new_findings: 0, existing_findings: 0, resolved_findings: 0,
+      absolute: false, created_at: "t",
+      scope: { pattern: "//new/...", excludes: ["//new/gen/..."] },
+    } as CaseFileDTO;
+
+    expect(toCaseFile(dto).scope).toEqual({ pattern: "//new/...", excludes: ["//new/gen/..."] });
+  });
+
+  it("maps a scope without excludes to an empty list", () => {
+    const dto = {
+      id: "cf-5", project_id: "p", commit_sha: "s", branch: "b",
+      started_at: "t", verdict_outcome: "pass", total_findings: 0,
+      new_findings: 0, existing_findings: 0, resolved_findings: 0,
+      absolute: false, created_at: "t",
+      scope: { pattern: "//new/..." },
+    } as CaseFileDTO;
+
+    expect(toCaseFile(dto).scope).toEqual({ pattern: "//new/...", excludes: [] });
   });
 
   it("maps an absolute run", () => {

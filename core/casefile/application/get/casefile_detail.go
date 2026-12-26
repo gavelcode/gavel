@@ -1,6 +1,10 @@
 package get
 
-import "time"
+import (
+	"time"
+
+	"github.com/usegavel/gavel/core/casefile/application/runscope"
+)
 
 type CaseFileDetail struct {
 	ID               string
@@ -16,6 +20,7 @@ type CaseFileDetail struct {
 	CoveragePercent  *float64
 	Absolute         bool
 	CreatedAt        time.Time
+	Scope            *runscope.Scope
 	Evidences        []EvidenceSummary
 	Rulings          []RulingView
 }

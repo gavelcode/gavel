@@ -12,19 +12,21 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func BaselineOf(
+func FirstBaselineOf(
 	ctx context.Context,
 	baselines repositories.BaselineRepository,
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
-	branch casefilevo.Branch,
+	branches []casefilevo.Branch,
 ) (baseline.Baseline, bool, error) {
-	found, err := baselines.FindByBranch(ctx, tenantID, projectID, branch)
-	if err == nil {
-		return found, true, nil
+	for _, branch := range branches {
+		found, err := baselines.FindByBranch(ctx, tenantID, projectID, branch)
+		if err == nil {
+			return found, true, nil
+		}
+		if !errors.Is(err, baseline.ErrBaselineNotFound) {
+			return baseline.Baseline{}, false, fmt.Errorf("find baseline of %s: %w", branch, err)
+		}
 	}
-	if errors.Is(err, baseline.ErrBaselineNotFound) {
-		return baseline.Baseline{}, false, nil
-	}
-	return baseline.Baseline{}, false, fmt.Errorf("find baseline of %s: %w", branch, err)
+	return baseline.Baseline{}, false, nil
 }

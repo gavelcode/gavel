@@ -32,23 +32,18 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("load project policy: %w", err)
 	}
 
-	branch := policy.DefaultBranch()
+	branches := policy.ReferenceBranches()
 	if strings.TrimSpace(query.Branch()) != "" {
-		branch, err = casefilevo.NewBranch(query.Branch())
+		own, err := casefilevo.NewBranch(query.Branch())
 		if err != nil {
 			return Result{}, fmt.Errorf("branch: %w", err)
 		}
+		branches = append([]casefilevo.Branch{own}, branches...)
 	}
 
-	reference, found, err := h.baselines.Find(ctx, tenantID, projectID, branch)
+	reference, found, err := h.baselines.Find(ctx, tenantID, projectID, branches...)
 	if err != nil {
 		return Result{}, fmt.Errorf("find baseline: %w", err)
-	}
-	if !found && branch != policy.DefaultBranch() {
-		reference, found, err = h.baselines.Find(ctx, tenantID, projectID, policy.DefaultBranch())
-		if err != nil {
-			return Result{}, fmt.Errorf("find default branch baseline: %w", err)
-		}
 	}
 	if !found {
 		return Result{Fingerprints: []string{}, FingerprintsBySubtype: map[string][]string{}, ArchIDs: []string{}}, nil

@@ -714,3 +714,25 @@ func TestAFindingsFileIsReadAsCodeQuality(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp1", "fp2"}}, found.Standing().Findings().BySubtype())
 }
+
+func TestTheFilesHoldOneBaselinePerProjectAlsoForAProjectThatChangedItsDefaultBranch(t *testing.T) {
+	ctx := context.Background()
+	projects := projectmemory.NewProjectRepository()
+	project, err := projectagg.NewProject(testTenant, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//server/..."), projecttest.Moment)
+	require.NoError(t, err)
+	trunk, err := projectvo.NewBranch("trunk")
+	require.NoError(t, err)
+	_, err = project.FollowDefaultBranch(trunk, projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projects.Save(ctx, project))
+	env := fixture{workspace: t.TempDir(), project: project.ID(), policies: getpolicy.NewHandler(projects)}
+	env.write(t, "findings", "fp1\n")
+	env.write(t, "architecture", "")
+
+	own, err := env.find(t, env.repository(), "trunk")
+	_, former := env.find(t, env.repository(), "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp1"}, own.Standing().Fingerprints())
+	require.ErrorIs(t, former, baseline.ErrBaselineNotFound)
+}

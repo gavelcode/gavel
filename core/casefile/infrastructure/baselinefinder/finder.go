@@ -26,8 +26,8 @@ func New(baselines repositories.BaselineRepository) *Finder {
 	return &Finder{baselines: baselines}
 }
 
-func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (getbaseline.Result, bool, error) {
-	reference, found, err := services.BaselineOf(ctx, f.baselines, tenantID, projectID, branch)
+func (f *Finder) Find(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branches ...casefilevo.Branch) (getbaseline.Result, bool, error) {
+	reference, found, err := services.FirstBaselineOf(ctx, f.baselines, tenantID, projectID, branches)
 	if err != nil {
 		return getbaseline.Result{}, false, fmt.Errorf("read stored baseline: %w", err)
 	}

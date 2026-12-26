@@ -9,5 +9,5 @@ import (
 )
 
 type Finder interface {
-	Find(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (Result, bool, error)
+	Find(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branches ...casefilevo.Branch) (Result, bool, error)
 }

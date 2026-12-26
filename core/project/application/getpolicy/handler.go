@@ -23,10 +23,16 @@ func (h *Handler) Execute(ctx context.Context, q Query) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("load project: %w", err)
 	}
+	former := project.FormerDefaultBranches()
+	formerNames := make([]string, 0, len(former))
+	for _, branch := range former {
+		formerNames = append(formerNames, branch.String())
+	}
 	return Result{
-		ProjectID:     project.ID().String(),
-		Name:          project.Name().String(),
-		DefaultBranch: project.DefaultBranch().String(),
-		GateRules:     gateRulesOf(project.GatePolicy()),
+		ProjectID:             project.ID().String(),
+		Name:                  project.Name().String(),
+		DefaultBranch:         project.DefaultBranch().String(),
+		FormerDefaultBranches: formerNames,
+		GateRules:             gateRulesOf(project.GatePolicy()),
 	}, nil
 }

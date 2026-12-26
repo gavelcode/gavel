@@ -1,5 +1,5 @@
 import type { components } from "@/shared/api/v1.gen";
-import type { CaseFile, CaseFileDetail, EvidenceSummary, RulingState, RulingView } from "./model";
+import type { CaseFile, CaseFileDetail, EvidenceSummary, RulingState, RulingView, RunScope } from "./model";
 
 export type CaseFileDTO = components["schemas"]["CaseFile"];
 export type CaseFileDetailDTO = components["schemas"]["CaseFileDetail"];
@@ -21,7 +21,13 @@ export function toCaseFile(dto: CaseFileDTO): CaseFile {
     coveragePercent: dto.coverage_percent ?? null,
     absolute: dto.absolute,
     createdAt: dto.created_at,
+    scope: toRunScope(dto.scope),
   };
+}
+
+function toRunScope(dto: CaseFileDTO["scope"]): RunScope | null {
+  if (!dto) return null;
+  return { pattern: dto.pattern, excludes: dto.excludes ?? [] };
 }
 
 function toEvidenceSummary(dto: EvidenceSummaryDTO): EvidenceSummary {

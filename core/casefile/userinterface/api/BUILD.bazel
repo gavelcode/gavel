@@ -20,6 +20,7 @@ go_library(
         "//core/casefile/application/list",
         "//core/casefile/application/listfindings",
         "//core/casefile/application/projectids",
+        "//core/casefile/application/runscope",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",
         "//core/platform/userinterface/api/httpx/auth",
@@ -31,6 +32,8 @@ go_library(
 go_test(
     name = "api_test",
     srcs = [
+        "case_file_scope_test.go",
+        "default_branch_change_test.go",
         "fakes_test.go",
         "findings_history_test.go",
         "first_run_branch_test.go",
@@ -57,6 +60,7 @@ go_test(
         "//core/casefile/application/parsefindings",
         "//core/casefile/application/preparebaseline",
         "//core/casefile/application/recordbaseline",
+        "//core/casefile/application/runscope",
         "//core/casefile/application/submit",
         "//core/casefile/application/targetscope",
         "//core/casefile/casefiletest",

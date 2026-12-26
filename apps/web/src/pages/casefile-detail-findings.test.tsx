@@ -35,6 +35,37 @@ function renderDetailPage(id = "cf-aaa-111") {
   );
 }
 
+describe("CaseFile Detail — what the run looked at", () => {
+  const detailWith = (scope?: { pattern: string; excludes?: string[] }) =>
+    http.get("/api/v1/casefiles/:id", ({ params }) =>
+      HttpResponse.json({
+        id: params.id, project_id: "proj-aaa-111", commit_sha: "abc1234", branch: "main",
+        started_at: "2025-03-01T09:59:00Z", verdict_outcome: "pass", total_findings: 3,
+        new_findings: 1, existing_findings: 2, resolved_findings: 0, coverage_percent: 82.5,
+        absolute: false, created_at: "2025-03-01T10:00:00Z", evidences: [], rulings: [],
+        ...(scope ? { scope } : {}),
+      }),
+    );
+
+  it("shows the pattern and the excludes next to the commit and the branch", async () => {
+    server.use(detailWith({ pattern: "//new/...", excludes: ["//new/gen/..."] }));
+
+    renderDetailPage();
+
+    expect(await screen.findByText("//new/...")).toBeInTheDocument();
+    expect(screen.getByText(/excluding \/\/new\/gen\/\.\.\./)).toBeInTheDocument();
+  });
+
+  it("shows nothing about the scope of a run that did not say it", async () => {
+    server.use(detailWith());
+
+    renderDetailPage();
+
+    await screen.findByText("abc1234");
+    expect(screen.queryByTitle("What the run looked at")).not.toBeInTheDocument();
+  });
+});
+
 describe("CaseFile Detail — absolute run", () => {
   it("shows no badge for a normal run", async () => {
     renderDetailPage();

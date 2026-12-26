@@ -63,18 +63,33 @@ func (scripted *scriptedBaselines) FindByBranch(ctx context.Context, tenantID te
 	return found, nil
 }
 
-type fixedPolicies struct{}
+type fixedPolicies struct {
+	defaultBranch string
+	former        []string
+}
 
-func (fixedPolicies) ForProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID) (judgingpolicy.Policy, error) {
+func (policies fixedPolicies) ForProject(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID) (judgingpolicy.Policy, error) {
 	gate, err := qualitygate.NewGate(nil)
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("empty gate: %w", err)
 	}
-	branch, err := casefilevo.NewBranch("main")
+	name := policies.defaultBranch
+	if name == "" {
+		name = "main"
+	}
+	branch, err := casefilevo.NewBranch(name)
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("default branch: %w", err)
 	}
-	policy, err := judgingpolicy.New(branch, gate)
+	former := make([]casefilevo.Branch, 0, len(policies.former))
+	for _, formerName := range policies.former {
+		formerBranch, err := casefilevo.NewBranch(formerName)
+		if err != nil {
+			return judgingpolicy.Policy{}, fmt.Errorf("former default branch: %w", err)
+		}
+		former = append(former, formerBranch)
+	}
+	policy, err := judgingpolicy.New(branch, gate, judgingpolicy.WithFormerDefaultBranches(former))
 	if err != nil {
 		return judgingpolicy.Policy{}, fmt.Errorf("judging policy: %w", err)
 	}
@@ -89,6 +104,10 @@ type world struct {
 }
 
 func newWorld() *world {
+	return newWorldFollowing("main")
+}
+
+func newWorldFollowing(defaultBranch string, former ...string) *world {
 	logs := &strings.Builder{}
 	baselines := &scriptedBaselines{Baselines: casefiletest.NewBaselines(), saveFailsOn: map[string]error{}, findFailsOn: map[string]error{}}
 	cases := memory.NewCaseFileRepository()
@@ -97,7 +116,7 @@ func newWorld() *world {
 		cases:     cases,
 		baselines: baselines,
 		logs:      logs,
-		handler:   recordbaseline.NewHandler(cases, fixedPolicies{}, baselines, recordbaseline.WithLogger(logger)),
+		handler:   recordbaseline.NewHandler(cases, fixedPolicies{defaultBranch: defaultBranch, former: former}, baselines, recordbaseline.WithLogger(logger)),
 	}
 }
 

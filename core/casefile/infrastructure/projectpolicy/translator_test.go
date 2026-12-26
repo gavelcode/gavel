@@ -291,3 +291,26 @@ func ruleOf(gate qualitygate.Gate, subtype evidence.Subtype) (qualitygate.Rule, 
 	}
 	return qualitygate.Rule{}, false
 }
+
+func TestForProjectCarriesTheBranchesTheProjectFollowedBeforeInOrder(t *testing.T) {
+	world := newWorld()
+	project := world.seed(t, gatepolicy.Policy{})
+	stored, err := world.repo.FindByID(context.Background(), testTenant, project.ID())
+	require.NoError(t, err)
+	for _, name := range []string{"trunk", "dev", "release"} {
+		branch, err := projectvo.NewBranch(name)
+		require.NoError(t, err)
+		_, err = stored.FollowDefaultBranch(branch, time.Now().UTC())
+		require.NoError(t, err)
+	}
+	require.NoError(t, world.repo.Save(context.Background(), stored))
+
+	policy, err := world.translator.ForProject(context.Background(), testTenant, project.ID())
+
+	require.NoError(t, err)
+	reference := make([]string, 0, len(policy.ReferenceBranches()))
+	for _, branch := range policy.ReferenceBranches() {
+		reference = append(reference, branch.String())
+	}
+	assert.Equal(t, []string{"release", "dev", "trunk", "main"}, reference)
+}

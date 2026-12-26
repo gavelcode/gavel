@@ -39,6 +39,7 @@ const (
 	bySubtypeMigrationDatabase      = "test_by_subtype_migration"
 	storedNamesMigrationDatabase    = "test_stored_names_migration"
 	storedBranchesMigrationDatabase = "test_stored_branches_migration"
+	formerBranchesMigrationDatabase = "test_former_branches_migration"
 	whatARunLookedAtDatabase        = "test_what_a_run_looked_at_migration"
 )
 
@@ -344,6 +345,7 @@ func TestStoredNamesAndLanguagesWithControlCharactersAreCleanedAndTheProjectLoad
 	migrated, provider := migratingDatabase(t, storedNamesMigrationDatabase)
 	_, err := provider.UpTo(ctx, 20)
 	require.NoError(t, err)
+	readableByTheCurrentRepository(t, migrated.DB)
 	repository := projectpostgres.NewRepository(migrated)
 	const untouched = "2026-01-01T10:00:00Z"
 	cases := []struct {
@@ -415,6 +417,7 @@ func TestStoredDefaultBranchesLoseTheCharactersThatAreNotPrintableAndTheProjectL
 	migrated, provider := migratingDatabase(t, storedBranchesMigrationDatabase)
 	_, err := provider.UpTo(ctx, 21)
 	require.NoError(t, err)
+	readableByTheCurrentRepository(t, migrated.DB)
 	repository := projectpostgres.NewRepository(migrated)
 	cases := []struct {
 		slug   string
@@ -527,4 +530,29 @@ func TestRulingsOfBeforeTheyHadAStateGetTheStateTheirTextTold(t *testing.T) {
 		`SELECT finding_origins::text, violation_origins::text FROM project_baselines WHERE project_id = $1`, projectID).Scan(&findingOrigins, &violationOrigins))
 	assert.JSONEq(t, `{}`, findingOrigins)
 	assert.JSONEq(t, `{}`, violationOrigins)
+}
+
+func readableByTheCurrentRepository(t *testing.T, db *sql.DB) {
+	t.Helper()
+	_, err := db.ExecContext(context.Background(), `ALTER TABLE projects ADD COLUMN IF NOT EXISTS former_default_branches JSONB NOT NULL DEFAULT '[]'`)
+	require.NoError(t, err)
+}
+
+func TestProjectsFromBeforeTheyRememberedTheirFormerBranchesHaveNone(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, formerBranchesMigrationDatabase)
+	_, err := provider.UpTo(ctx, 23)
+	require.NoError(t, err)
+	tenantID, projectID := uuid.MustParse("77777777-0000-0000-0000-000000000001"), uuid.MustParse("77777777-0000-0000-0000-0000000000a1")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "f1")
+	_, err = migrated.DB.ExecContext(ctx, `UPDATE projects SET default_branch = 'trunk', target_pattern = '//...' WHERE id = $1`, projectID)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 24)
+	require.NoError(t, err)
+
+	loaded, err := projectpostgres.NewRepository(migrated).FindByID(ctx, tenant.NewTenantID(tenantID), projectvo.NewProjectID(projectID))
+	require.NoError(t, err)
+	assert.Equal(t, "trunk", loaded.DefaultBranch().String())
+	assert.Empty(t, loaded.FormerDefaultBranches())
 }

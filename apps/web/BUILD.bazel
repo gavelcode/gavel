@@ -3,6 +3,7 @@ load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//apps/web:eslint/package_json.bzl", eslint_bin = "bin")
 load("@npm//apps/web:tailwindcss/package_json.bzl", tailwind_bin = "bin")
 load("@npm//apps/web:typescript/package_json.bzl", tsc_bin = "bin")
+load("@npm//apps/web:vitest/package_json.bzl", vitest_bin = "bin")
 
 exports_files([
     "pnpm-lock.yaml",
@@ -58,4 +59,23 @@ web_project(
         "@tanstack/react-query",
         "@tanstack/react-table",
     ],
+)
+
+vitest_bin.vitest_test(
+    name = "web_test",
+    size = "medium",
+    args = ["run"],
+    chdir = package_name(),
+    data = [
+        "package.json",
+        "tsconfig.app.json",
+        "tsconfig.json",
+        "tsconfig.node.json",
+        "vitest.config.ts",
+        ":node_modules",
+    ] + glob([
+        "scripts/**",
+        "src/**",
+    ]),
+    tags = ["cpu:4"],
 )

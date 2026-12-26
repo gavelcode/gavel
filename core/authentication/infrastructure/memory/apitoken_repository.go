@@ -30,7 +30,20 @@ func (r *APITokenRepository) Save(_ context.Context, token apitoken.APIToken) er
 	defer r.mu.Unlock()
 	id := token.ID().String()
 	hash := token.TokenHash().String()
-	r.byID[id] = token
+	current, exists := r.byID[id]
+	if token.Version() == 0 && exists {
+		return fmt.Errorf("%w: %s", apitoken.ErrConcurrentUpdate, id)
+	}
+	if token.Version() > 0 && (!exists || current.Version() != token.Version()) {
+		return fmt.Errorf("%w: %s at version %d", apitoken.ErrConcurrentUpdate, id, token.Version())
+	}
+	next, err := apitoken.ReconstituteAPIToken(
+		token.ID(), token.TenantID(), token.UserID(), token.Name(), token.TokenHash(), token.TokenPrefix(),
+		token.Scopes(), token.CreatedAt(), token.ExpiresAt(), token.LastUsedAt(), token.IsRevoked(), token.Version()+1)
+	if err != nil {
+		return fmt.Errorf("advance api token version: %w", err)
+	}
+	r.byID[id] = next
 	r.idByHash[hash] = id
 	return nil
 }

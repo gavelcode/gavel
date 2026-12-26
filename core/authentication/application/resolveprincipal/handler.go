@@ -80,6 +80,15 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	for _, s := range scopes {
 		scopeStrings = append(scopeStrings, s.String())
 	}
+	recorded, err := token.RecordUse(query.OccurredAt())
+	if err != nil {
+		return Principal{}, fmt.Errorf("record the use of the token: %w", err)
+	}
+	if recorded {
+		if err := h.tokens.Save(ctx, token); err != nil && !errors.Is(err, apitoken.ErrConcurrentUpdate) {
+			return Principal{}, fmt.Errorf("save the use of the token: %w", err)
+		}
+	}
 	principal := principalOf(member, verdict)
 	principal.ViaAPIToken = true
 	principal.APITokenID = token.ID().String()

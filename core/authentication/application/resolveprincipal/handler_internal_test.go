@@ -71,7 +71,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	expiresAt := internalTestTime.Add(24 * time.Hour)
 
-	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAA", scopes, internalTestTime, expiresAt, time.Time{}, false)
+	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAA", scopes, internalTestTime, expiresAt, time.Time{}, false, 1)
 	require.NoError(t, err)
 
 	handler := NewHandler(
@@ -95,7 +95,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeRead}
 	expiresAt := internalTestTime.Add(24 * time.Hour)
 
-	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAA", scopes, internalTestTime, expiresAt, time.Time{}, false)
+	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAA", scopes, internalTestTime, expiresAt, time.Time{}, false, 1)
 	require.NoError(t, err)
 
 	foundUser := seedInternalUser(t, tenantID, true)

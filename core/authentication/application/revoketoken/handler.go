@@ -2,8 +2,10 @@ package revoketoken
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
@@ -19,7 +21,21 @@ func NewHandler(tokens repositories.APITokenRepository) *Handler {
 	return &Handler{tokens: tokens}
 }
 
+const maxTries = 3
+
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
+	var err error
+	for try := 0; try < maxTries; try++ {
+		var result Result
+		result, err = h.revoke(ctx, cmd)
+		if !errors.Is(err, apitoken.ErrConcurrentUpdate) {
+			return result, err
+		}
+	}
+	return Result{}, err
+}
+
+func (h *Handler) revoke(ctx context.Context, cmd Command) (Result, error) {
 	callerID := cmd.CallerUserID()
 	token, err := h.tokens.ByID(ctx, cmd.TokenID())
 	if err != nil {

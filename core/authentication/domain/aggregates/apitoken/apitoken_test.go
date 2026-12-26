@@ -133,7 +133,7 @@ func TestReconstituteAPITokenRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, tc.toolName, hash, tc.tokenPrefix, scopes, tc.createdAt, authTestTime.Add(time.Hour), time.Time{}, false)
+			_, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, tc.toolName, hash, tc.tokenPrefix, scopes, tc.createdAt, authTestTime.Add(time.Hour), time.Time{}, false, 1)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 		})
@@ -147,10 +147,25 @@ func TestReconstituteAPIToken(t *testing.T) {
 	hash, _ := apitokenvo.NewSecretHash(validAPITokenHash)
 	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
 
-	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAAAAAA", scopes, authTestTime, authTestTime.Add(time.Hour), authTestTime.Add(30*time.Minute), false)
+	tok, err := apitoken.ReconstituteAPIToken(tokenID, tenantID, userID, "ci-bot", hash, "gav_AAAAAAAA", scopes, authTestTime, authTestTime.Add(time.Hour), authTestTime.Add(30*time.Minute), false, 3)
 	require.NoError(t, err)
 	assert.True(t, tokenID.Equal(tok.ID()))
 	assert.Empty(t, tok.Events())
+	assert.Equal(t, 3, tok.Version())
+}
+
+func TestReconstituteAPITokenNeedsAStoredVersion(t *testing.T) {
+	hash, _ := apitokenvo.NewSecretHash(validAPITokenHash)
+	_, err := apitoken.ReconstituteAPIToken(apitokenvo.NewAPITokenID(uuid.New()), mustTenantID(t), mustUserID(t), "bot", hash, "gav_AAAAAAAA",
+		apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, time.Time{}, time.Time{}, false, 0)
+	require.ErrorIs(t, err, apitokenvo.ErrInvalid)
+}
+
+func TestANewTokenHasNoVersionYet(t *testing.T) {
+	tok, err := apitoken.NewAPIToken(mustAPITokenSecret(t), mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "bot"),
+		apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, time.Time{})
+	require.NoError(t, err)
+	assert.Zero(t, tok.Version())
 }
 
 func TestAPITokenIsExpired(t *testing.T) {
@@ -167,19 +182,54 @@ func TestAPITokenIsExpired(t *testing.T) {
 	assert.True(t, tok.IsExpired(expiresAt))
 }
 
-func TestAPITokenTouchUsed(t *testing.T) {
-	secret := mustAPITokenSecret(t)
-	tenantID := mustTenantID(t)
-	userID := mustUserID(t)
-	scopes := apitokenvo.Scopes{apitokenvo.ScopeIngest}
-
-	tok, _ := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, "ci-bot"), scopes, authTestTime, authTestTime.Add(time.Hour))
+func newUsableToken(t *testing.T) apitoken.APIToken {
+	t.Helper()
+	tok, err := apitoken.NewAPIToken(mustAPITokenSecret(t), mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "ci-bot"),
+		apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, time.Time{})
+	require.NoError(t, err)
 	tok.ClearEvents()
+	return tok
+}
 
+func TestAPITokenRecordsItsFirstUse(t *testing.T) {
+	tok := newUsableToken(t)
 	usedAt := authTestTime.Add(30 * time.Minute)
-	require.NoError(t, tok.TouchUsed(usedAt))
+
+	recorded, err := tok.RecordUse(usedAt)
+
+	require.NoError(t, err)
+	assert.True(t, recorded)
 	assert.Equal(t, usedAt, tok.LastUsedAt())
-	assert.Empty(t, tok.Events(), "TouchUsed must not record events")
+	assert.Empty(t, tok.Events(), "recording a use must not record events")
+}
+
+func TestAPITokenRecordsAUseAtMostOncePerHour(t *testing.T) {
+	tok := newUsableToken(t)
+	first := authTestTime.Add(time.Minute)
+	_, err := tok.RecordUse(first)
+	require.NoError(t, err)
+
+	recorded, err := tok.RecordUse(first.Add(apitoken.UseRecordInterval - time.Second))
+	require.NoError(t, err)
+	assert.False(t, recorded)
+	assert.Equal(t, first, tok.LastUsedAt())
+
+	later := first.Add(apitoken.UseRecordInterval)
+	recorded, err = tok.RecordUse(later)
+	require.NoError(t, err)
+	assert.True(t, recorded)
+	assert.Equal(t, later, tok.LastUsedAt())
+}
+
+func TestARevokedTokenRecordsNoUse(t *testing.T) {
+	tok := newUsableToken(t)
+	require.NoError(t, tok.Revoke(authTestTime.Add(time.Minute)))
+
+	recorded, err := tok.RecordUse(authTestTime.Add(time.Hour))
+
+	require.NoError(t, err)
+	assert.False(t, recorded)
+	assert.True(t, tok.LastUsedAt().IsZero())
 }
 
 func TestAPITokenRevoke(t *testing.T) {
@@ -206,11 +256,11 @@ func TestAPITokenRevoke(t *testing.T) {
 	require.Error(t, tok.Revoke(usedAt.Add(time.Hour)), "double revoke must be rejected")
 }
 
-func TestAPITokenTouchUsedRejectsZeroTimestamp(t *testing.T) {
+func TestAPITokenRecordUseRejectsZeroTimestamp(t *testing.T) {
 	secret := mustAPITokenSecret(t)
 	tok, _ := apitoken.NewAPIToken(secret, mustTenantID(t), mustUserID(t), authenticationtest.APITokenName(t, "bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, authTestTime, authTestTime.Add(time.Hour))
 
-	err := tok.TouchUsed(time.Time{})
+	_, err := tok.RecordUse(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apitokenvo.ErrInvalid)
 }

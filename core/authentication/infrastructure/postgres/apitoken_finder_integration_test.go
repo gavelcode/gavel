@@ -26,8 +26,11 @@ func saveToken(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, 
 	token, err := apitoken.NewAPIToken(secret, tenantID, userID, authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeIngest, apitokenvo.ScopeRead}, createdAt, expiresAt)
 	require.NoError(t, err)
 	token.ClearEvents()
-	require.NoError(t, postgres.NewAPITokenRepo(database).Save(context.Background(), token))
-	return token
+	repo := postgres.NewAPITokenRepo(database)
+	require.NoError(t, repo.Save(context.Background(), token))
+	stored, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	return stored
 }
 
 func TestAPITokenFinderListsNothingForAUserWithoutTokens(t *testing.T) {
@@ -105,7 +108,8 @@ func TestAPITokenFinderReportsWhatIsStored(t *testing.T) {
 	expiresAt := testTime.Add(30 * 24 * time.Hour)
 	token := saveToken(t, database, tenant.ID(), user.ID(), "ci-bot", testTime, expiresAt)
 	usedAt := testTime.Add(time.Minute)
-	require.NoError(t, token.TouchUsed(usedAt))
+	_, useErr := token.RecordUse(usedAt)
+	require.NoError(t, useErr)
 	require.NoError(t, token.Revoke(testTime.Add(2*time.Minute)))
 	token.ClearEvents()
 	require.NoError(t, postgres.NewAPITokenRepo(database).Save(context.Background(), token))

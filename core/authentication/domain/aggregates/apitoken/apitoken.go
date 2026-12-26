@@ -25,6 +25,7 @@ type APIToken struct {
 	expiresAt   time.Time
 	lastUsedAt  time.Time
 	isRevoked   bool
+	version     int
 	events      []event.DomainEvent
 }
 
@@ -70,7 +71,11 @@ func ReconstituteAPIToken(
 	expiresAt time.Time,
 	lastUsedAt time.Time,
 	isRevoked bool,
+	version int,
 ) (APIToken, error) {
+	if version < 1 {
+		return APIToken{}, fmt.Errorf("%w: a stored token has a version of at least 1, got %d", apitokenvo.ErrInvalid, version)
+	}
 	if strings.TrimSpace(tokenPrefix) == "" {
 		return APIToken{}, fmt.Errorf("%w: tokenPrefix must not be empty", apitokenvo.ErrInvalid)
 	}
@@ -95,6 +100,7 @@ func ReconstituteAPIToken(
 		expiresAt:   expiresAt,
 		lastUsedAt:  lastUsedAt,
 		isRevoked:   isRevoked,
+		version:     version,
 	}, nil
 }
 
@@ -131,6 +137,7 @@ func (token *APIToken) CreatedAt() time.Time  { return token.createdAt }
 func (token *APIToken) ExpiresAt() time.Time  { return token.expiresAt }
 func (token *APIToken) LastUsedAt() time.Time { return token.lastUsedAt }
 func (token *APIToken) IsRevoked() bool       { return token.isRevoked }
+func (token *APIToken) Version() int          { return token.version }
 
 func (token *APIToken) IsExpired(referenceTime time.Time) bool {
 	return apitokenvo.NewValidity(token.expiresAt, token.isRevoked).HasEnded(referenceTime)
@@ -140,12 +147,20 @@ func (token *APIToken) HasScope(s apitokenvo.Scope) bool {
 	return token.scopes.Contains(s)
 }
 
-func (token *APIToken) TouchUsed(at time.Time) error {
+const UseRecordInterval = time.Hour
+
+func (token *APIToken) RecordUse(at time.Time) (bool, error) {
 	if at.IsZero() {
-		return fmt.Errorf("%w: usage timestamp must not be zero", apitokenvo.ErrInvalid)
+		return false, fmt.Errorf("%w: usage timestamp must not be zero", apitokenvo.ErrInvalid)
+	}
+	if token.isRevoked {
+		return false, nil
+	}
+	if !token.lastUsedAt.IsZero() && at.Before(token.lastUsedAt.Add(UseRecordInterval)) {
+		return false, nil
 	}
 	token.lastUsedAt = at
-	return nil
+	return true, nil
 }
 
 func (token *APIToken) Revoke(occurredAt time.Time) error {

@@ -26,7 +26,9 @@ func saveToken(t *testing.T, repo *memauth.APITokenRepository, owner uservo.User
 	token, err := apitoken.NewAPIToken(secret, tenantvo.NewTenantID(uuid.New()), owner, authenticationtest.APITokenName(t, name), apitokenvo.Scopes{apitokenvo.ScopeRead}, createdAt, time.Time{})
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(context.Background(), token))
-	return token
+	stored, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	return stored
 }
 
 func TestAPITokenFinderListsOnlyTheTokensOfTheUserNewestFirst(t *testing.T) {
@@ -83,7 +85,8 @@ func TestAPITokenFinderReportsWhatIsStored(t *testing.T) {
 	repo := memauth.NewAPITokenRepository()
 	owner := uservo.NewUserID(uuid.New())
 	token := saveToken(t, repo, owner, "ci-bot", testTime)
-	require.NoError(t, token.TouchUsed(testTime.Add(time.Minute)))
+	_, useErr := token.RecordUse(testTime.Add(time.Minute))
+	require.NoError(t, useErr)
 	require.NoError(t, token.Revoke(testTime.Add(2*time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), token))
 
@@ -100,4 +103,22 @@ func TestAPITokenFinderReportsWhatIsStored(t *testing.T) {
 		LastUsedAt: testTime.Add(time.Minute),
 		Revoked:    true,
 	}, records[0])
+}
+
+func TestAPITokenRepositoryRefusesAStaleVersionSoAUseNeverBringsBackARevokedToken(t *testing.T) {
+	repo := memauth.NewAPITokenRepository()
+	token := saveToken(t, repo, uservo.NewUserID(uuid.New()), "ci-bot", testTime)
+	using := token
+	revoking := token
+	require.NoError(t, revoking.Revoke(testTime.Add(time.Minute)))
+	require.NoError(t, repo.Save(context.Background(), revoking))
+
+	_, err := using.RecordUse(testTime.Add(2 * time.Minute))
+	require.NoError(t, err)
+	err = repo.Save(context.Background(), using)
+
+	require.ErrorIs(t, err, apitoken.ErrConcurrentUpdate)
+	stored, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	assert.True(t, stored.IsRevoked())
 }

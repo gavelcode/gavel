@@ -99,3 +99,39 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, revoketoken.ErrInvalidCommand)
 }
+
+type usedBeforeTheRevocationIsSaved struct {
+	*memauth.APITokenRepository
+	rival func()
+}
+
+func (r *usedBeforeTheRevocationIsSaved) Save(ctx context.Context, token apitoken.APIToken) error {
+	if r.rival != nil {
+		rival := r.rival
+		r.rival = nil
+		rival()
+	}
+	return r.APITokenRepository.Save(ctx, token)
+}
+
+func TestARevocationIsNotLostBecauseTheUseOfTheTokenWasSavedAtTheSameMoment(t *testing.T) {
+	tokens := memauth.NewAPITokenRepository()
+	seeded := seedToken(t, tokens, userA)
+	racing := &usedBeforeTheRevocationIsSaved{APITokenRepository: tokens}
+	racing.rival = func() {
+		stored, err := tokens.ByID(context.Background(), seeded.ID())
+		require.NoError(t, err)
+		_, err = stored.RecordUse(testTime.Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, tokens.Save(context.Background(), stored))
+	}
+	cmd, err := revoketoken.NewCommand(seeded.ID().String(), userA.String(), testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+
+	_, err = revoketoken.NewHandler(racing).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	stored, err := tokens.ByID(context.Background(), seeded.ID())
+	require.NoError(t, err)
+	assert.True(t, stored.IsRevoked())
+}

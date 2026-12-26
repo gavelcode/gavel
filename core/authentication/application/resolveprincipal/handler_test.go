@@ -392,3 +392,72 @@ func TestExecuteFlagsWhoMustChangeThePassword(t *testing.T) {
 	assert.True(t, viaSession.MustChangePassword)
 	assert.True(t, viaToken.MustChangePassword)
 }
+
+func TestExecuteRecordsTheUseOfATokenAtMostOncePerHour(t *testing.T) {
+	setup := newSetup(t)
+	setup.issueToken(t)
+	storedUse := func() time.Time {
+		stored, err := setup.tokens.ByTokenHash(context.Background(), hashOfValidSecret(t))
+		require.NoError(t, err)
+		return stored.LastUsedAt()
+	}
+
+	first := testTime.Add(time.Minute)
+	_, err := setup.resolve(t, "", validSecret, first)
+	require.NoError(t, err)
+	assert.Equal(t, first, storedUse())
+
+	_, err = setup.resolve(t, "", validSecret, first.Add(59*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, first, storedUse(), "a use within the hour is not recorded again")
+
+	later := first.Add(time.Hour)
+	_, err = setup.resolve(t, "", validSecret, later)
+	require.NoError(t, err)
+	assert.Equal(t, later, storedUse())
+}
+
+func hashOfValidSecret(t *testing.T) apitokenvo.SecretHash {
+	t.Helper()
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	return apitokenvo.HashSecret(secret)
+}
+
+type revokedBeforeTheUseIsSaved struct {
+	*memauth.APITokenRepository
+	revoke func()
+}
+
+func (r *revokedBeforeTheUseIsSaved) Save(ctx context.Context, token apitoken.APIToken) error {
+	if r.revoke != nil {
+		revoke := r.revoke
+		r.revoke = nil
+		revoke()
+	}
+	return r.APITokenRepository.Save(ctx, token)
+}
+
+func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testing.T) {
+	setup := newSetup(t)
+	setup.issueToken(t)
+	racing := &revokedBeforeTheUseIsSaved{APITokenRepository: setup.tokens}
+	racing.revoke = func() {
+		stored, err := setup.tokens.ByTokenHash(context.Background(), hashOfValidSecret(t))
+		require.NoError(t, err)
+		require.NoError(t, stored.Revoke(testTime.Add(time.Minute)))
+		require.NoError(t, setup.tokens.Save(context.Background(), stored))
+	}
+	handler := resolveprincipal.NewHandler(setup.world.Members, setup.world.Credentials, setup.sessions, racing)
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+
+	_, err = handler.Execute(context.Background(), query)
+
+	require.NoError(t, err, "the conflict is ignored")
+	stored, err := setup.tokens.ByTokenHash(context.Background(), hashOfValidSecret(t))
+	require.NoError(t, err)
+	assert.True(t, stored.IsRevoked())
+	_, err = setup.resolve(t, "", validSecret, testTime.Add(3*time.Minute))
+	assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+}

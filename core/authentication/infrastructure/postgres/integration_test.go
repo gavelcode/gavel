@@ -191,7 +191,8 @@ func TestAPITokenRepoLastUsedAtRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	usedAt := testTime.Add(time.Hour)
-	require.NoError(t, token.TouchUsed(usedAt))
+	_, useErr := token.RecordUse(usedAt)
+	require.NoError(t, useErr)
 	token.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), token))
 
@@ -212,6 +213,8 @@ func TestAPITokenRepoRevokedTokenRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	token.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), token))
+	token, err = repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
 
 	require.NoError(t, token.Revoke(testTime.Add(time.Hour)))
 	token.ClearEvents()
@@ -369,4 +372,30 @@ func TestAPITokenByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	_, err := pgauth.NewAPITokenRepo(database).ByID(ctx, apitokenvo.NewAPITokenID(uuid.New()))
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, apitoken.ErrNotFound)
+}
+
+func TestAPITokenRepoRefusesAStaleVersionSoAUseNeverBringsBackARevokedToken(t *testing.T) {
+	database := setupDB(t)
+	repo := pgauth.NewAPITokenRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	user := seedUser(t, database, tenant.ID(), "alice@example.com")
+	secret, _ := apitokenvo.NewSecret(validSecret)
+	token, err := apitoken.NewAPIToken(secret, tenant.ID(), user.ID(), authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeIngest}, testTime, time.Time{})
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(context.Background(), token))
+	using, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	revoking, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	require.NoError(t, revoking.Revoke(testTime.Add(time.Minute)))
+	require.NoError(t, repo.Save(context.Background(), revoking))
+
+	_, err = using.RecordUse(testTime.Add(2 * time.Minute))
+	require.NoError(t, err)
+	err = repo.Save(context.Background(), using)
+
+	require.ErrorIs(t, err, apitoken.ErrConcurrentUpdate)
+	stored, err := repo.ByID(context.Background(), token.ID())
+	require.NoError(t, err)
+	assert.True(t, stored.IsRevoked())
 }

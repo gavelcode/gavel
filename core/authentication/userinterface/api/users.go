@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -34,6 +35,9 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 	if err != nil {
 		switch apperr.Of(err) {
 		case apperr.Conflict:
+			if errors.Is(err, createuser.ErrMemberWithoutPassword) {
+				return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+			}
 			return gen.CreateUser409JSONResponse(httpx.NewProblem(http.StatusConflict, "email already exists")), nil
 		case apperr.Validation:
 			return gen.CreateUser400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil

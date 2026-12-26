@@ -50,7 +50,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     CurrentPasswordIncorrect:
-      description: The supplied `current_password` does not match the stored hash.
+      description: The supplied `current_password` does not match the stored hash, or too many failed attempts have locked the credential for 15 minutes.
       content:
         application/json:
           schema:

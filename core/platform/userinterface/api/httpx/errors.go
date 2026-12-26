@@ -53,19 +53,17 @@ func ResponseErrorHandler(logger *slog.Logger, isUnstorableText func(error) bool
 			WriteProblem(writer, http.StatusBadRequest, unstorableTextDetail)
 			return
 		}
-		if errors.Is(err, context.Canceled) && req.Context().Err() != nil {
-			logger.Debug("request cancelled", "method", req.Method, "path", req.URL.Path)
-			WriteProblem(writer, statusClientClosedRequest, "request cancelled")
-			return
-		}
-		reference := newReference()
-		logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
-		writeInternal(writer, reference)
+		WriteInternal(logger, writer, req, err)
 	}
 }
 
 func WriteInternal(logger *slog.Logger, writer http.ResponseWriter, req *http.Request, err error) {
 	requireLogger(logger)
+	if errors.Is(err, context.Canceled) && req.Context().Err() != nil {
+		logger.Debug("request cancelled", "method", req.Method, "path", req.URL.Path)
+		WriteProblem(writer, statusClientClosedRequest, "request cancelled")
+		return
+	}
 	reference := newReference()
 	logger.Error("internal error", "reference", reference, "method", req.Method, "path", req.URL.Path, "err", err)
 	writeInternal(writer, reference)

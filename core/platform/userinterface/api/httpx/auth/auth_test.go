@@ -543,3 +543,20 @@ func TestAuthenticateRefusesWhoMustChangeThePasswordUnlessTheOperationIsNamedAnd
 		})
 	}
 }
+
+func TestAuthenticateDoesNotLogAClientThatHungUpAsAnInternalError(t *testing.T) {
+	var logged strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logged, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	mw := auth.NewMiddleware(failingResolver{err: fmt.Errorf("find the session: %w", context.Canceled)}, auth.SessionCookie{Name: "session"}, nil, logger, permitNothing{})
+	req := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+	req.AddCookie(&http.Cookie{Name: "session", Value: "c"})
+	rec := httptest.NewRecorder()
+
+	mw.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+
+	assert.NotContains(t, logged.String(), "level=ERROR")
+	assert.NotContains(t, rec.Body.String(), "internal error")
+	assert.Equal(t, 499, rec.Code)
+}

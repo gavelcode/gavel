@@ -117,7 +117,7 @@ func (h *Handler) ChangeMyPassword(ctx context.Context, req gen.ChangeMyPassword
 	if _, err := h.deps.ChangePassword.Execute(ctx, cmd); err != nil {
 		switch {
 		case errors.Is(err, changepassword.ErrCurrentPasswordWrong):
-			return gen.ChangeMyPassword401JSONResponse{CurrentPasswordIncorrectJSONResponse: httpx.CurrentPasswordIncorrect("current password incorrect")}, nil
+			return gen.ChangeMyPassword401JSONResponse{CurrentPasswordIncorrectJSONResponse: httpx.CurrentPasswordIncorrect(changepassword.ErrCurrentPasswordWrong.Error())}, nil
 		case apperr.Of(err) == apperr.Validation:
 			return gen.ChangeMyPassword400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		default:

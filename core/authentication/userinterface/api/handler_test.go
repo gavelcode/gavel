@@ -52,6 +52,8 @@ const testTenantSlug = "test"
 func nowFunc() time.Time { return fixedNow }
 
 type testFixture struct {
+	users    *memorg.UserRepository
+	tenantOf tenant.Tenant
 	handler  *authapi.Handler
 	userID   string
 	viewerID string
@@ -119,6 +121,8 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 	})
 
 	return testFixture{
+		users:    userRepo,
+		tenantOf: testTenant,
 		handler:  handler,
 		userID:   testUser.ID().String(),
 		viewerID: viewer.ID().String(),
@@ -506,8 +510,9 @@ func TestChangeMyPassword_WrongCurrentPasswordReturns401(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	_, ok := resp.(gen.ChangeMyPassword401JSONResponse)
-	assert.True(t, ok, "expected 401 for wrong password, got %T", resp)
+	refused, ok := resp.(gen.ChangeMyPassword401JSONResponse)
+	require.True(t, ok, "expected 401 for wrong password, got %T", resp)
+	assert.Contains(t, refused.Title, "or too many attempts: try again in 15 minutes", "a locked credential does not claim the password was wrong")
 }
 
 func TestCreateUser_InvalidEmailReturns400(t *testing.T) {
@@ -683,4 +688,25 @@ func TestDeleteCurrentSessionReturnsTheErrorOfTheStore(t *testing.T) {
 	_, err := deleteCurrentSessionWith(t, fix, unknownSessionCookie)
 
 	require.ErrorIs(t, err, storeDown)
+}
+
+func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
+	pendingEmail, err := uservo.NewEmail("pending@example.com")
+	require.NoError(t, err)
+	pending, err := user.NewUser(fix.tenantOf.ID(), pendingEmail, organizationtest.UserDisplayName(t, "Pending"), uservo.RoleViewer, fixedNow)
+	require.NoError(t, err)
+	require.NoError(t, fix.users.Save(context.Background(), pending))
+
+	resp, err := fix.handler.CreateUser(ctx, gen.CreateUserRequestObject{
+		Body: &gen.CreateUserRequest{Email: openapi_types.Email("pending@example.com"), DisplayName: "Someone", Password: "securepass123"},
+	})
+
+	require.NoError(t, err)
+	conflict, ok := resp.(gen.CreateUser409JSONResponse)
+	require.True(t, ok, "expected 409, got %T", resp)
+	assert.Contains(t, conflict.Title, "exists without a password")
+	assert.Contains(t, conflict.Title, "viewer")
+	assert.Contains(t, conflict.Title, "Pending")
 }

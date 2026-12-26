@@ -10,19 +10,56 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-type Dossier struct {
-	contents  map[evidence.Subtype]evidence.Content
-	findings  []finding.Finding
-	bySubtype map[evidence.Subtype][]string
+type Submission struct {
+	source  evidence.Source
+	content evidence.Content
 }
 
-func Of(held []evidence.Content) (Dossier, error) {
-	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content), bySubtype: make(map[evidence.Subtype][]string)}
-	seen := make(map[string]struct{})
-	for _, each := range held {
+func Submitted(source evidence.Source, content evidence.Content) Submission {
+	return Submission{source: source, content: content}
+}
+
+type Dossier struct {
+	contents      map[evidence.Subtype]evidence.Content
+	findings      []finding.Finding
+	bySubtype     map[evidence.Subtype][]string
+	origins       map[string]standing.Origin
+	violationFrom map[string]standing.Origin
+	submittedBy   map[evidence.Subtype][]evidence.Source
+	architectedBy []evidence.Source
+	scope         projectvo.Scope
+}
+
+func (d Dossier) LookingAt(scope projectvo.Scope) Dossier {
+	d.scope = scope
+	return d
+}
+
+func Of(submissions []Submission) (Dossier, error) {
+	made := Dossier{
+		contents:      make(map[evidence.Subtype]evidence.Content),
+		bySubtype:     make(map[evidence.Subtype][]string),
+		origins:       make(map[string]standing.Origin),
+		violationFrom: make(map[string]standing.Origin),
+		submittedBy:   make(map[evidence.Subtype][]evidence.Source),
+	}
+	var reported []finding.Finding
+	firstFiledUnder := make(map[string]evidence.Subtype)
+	for _, submission := range submissions {
+		each := submission.content
 		subtype := each.Subtype()
+		if architected, isArchitecture := each.(architecture.Content); isArchitecture {
+			made.architectedBy = appendOnce(made.architectedBy, submission.source)
+			for _, violation := range architected.Violations() {
+				directory, _ := violation.SourceDirectory()
+				if _, filed := made.violationFrom[violation.ID()]; !filed {
+					made.violationFrom[violation.ID()] = standing.NewOrigin(submission.source, directory)
+				}
+			}
+		}
 		if existing, merged := made.contents[subtype]; merged {
 			combined, err := existing.Merge(each)
 			if err != nil {
@@ -39,17 +76,32 @@ func Of(held []evidence.Content) (Dossier, error) {
 		if _, filed := made.bySubtype[subtype]; !filed {
 			made.bySubtype[subtype] = nil
 		}
-		for _, reported := range content.Findings() {
-			fingerprint := reported.ID().Value()
-			if _, duplicate := seen[fingerprint]; duplicate {
-				continue
+		made.submittedBy[subtype] = appendOnce(made.submittedBy[subtype], submission.source)
+		for _, found := range content.Findings() {
+			fingerprint := found.ID().Value()
+			if _, filed := firstFiledUnder[fingerprint]; !filed {
+				firstFiledUnder[fingerprint] = subtype
+				made.origins[fingerprint] = standing.NewOrigin(submission.source, found.FilePath())
 			}
-			seen[fingerprint] = struct{}{}
-			made.findings = append(made.findings, reported)
-			made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
+			reported = append(reported, found)
 		}
 	}
+	made.findings = finding.Distinct(reported)
+	for _, listed := range made.findings {
+		fingerprint := listed.ID().Value()
+		subtype := firstFiledUnder[fingerprint]
+		made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
+	}
 	return made, nil
+}
+
+func appendOnce(sources []evidence.Source, source evidence.Source) []evidence.Source {
+	for _, held := range sources {
+		if held.Equal(source) {
+			return sources
+		}
+	}
+	return append(sources, source)
 }
 
 func (d Dossier) Content(subtype evidence.Subtype) (evidence.Content, bool) {
@@ -69,6 +121,20 @@ func (d Dossier) ToolFailures() []toolexecution.Failure {
 	return executions.Failures()
 }
 
+func (d Dossier) placesInScope(origins map[string]standing.Origin, within func(string) bool) map[string]standing.Origin {
+	if d.scope.Pattern().IsZero() {
+		return origins
+	}
+	kept := make(map[string]standing.Origin, len(origins))
+	for key, origin := range origins {
+		if place, known := origin.Place(); known && !within(place) {
+			origin = origin.WithoutPlace()
+		}
+		kept[key] = origin
+	}
+	return kept
+}
+
 func (d Dossier) Standing() (standing.Standing, error) {
 	violations := standing.UnknownViolations()
 	if content, evaluated := d.contents[evidence.SubtypeArchitecture].(architecture.Content); evaluated {
@@ -79,7 +145,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 				former[violation.ID()] = formerID.String()
 			}
 		}
-		violations = standing.KnownViolations(ids).FormerlyKnownAs(former)
+		violations = standing.KnownViolations(ids).FormerlyKnownAs(former).WithOrigins(d.placesInScope(d.violationFrom, d.scope.HasPackage)).SubmittedBy(d.architectedBy)
 	}
 	observed := standing.Unmeasured()
 	if content, held := d.contents[evidence.SubtypeCoverage].(coverage.Content); held && content.Measured() {
@@ -93,7 +159,7 @@ func (d Dossier) Standing() (standing.Standing, error) {
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("file the observed findings: %w", err)
 	}
-	seen := standing.New(findings, violations, observed)
+	seen := standing.New(findings.WithOrigins(d.placesInScope(d.origins, d.scope.HasFile)).SubmittedBy(d.submittedBy), violations, observed).LookingAt(d.scope)
 	if len(d.ToolFailures()) > 0 {
 		seen = seen.OfAnIncompleteAnalysis()
 	}
@@ -102,9 +168,14 @@ func (d Dossier) Standing() (standing.Standing, error) {
 
 func (d Dossier) OnlyWhatIsNew(compared comparison.Comparison) (Dossier, error) {
 	narrowed := Dossier{
-		contents:  make(map[evidence.Subtype]evidence.Content, len(d.contents)),
-		findings:  d.findings,
-		bySubtype: d.bySubtype,
+		contents:      make(map[evidence.Subtype]evidence.Content, len(d.contents)),
+		findings:      d.findings,
+		bySubtype:     d.bySubtype,
+		origins:       d.origins,
+		violationFrom: d.violationFrom,
+		submittedBy:   d.submittedBy,
+		architectedBy: d.architectedBy,
+		scope:         d.scope,
 	}
 	for subtype, content := range d.contents {
 		switch typed := content.(type) {

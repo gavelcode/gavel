@@ -55,7 +55,9 @@ type changedSourcesIn struct {
 	code      SourceCode
 }
 
-func (s changedSourcesIn) LanguageOf(file string) string { return s.code.LanguageOf(file) }
+func (s changedSourcesIn) LanguageOf(file string) coverage.Language {
+	return coverage.NewLanguage(s.code.LanguageOf(file))
+}
 func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
 	return s.code.ExecutableLines(s.workspace, file, lines)
 }
@@ -63,5 +65,5 @@ func (s changedSourcesIn) ExecutableLines(file string, lines []int) []int {
 func (h *Handler) executableChanges(query Query, perLine map[string]map[int]int) map[string][]int {
 	owner := func(file string) (string, bool) { return h.code.PackageOf(query.Workspace(), file) }
 	belongsToProject := func(file string) bool { return query.Scope().HasFile(file, owner) }
-	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, query.DeclaredLanguages())
+	return services.ExecutableChanges(changedSourcesIn{workspace: query.Workspace(), code: h.code}, belongsToProject, query.ChangedLines(), perLine, coverage.LanguagesOf(query.DeclaredLanguages()))
 }

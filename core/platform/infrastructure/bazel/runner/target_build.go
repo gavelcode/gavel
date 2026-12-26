@@ -43,24 +43,25 @@ func (a *TargetBuilder) Build(ctx context.Context, workspace, target string, lan
 		return nil, err
 	}
 
-	return readReported(reported, aspects), nil
+	return readReported(reported, aspects)
 }
 
-func readReported(reported []reportedFile, aspects []catalog.Aspect) []TargetSARIF {
+func readReported(reported []reportedFile, aspects []catalog.Aspect) ([]TargetSARIF, error) {
 	var files []TargetSARIF
-	for _, asp := range aspects {
-		for _, file := range reported {
-			if !strings.HasSuffix(file.name, sarifSuffix(asp)) {
-				continue
-			}
-			data, err := os.ReadFile(file.path)
-			if err != nil {
-				continue
-			}
+	for _, file := range reported {
+		owners := ownersOfReport(file, aspects)
+		if len(owners) == 0 {
+			continue
+		}
+		data, err := os.ReadFile(file.path)
+		if err != nil {
+			return nil, fmt.Errorf("read %s reported by the build: %w", file.name, err)
+		}
+		for _, asp := range owners {
 			files = append(files, TargetSARIF{Tool: asp.Name, Data: data})
 		}
 	}
-	return files
+	return files, nil
 }
 
 func (a *TargetBuilder) runBazelBuildTarget(ctx context.Context, workspace, target string, aspects []catalog.Aspect, bepPath string) error {

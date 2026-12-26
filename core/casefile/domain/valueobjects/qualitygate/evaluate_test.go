@@ -35,7 +35,13 @@ func ruleOf(t *testing.T, subtype evidence.Subtype, strategy qualitygate.Strateg
 
 func dossierOf(t *testing.T, held ...evidence.Content) dossier.Dossier {
 	t.Helper()
-	made, err := dossier.Of(held)
+	source, err := evidence.NewSource("tool")
+	require.NoError(t, err)
+	submissions := make([]dossier.Submission, 0, len(held))
+	for _, content := range held {
+		submissions = append(submissions, dossier.Submitted(source, content))
+	}
+	made, err := dossier.Of(submissions)
 	require.NoError(t, err)
 	return made
 }
@@ -90,12 +96,43 @@ func TestEvaluateFailsARuleWhoseEvidenceWasNotSubmitted(t *testing.T) {
 	assert.True(t, ruling.Evaluated())
 }
 
-func TestEvaluateLeavesARuleWithoutEvidenceUnjudgedOnTheEvidenceAtHand(t *testing.T) {
-	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+func TestEvaluateLeavesACoverageRuleWithoutEvidenceUnjudgedWhenTheRunHadNoTests(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(50)
+	require.NoError(t, err)
+	minNew, err := qualitygate.NewMinNewCodeCoverage(50)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent), ruleOf(t, evidence.SubtypeNewCodeCoverage, minNew))
 
-	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().OnTheEvidenceAtHand())
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithoutTests())
+
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeCoverage).Evaluated())
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeNewCodeCoverage).Evaluated())
+}
+
+func TestEvaluateFailsARuleThatDoesNotNeedTheTestsWhenItsEvidenceWasNotSubmittedInARunWithoutTests(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, maxViolations))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithoutTests())
+
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeArchitecture} {
+		ruling := rulingFor(t, rulings, subtype)
+		assert.True(t, ruling.Evaluated(), subtype.String())
+		assert.False(t, ruling.Passed(), subtype.String())
+		assert.Equal(t, "no "+subtype.String()+" evidence was submitted", ruling.Detail())
+	}
+}
+
+func TestEvaluateLeavesAnyRuleWithoutEvidenceUnjudgedOverPartOfTheProject(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, maxViolations))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().OverPartOfTheProject())
 
 	assert.False(t, rulingFor(t, rulings, evidence.SubtypeCodeQuality).Evaluated())
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeArchitecture).Evaluated())
 }
 
 func TestEvaluateFailsCoverageRulesWhenCoverageCouldNotBeMeasured(t *testing.T) {
@@ -191,6 +228,9 @@ func TestEvaluateAlwaysRulesOnToolExecution(t *testing.T) {
 	assert.Equal(t, "pmd: crashed", hardRuling.Detail())
 	assert.True(t, softRuling.Passed())
 	assert.Equal(t, "incomplete analysis — semgrep: partial", softRuling.Detail())
+	assert.Equal(t, "passed", clean.State().String())
+	assert.Equal(t, "failed", hardRuling.State().String())
+	assert.Equal(t, "incomplete", softRuling.State().String())
 }
 
 func TestEvaluateRulesOnTheTestsOnlyWhenTheirResultIsKnown(t *testing.T) {

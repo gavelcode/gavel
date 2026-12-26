@@ -149,6 +149,32 @@ func fetchBaselineFrom(t *testing.T, resp map[string]any) *preparebaseline.Remot
 	return baseline
 }
 
+func TestFetchBaseline_ReadsWhereTheServerSawEachFindingAndViolation(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{
+		"fingerprints":     []string{"fp-1", "fp-2"},
+		"architecture_ids": []string{"arch-1"},
+		"has_previous":     true,
+		"finding_origins": map[string]any{
+			"fp-1": map[string]any{"source": "eslint", "file": "frontend/app.ts"},
+			"fp-2": map[string]any{"file": "backend/main.go"},
+		},
+		"violation_origins": map[string]any{"arch-1": map[string]any{"source": "archtest", "directory": "frontend/src"}},
+	})
+
+	assert.Equal(t, map[string]preparebaseline.Origin{
+		"fp-1": {Source: "eslint", Place: "frontend/app.ts"},
+		"fp-2": {Place: "backend/main.go"},
+	}, baseline.FindingOrigins)
+	assert.Equal(t, map[string]preparebaseline.Origin{"arch-1": {Source: "archtest", Place: "frontend/src"}}, baseline.ViolationOrigins)
+}
+
+func TestFetchBaseline_AServerThatSendsNoOriginsLeavesThemUnknown(t *testing.T) {
+	baseline := fetchBaselineFrom(t, map[string]any{"fingerprints": []string{"fp-1"}, "architecture_ids": []string{}, "has_previous": true})
+
+	assert.Empty(t, baseline.FindingOrigins)
+	assert.Empty(t, baseline.ViolationOrigins)
+}
+
 func TestFetchBaseline_FilesTheFingerprintsUnderTheSubtypesTheServerSends(t *testing.T) {
 	baseline := fetchBaselineFrom(t, map[string]any{
 		"fingerprints": []string{"q1", "s1"}, "fingerprints_by_subtype": map[string][]string{"code_quality": {"q1"}, "sast": {"s1"}, "secrets": {}},
@@ -744,6 +770,29 @@ func TestDefaultBranch_AMissingProjectIsAFailureNamingIt(t *testing.T) {
 	assert.Contains(t, err.Error(), "404")
 }
 
+func TestDefaultBranch_AMissingProjectIsTheProjectTheServerDoesNotKnow(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusNotFound, map[string]any{"title": "not found"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "missing")
+
+	require.ErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
+func TestDefaultBranch_AnythingElseIsNotAMissingProject(t *testing.T) {
+	srv := jsonServer(t, func(_ *http.Request, _ map[string]any) (int, any) {
+		return http.StatusBadGateway, map[string]any{"title": "down"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).DefaultBranch(context.Background(), "core")
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, preparebaseline.ErrRemoteProjectNotFound)
+}
+
 func TestListRuns_ServerError(t *testing.T) {
 	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)
@@ -969,7 +1018,7 @@ func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
 	_, failures["fetch project"] = down.FindProject(ctx, "core")
 	_, failures["create project"] = down.CreateProject(ctx, "x", "X", "//x/...", "")
 	failures["set quality gate"] = down.AdoptGate(ctx, "core", gate)
-	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", startedAt, false)
+	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", startedAt, false, nil)
 	failures["ingest evidence"] = down.IngestEvidence(ctx, caseFile, evidencedto.Evidence{Subtype: "coverage"})
 	_, failures["finalize"] = down.Finalize(ctx, caseFile, sendtoserver.Report{Tests: "passed"})
 
@@ -1046,7 +1095,7 @@ func TestOpenCaseFile_ReturnsIDAndSendsTheFreshEvaluationFlag(t *testing.T) {
 			return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
 		})
 
-		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, fresh)
+		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, fresh, nil)
 		srv.Close()
 
 		require.NoError(t, err)
@@ -1063,10 +1112,39 @@ func TestOpenCaseFile_SendsWhenTheAnalysisStarted(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false)
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "2026-06-01T10:30:00Z", posted["started_at"])
+}
+
+func TestOpenCaseFile_SendsTheScopeTheRunLookedAt(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+	})
+	defer srv.Close()
+	scope := &sendtoserver.RunScope{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, scope)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"pattern": "//backend/...", "excludes": []any{"//backend/legacy/..."}}, posted["scope"])
+}
+
+func TestOpenCaseFile_WithoutAScopeSendsNone(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, nil)
+
+	require.NoError(t, err)
+	assert.NotContains(t, posted, "scope")
 }
 
 func TestOpenCaseFile_ServerRejects(t *testing.T) {
@@ -1075,7 +1153,7 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", startedAt, false)
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", startedAt, false, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "400")
@@ -1091,7 +1169,7 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 			"case_file_id": "00000000-0000-0000-0000-000000000003",
 			"verdict": map[string]any{
 				"outcome": "fail", "evaluated_at": now.Format(time.RFC3339),
-				"rulings": []any{map[string]any{"subtype": "coverage", "passed": false, "detail": "70% (min 80%)"}},
+				"rulings": []any{map[string]any{"subtype": "coverage", "passed": false, "detail": "70% (min 80%)", "state": "failed"}},
 			},
 			"counters": map[string]any{
 				"findings_count": 10, "coverage_percent": 92.5, "new_count": 2,
@@ -1109,7 +1187,7 @@ func TestFinalize_SendsWhatWasReportedAndReturnsTheServersJudgement(t *testing.T
 	assert.Equal(t, sendtoserver.Judgement{
 		Verdict: sendtoserver.Verdict{
 			Outcome: "fail", EvaluatedAt: now,
-			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)"}},
+			Rulings: []sendtoserver.Ruling{{Subtype: "coverage", Passed: false, Detail: "70% (min 80%)", State: "failed"}},
 		},
 		Counters: sendtoserver.Counters{FindingsCount: 10, CoveragePercent: 92.5, NewCount: 2, ExistingCount: 7, ResolvedCount: 1, HasTracking: true},
 	}, judgement)

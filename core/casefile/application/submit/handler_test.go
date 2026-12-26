@@ -17,6 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
@@ -243,11 +244,73 @@ func TestExecuteAToolThatReportsNothingBecauseItIsCleanDoesResolveItsDebt(t *tes
 	handler := newSubmitHandler(cfRepo, projRepo, baselines)
 	submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
 
-	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go")})
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go"), findingsOfTool("eslint")})
 
 	assert.Equal(t, 1, second.Counters.ResolvedCount)
 	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
 	assert.Equal(t, []string{"fp-go"}, baseline.Standing().Fingerprints())
+}
+
+func TestExecuteAToolTakenOutOfTheRunResolvesNothingAndTheBaselineKeepsItsDebt(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	baselines := casefiletest.NewBaselines()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, baselines)
+	submitAgain(t, handler, project, "c1", []evidencedto.Evidence{findingsOfTool("eslint", "fp-debt"), findingsOfTool("golangci-lint", "fp-go")})
+
+	second := submitAgain(t, handler, project, "c2", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go")})
+
+	assert.Equal(t, "pass", second.Verdict.Outcome)
+	assert.Zero(t, second.Counters.ResolvedCount)
+	baseline := casefiletest.LoadBaseline(t, baselines, testTenant, project.ID(), "main")
+	assert.ElementsMatch(t, []string{"fp-debt", "fp-go"}, baseline.Standing().Fingerprints())
+
+	third := submitAgain(t, handler, project, "c3", []evidencedto.Evidence{findingsOfTool("golangci-lint", "fp-go"), findingsOfTool("eslint", "fp-debt")})
+
+	assert.Equal(t, 2, third.Delta.ExistingCount)
+	assert.Zero(t, third.Delta.NewCount)
+}
+
+func TestExecuteGivesTheScopeOfTheRunToTheCaseFile(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, casefiletest.NewBaselines())
+	cmd := mustCommand(t, project.ID().String(), "c1", "main", []evidencedto.Evidence{findingsOfTool("eslint", "fp-1")}, false).
+		LookingAt("//test/web/...", []string{"//test/web/legacy/..."})
+
+	result, err := handler.Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	id, err := casefilevo.ParseCaseFileID(result.CaseFileID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), testTenant, id)
+	require.NoError(t, err)
+	scope, looked := stored.Scope()
+	require.True(t, looked)
+	assert.Equal(t, "//test/web/...", scope.Pattern().String())
+	assert.Equal(t, []string{"//test/web/legacy/..."}, []string{scope.Excludes()[0].String()})
+}
+
+func TestExecuteWithoutAScopeKeepsNone(t *testing.T) {
+	cfRepo := newFakeCaseFileRepo()
+	projRepo := projectmemory.NewProjectRepository()
+	project := mustProject(t)
+	seedProject(t, projRepo, project)
+	handler := newSubmitHandler(cfRepo, projRepo, casefiletest.NewBaselines())
+
+	result, err := handler.Execute(context.Background(), mustCommand(t, project.ID().String(), "c1", "main", []evidencedto.Evidence{findingsOfTool("eslint", "fp-1")}, false))
+	require.NoError(t, err)
+
+	id, err := casefilevo.ParseCaseFileID(result.CaseFileID)
+	require.NoError(t, err)
+	stored, err := cfRepo.FindByID(context.Background(), testTenant, id)
+	require.NoError(t, err)
+	_, looked := stored.Scope()
+	assert.False(t, looked)
 }
 
 func TestExecuteInvalidCommandRejected(t *testing.T) {

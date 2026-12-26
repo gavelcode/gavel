@@ -163,7 +163,19 @@ func problemText(body []byte) string {
 	return ": " + text
 }
 
-func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool) (string, error) {
+func scopeToWire(scope *sendtoserver.RunScope) *gavelapi.RunScope {
+	if scope == nil {
+		return nil
+	}
+	wire := &gavelapi.RunScope{Pattern: scope.Pattern}
+	if len(scope.Excludes) > 0 {
+		excludes := append([]string(nil), scope.Excludes...)
+		wire.Excludes = &excludes
+	}
+	return wire
+}
+
+func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
 	parsedID, err := parseID(projectID)
 	if err != nil {
 		return "", err
@@ -174,6 +186,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		Branch:          branch,
 		StartedAt:       &startedAt,
 		FreshEvaluation: &fresh,
+		Scope:           scopeToWire(scope),
 	}
 	resp, err := c.api.CreateCaseFileWithResponse(ctx, nil, body)
 	if err != nil {
@@ -241,11 +254,18 @@ func (c *Client) Finalize(ctx context.Context, caseFileID string, report sendtos
 	return sendtoserver.Judgement{}, failure
 }
 
+func stateOf(ruling gavelapi.Ruling) string {
+	if ruling.State == nil {
+		return ""
+	}
+	return *ruling.State
+}
+
 func judgementOf(finalized gavelapi.FinalizedCaseFile) sendtoserver.Judgement {
 	var rulings []sendtoserver.Ruling
 	if finalized.Verdict.Rulings != nil {
 		for _, ruling := range *finalized.Verdict.Rulings {
-			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail})
+			rulings = append(rulings, sendtoserver.Ruling{Subtype: ruling.Subtype, Passed: ruling.Passed, Detail: ruling.Detail, State: stateOf(ruling)})
 		}
 	}
 	return sendtoserver.Judgement{
@@ -276,11 +296,18 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("fetch baseline: status %d", resp.StatusCode())
 	}
-	payload := resp.JSON200
+	remote, err := BaselineFromWire(resp.JSON200)
+	if err != nil {
+		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
+	return remote, nil
+}
+
+func BaselineFromWire(payload *gavelapi.Baseline) (*preparebaseline.RemoteBaseline, error) {
 	flagged := payload.ArchitectureKnown != nil && *payload.ArchitectureKnown
 	fingerprints, err := filedBySubtype(payload)
 	if err != nil {
-		return nil, fmt.Errorf("fetch baseline: %w", err)
+		return nil, err
 	}
 	return &preparebaseline.RemoteBaseline{
 		Fingerprints:        fingerprints,
@@ -288,7 +315,38 @@ func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*prepare
 		ArchViolationsKnown: flagged || len(payload.ArchitectureIds) > 0,
 		CoveragePercent:     payload.CoveragePercent,
 		HasPrevious:         payload.HasPrevious,
+		FindingOrigins:      findingOriginsFrom(payload.FindingOrigins),
+		ViolationOrigins:    violationOriginsFrom(payload.ViolationOrigins),
 	}, nil
+}
+
+func findingOriginsFrom(wire *map[string]gavelapi.FindingOrigin) map[string]preparebaseline.Origin {
+	if wire == nil {
+		return nil
+	}
+	origins := make(map[string]preparebaseline.Origin, len(*wire))
+	for fingerprint, origin := range *wire {
+		origins[fingerprint] = preparebaseline.Origin{Source: valueOf(origin.Source), Place: valueOf(origin.File)}
+	}
+	return origins
+}
+
+func violationOriginsFrom(wire *map[string]gavelapi.ViolationOrigin) map[string]preparebaseline.Origin {
+	if wire == nil {
+		return nil
+	}
+	origins := make(map[string]preparebaseline.Origin, len(*wire))
+	for id, origin := range *wire {
+		origins[id] = preparebaseline.Origin{Source: valueOf(origin.Source), Place: valueOf(origin.Directory)}
+	}
+	return origins
+}
+
+func valueOf(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
 }
 
 func filedBySubtype(payload *gavelapi.Baseline) (map[evidence.Subtype][]string, error) {
@@ -453,6 +511,9 @@ func (c *Client) DefaultBranch(ctx context.Context, projectKey string) (string, 
 	}
 	if resp.StatusCode() == http.StatusForbidden {
 		return "", fmt.Errorf("get project %s: status 403%s: %w", projectKey, problemText(resp.Body), listserverruns.ErrForbidden)
+	}
+	if resp.StatusCode() == http.StatusNotFound {
+		return "", fmt.Errorf("get project %s: status 404: %w", projectKey, preparebaseline.ErrRemoteProjectNotFound)
 	}
 	if resp.JSON200 == nil {
 		return "", fmt.Errorf("get project %s: status %d", projectKey, resp.StatusCode())

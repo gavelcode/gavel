@@ -8,6 +8,7 @@ go_library(
         "outcome.go",
         "result.go",
         "ruling.go",
+        "state.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict",
     visibility = ["//visibility:public"],
@@ -20,10 +21,12 @@ go_library(
 go_test(
     name = "verdict_test",
     srcs = [
+        "accepts_test.go",
         "condition_test.go",
         "outcome_test.go",
         "result_test.go",
         "ruling_test.go",
+        "state_test.go",
     ],
     deps = [
         ":verdict",

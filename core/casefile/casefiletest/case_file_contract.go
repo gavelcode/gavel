@@ -14,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/toolexecution"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -27,7 +28,10 @@ type CaseFileSubject struct {
 
 var Epoch = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 
-const rerunDelay = 24 * time.Hour
+const (
+	rerunDelay      = 24 * time.Hour
+	minimumCoverage = 50
+)
 
 func OpenRun(tb testing.TB, subject CaseFileSubject, projectID projectvo.ProjectID, commit, branch string, startedAt time.Time) casefileagg.CaseFile {
 	tb.Helper()
@@ -67,6 +71,13 @@ func CommitSeenAt(tb testing.TB, subject CaseFileSubject, projectID projectvo.Pr
 	seen, known, err := subject.Repository.CommitSeenAt(tb.Context(), subject.TenantID, projectID, commitSHA, Branch(tb, branch))
 	require.NoError(tb, err)
 	return seen, known
+}
+
+func emptyGate(tb testing.TB) qualitygate.Gate {
+	tb.Helper()
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(tb, err)
+	return gate
 }
 
 func JudgeRun(tb testing.TB, subject CaseFileSubject, opened casefileagg.CaseFile) casefileagg.CaseFile {
@@ -174,6 +185,104 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 
 		_, compared := judged.Changes()
 		assert.False(t, compared)
+	})
+
+	t.Run("a judged case file reads back the state of each of its rulings", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		failure, err := toolexecution.NewDegradedFailure("tool", "analysed part")
+		require.NoError(t, err)
+		degraded, err := toolexecution.NewContent([]toolexecution.Failure{failure})
+		require.NoError(t, err)
+		submitted, err := casefileagg.NewEvidence(evidence.SubtypeToolExecution, Source(t, "tool"), degraded, Epoch)
+		require.NoError(t, err)
+		require.NoError(t, run.AddEvidence(submitted, Epoch))
+		strategy, err := qualitygate.NewCountBySeverity(0, 0, 0)
+		require.NoError(t, err)
+		quality, err := qualitygate.NewRule(evidence.SubtypeCodeQuality, strategy)
+		require.NoError(t, err)
+		percent, err := qualitygate.NewMinPercentage(minimumCoverage)
+		require.NoError(t, err)
+		coverage, err := qualitygate.NewRule(evidence.SubtypeCoverage, percent)
+		require.NoError(t, err)
+		gate, err := qualitygate.NewGate([]qualitygate.Rule{quality, coverage})
+		require.NoError(t, err)
+		_, _, err = run.Judge(gate, circumstances.New().WithoutTests(), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		judged, _ := stored.Verdict()
+		states := map[string]string{}
+		for _, ruling := range judged.Rulings() {
+			states[ruling.Subtype().String()] = ruling.State().String()
+		}
+		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tool_execution": "incomplete"}, states)
+	})
+
+	t.Run("a judged case file reads back what may become the baseline", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		_, _, err := run.Judge(emptyGate(t), circumstances.New().OverPartOfTheProject().WithoutCoverage(casefilevo.CoverageNoData), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.False(t, stored.WhatWasSeenMayBecomeTheBaseline())
+		assert.False(t, stored.CoverageMayBecomeTheBaseline())
+	})
+
+	t.Run("a judged case file of the whole project reads back as giving everything to the baseline", func(t *testing.T) {
+		subject := newSubject(t)
+		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")
+		_, _, err := run.Judge(emptyGate(t), circumstances.New().WithTests(casefilevo.TestsPassed), run.StartedAt().Add(time.Minute))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), run))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		assert.True(t, stored.WhatWasSeenMayBecomeTheBaseline())
+		assert.True(t, stored.CoverageMayBecomeTheBaseline())
+	})
+
+	t.Run("a case file reads back the scope it looked at", func(t *testing.T) {
+		subject := newSubject(t)
+		pattern, err := projectvo.NewTargetPattern("//backend/...")
+		require.NoError(t, err)
+		exclude, err := projectvo.NewTargetPattern("//backend/legacy/...")
+		require.NoError(t, err)
+		scope, err := projectvo.NewScope(pattern, []projectvo.TargetPattern{exclude})
+		require.NoError(t, err)
+		commitSHA, err := casefilevo.NewCommitSHA("abc")
+		require.NoError(t, err)
+		opened, err := casefileagg.NewCaseFile(subject.TenantID, subject.NewProjectID(), commitSHA, Branch(t, "main"), Epoch, Epoch, casefileagg.LookingAt(scope))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), opened))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, opened.ID())
+		require.NoError(t, err)
+
+		read, looked := stored.Scope()
+		require.True(t, looked)
+		assert.Equal(t, "//backend/...", read.Pattern().String())
+		require.Len(t, read.Excludes(), 1)
+		assert.Equal(t, "//backend/legacy/...", read.Excludes()[0].String())
+	})
+
+	t.Run("a case file that never said its scope reads back without one", func(t *testing.T) {
+		subject := newSubject(t)
+		run := OpenRun(t, subject, subject.NewProjectID(), "abc", "main", Epoch)
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		_, looked := stored.Scope()
+		assert.False(t, looked)
 	})
 
 	t.Run("an open case file has no changes", func(t *testing.T) {

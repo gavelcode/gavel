@@ -28,6 +28,10 @@ import (
 
 type serverBaseline struct{}
 
+func (serverBaseline) DefaultBranch(context.Context, string) (string, error) {
+	return "", preparebaseline.ErrRemoteProjectNotFound
+}
+
 func (serverBaseline) FetchBaseline(_ context.Context, _ string) (*preparebaseline.RemoteBaseline, error) {
 	return &preparebaseline.RemoteBaseline{Fingerprints: map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: {"fp-server"}}, HasPrevious: true}, nil
 }

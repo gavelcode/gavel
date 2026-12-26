@@ -10,20 +10,15 @@ import (
 )
 
 type Command struct {
-	tenantID           tenant.TenantID
-	caseFileID         casefilevo.CaseFileID
-	fileCoverage       []standing.FileCoverage
-	coverageUnmeasured bool
+	tenantID     tenant.TenantID
+	caseFileID   casefilevo.CaseFileID
+	fileCoverage []standing.FileCoverage
 }
 
 type Option func(*Command)
 
 func WithFileCoverage(files []standing.FileCoverage) Option {
 	return func(c *Command) { c.fileCoverage = files }
-}
-
-func WithUnmeasuredCoverage() Option {
-	return func(c *Command) { c.coverageUnmeasured = true }
 }
 
 func NewCommand(rawTenantID, rawCaseFileID string, opts ...Option) (Command, error) {
@@ -51,4 +46,3 @@ func NewCommand(rawTenantID, rawCaseFileID string, opts ...Option) (Command, err
 func (c Command) TenantID() tenant.TenantID             { return c.tenantID }
 func (c Command) CaseFileID() casefilevo.CaseFileID     { return c.caseFileID }
 func (c Command) FileCoverage() []standing.FileCoverage { return c.fileCoverage }
-func (c Command) CoverageUnmeasured() bool              { return c.coverageUnmeasured }

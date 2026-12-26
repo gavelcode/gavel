@@ -37,7 +37,7 @@ export function ExpandedProjectCard({ projectName, latest, previous }: ExpandedP
           <span className="font-medium text-danger">{latest.newFindings} new findings</span>
         </div>
       </div>
-      <BeforeAfterDiff before={previous?.totalFindings ?? 0} after={latest.totalFindings} />
+      <BeforeAfterDiff before={previous ? previous.totalFindings : null} after={latest.totalFindings} />
     </Card>
   );
 }

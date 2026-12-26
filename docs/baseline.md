@@ -69,11 +69,13 @@ The update behavior depends on the verdict:
 
 | Verdict | Behavior | Effect |
 |---------|----------|--------|
-| **pass** | Full update | Baseline is replaced with the current state (findings, violations, coverage) |
+| **pass**, every rule evaluated | Full update | Baseline is replaced with the current state (findings, violations, coverage) |
+| **pass**, a rule not evaluated | Ratchet | Only resolved items are removed. A rule is not evaluated when its evidence was not collected, as in `gavel lint` (no tests, so no coverage rules) |
 | **fail** | Ratchet | Only resolved items are removed. New items are NOT added. Coverage is preserved from the previous baseline |
 
-The ratchet ensures the baseline can only **shrink** on failure — it
-never grows. If you introduce 10 new findings and the verdict fails,
+The ratchet ensures the baseline can only **shrink** on failure, and on a
+passing run that left a rule unevaluated: a passing `gavel lint` never adds
+anything to it. It never grows. If you introduce 10 new findings and the verdict fails,
 those 10 findings stay outside the baseline and will be reported as
 "new" on every subsequent run until you fix them or the verdict passes.
 
@@ -112,6 +114,22 @@ a run that started before it changes nothing, so two runs judged out of order
 cannot bring back what the later one fixed. The CLI sends the moment its
 analysis started; a start later than the moment the server opened the case file
 counts as that moment.
+
+## What a run can resolve
+
+A run resolves a finding or an architecture violation of the baseline only
+when it looked where that item was seen. The baseline keeps, for each item,
+who reported it (the tool or the checker) and where (the file, or the
+directory of the package), and a run says what it looked at: the tools that
+submitted evidence and the `pattern` and `exclude` of the project it ran for.
+An item the run did not look at stays in the baseline and is an existing item
+when the run comes back to it, instead of resolved first and new afterwards.
+An item whose origin is not known (a baseline from before this rule) is
+resolved as it always was.
+
+The rule is in `core/casefile/domain/valueobjects/standing` (`origin.go` and
+the `answersFor...` methods of `standing.go`); the formats of the files are
+written by `core/casefile/infrastructure/baselinefile/files.go`.
 
 ## Baselines and branches
 

@@ -16,6 +16,11 @@ type Command struct {
 	branch    string
 	startedAt time.Time
 	absolute  bool
+
+	scope         projectvo.Scope
+	hasScope      bool
+	scopePattern  string
+	scopeExcludes []string
 }
 
 func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt time.Time, opts ...Option) (Command, error) {
@@ -52,6 +57,13 @@ func NewCommand(rawTenantID, rawProjectID, commitSHA, branch string, startedAt t
 	for _, opt := range opts {
 		opt(&cmd)
 	}
+	if cmd.hasScope {
+		scope, err := scopeOf(cmd.scopePattern, cmd.scopeExcludes)
+		if err != nil {
+			return Command{}, fmt.Errorf("%w: scope: %w", ErrInvalidCommand, err)
+		}
+		cmd.scope = scope
+	}
 	return cmd, nil
 }
 
@@ -61,3 +73,25 @@ func (c Command) CommitSHA() string              { return c.commitSHA }
 func (c Command) Branch() string                 { return c.branch }
 func (c Command) StartedAt() time.Time           { return c.startedAt }
 func (c Command) Absolute() bool                 { return c.absolute }
+
+func (c Command) Scope() (projectvo.Scope, bool) { return c.scope, c.hasScope }
+
+func scopeOf(pattern string, excludes []string) (projectvo.Scope, error) {
+	parsedPattern, err := projectvo.NewTargetPattern(pattern)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("pattern: %w", err)
+	}
+	parsedExcludes := make([]projectvo.TargetPattern, 0, len(excludes))
+	for _, exclude := range excludes {
+		parsed, err := projectvo.NewTargetPattern(exclude)
+		if err != nil {
+			return projectvo.Scope{}, fmt.Errorf("exclude: %w", err)
+		}
+		parsedExcludes = append(parsedExcludes, parsed)
+	}
+	scope, err := projectvo.NewScope(parsedPattern, parsedExcludes)
+	if err != nil {
+		return projectvo.Scope{}, fmt.Errorf("scope: %w", err)
+	}
+	return scope, nil
+}

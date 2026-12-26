@@ -47,10 +47,11 @@ type CoverageCollector interface {
 type ArchitectureRun struct {
 	SARIFDocs    [][]byte
 	BuildWarning string
+	Unreported   []string
 }
 
 type ArchitectureCollector interface {
-	CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, ArchitectureRun, error)
+	CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, ArchitectureRun, error)
 }
 
 type ChangedLinesSource interface {

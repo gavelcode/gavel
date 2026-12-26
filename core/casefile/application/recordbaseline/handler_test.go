@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
@@ -90,8 +91,10 @@ func TestExecuteSeedsABranchWithoutBaselineWhateverTheVerdict(t *testing.T) {
 			assert.Equal(t, []string{"fp-1"}, stored.Fingerprints())
 			assert.Equal(t, []string{"layer:a:b"}, stored.ViolationIDs())
 			measured, ok := stored.Coverage().Percent()
-			assert.True(t, ok)
-			assert.InDelta(t, 85.0, measured, 0.001)
+			assert.Equal(t, outcome == passes, ok, "the coverage of a run whose tests failed is never the baseline")
+			if ok {
+				assert.InDelta(t, 85.0, measured, 0.001)
+			}
 		})
 	}
 }
@@ -444,9 +447,9 @@ func TestExecuteWithTheCoverageByFileStoresIt(t *testing.T) {
 func TestExecuteWithUnmeasuredCoverageKeepsTheCoverageOfTheBaseline(t *testing.T) {
 	world := newWorld()
 	world.seed(t, "main", standing.New(casefiletest.KnownFindings([]string{"fp-old"}), standing.UnknownViolations(), casefiletest.Measured(t, 70)))
-	id := world.judged(t, run{findings: []string{"fp-new"}, coverage: percent(0)})
+	id := world.judged(t, run{findings: []string{"fp-new"}, coverage: percent(0), noCoverage: casefilevo.CoverageNoData})
 
-	_, err := world.record(t, id, recordbaseline.WithUnmeasuredCoverage())
+	_, err := world.record(t, id)
 
 	require.NoError(t, err)
 	stored := world.stored(t, "main")
@@ -458,12 +461,35 @@ func TestExecuteWithUnmeasuredCoverageKeepsTheCoverageOfTheBaseline(t *testing.T
 
 func TestExecuteWithUnmeasuredCoverageSeedsAFirstBaselineWithoutIt(t *testing.T) {
 	world := newWorld()
-	id := world.judged(t, run{findings: []string{"fp-1"}, coverage: percent(0)})
+	id := world.judged(t, run{findings: []string{"fp-1"}, coverage: percent(0), noCoverage: casefilevo.CoverageNoData})
 
-	_, err := world.record(t, id, recordbaseline.WithUnmeasuredCoverage())
+	_, err := world.record(t, id)
 
 	require.NoError(t, err)
 	assert.False(t, world.stored(t, "main").Coverage().IsMeasured())
+}
+
+func TestExecuteARunOverPartOfTheProjectNeverTouchesTheBaseline(t *testing.T) {
+	world := newWorld()
+	world.seed(t, "main", measuring("fp-old"))
+	id := world.judged(t, run{findings: []string{"fp-new"}, partial: true})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.Equal(t, []string{"fp-old"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteARunOverPartOfTheProjectSeedsNoBaseline(t *testing.T) {
+	world := newWorld()
+	id := world.judged(t, run{findings: []string{"fp-1"}, partial: true})
+
+	result, err := world.record(t, id)
+
+	require.NoError(t, err)
+	assert.False(t, result.BaselineCreated)
+	assert.False(t, world.has(t, "main"))
 }
 
 func TestExecuteARunWithoutCoverageEvidenceNeverWritesZeroOverTheBaseline(t *testing.T) {

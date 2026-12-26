@@ -21,8 +21,9 @@ func TestBazelArchitectureCollector_AspectsThatReportedNothingReturnNoEvidence(t
 	found, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, found, "nothing was evaluated, so nothing may be recorded as clean")
+	assert.Empty(t, found, "nothing was evaluated, so nothing may be recorded as clean")
 	assert.Empty(t, run.SARIFDocs)
+	assert.Equal(t, []string{"archtest (go)"}, run.Unreported)
 }
 
 func TestBazelArchitectureCollector_CleanSARIFReturnsEvidenceWithoutViolations(t *testing.T) {
@@ -33,9 +34,11 @@ func TestBazelArchitectureCollector_CleanSARIFReturnsEvidenceWithoutViolations(t
 	found, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	require.NotNil(t, found)
-	assert.Empty(t, found.Architecture.Violations)
+	require.Len(t, found, 1)
+	assert.Equal(t, "archtest (go)", found[0].Source)
+	assert.Empty(t, found[0].Architecture.Violations)
 	assert.Len(t, run.SARIFDocs, 1)
+	assert.Empty(t, run.Unreported)
 }
 
 func TestBazelArchitectureCollector_NoArchAspectsForUnknownLanguage(t *testing.T) {
@@ -45,8 +48,9 @@ func TestBazelArchitectureCollector_NoArchAspectsForUnknownLanguage(t *testing.T
 	ev, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, ev)
+	assert.Empty(t, ev)
 	assert.Nil(t, run.SARIFDocs)
+	assert.Empty(t, run.Unreported)
 }
 
 func TestBazelArchitectureCollector_RunnerError(t *testing.T) {
@@ -77,9 +81,9 @@ func TestBazelArchitectureCollector_ParsesViolations(t *testing.T) {
 	ev, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	require.NotNil(t, ev)
-	assert.Equal(t, "architecture", ev.Subtype)
-	assert.Len(t, ev.Architecture.Violations, 1)
+	require.Len(t, ev, 1)
+	assert.Equal(t, "architecture", ev[0].Subtype)
+	assert.Len(t, ev[0].Architecture.Violations, 1)
 	assert.Len(t, run.SARIFDocs, 1)
 }
 
@@ -91,8 +95,8 @@ func TestBazelArchitectureCollector_SameViolationFromSeveralTargetsIsReportedOnc
 	ev, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	require.NotNil(t, ev)
-	assert.Len(t, ev.Architecture.Violations, 1)
+	require.Len(t, ev, 1)
+	assert.Len(t, ev[0].Architecture.Violations, 1)
 	assert.Len(t, run.SARIFDocs, 3, "raw documents are kept as submitted")
 }
 
@@ -105,7 +109,8 @@ func TestBazelArchitectureCollector_DifferentViolationsOfTheSameRuleAreKept(t *t
 	ev, _, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	assert.Len(t, ev.Architecture.Violations, 2)
+	require.Len(t, ev, 1)
+	assert.Len(t, ev[0].Architecture.Violations, 2)
 }
 
 func TestBazelArchitectureCollector_CarriesTheBuildWarningOfTheRun(t *testing.T) {
@@ -126,6 +131,36 @@ func TestBazelArchitectureCollector_CarriesTheBuildWarningWhenNothingWasSubmitte
 	found, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
 
 	require.NoError(t, err)
-	assert.Nil(t, found)
+	assert.Empty(t, found)
 	assert.Equal(t, "bazel build had failures", run.BuildWarning)
+}
+
+func TestBazelArchitectureCollector_EveryArchtestThatReportedIsItsOwnEvidenceNamedAfterItsLanguage(t *testing.T) {
+	goDoc := []byte(`{"runs":[{"results":[{"ruleId":"r","message":{"text":"a imports b"},"properties":{"sourcePkg":"a","targetPkg":"b"}}]}]}`)
+	tsDoc := []byte(`{"runs":[{"results":[]}]}`)
+	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {goDoc}, "typescript_archtest_submission_aspect": {tsDoc}}}
+	c := collector.NewBazelArchitectureCollector(r)
+
+	found, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//..."}, map[string][]string{"typescript": {"archtest"}, "go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	assert.Equal(t, "archtest (go)", found[0].Source)
+	assert.Len(t, found[0].Architecture.Violations, 1)
+	assert.Equal(t, "archtest (typescript)", found[1].Source)
+	assert.Empty(t, found[1].Architecture.Violations)
+	assert.Empty(t, run.Unreported)
+}
+
+func TestBazelArchitectureCollector_AnArchtestThatLeftNoReportIsSaidWhileTheOthersAreKept(t *testing.T) {
+	goDoc := []byte(`{"runs":[{"results":[]}]}`)
+	r := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {goDoc}}}
+	c := collector.NewBazelArchitectureCollector(r)
+
+	found, run, err := c.CollectViolations(context.Background(), t.TempDir(), []string{"//..."}, map[string][]string{"go": {"archtest"}, "typescript": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	assert.Equal(t, "archtest (go)", found[0].Source)
+	assert.Equal(t, []string{"archtest (typescript)"}, run.Unreported)
 }

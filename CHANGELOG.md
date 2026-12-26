@@ -2,6 +2,19 @@
 
 ### Breaking
 
+- **What a run no longer looks at is not resolved.** Taking a tool out of
+  `tooling`, narrowing the `pattern` or adding an `exclude` used to turn the
+  debt it covered into resolved debt, and it came back as new. Now it stays in
+  the baseline. Update the CLI and the server together.
+- **New format of `.gavel/baseline/<project>/findings` and `architecture`.**
+  A line can be `<fingerprint>\t<source>\t<file>` (`<id>\t<source>\t<directory>`
+  in architecture). An older CLI reads those lines wrongly: everybody has to
+  update. Fields with a tab or a line break are written quoted.
+- **A passing `gavel lint` adds nothing to the baseline** when a rule was not
+  evaluated (coverage, which lint does not collect). It still removes what was
+  resolved.
+- **A judged run keeps what may become the baseline.** A run over part of the
+  project never touches a baseline, however many times it is finalized.
 - **Gavel no longer runs `npx vitest`.** TypeScript is measured through
   Bazel, like every other language: a TypeScript project needs a Bazel test
   (`vitest_test`), otherwise its files count as 0 %, or as not measured when
@@ -85,9 +98,33 @@
   package (`//:all`, `//:name`) is a valid pattern. In the new-code coverage,
   the files of a package left out with `//p:all` no longer count. A pattern
   names any package Bazel accepts (`//packages/@acme/ui`, `//app/[id]`).
+- **With a server, new code is compared with the default branch of the
+  server.** The changed lines and the pull request used the `default_branch`
+  of `gavel.yaml`; they now use the one the server follows for the project
+  (the declared one when the server does not know the project yet). A server
+  whose default branch cannot be read fails the run.
+- **Coverage that cannot list the instrumented files is not measured.** Gavel
+  asks Bazel for its `INFO` lines even when a `.bazelrc` hides them. If tests
+  ran and Bazel still does not say where its LCOV report is, there is no
+  coverage and the `coverage` rule fails with `coverage was not measured`;
+  before, only the files a test touched counted, with a warning in the log.
+- **An `archtest` that left no report is said, and `gavel lint` fails the
+  rules it can evaluate.** Each language's `archtest` is its own evidence
+  (`archtest (go)`, `archtest (typescript)`): a report counts only for the
+  aspect that made it, and one that reported nothing is named as an analysis
+  that did not run. `gavel lint` excuses only `coverage` and
+  `new_code_coverage`; a rule without evidence fails like in `judge`
+  (`--target-file` still excuses any). The MCP tool `gavel_arch` says, per
+  project, when architecture was not evaluated.
 
 ### CLI
 
+- **Fixed: a finding has one severity in every list.** When two tools
+  reported the same finding with different severities, the verdict counted the
+  worst while the text, JSON, MCP and `gavel report` lists showed the first;
+  they now show the worst.
+- **Fixed: `gavel watch` fails a build whose report it cannot open**, like
+  `gavel judge`; before, it skipped the report and showed the target clean.
 - **Fixed: `gavel report` reads the verdict of every project**, also of one
   whose name has a slash; before, a failing one could leave the check green.
 - **Fixed: new code counts before it is committed.** Changed lines are those
@@ -186,6 +223,11 @@
 
 ### Server
 
+- **`scope` in `POST /casefiles`.** An optional `{pattern, excludes}` says what
+  the run looked at; absent means everything, and a pattern that cannot be read
+  answers `400`. `GET /projects/{key}/baseline` sends `finding_origins` and
+  `violation_origins`, and each ruling has a `state`
+  (`passed`, `failed`, `not_evaluated`, `incomplete`). Migration `00023`.
 - **`only_state=true` on `GET /casefiles` and `GET /projects/{key}/casefiles`**
   lists only the judged runs that are not absolute; `gavel trends` and the MCP
   ask for it.
@@ -350,6 +392,11 @@
 
 ### Web
 
+- **A case file shows its rulings.** The page lists each rule of the gate with
+  passed, failed or incomplete and its detail, so a failed run without a pull
+  request says why. The overview card shows only the run it has when no run
+  came before, and the run diff says "Only in the base run", "Only in the
+  compare run" and "In both" instead of added and resolved.
 - **Fixed: the failing-project card and the coverage trend show only the state
   of the project**, not absolute runs; a finding that was not compared reads
   `not compared`; a pull request without a verdict is Pending, not failed.

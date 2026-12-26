@@ -632,7 +632,7 @@ func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
 		Name: "web", Verdict: "pass",
 		Rulings: []finalize.RulingView{
 			{Subtype: "code_quality", Passed: true},
-			{Subtype: "coverage", Passed: true, NotEvaluated: true},
+			{Subtype: "coverage", Passed: true, State: "not_evaluated"},
 		},
 	}})
 	require.NoError(t, err)
@@ -645,6 +645,7 @@ func TestWrite_SaysWhetherEachRulingWasEvaluated(t *testing.T) {
 	assert.Equal(t, true, rulings[0]["evaluated"])
 	assert.Equal(t, false, rulings[1]["evaluated"])
 	assert.Equal(t, true, rulings[1]["passed"])
+	assert.Equal(t, "not_evaluated", rulings[1]["state"])
 }
 
 func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {

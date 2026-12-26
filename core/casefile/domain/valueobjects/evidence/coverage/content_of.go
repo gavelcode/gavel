@@ -22,10 +22,10 @@ func NewContentOf(files ...File) (Content, error) {
 		if file.NotRunByAnyTest() {
 			untested = append(untested, file.Path())
 		}
-		name := file.Language()
-		if name == "" {
+		if file.Language().IsZero() {
 			continue
 		}
+		name := file.Language().String()
 		if perLanguage[name] == nil {
 			perLanguage[name] = &languageTotals{}
 		}

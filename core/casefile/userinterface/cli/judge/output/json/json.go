@@ -17,7 +17,8 @@ type rulingDTO struct {
 	Passed  bool   `json:"passed"`
 	Detail  string `json:"detail"`
 
-	Evaluated bool `json:"evaluated"`
+	Evaluated bool   `json:"evaluated"`
+	State     string `json:"state"`
 }
 
 type findingDTO struct {
@@ -221,7 +222,8 @@ func toRulingDTOs(rulings []finalize.RulingView) []rulingDTO {
 			Passed:  ruling.Passed,
 			Detail:  ruling.Detail,
 
-			Evaluated: !ruling.NotEvaluated,
+			Evaluated: !ruling.WasNotEvaluated(),
+			State:     ruling.State,
 		})
 	}
 	return out

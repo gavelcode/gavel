@@ -199,12 +199,10 @@ func TestResolvePackages_Deduplicates(t *testing.T) {
 }
 
 func TestFormatCoverage_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) {
-	resp := judgeResponse{Projects: []judgeProject{{Name: "core", Rulings: []judgeRuling{{Subtype: "coverage", Passed: true, Evaluated: boolPointer(false)}}}}}
+	resp := judgeResponse{Projects: []judgeProject{{Name: "core", Rulings: []judgeRuling{{Subtype: "coverage", Passed: true, State: "not_evaluated"}}}}}
 
 	out := formatCoverage(resp, nil)
 
 	assert.Contains(t, out, "Rule coverage: NOT EVALUATED")
 	assert.NotContains(t, out, "PASS")
 }
-
-func boolPointer(value bool) *bool { return &value }

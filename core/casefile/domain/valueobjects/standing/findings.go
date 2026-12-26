@@ -7,9 +7,14 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 )
 
+type filing struct {
+	subtype evidence.Subtype
+	origin  Origin
+}
+
 type Findings struct {
-	filed map[string]evidence.Subtype
-	known map[evidence.Subtype]struct{}
+	filed map[string]filing
+	known map[evidence.Subtype]sources
 }
 
 func KnownFindings(bySubtype map[evidence.Subtype][]string) (Findings, error) {
@@ -24,13 +29,13 @@ func KnownFindings(bySubtype map[evidence.Subtype][]string) (Findings, error) {
 		subtypes = append(subtypes, subtype)
 	}
 	sortSubtypes(subtypes)
-	filed := make(map[string]evidence.Subtype)
-	known := make(map[evidence.Subtype]struct{}, len(subtypes))
+	filed := make(map[string]filing)
+	known := make(map[evidence.Subtype]sources, len(subtypes))
 	for _, subtype := range subtypes {
-		known[subtype] = struct{}{}
+		known[subtype] = sources{}
 		for _, fingerprint := range sortedUnique(bySubtype[subtype]) {
 			if _, taken := filed[fingerprint]; !taken {
-				filed[fingerprint] = subtype
+				filed[fingerprint] = filing{subtype: subtype}
 			}
 		}
 	}
@@ -44,6 +49,36 @@ func (findings Findings) IsKnown() bool { return len(findings.known) > 0 }
 func (findings Findings) Knows(subtype evidence.Subtype) bool {
 	_, known := findings.known[subtype]
 	return known
+}
+
+func (findings Findings) WithOrigins(origins map[string]Origin) Findings {
+	filed := make(map[string]filing, len(findings.filed))
+	for fingerprint, each := range findings.filed {
+		if origin, stated := origins[fingerprint]; stated {
+			each.origin = origin
+		}
+		filed[fingerprint] = each
+	}
+	return Findings{filed: filed, known: findings.known}
+}
+
+func (findings Findings) SubmittedBy(submitting map[evidence.Subtype][]evidence.Source) Findings {
+	known := make(map[evidence.Subtype]sources, len(findings.known))
+	for subtype, named := range findings.known {
+		if listed, stated := submitting[subtype]; stated {
+			named = sourcesOf(listed)
+		}
+		known[subtype] = named
+	}
+	return Findings{filed: findings.filed, known: known}
+}
+
+func (findings Findings) Origins() map[string]Origin {
+	origins := make(map[string]Origin, len(findings.filed))
+	for fingerprint, each := range findings.filed {
+		origins[fingerprint] = each.origin
+	}
+	return copyOrigins(origins)
 }
 
 func (findings Findings) Fingerprints() []string {
@@ -67,25 +102,30 @@ func (findings Findings) BySubtype() map[evidence.Subtype][]string {
 		grouped[subtype] = nil
 	}
 	for _, fingerprint := range findings.Fingerprints() {
-		subtype := findings.filed[fingerprint]
+		subtype := findings.filed[fingerprint].subtype
 		grouped[subtype] = append(grouped[subtype], fingerprint)
 	}
 	return grouped
 }
 
-func (findings Findings) keepingUnknownOf(previous Findings) Findings {
+func (findings Findings) submits(subtype evidence.Subtype, source string) bool {
+	named, submitted := findings.known[subtype]
+	return submitted && named.answersFor(source)
+}
+
+func (findings Findings) keepingUnknownOf(previous Findings, observer Standing) Findings {
 	if !findings.IsKnown() {
 		return previous
 	}
 	filed := copyFiled(findings.filed)
-	for fingerprint, subtype := range previous.filed {
+	for fingerprint, each := range previous.filed {
 		if _, seen := findings.filed[fingerprint]; seen {
 			continue
 		}
-		if findings.Knows(subtype) {
+		if observer.answersForFinding(fingerprint, each) {
 			continue
 		}
-		filed[fingerprint] = subtype
+		filed[fingerprint] = each
 	}
 	return assembled(filed, findings.known, previous.known)
 }
@@ -98,50 +138,53 @@ func (findings Findings) joinedTo(previous Findings) Findings {
 		return findings
 	}
 	filed := copyFiled(previous.filed)
-	for fingerprint, subtype := range findings.filed {
-		filed[fingerprint] = subtype
+	for fingerprint, each := range findings.filed {
+		each.origin = filed[fingerprint].origin.seenAgainAs(each.origin)
+		filed[fingerprint] = each
 	}
 	return assembled(filed, findings.known, previous.known)
 }
 
-func (findings Findings) retainingOnly(current Findings) Findings {
+func (findings Findings) retainingOnly(observer Standing) Findings {
 	if !findings.IsKnown() {
 		return findings
 	}
-	filed := make(map[string]evidence.Subtype, len(findings.filed))
-	moved := make(map[evidence.Subtype]struct{})
-	for fingerprint, subtype := range findings.filed {
+	current := observer.findings
+	filed := make(map[string]filing, len(findings.filed))
+	moved := make(map[evidence.Subtype]sources)
+	for fingerprint, each := range findings.filed {
 		if seenAs, seen := current.filed[fingerprint]; seen {
+			seenAs.origin = each.origin.seenAgainAs(seenAs.origin)
 			filed[fingerprint] = seenAs
-			moved[seenAs] = struct{}{}
+			moved[seenAs.subtype] = sources{}
 			continue
 		}
-		if current.Knows(subtype) {
+		if observer.answersForFinding(fingerprint, each) {
 			continue
 		}
-		filed[fingerprint] = subtype
+		filed[fingerprint] = each
 	}
 	return assembled(filed, findings.known, moved)
 }
 
-func (findings Findings) spokenAboutBy(current Findings) Findings {
+func (findings Findings) spokenAboutBy(observer Standing) Findings {
 	if !findings.IsKnown() {
 		return findings
 	}
-	filed := make(map[string]evidence.Subtype, len(findings.filed))
-	for fingerprint, subtype := range findings.filed {
-		if _, seen := current.filed[fingerprint]; seen || current.Knows(subtype) {
-			filed[fingerprint] = subtype
+	filed := make(map[string]filing, len(findings.filed))
+	for fingerprint, each := range findings.filed {
+		if observer.answersForFinding(fingerprint, each) {
+			filed[fingerprint] = each
 		}
 	}
 	return assembled(filed, findings.known)
 }
 
-func assembled(filed map[string]evidence.Subtype, knownSets ...map[evidence.Subtype]struct{}) Findings {
-	known := make(map[evidence.Subtype]struct{})
+func assembled(filed map[string]filing, knownSets ...map[evidence.Subtype]sources) Findings {
+	known := make(map[evidence.Subtype]sources)
 	for _, set := range knownSets {
-		for subtype := range set {
-			known[subtype] = struct{}{}
+		for subtype, named := range set {
+			known[subtype] = known[subtype].joinedTo(named)
 		}
 	}
 	if len(known) == 0 {
@@ -150,10 +193,10 @@ func assembled(filed map[string]evidence.Subtype, knownSets ...map[evidence.Subt
 	return Findings{filed: filed, known: known}
 }
 
-func copyFiled(source map[string]evidence.Subtype) map[string]evidence.Subtype {
-	copied := make(map[string]evidence.Subtype, len(source))
-	for fingerprint, subtype := range source {
-		copied[fingerprint] = subtype
+func copyFiled(source map[string]filing) map[string]filing {
+	copied := make(map[string]filing, len(source))
+	for fingerprint, each := range source {
+		copied[fingerprint] = each
 	}
 	return copied
 }

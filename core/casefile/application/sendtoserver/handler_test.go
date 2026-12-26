@@ -51,6 +51,24 @@ func TestExecute_OpensTheCaseFileWithTheStartOfTheAnalysis(t *testing.T) {
 	assert.Contains(t, setup.server.opened[0], "|2026-06-01T10:30:00Z|")
 }
 
+func TestExecute_SendsTheScopeTheRunLookedAt(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithScope("//backend/...", []string{"//backend/legacy/..."})))
+
+	require.NoError(t, err)
+	assert.Equal(t, []*sendtoserver.RunScope{{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}}, setup.server.scopes)
+}
+
+func TestExecute_WithoutAScopeSendsNone(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.NoError(t, err)
+	assert.Equal(t, []*sendtoserver.RunScope{nil}, setup.server.scopes)
+}
+
 func TestExecute_SendsTheRunToTheServerInOrderAndReturnsItsJudgement(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.judgement = sendtoserver.Judgement{
@@ -378,6 +396,7 @@ func TestExecute_OnlyWarnsWhenTheSourceUploadFails(t *testing.T) {
 
 func TestExecute_FilesThePleadingAfterTheJudgement(t *testing.T) {
 	setup := newFixture(t)
+	setup.server.defaultBranch = "trunk"
 	pleading := sendtoserver.Pleading{Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b"}
 
 	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithDefaultBranch("trunk"), sendtoserver.WithPleading(pleading)))
@@ -400,7 +419,7 @@ func TestExecute_FilesThePleadingAgainstTheBranchItWasGiven(t *testing.T) {
 	assert.Equal(t, "release", setup.server.filings[0].TargetBranch)
 }
 
-func TestExecute_FilesThePleadingAgainstTheDefaultBranchOfTheConfigurationWhenNoneWasGiven(t *testing.T) {
+func TestExecute_FilesThePleadingAgainstTheDefaultBranchOfTheServerEvenWhenTheConfigurationSaysAnother(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.defaultBranch = "other"
 	pleading := sendtoserver.Pleading{Number: 7, SourceBranch: "feature"}
@@ -409,7 +428,7 @@ func TestExecute_FilesThePleadingAgainstTheDefaultBranchOfTheConfigurationWhenNo
 
 	require.NoError(t, err)
 	require.Len(t, setup.server.filings, 1)
-	assert.Equal(t, "trunk", setup.server.filings[0].TargetBranch)
+	assert.Equal(t, "other", setup.server.filings[0].TargetBranch)
 }
 
 func TestExecute_FilesThePleadingAgainstTheDefaultBranchOfTheServerWhenTheConfigurationHasNone(t *testing.T) {

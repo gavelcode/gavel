@@ -37,6 +37,7 @@ type fakeServer struct {
 	uploaded      [][]sendtoserver.SourceFile
 	filings       []sendtoserver.PleadingFiling
 	opened        []string
+	scopes        []*sendtoserver.RunScope
 }
 
 func newFakeServer() *fakeServer {
@@ -88,12 +89,13 @@ func (s *fakeServer) AdoptGate(_ context.Context, _ string, gate sendtoserver.Ga
 	return nil
 }
 
-func (s *fakeServer) OpenCaseFile(_ context.Context, id, commitSHA, branch string, startedAt time.Time, fresh bool) (string, error) {
+func (s *fakeServer) OpenCaseFile(_ context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
 	if err := s.record("open"); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
-	s.opened = append(s.opened, fmt.Sprintf("%s|%s|%s|%s|%t", id, commitSHA, branch, startedAt.Format(time.RFC3339), fresh))
+	s.scopes = append(s.scopes, scope)
+	s.opened = append(s.opened, fmt.Sprintf("%s|%s|%s|%s|%t", projectID, commitSHA, branch, startedAt.Format(time.RFC3339), fresh))
 	s.mu.Unlock()
 	return caseFileID, nil
 }

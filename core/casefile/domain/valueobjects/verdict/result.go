@@ -63,6 +63,18 @@ func (v Result) Rulings() []Ruling {
 
 func (v Result) EvaluatedAt() time.Time { return v.evaluatedAt }
 
+func (v Result) AcceptsWhatWasSeen() bool {
+	if !v.outcome.Equal(OutcomePass) {
+		return false
+	}
+	for _, ruling := range v.rulings {
+		if !ruling.Evaluated() {
+			return false
+		}
+	}
+	return true
+}
+
 func (v Result) AnalysisCompleted() bool {
 	for _, ruling := range v.rulings {
 		if ruling.Subtype() == evidence.SubtypeToolExecution && !ruling.Passed() {

@@ -11,8 +11,8 @@ import (
 
 func TestContentOfTotalsTheFiles(t *testing.T) {
 	content, err := coverage.NewContentOf(
-		coverage.NewFile("a.go", "go", map[int]int{1: 1, 2: 0}),
-		coverage.NewSummarizedFile("b.go", "go", 10, 5),
+		coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 1, 2: 0}),
+		coverage.NewSummarizedFile("b.go", coverage.NewLanguage("go"), 10, 5),
 	)
 
 	require.NoError(t, err)
@@ -22,10 +22,10 @@ func TestContentOfTotalsTheFiles(t *testing.T) {
 
 func TestContentOfGroupsByLanguageSorted(t *testing.T) {
 	content, err := coverage.NewContentOf(
-		coverage.NewSummarizedFile("a.py", "python", 4, 2),
-		coverage.NewSummarizedFile("a.go", "go", 10, 5),
-		coverage.NewSummarizedFile("b.go", "go", 2, 2),
-		coverage.NewSummarizedFile("c.xyz", "", 3, 0),
+		coverage.NewSummarizedFile("a.py", coverage.NewLanguage("python"), 4, 2),
+		coverage.NewSummarizedFile("a.go", coverage.NewLanguage("go"), 10, 5),
+		coverage.NewSummarizedFile("b.go", coverage.NewLanguage("go"), 2, 2),
+		coverage.NewSummarizedFile("c.xyz", coverage.NewLanguage(""), 3, 0),
 	)
 
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestContentOfGroupsByLanguageSorted(t *testing.T) {
 }
 
 func TestContentOfCountsLinesWithoutPathInTheTotalButNoLanguage(t *testing.T) {
-	content, err := coverage.NewContentOf(coverage.NewSummarizedFile("", "", 7, 3))
+	content, err := coverage.NewContentOf(coverage.NewSummarizedFile("", coverage.NewLanguage(""), 7, 3))
 
 	require.NoError(t, err)
 	assert.Equal(t, 7, content.TotalLines())
@@ -51,10 +51,10 @@ func TestContentOfCountsLinesWithoutPathInTheTotalButNoLanguage(t *testing.T) {
 
 func TestContentOfNamesTheFilesNotRunByAnyTestSorted(t *testing.T) {
 	content, err := coverage.NewContentOf(
-		coverage.NewSummarizedFile("z.go", "go", 3, 0),
-		coverage.NewFile("a.go", "go", map[int]int{1: 0}),
-		coverage.NewSummarizedFile("m.go", "go", 3, 1),
-		coverage.NewSummarizedFile("e.go", "go", 0, 0),
+		coverage.NewSummarizedFile("z.go", coverage.NewLanguage("go"), 3, 0),
+		coverage.NewFile("a.go", coverage.NewLanguage("go"), map[int]int{1: 0}),
+		coverage.NewSummarizedFile("m.go", coverage.NewLanguage("go"), 3, 1),
+		coverage.NewSummarizedFile("e.go", coverage.NewLanguage("go"), 0, 0),
 	)
 
 	require.NoError(t, err)

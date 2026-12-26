@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -165,6 +166,9 @@ func buildBazelArgs(config AnalysisConfig, bepPath string) ([]string, error) {
 		return nil, err
 	}
 	args = append(args, configArgs...)
+	if config.IncludeCoverage {
+		args = append(args, "--ui_event_filters=+info")
+	}
 
 	args = append(args,
 		"--aspects="+catalog.AspectPaths(config.Aspects),
@@ -288,7 +292,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 		if !inTargetScope(file.name, include) {
 			continue
 		}
-		owners := longestSuffixOwners(file.name, config.Aspects)
+		owners := ownersOfReport(file, config.Aspects)
 		if len(owners) == 0 {
 			continue
 		}
@@ -301,6 +305,19 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 		}
 	}
 	return result, nil
+}
+
+func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspect {
+	var named []catalog.Aspect
+	for _, asp := range aspects {
+		if slices.Contains(file.aspects, asp.Name) {
+			named = append(named, asp)
+		}
+	}
+	if len(named) > 0 {
+		return named
+	}
+	return longestSuffixOwners(file.name, aspects)
 }
 
 func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {
@@ -382,7 +399,7 @@ func collectCoverage(ctx context.Context, cmd CommandRunner, config AnalysisConf
 	}
 	data, count, err := mergeReportedCoverage(ctx, cmd, config.Workspace, tests)
 	if err == nil && count > 0 {
-		data, err = withInstrumentedFiles(ctx, config.Log, data, output)
+		data, err = withInstrumentedFiles(data, output)
 	}
 	return coverageOutcome(data, count, err, runErr)
 }

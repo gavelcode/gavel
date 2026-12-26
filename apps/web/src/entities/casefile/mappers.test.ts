@@ -72,7 +72,9 @@ describe("toCaseFileDetail", () => {
         { id: "ev-1", subtype: "lint", source: "golangci-lint", collected_at: "2025-01-01T00:00:00Z" },
       ],
       rulings: [
-        { subtype: "code_quality", passed: true, detail: "0 findings" },
+        { subtype: "code_quality", passed: true, detail: "0 findings", state: "passed" },
+        { subtype: "coverage", passed: true, detail: "", state: "not_evaluated" },
+        { subtype: "architecture", passed: false, detail: "1 violation" },
       ],
     } as CaseFileDetailDTO;
 
@@ -82,7 +84,9 @@ describe("toCaseFileDetail", () => {
       { id: "ev-1", subtype: "lint", source: "golangci-lint", collectedAt: "2025-01-01T00:00:00Z" },
     ]);
     expect(result.rulings).toEqual([
-      { subtype: "code_quality", passed: true, detail: "0 findings" },
+      { subtype: "code_quality", passed: true, detail: "0 findings", state: "passed" },
+      { subtype: "coverage", passed: true, detail: "", state: "not_evaluated" },
+      { subtype: "architecture", passed: false, detail: "1 violation", state: "failed" },
     ]);
   });
 

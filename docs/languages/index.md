@@ -72,9 +72,11 @@ Coverage is Bazel's native `bazel coverage --combined_report=lcov`, parsed into
 per-project percentages. The lines come from the `coverage.dat` of each test
 that ran. The files come from the list Bazel writes next to the report it names
 in its output (`_baseline_report.dat`): every instrumented file of the targets it
-built, including the ones no test depends on, which count as 0 %. A Bazel that
-does not say where it wrote that report is used anyway, with a warning in the
-log, and then only the files a test touched are in the coverage.
+built, including the ones no test depends on, which count as 0 %. Gavel asks
+Bazel to print that line even when a `.bazelrc` hides the `INFO` ones. When
+tests ran and the line is still missing, the coverage was not measured: there
+is no percentage, and the `coverage` rule fails with `coverage was not
+measured`.
 
 TypeScript is measured the same way: it needs a `vitest_test` target, which Bazel
 runs and measures. Gavel never runs `npx vitest` itself. For the target and the

@@ -52,6 +52,46 @@ func TestExecuteFetchesBaselineFromServer(t *testing.T) {
 	assert.Equal(t, []string{"arch-1"}, stored.Standing().ViolationIDs())
 }
 
+func TestExecuteKeepsWhereTheServerSawEachFindingAndViolation(t *testing.T) {
+	baselines := casefiletest.NewBaselines()
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {
+				Fingerprints:     filedAsQuality("fp-1", "fp-2"),
+				ArchViolationIDs: []string{"arch-1"},
+				HasPrevious:      true,
+				FindingOrigins:   map[string]preparebaseline.Origin{"fp-1": {Source: "eslint", Place: "frontend/app.ts"}, "fp-2": {Place: "backend/main.go"}},
+				ViolationOrigins: map[string]preparebaseline.Origin{"arch-1": {Source: "archtest", Place: "frontend/src"}},
+			},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(baselines, preparebaseline.WithFetcher(fetcher)).Execute(context.Background(), command(t, "core"))
+
+	require.NoError(t, err)
+	stored := casefiletest.LoadBaseline(t, baselines, testTenant, testProjectID, "main")
+	tool := casefiletest.Source(t, "eslint")
+	checker := casefiletest.Source(t, "archtest")
+	assert.Equal(t, map[string]standing.Origin{
+		"fp-1": standing.NewOrigin(tool, "frontend/app.ts"),
+		"fp-2": standing.NewOrigin(evidence.Source{}, "backend/main.go"),
+	}, stored.Standing().Findings().Origins())
+	assert.Equal(t, map[string]standing.Origin{"arch-1": standing.NewOrigin(checker, "frontend/src")}, stored.Standing().Violations().Origins())
+}
+
+func TestExecuteRefusesAnOriginTheServerNamesWithoutASource(t *testing.T) {
+	fetcher := &fakeFetcher{
+		baselines: map[string]*preparebaseline.RemoteBaseline{
+			"core": {Fingerprints: filedAsQuality("fp-1"), HasPrevious: true, FindingOrigins: map[string]preparebaseline.Origin{"fp-1": {Source: "  "}}},
+		},
+	}
+
+	_, err := preparebaseline.NewHandler(casefiletest.NewBaselines(), preparebaseline.WithFetcher(fetcher), preparebaseline.WithOnlyTheServerBaseline()).Execute(context.Background(), command(t, "core"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "origin")
+}
+
 func TestExecuteAdoptingTheServerBaselineReplacesTheLocalOne(t *testing.T) {
 	baselines := casefiletest.NewBaselines()
 	casefiletest.SeedBaseline(t, baselines, testTenant, testProjectID, "main", casefiletest.Standing([]string{"fp-local"}, nil))

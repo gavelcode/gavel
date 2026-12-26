@@ -123,11 +123,26 @@ func runGavelInDir(t *testing.T, dir string, args ...string) gavelResult {
 		}
 	}
 
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("gavel %s: exit code %d\nstdout (the end): %s\nstderr (the end): %s",
+				strings.Join(args, " "), exitCode, lastOf(stdout.String()), lastOf(stderr.String()))
+		}
+	})
+
 	return gavelResult{
 		Stdout:   stdout.String(),
 		Stderr:   stderr.String(),
 		ExitCode: exitCode,
 	}
+}
+
+func lastOf(output string) string {
+	const shownBytes = 4000
+	if len(output) <= shownBytes {
+		return output
+	}
+	return output[len(output)-shownBytes:]
 }
 
 func runGavelJSON(t *testing.T, args ...string) map[string]any {

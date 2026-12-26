@@ -56,8 +56,3 @@ func TestOutcomeEqual(t *testing.T) {
 	assert.True(t, verdict.OutcomePass.Equal(verdict.OutcomePass))
 	assert.False(t, verdict.OutcomePass.Equal(verdict.OutcomeFail))
 }
-
-func TestShouldRecordAsBaseline(t *testing.T) {
-	assert.True(t, verdict.OutcomePass.ShouldRecordAsBaseline())
-	assert.False(t, verdict.OutcomeFail.ShouldRecordAsBaseline())
-}

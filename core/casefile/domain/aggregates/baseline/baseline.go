@@ -62,7 +62,7 @@ func (baseline *Baseline) ApplyVerdict(result verdict.Result, current standing.S
 		return
 	}
 	baseline.standsFor = commitSeenAt
-	if result.Outcome().ShouldRecordAsBaseline() {
+	if result.AcceptsWhatWasSeen() {
 		baseline.standing = current.KeepingUnknownOf(baseline.standing)
 		return
 	}

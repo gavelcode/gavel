@@ -3,6 +3,8 @@ package standing
 import (
 	"sort"
 	"strings"
+
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Standing struct {
@@ -10,6 +12,7 @@ type Standing struct {
 	violations Violations
 	coverage   Coverage
 	incomplete bool
+	scope      projectvo.Scope
 }
 
 func New(findings Findings, violations Violations, coverage Coverage) Standing {
@@ -42,13 +45,52 @@ func (standing Standing) OfAnIncompleteAnalysis() Standing {
 }
 
 func (standing Standing) WithCoverage(coverage Coverage) Standing {
-	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete}
+	return Standing{findings: standing.findings, violations: standing.violations, coverage: coverage, incomplete: standing.incomplete, scope: standing.scope}
+}
+
+func (standing Standing) LookingAt(scope projectvo.Scope) Standing {
+	standing.scope = scope
+	return standing
+}
+
+func (standing Standing) Scope() (projectvo.Scope, bool) {
+	return standing.scope, !standing.scope.Pattern().IsZero()
+}
+
+func (standing Standing) answersForFinding(fingerprint string, filed filing) bool {
+	if _, seen := standing.findings.filed[fingerprint]; seen {
+		return true
+	}
+	if !standing.findings.submits(filed.subtype, filed.origin.source) {
+		return false
+	}
+	return standing.looksAtFile(filed.origin.place)
+}
+
+func (standing Standing) answersForViolation(id string, origin Origin) bool {
+	if standing.violations.holds(id) {
+		return true
+	}
+	if !standing.violations.known || !standing.violations.submitted.answersFor(origin.source) {
+		return false
+	}
+	return standing.looksAtPackage(origin.place)
+}
+
+func (standing Standing) looksAtFile(file string) bool {
+	scope, scoped := standing.Scope()
+	return !scoped || file == "" || scope.HasFile(file)
+}
+
+func (standing Standing) looksAtPackage(directory string) bool {
+	scope, scoped := standing.Scope()
+	return !scoped || directory == "" || scope.HasPackage(directory)
 }
 
 func (standing Standing) SpokenAboutBy(current Standing) Standing {
 	return Standing{
-		findings:   standing.findings.spokenAboutBy(current.findings),
-		violations: standing.violations,
+		findings:   standing.findings.spokenAboutBy(current),
+		violations: standing.violations.spokenAboutBy(current),
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}
@@ -66,22 +108,10 @@ func (standing Standing) KeepingCoverageOf(previous Standing) Standing {
 	}
 }
 
-func (standing Standing) KeepingViolationsOf(previous Standing) Standing {
-	if standing.violations.IsKnown() {
-		return standing
-	}
-	return Standing{
-		findings:   standing.findings,
-		violations: previous.violations,
-		coverage:   standing.coverage,
-		incomplete: standing.incomplete,
-	}
-}
-
 func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
 	seen := Standing{
-		findings:   standing.findings.keepingUnknownOf(previous.findings),
-		violations: standing.violations,
+		findings:   standing.findings.keepingUnknownOf(previous.findings, standing),
+		violations: standing.violations.keepingUnknownOf(previous.violations, standing),
 		coverage:   standing.coverage,
 	}
 	if standing.incomplete {
@@ -91,9 +121,13 @@ func (standing Standing) KeepingUnknownOf(previous Standing) Standing {
 			coverage:   standing.coverage,
 		}
 	}
-	kept := seen.KeepingViolationsOf(previous).KeepingCoverageOf(previous)
-	kept.incomplete = false
-	return kept
+	return seen.KeepingCoverageOf(previous).completed()
+}
+
+func (standing Standing) completed() Standing {
+	standing.incomplete = false
+	standing.scope = projectvo.Scope{}
+	return standing
 }
 
 func (standing Standing) RetainingOnly(current Standing) Standing {
@@ -101,8 +135,8 @@ func (standing Standing) RetainingOnly(current Standing) Standing {
 		return standing
 	}
 	return Standing{
-		findings:   standing.findings.retainingOnly(current.findings),
-		violations: standing.violations.retainingOnly(current.violations),
+		findings:   standing.findings.retainingOnly(current),
+		violations: standing.violations.retainingOnly(current),
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}
@@ -122,20 +156,6 @@ func (standing Standing) RenamedAfter(current Standing) Standing {
 		coverage:   standing.coverage,
 		incomplete: standing.incomplete,
 	}
-}
-
-func intersection(own, other []string) []string {
-	otherSet := make(map[string]struct{}, len(other))
-	for _, identifier := range other {
-		otherSet[identifier] = struct{}{}
-	}
-	var kept []string
-	for _, identifier := range own {
-		if _, present := otherSet[identifier]; present {
-			kept = append(kept, identifier)
-		}
-	}
-	return kept
 }
 
 func sortedUnique(source []string) []string {

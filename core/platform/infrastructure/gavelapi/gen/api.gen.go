@@ -337,10 +337,14 @@ type Baseline struct {
 
 	CoveragePercent *float64 `json:"coverage_percent,omitempty"`
 
+	FindingOrigins *map[string]FindingOrigin `json:"finding_origins,omitempty"`
+
 	Fingerprints []string `json:"fingerprints"`
 
 	FingerprintsBySubtype *map[string][]string `json:"fingerprints_by_subtype,omitempty"`
 	HasPrevious           bool                 `json:"has_previous"`
+
+	ViolationOrigins *map[string]ViolationOrigin `json:"violation_origins,omitempty"`
 }
 
 type CaseFile struct {
@@ -399,6 +403,8 @@ type CreateCaseFileRequest struct {
 
 	FreshEvaluation *bool              `json:"fresh_evaluation,omitempty"`
 	ProjectId       openapi_types.UUID `json:"project_id"`
+
+	Scope *RunScope `json:"scope,omitempty"`
 
 	StartedAt *time.Time `json:"started_at,omitempty"`
 }
@@ -524,6 +530,12 @@ type Finding struct {
 type FindingList struct {
 	Items      []Finding `json:"items"`
 	NextCursor *string   `json:"next_cursor"`
+}
+
+type FindingOrigin struct {
+	File *string `json:"file,omitempty"`
+
+	Source *string `json:"source,omitempty"`
 }
 
 type FindingsDay struct {
@@ -809,9 +821,17 @@ type ResolvePleadingRequest struct {
 type ResolvePleadingRequestOutcome string
 
 type Ruling struct {
-	Detail  string `json:"detail"`
-	Passed  bool   `json:"passed"`
-	Subtype string `json:"subtype"`
+	Detail string `json:"detail"`
+	Passed bool   `json:"passed"`
+
+	State   *string `json:"state,omitempty"`
+	Subtype string  `json:"subtype"`
+}
+
+type RunScope struct {
+	Excludes *[]string `json:"excludes,omitempty"`
+
+	Pattern string `json:"pattern"`
 }
 
 type SearchResult struct {
@@ -877,6 +897,12 @@ type Verdict struct {
 }
 
 type VerdictOutcome string
+
+type ViolationOrigin struct {
+	Directory *string `json:"directory,omitempty"`
+
+	Source *string `json:"source,omitempty"`
+}
 
 type CaseFileID = openapi_types.UUID
 

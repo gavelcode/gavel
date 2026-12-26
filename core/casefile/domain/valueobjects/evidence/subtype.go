@@ -48,6 +48,10 @@ var nonFindingBasedSubtypes = map[Subtype]bool{
 	SubtypeTests:           true,
 }
 
+func (s Subtype) NeedsTests() bool {
+	return s == SubtypeCoverage || s == SubtypeNewCodeCoverage
+}
+
 func NewSubtype(s string) (Subtype, error) {
 	sub, ok := validSubtypes[s]
 	if !ok {

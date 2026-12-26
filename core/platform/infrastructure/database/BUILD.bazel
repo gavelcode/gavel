@@ -34,6 +34,7 @@ go_library(
         "migrations/00020_baseline_findings_by_subtype.sql",
         "migrations/00021_stored_names_without_control_characters.sql",
         "migrations/00022_stored_branches_without_hidden_characters.sql",
+        "migrations/00023_what_a_run_looked_at.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -78,6 +79,7 @@ go_test(
         "migrations/00020_baseline_findings_by_subtype.sql",
         "migrations/00021_stored_names_without_control_characters.sql",
         "migrations/00022_stored_branches_without_hidden_characters.sql",
+        "migrations/00023_what_a_run_looked_at.sql",
     ],
     deps = [
         ":database",

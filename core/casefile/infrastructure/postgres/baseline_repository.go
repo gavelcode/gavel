@@ -47,21 +47,29 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 	if err != nil {
 		return err
 	}
+	findingOrigins, err := originsColumn(toSave.Standing().Findings().Origins())
+	if err != nil {
+		return fmt.Errorf("marshal finding origins: %w", err)
+	}
+	violationOrigins, err := originsColumn(toSave.Standing().Violations().Origins())
+	if err != nil {
+		return fmt.Errorf("marshal violation origins: %w", err)
+	}
 
 	var result sql.Result
 	if toSave.Version() == 0 {
 		result, err = r.db.ExecContext(ctx, `
-			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, version)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+			INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, finding_origins, violation_origins, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT (project_id, branch) DO NOTHING
 		`, toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(),
-			fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()))
+			fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins)
 	} else {
 		result, err = r.db.ExecContext(ctx, `
 			UPDATE project_baselines
-			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, stands_for_run_started_at = ?, version = version + 1
+			SET fingerprints = ?, arch_ids = ?, coverage_percent = ?, coverage_by_file = ?, stands_for_run_started_at = ?, finding_origins = ?, violation_origins = ?, version = version + 1
 			WHERE project_id = ? AND branch = ? AND tenant_id = ? AND version = ?
-		`, fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()),
+		`, fingerprints, violations, percent, byFile, standsForColumn(toSave.StandsFor()), findingOrigins, violationOrigins,
 			toSave.ProjectID().UUID(), toSave.Branch().String(), toSave.TenantID().UUID(), toSave.Version())
 	}
 	if err != nil {
@@ -78,16 +86,16 @@ func (r *BaselineRepository) Save(ctx context.Context, toSave baseline.Baseline)
 }
 
 func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch) (baseline.Baseline, error) {
-	var fingerprintsJSON, violationsJSON string
+	var fingerprintsJSON, violationsJSON, findingOriginsJSON, violationOriginsJSON string
 	var percent *float64
 	var byFileJSON *string
 	var standsForRun sql.NullTime
 	var version int
 	err := r.db.QueryRowContext(ctx, `
-		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, version
+		SELECT fingerprints, arch_ids, coverage_percent, coverage_by_file, stands_for_run_started_at, finding_origins, violation_origins, version
 		FROM project_baselines
 		WHERE project_id = ? AND branch = ? AND tenant_id = ?
-	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&fingerprintsJSON, &violationsJSON, &percent, &byFileJSON, &standsForRun, &version)
+	`, projectID.UUID(), branch.String(), tenantID.UUID()).Scan(&fingerprintsJSON, &violationsJSON, &percent, &byFileJSON, &standsForRun, &findingOriginsJSON, &violationOriginsJSON, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return baseline.Baseline{}, fmt.Errorf("%w: %s on %s", baseline.ErrBaselineNotFound, projectID, branch)
 	}
@@ -103,6 +111,16 @@ func (r *BaselineRepository) FindByBranch(ctx context.Context, tenantID tenant.T
 	if err != nil {
 		return baseline.Baseline{}, err
 	}
+	findingOrigins, err := originsFrom(findingOriginsJSON)
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("finding origins: %w", err)
+	}
+	violationOrigins, err := originsFrom(violationOriginsJSON)
+	if err != nil {
+		return baseline.Baseline{}, fmt.Errorf("violation origins: %w", err)
+	}
+	findings = findings.WithOrigins(findingOrigins)
+	violations = violations.WithOrigins(violationOrigins)
 	coverage, err := coverageFrom(percent, byFileJSON)
 	if err != nil {
 		return baseline.Baseline{}, fmt.Errorf("coverage: %w", err)
@@ -226,4 +244,43 @@ func coverageFrom(percent *float64, byFileJSON *string) (standing.Coverage, erro
 		return standing.Coverage{}, fmt.Errorf("coverage: %w", err)
 	}
 	return coverage, nil
+}
+
+type originDTO struct {
+	Source string `json:"source,omitempty"`
+	File   string `json:"file,omitempty"`
+}
+
+func originsColumn(origins map[string]standing.Origin) (string, error) {
+	filed := make(map[string]originDTO, len(origins))
+	for key, origin := range origins {
+		source, _ := origin.Source()
+		place, _ := origin.Place()
+		filed[key] = originDTO{Source: source.String(), File: place}
+	}
+	encoded, err := json.Marshal(filed)
+	if err != nil {
+		return "", fmt.Errorf("marshal origins: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func originsFrom(column string) (map[string]standing.Origin, error) {
+	var filed map[string]originDTO
+	if err := json.Unmarshal([]byte(column), &filed); err != nil {
+		return nil, fmt.Errorf("unmarshal origins: %w", err)
+	}
+	origins := make(map[string]standing.Origin, len(filed))
+	for key, dto := range filed {
+		if dto.Source == "" {
+			origins[key] = standing.NewOrigin(evidence.Source{}, dto.File)
+			continue
+		}
+		named, err := evidence.NewSource(dto.Source)
+		if err != nil {
+			return nil, fmt.Errorf("origin of %s: %w", key, err)
+		}
+		origins[key] = standing.NewOrigin(named, dto.File)
+	}
+	return origins, nil
 }

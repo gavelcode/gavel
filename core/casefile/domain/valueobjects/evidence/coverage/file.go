@@ -2,31 +2,31 @@ package coverage
 
 import "maps"
 
-const unknownLanguage = "other"
+var unknownLanguage = NewLanguage("other")
 
 type File struct {
 	path         string
-	language     string
+	language     Language
 	lines        map[int]int
 	totalLines   int
 	coveredLines int
 }
 
-func NewFile(path, language string, hitsByLine map[int]int) File {
+func NewFile(path string, language Language, hitsByLine map[int]int) File {
 	return File{path: path, language: language, lines: maps.Clone(hitsByLine)}
 }
 
-func NewSummarizedFile(path, language string, totalLines, coveredLines int) File {
+func NewSummarizedFile(path string, language Language, totalLines, coveredLines int) File {
 	return File{path: path, language: language, totalLines: totalLines, coveredLines: coveredLines}
 }
 
 func (f File) Path() string { return f.path }
 
-func (f File) Language() string {
+func (f File) Language() Language {
 	if f.path == "" {
-		return ""
+		return Language{}
 	}
-	if f.language == "" {
+	if f.language.IsZero() {
 		return unknownLanguage
 	}
 	return f.language

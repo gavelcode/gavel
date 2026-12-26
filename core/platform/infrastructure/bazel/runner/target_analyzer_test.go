@@ -39,6 +39,17 @@ func TestBuild_IgnoresSARIFOnDiskThatTheBuildDidNotReport(t *testing.T) {
 	assert.Empty(t, reported)
 }
 
+func TestBuild_AReportTheBuildNamedThatCannotBeOpenedIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	fake := &fakeRunner{results: []fakeResult{{Stdout: []byte("build ok\n")}}, runHook: bepHook(t, dir, []string{"pkg/pkg.golangci.sarif"}, false)}
+
+	_, err := NewTargetBuilder(fake).Build(t.Context(), "/ws", "//pkg:lib", []string{"go"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "pkg/pkg.golangci.sarif")
+	assert.Contains(t, err.Error(), "reported by the build")
+}
+
 func TestBuild_BuildError(t *testing.T) {
 	fake := &fakeRunner{results: []fakeResult{
 		{Stderr: []byte("compilation failed"), Err: fmt.Errorf("exit 1")},

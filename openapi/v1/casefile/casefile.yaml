@@ -530,6 +530,14 @@ components:
           type: boolean
         detail:
           type: string
+        state:
+          type: string
+          description: >-
+            One of passed, failed, not_evaluated, incomplete. not_evaluated: the run did not collect the
+            evidence the rule needs, so it neither passes nor fails (passed stays
+            true for readers that predate state). incomplete: it passed over an
+            analysis that did not cover everything. Absent in an answer from a
+            server that predates it; read passed then.
 
     CaseFileList:
       type: object
@@ -661,8 +669,44 @@ components:
           description: |
             The coverage percentage the baseline stands for. Absent or null
             when the baseline does not know it.
+        finding_origins:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FindingOrigin'
+          description: |
+            Where the baseline saw each fingerprint of `fingerprints`, by
+            fingerprint. A fingerprint absent here has an unknown origin.
+        violation_origins:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ViolationOrigin'
+          description: |
+            Where the baseline saw each violation of `architecture_ids`, by
+            id. An id absent here has an unknown origin.
         has_previous:
           type: boolean
+
+    FindingOrigin:
+      type: object
+      description: Where a finding was seen. A part that is absent is unknown.
+      properties:
+        source:
+          type: string
+          description: The tool that reported the finding.
+        file:
+          type: string
+          description: The file the finding is in.
+
+    ViolationOrigin:
+      type: object
+      description: Where an architecture violation was seen. A part that is absent is unknown.
+      properties:
+        source:
+          type: string
+          description: The checker that reported the violation.
+        directory:
+          type: string
+          description: The directory of the package the violation is in.
 
     CreateCaseFileRequest:
       type: object
@@ -690,6 +734,25 @@ components:
             When true, the eventual judge step skips classify against the
             project's default branch — useful when the quality gate just
             changed and prior fingerprints are no longer comparable.
+        scope:
+          $ref: '#/components/schemas/RunScope'
+
+    RunScope:
+      type: object
+      required: [pattern]
+      description: |
+        What the run looked at. Absent means everything. A finding or an
+        architecture violation of the baseline that lies outside it is
+        neither resolved nor reported by this run.
+      properties:
+        pattern:
+          type: string
+          description: Bazel target pattern the run covered, such as //backend/...
+        excludes:
+          type: array
+          items:
+            type: string
+          description: Patterns inside the pattern that the run left out.
 
     CreatedCaseFile:
       type: object

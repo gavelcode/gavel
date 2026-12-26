@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
@@ -21,19 +22,41 @@ func NewBazelArchitectureCollector(r AnalysisRunner) *BazelArchitectureCollector
 	return &BazelArchitectureCollector{runner: r}
 }
 
-func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
-	selected, err := catalog.SelectedAspects(selection, moduledeps.Detect(workspace))
-	if err != nil {
-		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
+type archtestOf struct {
+	language string
+	aspect   catalog.Aspect
+}
+
+func archtestsOf(selection map[string][]string, deps catalog.Deps) []archtestOf {
+	languages := make([]string, 0, len(selection))
+	for language := range selection {
+		languages = append(languages, language)
 	}
-	archAspects := make([]catalog.Aspect, 0, len(selected))
-	for _, aspect := range selected {
-		if catalog.IsArchtestAspect(aspect.Name) {
-			archAspects = append(archAspects, aspect)
+	sort.Strings(languages)
+	var archtests []archtestOf
+	for _, language := range languages {
+		for _, tool := range selection[language] {
+			aspect, known := catalog.AspectFor(language, tool, deps)
+			if known && catalog.IsArchtestAspect(aspect.Name) {
+				archtests = append(archtests, archtestOf{language: language, aspect: aspect})
+			}
 		}
 	}
-	if len(archAspects) == 0 {
+	return archtests
+}
+
+func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, workspace string, targets []string, selection map[string][]string, bazelConfigs []string) ([]evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
+	deps := moduledeps.Detect(workspace)
+	if _, err := catalog.SelectedAspects(selection, deps); err != nil {
+		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("select aspects: %w", err)
+	}
+	archtests := archtestsOf(selection, deps)
+	if len(archtests) == 0 {
 		return nil, collectevidence.ArchitectureRun{}, nil
+	}
+	archAspects := make([]catalog.Aspect, 0, len(archtests))
+	for _, archtest := range archtests {
+		archAspects = append(archAspects, archtest.aspect)
 	}
 
 	config := runner.AnalysisConfig{
@@ -48,45 +71,41 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 		return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("run archtest: %w", err)
 	}
 
-	var buildWarning string
+	run := collectevidence.ArchitectureRun{}
 	if result.BuildWarning != nil {
-		buildWarning = result.BuildWarning.Error()
+		run.BuildWarning = result.BuildWarning.Error()
 	}
 
-	var allViolations []evidencedto.Violation
-	seen := make(map[evidencedto.Violation]struct{})
-	var sarifDocs [][]byte
-	for _, asp := range archAspects {
-		files, ok := result.SARIFFiles[asp.Name]
-		if !ok {
+	var evidences []evidencedto.Evidence
+	for _, archtest := range archtests {
+		source := "archtest (" + archtest.language + ")"
+		files := result.SARIFFiles[archtest.aspect.Name]
+		if len(files) == 0 {
+			run.Unreported = append(run.Unreported, source)
 			continue
 		}
+		var violations []evidencedto.Violation
+		seen := make(map[evidencedto.Violation]struct{})
 		for _, file := range files {
-			violations, err := coresarif.ParseArchitectureViolations(file.Data)
+			found, err := coresarif.ParseArchitectureViolations(file.Data)
 			if err != nil {
 				return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("parse archtest SARIF: %w", err)
 			}
-			for _, violation := range violations {
+			for _, violation := range found {
 				if _, duplicate := seen[violation]; duplicate {
 					continue
 				}
 				seen[violation] = struct{}{}
-				allViolations = append(allViolations, violation)
+				violations = append(violations, violation)
 			}
-			sarifDocs = append(sarifDocs, file.Data)
+			run.SARIFDocs = append(run.SARIFDocs, file.Data)
 		}
+		evidences = append(evidences, evidencedto.Evidence{
+			Subtype:      "architecture",
+			Source:       source,
+			CollectedAt:  time.Now().UTC(),
+			Architecture: &evidencedto.Architecture{Violations: violations},
+		})
 	}
-
-	run := collectevidence.ArchitectureRun{SARIFDocs: sarifDocs, BuildWarning: buildWarning}
-	if len(sarifDocs) == 0 {
-		return nil, run, nil
-	}
-
-	evidence := evidencedto.Evidence{
-		Subtype:      "architecture",
-		Source:       "archtest",
-		CollectedAt:  time.Now().UTC(),
-		Architecture: &evidencedto.Architecture{Violations: allViolations},
-	}
-	return &evidence, run, nil
+	return evidences, run, nil
 }

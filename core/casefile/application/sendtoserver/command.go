@@ -13,6 +13,7 @@ type Ruling struct {
 	Subtype string
 	Passed  bool
 	Detail  string
+	State   string
 }
 
 type Verdict struct {
@@ -73,6 +74,7 @@ type Command struct {
 	workspace     string
 	findings      []evidencedto.Finding
 	pleading      *Pleading
+	scope         *RunScope
 }
 
 type CommandOption func(*Command)
@@ -83,6 +85,10 @@ func WithProjectName(name string) CommandOption {
 
 func WithTargetPattern(pattern string) CommandOption {
 	return func(c *Command) { c.targetPattern = pattern }
+}
+
+func WithScope(pattern string, excludes []string) CommandOption {
+	return func(c *Command) { c.scope = &RunScope{Pattern: pattern, Excludes: append([]string(nil), excludes...)} }
 }
 
 func WithDefaultBranch(branch string) CommandOption {
@@ -159,6 +165,13 @@ func (c Command) DefaultBranch() string             { return c.defaultBranch }
 func (c Command) Gate() Gate                        { return c.gate }
 func (c Command) Absolute() bool                    { return c.absolute }
 func (c Command) Workspace() string                 { return c.workspace }
+
+func (c Command) Scope() *RunScope {
+	if c.scope == nil {
+		return nil
+	}
+	return &RunScope{Pattern: c.scope.Pattern, Excludes: append([]string(nil), c.scope.Excludes...)}
+}
 
 func (c Command) Findings() []evidencedto.Finding {
 	return append([]evidencedto.Finding(nil), c.findings...)

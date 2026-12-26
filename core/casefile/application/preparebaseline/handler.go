@@ -19,6 +19,7 @@ type Handler struct {
 	fetcher    BaselineFetcher
 	serverOnly bool
 	strict     bool
+	onlyBranch bool
 	log        *slog.Logger
 }
 
@@ -45,6 +46,10 @@ func WithOnlyTheServerBaseline() HandlerOption {
 
 func WithFailWhenTheServerBaselineIsUnreadable() HandlerOption {
 	return func(h *Handler) { h.strict = true }
+}
+
+func WithOnlyTheComparedBranch() HandlerOption {
+	return func(h *Handler) { h.onlyBranch = true }
 }
 
 func WithBaselineLogger(log *slog.Logger) HandlerOption {
@@ -74,6 +79,14 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		return ProjectBaseline{ProjectName: input.Name}, nil
 	}
 
+	compared, err := h.comparedBranch(ctx, input)
+	if err != nil {
+		return ProjectBaseline{}, err
+	}
+	if h.onlyBranch {
+		return ProjectBaseline{ProjectName: input.Name, Branch: compared}, nil
+	}
+
 	if h.fetcher != nil {
 		remote, err := h.fetcher.FetchBaseline(ctx, input.Key)
 		switch {
@@ -84,7 +97,7 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		case err != nil:
 			h.log.WarnContext(ctx, "server baseline unavailable", "project", input.Name, "error", err)
 		case remote != nil && remote.HasPrevious:
-			return h.adoptRemote(ctx, tenantID, projectID, branch, input, remote)
+			return h.adoptRemote(ctx, tenantID, projectID, branch, compared, input, remote)
 		default:
 			h.log.DebugContext(ctx, "the baseline on the server has no previous run", "project", input.Name)
 		}
@@ -93,12 +106,12 @@ func (h *Handler) prepareProject(ctx context.Context, tenantID tenant.TenantID, 
 		if err := h.stage(ctx, tenantID, projectID, branch, standing.Standing{}); err != nil {
 			return ProjectBaseline{}, fmt.Errorf("stage an empty baseline for project %s: %w", input.Name, err)
 		}
-		return ProjectBaseline{ProjectName: input.Name}, nil
+		return ProjectBaseline{ProjectName: input.Name, Branch: compared}, nil
 	}
-	return h.useLocal(ctx, tenantID, projectID, branch, input)
+	return h.useLocal(ctx, tenantID, projectID, branch, compared, input)
 }
 
-func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project, remote *RemoteBaseline) (ProjectBaseline, error) {
+func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, compared string, input Project, remote *RemoteBaseline) (ProjectBaseline, error) {
 	filed, err := standing.KnownFindings(remote.Fingerprints)
 	if err != nil {
 		return ProjectBaseline{}, fmt.Errorf("file the baseline of project %s published by the server: %w", input.Name, err)
@@ -107,7 +120,15 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 	if err != nil {
 		return ProjectBaseline{}, fmt.Errorf("read the coverage of the baseline of project %s published by the server: %w", input.Name, err)
 	}
-	published := standing.New(filed, remote.archViolations(), coverage)
+	findingOrigins, err := remote.findingOrigins()
+	if err != nil {
+		return ProjectBaseline{}, fmt.Errorf("read the finding origins of the baseline of project %s published by the server: %w", input.Name, err)
+	}
+	violationOrigins, err := remote.violationOrigins()
+	if err != nil {
+		return ProjectBaseline{}, fmt.Errorf("read the violation origins of the baseline of project %s published by the server: %w", input.Name, err)
+	}
+	published := standing.New(filed.WithOrigins(findingOrigins), remote.archViolations().WithOrigins(violationOrigins), coverage)
 	if err := h.stage(ctx, tenantID, projectID, branch, published); err != nil {
 		return ProjectBaseline{}, fmt.Errorf("stage the baseline of project %s published by the server: %w", input.Name, err)
 	}
@@ -117,6 +138,7 @@ func (h *Handler) adoptRemote(ctx context.Context, tenantID tenant.TenantID, pro
 		ArchIDs:          published.ViolationIDs(),
 		HasPrevious:      true,
 		Source:           "server",
+		Branch:           compared,
 	}, nil
 }
 
@@ -131,18 +153,18 @@ func (h *Handler) stage(ctx context.Context, tenantID tenant.TenantID, projectID
 	return nil
 }
 
-func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, input Project) (ProjectBaseline, error) {
+func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, compared string, input Project) (ProjectBaseline, error) {
 	own, err := h.baselines.FindByBranch(ctx, tenantID, projectID, branch)
 	if errors.Is(err, baseline.ErrBaselineNotFound) {
 		h.log.DebugContext(ctx, "no baseline found", "project", input.Name)
-		return ProjectBaseline{ProjectName: input.Name}, nil
+		return ProjectBaseline{ProjectName: input.Name, Branch: compared}, nil
 	}
 	if err != nil {
 		return ProjectBaseline{}, fmt.Errorf("read the baseline of project %s: %w", input.Name, err)
 	}
 	if own.Standing().IsEmpty() {
 		h.log.DebugContext(ctx, "no baseline found", "project", input.Name)
-		return ProjectBaseline{ProjectName: input.Name}, nil
+		return ProjectBaseline{ProjectName: input.Name, Branch: compared}, nil
 	}
 	return ProjectBaseline{
 		ProjectName:      input.Name,
@@ -150,5 +172,24 @@ func (h *Handler) useLocal(ctx context.Context, tenantID tenant.TenantID, projec
 		ArchIDs:          own.Standing().ViolationIDs(),
 		HasPrevious:      true,
 		Source:           "local",
+		Branch:           compared,
 	}, nil
+}
+
+func (h *Handler) comparedBranch(ctx context.Context, input Project) (string, error) {
+	if h.fetcher == nil {
+		return input.DefaultBranch, nil
+	}
+	published, err := h.fetcher.DefaultBranch(ctx, input.Key)
+	if errors.Is(err, ErrRemoteProjectNotFound) {
+		h.log.DebugContext(ctx, "the server does not know the project, its declared default branch is used", "project", input.Name)
+		return input.DefaultBranch, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the default branch of project %s from the server: %w", input.Name, err)
+	}
+	if _, err := casefilevo.NewBranch(published); err != nil {
+		return "", fmt.Errorf("the default branch of project %s on the server is not a branch: %w", input.Name, err)
+	}
+	return published, nil
 }

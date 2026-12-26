@@ -1044,7 +1044,7 @@ func TestExecuteProjects_WriteError(t *testing.T) {
 	}
 
 	_, err := executeProjects(context.Background(), failWriter{}, dependencies, t.TempDir(),
-		localTenantID, projects, "abc123", "main", time.Now(), RunOptions{Quick: true})
+		localTenantID, projects, nil, "abc123", "main", time.Now(), RunOptions{Quick: true})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write failed")
@@ -1786,6 +1786,7 @@ type judgingServer struct {
 	hasGate   bool
 	failAt    error
 	baseline  error
+	branch    string
 	adopted   []sendtoserver.Gate
 	opened    []string
 	asked     []string
@@ -1801,7 +1802,7 @@ func (s *judgingServer) AdoptGate(_ context.Context, _ string, gate sendtoserver
 	return nil
 }
 
-func (s *judgingServer) OpenCaseFile(_ context.Context, _, _, _ string, _ time.Time, fresh bool) (string, error) {
+func (s *judgingServer) OpenCaseFile(_ context.Context, _, _, _ string, _ time.Time, fresh bool, _ *sendtoserver.RunScope) (string, error) {
 	s.opened = append(s.opened, fmt.Sprint(fresh))
 	return "660e8400-e29b-41d4-a716-446655440000", s.failAt
 }
@@ -1823,6 +1824,13 @@ func (s *judgingServer) FetchBaseline(context.Context, string) (*preparebaseline
 		return nil, s.baseline
 	}
 	return &preparebaseline.RemoteBaseline{}, nil
+}
+
+func (s *judgingServer) DefaultBranch(context.Context, string) (string, error) {
+	if s.branch == "" {
+		return "", preparebaseline.ErrRemoteProjectNotFound
+	}
+	return s.branch, nil
 }
 
 func newDelegatedCommand(t *testing.T, server *judgingServer, proj projectagg.Project, args ...string) (*bytes.Buffer, deps, error) {

@@ -34,6 +34,14 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts = append(opts, createcasefile.WithAbsolute())
 	}
 
+	if req.Body.Scope != nil {
+		var excludes []string
+		if req.Body.Scope.Excludes != nil {
+			excludes = *req.Body.Scope.Excludes
+		}
+		opts = append(opts, createcasefile.WithScope(req.Body.Scope.Pattern, excludes))
+	}
+
 	cmd, err := createcasefile.NewCommand(
 		principal.TenantID,
 		req.Body.ProjectId.String(),
@@ -129,7 +137,7 @@ func (h *Handler) FinalizeCaseFile(ctx context.Context, req gen.FinalizeCaseFile
 
 	rulings := make([]gen.Ruling, 0, len(res.Verdict.Rulings))
 	for _, r := range res.Verdict.Rulings {
-		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail})
+		rulings = append(rulings, gen.Ruling{Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State)})
 	}
 	return gen.FinalizeCaseFile200JSONResponse{
 		CaseFileId: httpx.ParseUUIDOrZero(res.CaseFileID),

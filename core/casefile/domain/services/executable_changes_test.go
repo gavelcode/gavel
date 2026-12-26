@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/usegavel/gavel/core/casefile/domain/services"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 )
 
 type fakeChangedSources struct {
@@ -13,7 +14,9 @@ type fakeChangedSources struct {
 	executable map[string][]int
 }
 
-func (f fakeChangedSources) LanguageOf(file string) string { return f.languages[file] }
+func (f fakeChangedSources) LanguageOf(file string) coverage.Language {
+	return coverage.NewLanguage(f.languages[file])
+}
 func (f fakeChangedSources) ExecutableLines(file string, lines []int) []int {
 	return f.executable[file]
 }
@@ -108,7 +111,7 @@ func TestExecutableChangesCountsADeclaredLanguageThatNothingMeasured(t *testing.
 			}
 			perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-			got := services.ExecutableChanges(code, belongs(file), map[string][]int{file: {2}}, perLine, []string{"rust", language})
+			got := services.ExecutableChanges(code, belongs(file), map[string][]int{file: {2}}, perLine, coverage.LanguagesOf([]string{"rust", language}))
 
 			assert.Equal(t, map[string][]int{file: {2}}, got)
 		})
@@ -122,7 +125,7 @@ func TestExecutableChangesCountsJavaScriptWhenTypeScriptIsDeclared(t *testing.T)
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-	got := services.ExecutableChanges(code, belongs("web/pay.js"), map[string][]int{"web/pay.js": {2}}, perLine, []string{"typescript"})
+	got := services.ExecutableChanges(code, belongs("web/pay.js"), map[string][]int{"web/pay.js": {2}}, perLine, coverage.LanguagesOf([]string{"typescript"}))
 
 	assert.Equal(t, map[string][]int{"web/pay.js": {2}}, got)
 }
@@ -134,7 +137,7 @@ func TestExecutableChangesDoesNotCountTypeScriptWhenJavaScriptIsDeclared(t *test
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-	got := services.ExecutableChanges(code, belongs("web/b.ts"), map[string][]int{"web/b.ts": {2}}, perLine, []string{"javascript"})
+	got := services.ExecutableChanges(code, belongs("web/b.ts"), map[string][]int{"web/b.ts": {2}}, perLine, coverage.LanguagesOf([]string{"javascript"}))
 
 	assert.Empty(t, got)
 }
@@ -146,7 +149,7 @@ func TestExecutableChangesStillSkipsALanguageNeitherMeasuredNorDeclared(t *testi
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-	got := services.ExecutableChanges(code, belongs("m.py"), map[string][]int{"m.py": {1}}, perLine, []string{"rust"})
+	got := services.ExecutableChanges(code, belongs("m.py"), map[string][]int{"m.py": {1}}, perLine, coverage.LanguagesOf([]string{"rust"}))
 
 	assert.Empty(t, got)
 }
@@ -158,7 +161,7 @@ func TestExecutableChangesNeverCountsAFileWithoutALanguage(t *testing.T) {
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-	got := services.ExecutableChanges(code, belongs("x.xyz"), map[string][]int{"x.xyz": {1}}, perLine, []string{""})
+	got := services.ExecutableChanges(code, belongs("x.xyz"), map[string][]int{"x.xyz": {1}}, perLine, coverage.LanguagesOf([]string{""}))
 
 	assert.Empty(t, got)
 }
@@ -169,7 +172,7 @@ func TestExecutableChangesAddsNothingForAConfigurationFileWithoutExecutableLines
 	}
 	perLine := map[string]map[int]int{"a.rs": {1: 1}}
 
-	got := services.ExecutableChanges(code, belongs("web/eslint.config.js"), map[string][]int{"web/eslint.config.js": {1, 2}}, perLine, []string{"typescript"})
+	got := services.ExecutableChanges(code, belongs("web/eslint.config.js"), map[string][]int{"web/eslint.config.js": {1, 2}}, perLine, coverage.LanguagesOf([]string{"typescript"}))
 
 	assert.Empty(t, got)
 }

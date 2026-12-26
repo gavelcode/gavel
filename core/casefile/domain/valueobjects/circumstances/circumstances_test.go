@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
@@ -122,9 +123,28 @@ func TestComparedWithKeepsThatTheRunWasOverPartOfTheProject(t *testing.T) {
 	assert.True(t, partial.PartOfTheProject())
 }
 
-func TestACircumstanceIsJudgedOnAllTheEvidenceUnlessItIsOnTheEvidenceAtHand(t *testing.T) {
-	assert.False(t, circumstances.New().OnlyOnTheEvidenceAtHand())
-	assert.True(t, circumstances.New().OnTheEvidenceAtHand().OnlyOnTheEvidenceAtHand())
+func TestACircumstanceExcusesNoRuleByDefault(t *testing.T) {
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage, evidence.SubtypeArchitecture, evidence.SubtypeCodeQuality, evidence.SubtypeLicense} {
+		assert.False(t, circumstances.New().Excuses(subtype), subtype.String())
+	}
+}
+
+func TestARunWithoutTestsExcusesOnlyTheRulesThatNeedTheTests(t *testing.T) {
+	withoutTests := circumstances.New().WithoutTests()
+
+	assert.True(t, withoutTests.Excuses(evidence.SubtypeCoverage))
+	assert.True(t, withoutTests.Excuses(evidence.SubtypeNewCodeCoverage))
+	assert.False(t, withoutTests.Excuses(evidence.SubtypeArchitecture))
+	assert.False(t, withoutTests.Excuses(evidence.SubtypeCodeQuality))
+	assert.False(t, withoutTests.Excuses(evidence.SubtypeLicense))
+}
+
+func TestARunOverPartOfTheProjectExcusesEveryRule(t *testing.T) {
+	partial := circumstances.New().OverPartOfTheProject()
+
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage, evidence.SubtypeArchitecture, evidence.SubtypeCodeQuality, evidence.SubtypeLicense} {
+		assert.True(t, partial.Excuses(subtype), subtype.String())
+	}
 }
 
 func TestTheCoverageOfARunMayBecomeTheBaselineByDefault(t *testing.T) {
@@ -133,12 +153,12 @@ func TestTheCoverageOfARunMayBecomeTheBaselineByDefault(t *testing.T) {
 	assert.True(t, circumstances.New().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined).CoverageMayBecomeTheBaseline())
 }
 
-func TestTheCoverageOfARunMayNotBecomeTheBaselineWhenItHasAGapFailedOrIncompleteTestsOrOnlyTheEvidenceAtHand(t *testing.T) {
+func TestTheCoverageOfARunMayNotBecomeTheBaselineWhenItHasAGapFailedOrIncompleteTestsOrNoTestsAtAll(t *testing.T) {
 	for name, circumstance := range map[string]circumstances.Circumstances{
 		"a gap":            circumstances.New().WithoutCoverage(casefilevo.CoverageNoData),
 		"failed tests":     circumstances.New().WithTests(casefilevo.TestsFailed),
 		"incomplete tests": circumstances.New().WithTests(casefilevo.TestsIncomplete),
-		"evidence at hand": circumstances.New().OnTheEvidenceAtHand(),
+		"without tests":    circumstances.New().WithoutTests(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.False(t, circumstance.CoverageMayBecomeTheBaseline())

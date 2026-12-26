@@ -18,6 +18,8 @@ var testProjectID = projectvo.NewProjectID(uuid.MustParse("33333333-3333-3333-33
 type fakeFetcher struct {
 	baselines map[string]*preparebaseline.RemoteBaseline
 	failures  map[string]error
+	branches  map[string]string
+	branchErr map[string]error
 }
 
 func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
@@ -29,4 +31,15 @@ func (f *fakeFetcher) FetchBaseline(_ context.Context, projectKey string) (*prep
 		return nil, fmt.Errorf("status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)
 	}
 	return bl, nil
+}
+
+func (f *fakeFetcher) DefaultBranch(_ context.Context, projectKey string) (string, error) {
+	if failure, ok := f.branchErr[projectKey]; ok {
+		return "", failure
+	}
+	branch, ok := f.branches[projectKey]
+	if !ok {
+		return "", fmt.Errorf("status 404: %w", preparebaseline.ErrRemoteProjectNotFound)
+	}
+	return branch, nil
 }

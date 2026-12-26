@@ -652,3 +652,49 @@ func TestAnAbsoluteRunCountsAViolationOnceWhateverTheFilesThatBreakIt(t *testing
 	assert.Equal(t, 2, count)
 	assert.Len(t, listed, 3)
 }
+
+func runLookingAt(t *testing.T, deps Deps, project aggregates.Project, commit string, pattern string, evidences ...evidencedto.Evidence) Result {
+	t.Helper()
+	result, err := RunLocal(
+		context.Background(), deps, "/workspace",
+		collectevidence.Result{Evidences: evidences}, localTenantID, project.ID().String(), "backend", commit, "main",
+		time.Now().UTC(), Options{Quick: true, TargetPattern: pattern},
+	)
+	require.NoError(t, err)
+	return result
+}
+
+func findingIn(file, fingerprint string) evidencedto.Evidence {
+	collected := findingsEvidence(fingerprint)
+	collected.Findings[0].FilePath = file
+	return collected
+}
+
+func TestRunLocal_APatternNarrowerThanTheBaselineResolvesNothingOutsideIt(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	runLookingAt(t, deps, project, "c1", "//backend/...", findingIn("backend/web/page.go", "fp-web"), findingIn("backend/api/handler.go", "fp-api"))
+
+	narrower := runLookingAt(t, deps, project, "c2", "//backend/api/...", findingIn("backend/api/handler.go", "fp-api"))
+
+	assert.Zero(t, narrower.Delta.FixedCount)
+
+	wider := runLookingAt(t, deps, project, "c3", "//backend/...", findingIn("backend/web/page.go", "fp-web"), findingIn("backend/api/handler.go", "fp-api"))
+
+	assert.Zero(t, wider.Delta.NewCount)
+	assert.Equal(t, 2, wider.Delta.ExistingCount)
+}
+
+func TestRunLocal_AFindingFixedInsideThePatternIsResolved(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "backend"), projecttest.Name(t, "backend"), projecttest.TargetPattern(t, "//backend/..."), projecttest.Moment)
+	require.NoError(t, err)
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	runLookingAt(t, deps, project, "c1", "//backend/...", findingIn("backend/web/page.go", "fp-web"), findingIn("backend/api/handler.go", "fp-api"))
+
+	fixed := runLookingAt(t, deps, project, "c2", "//backend/...", findingIn("backend/api/handler.go", "fp-api"))
+
+	assert.Equal(t, 1, fixed.Delta.FixedCount)
+}

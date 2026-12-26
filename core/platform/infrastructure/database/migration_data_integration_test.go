@@ -39,6 +39,7 @@ const (
 	bySubtypeMigrationDatabase      = "test_by_subtype_migration"
 	storedNamesMigrationDatabase    = "test_stored_names_migration"
 	storedBranchesMigrationDatabase = "test_stored_branches_migration"
+	whatARunLookedAtDatabase        = "test_what_a_run_looked_at_migration"
 )
 
 func migratingDatabase(t *testing.T, name string) (*database.DB, *goose.Provider) {
@@ -190,7 +191,7 @@ func TestBaselineAggregateMigrationBackfillsExistingRows(t *testing.T) {
 	assert.False(t, second.percent.Valid)
 	assert.False(t, second.byFile.Valid)
 
-	_, err = provider.UpTo(ctx, 20)
+	_, err = provider.UpTo(ctx, 23)
 	require.NoError(t, err)
 
 	repo := casefilepostgres.NewBaselineRepository(migrated)
@@ -472,4 +473,58 @@ func TestStoredDefaultBranchesLoseTheCharactersThatAreNotPrintableAndTheProjectL
 func storedBranchIDs(index int) (uuid.UUID, uuid.UUID) {
 	suffix := fmt.Sprintf("%012d", index+1)
 	return uuid.MustParse("88888888-0000-0000-0001-" + suffix), uuid.MustParse("88888888-0000-0000-0002-" + suffix)
+}
+
+func TestRulingsOfBeforeTheyHadAStateGetTheStateTheirTextTold(t *testing.T) {
+	ctx := context.Background()
+	migrated, provider := migratingDatabase(t, whatARunLookedAtDatabase)
+	_, err := provider.UpTo(ctx, 22)
+	require.NoError(t, err)
+	tenantID := uuid.MustParse("dddddddd-0000-0000-0000-000000000001")
+	projectID := uuid.MustParse("dddddddd-0000-0000-0000-0000000000d1")
+	insertTenantWithProject(t, migrated.DB, tenantID, projectID, "d")
+	caseFileID := uuid.MustParse("dddddddd-0000-0000-0000-00000000aaa1")
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at, verdict_outcome)
+		 VALUES ($1, $2, $3, 'abc', 'main', '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z', 'fail')`, caseFileID, projectID, tenantID)
+	require.NoError(t, err)
+	rulings := []struct {
+		subtype, detail string
+		passed          int
+		want            string
+	}{
+		{"code_quality", "2 errors (max 0)", 0, "failed"},
+		{"coverage", "", 1, "passed"},
+		{"tool_execution", "incomplete analysis: eslint analysed part of its targets", 1, "incomplete"},
+		{"tests", "", 1, "passed"},
+	}
+	for order, ruling := range rulings {
+		_, err = migrated.DB.ExecContext(ctx,
+			`INSERT INTO rulings (casefile_id, subtype, passed, detail, sort_order) VALUES ($1, $2, $3, $4, $5)`,
+			caseFileID, ruling.subtype, ruling.passed, ruling.detail, order)
+		require.NoError(t, err)
+	}
+	_, err = migrated.DB.ExecContext(ctx,
+		`INSERT INTO project_baselines (project_id, branch, tenant_id, fingerprints, arch_ids) VALUES ($1, 'main', $2, '{"code_quality":["fp-1"]}', '["arch-1"]')`, projectID, tenantID)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 23)
+	require.NoError(t, err)
+
+	for _, ruling := range rulings {
+		var state string
+		require.NoError(t, migrated.DB.QueryRowContext(ctx,
+			`SELECT state FROM rulings WHERE casefile_id = $1 AND subtype = $2`, caseFileID, ruling.subtype).Scan(&state))
+		assert.Equal(t, ruling.want, state, ruling.subtype)
+	}
+	var pattern, excludes sql.NullString
+	require.NoError(t, migrated.DB.QueryRowContext(ctx,
+		`SELECT scope_pattern, scope_excludes::text FROM casefiles WHERE id = $1`, caseFileID).Scan(&pattern, &excludes))
+	assert.False(t, pattern.Valid, "a run that never said its scope looked at everything")
+	assert.False(t, excludes.Valid)
+	var findingOrigins, violationOrigins string
+	require.NoError(t, migrated.DB.QueryRowContext(ctx,
+		`SELECT finding_origins::text, violation_origins::text FROM project_baselines WHERE project_id = $1`, projectID).Scan(&findingOrigins, &violationOrigins))
+	assert.JSONEq(t, `{}`, findingOrigins)
+	assert.JSONEq(t, `{}`, violationOrigins)
 }

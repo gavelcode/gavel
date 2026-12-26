@@ -22,6 +22,9 @@ type Command struct {
 	absolute         bool
 	noBaselineUpdate bool
 	partOfTheProject bool
+	scopePattern     string
+	scopeExcludes    []string
+	hasScope         bool
 	reported         finalize.Reported
 	startedAt        time.Time
 }
@@ -87,6 +90,11 @@ func (c Command) OverPartOfTheProject() Command {
 
 func (c Command) WithoutBaselineUpdate(skip bool) Command {
 	c.noBaselineUpdate = skip
+	return c
+}
+
+func (c Command) LookingAt(pattern string, excludes []string) Command {
+	c.scopePattern, c.scopeExcludes, c.hasScope = pattern, append([]string(nil), excludes...), true
 	return c
 }
 

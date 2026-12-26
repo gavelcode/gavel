@@ -2,17 +2,18 @@ package circumstances
 
 import (
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 )
 
 type Circumstances struct {
-	reference   standing.Standing
-	compared    bool
-	tests       casefilevo.TestResult
-	coverageGap casefilevo.CoverageGapReason
-	newCodeGap  casefilevo.CoverageGapReason
-	partial     bool
-	atHand      bool
+	reference    standing.Standing
+	compared     bool
+	tests        casefilevo.TestResult
+	coverageGap  casefilevo.CoverageGapReason
+	newCodeGap   casefilevo.CoverageGapReason
+	partial      bool
+	withoutTests bool
 }
 
 func New() Circumstances { return Circumstances{} }
@@ -43,12 +44,17 @@ func (circumstances Circumstances) OverPartOfTheProject() Circumstances {
 	return circumstances
 }
 
-func (circumstances Circumstances) OnTheEvidenceAtHand() Circumstances {
-	circumstances.atHand = true
+func (circumstances Circumstances) WithoutTests() Circumstances {
+	circumstances.withoutTests = true
 	return circumstances
 }
 
-func (circumstances Circumstances) OnlyOnTheEvidenceAtHand() bool { return circumstances.atHand }
+func (circumstances Circumstances) Excuses(subtype evidence.Subtype) bool {
+	if circumstances.partial {
+		return true
+	}
+	return circumstances.withoutTests && subtype.NeedsTests()
+}
 
 func (circumstances Circumstances) PartOfTheProject() bool { return circumstances.partial }
 
@@ -57,7 +63,7 @@ func (circumstances Circumstances) WhatWasSeenMayBecomeTheBaseline() bool {
 }
 
 func (circumstances Circumstances) CoverageMayBecomeTheBaseline() bool {
-	if circumstances.coverageGap != "" || circumstances.atHand {
+	if circumstances.coverageGap != "" || circumstances.withoutTests {
 		return false
 	}
 	return circumstances.tests != casefilevo.TestsFailed && circumstances.tests != casefilevo.TestsIncomplete

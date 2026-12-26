@@ -34,7 +34,7 @@ func (g Gate) evaluateRules(held dossier.Dossier, compared *comparison.Compariso
 			continue
 		}
 		content, hasEvidence := held.Content(rule.Subtype())
-		if !hasEvidence && circumstance.OnlyOnTheEvidenceAtHand() {
+		if !hasEvidence && circumstance.Excuses(rule.Subtype()) {
 			rulings = append(rulings, verdict.NotEvaluated(rule.Subtype()))
 			continue
 		}
@@ -132,7 +132,7 @@ func toolExecutionRuling(held dossier.Dossier) verdict.Ruling {
 		return verdict.NewRuling(evidence.SubtypeToolExecution, false, toolExecutionReasons(hard))
 	}
 	if len(degraded) > 0 {
-		return verdict.NewRuling(evidence.SubtypeToolExecution, true, "incomplete analysis — "+toolExecutionReasons(degraded))
+		return verdict.Incomplete(evidence.SubtypeToolExecution, "incomplete analysis — "+toolExecutionReasons(degraded))
 	}
 	return verdict.NewRuling(evidence.SubtypeToolExecution, true, "")
 }

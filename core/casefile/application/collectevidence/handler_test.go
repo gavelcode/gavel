@@ -49,13 +49,20 @@ func (f *fakeCoverageCollector) CollectCoverage(_ context.Context, _ string, _ [
 
 type fakeArchCollector struct {
 	evidence     *evidencedto.Evidence
+	more         []evidencedto.Evidence
 	docs         [][]byte
 	buildWarning string
+	unreported   []string
 	err          error
 }
 
-func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) (*evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
-	return f.evidence, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning}, f.err
+func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []string, _ map[string][]string, _ []string) ([]evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
+	var found []evidencedto.Evidence
+	if f.evidence != nil {
+		found = append(found, *f.evidence)
+	}
+	found = append(found, f.more...)
+	return found, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning, Unreported: f.unreported}, f.err
 }
 
 type fakeSourceCode struct {
@@ -1040,4 +1047,53 @@ func TestExecute_AScopedRunOnlyCountsTheFilesOfItsTargets(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"core/a/a.go"}, newCodeEvidenceOf(result).UnmeasuredFiles)
+}
+
+func TestExecute_AnArchtestThatLeftNoReportIsADegradedToolFailureNamedAfterIt(t *testing.T) {
+	arch := &fakeArchCollector{evidence: emptyArchEvidence(), unreported: []string{"archtest (typescript)"}}
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, arch)
+	cmd, err := collectevidence.NewCommand("/ws", "//...", "core", "main", []string{"go", "typescript"}, true)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	failures := toolFailuresOf(result)
+	require.Len(t, failures, 1)
+	assert.Equal(t, "archtest (typescript)", failures[0].Tool)
+	assert.True(t, failures[0].Degraded)
+	assert.Equal(t, []string{"archtest (typescript)"}, result.UnanalyzedTools)
+	assert.Len(t, architectureEvidencesOf(result), 1)
+}
+
+func TestExecute_ARunOverPartOfTheProjectDoesNotBlameAnArchtestThatHadNothingToDo(t *testing.T) {
+	arch := &fakeArchCollector{unreported: []string{"archtest (go)"}}
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, arch)
+	cmd, err := collectevidence.NewCommand("/ws", "//...", "core", "main", []string{"go"}, true,
+		collectevidence.WithScopedTargets([]string{"//core/a:a"}))
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Empty(t, toolFailuresOf(result))
+	assert.Equal(t, []string{"archtest (go)"}, result.UnanalyzedTools)
+}
+
+func TestExecute_TheViolationsOfEveryArchtestAreCountedOnce(t *testing.T) {
+	shared := evidencedto.Violation{Rule: "layer", SourcePkg: "a", TargetPkg: "b", Message: "forbidden"}
+	other := evidencedto.Violation{Rule: "layer", SourcePkg: "c", TargetPkg: "d", Message: "forbidden"}
+	arch := &fakeArchCollector{
+		evidence: &evidencedto.Evidence{Subtype: "architecture", Source: "archtest (go)", Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{shared}}},
+		more:     []evidencedto.Evidence{{Subtype: "architecture", Source: "archtest (typescript)", Architecture: &evidencedto.Architecture{Violations: []evidencedto.Violation{shared, other}}}},
+	}
+	handler := newHandler(&fakeFindingsCollector{}, &fakeCoverageCollector{}, arch)
+	cmd, err := collectevidence.NewCommand("/ws", "//...", "core", "main", []string{"go", "typescript"}, true)
+	require.NoError(t, err)
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.ViolationsCount)
+	assert.Len(t, architectureEvidencesOf(result), 2)
 }

@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_test(
     name = "baselinefile_test",
-    srcs = ["repository_test.go"],
+    srcs = [
+        "origins_test.go",
+        "repository_test.go",
+    ],
     deps = [
         ":baselinefile",
         "//core/casefile/casefiletest",

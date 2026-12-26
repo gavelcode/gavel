@@ -236,10 +236,13 @@ Use `--absolute` to evaluate against all findings regardless of baseline
 A rule needs evidence of its own kind: a rule for which the run submitted
 none fails with `no <rule> evidence was submitted`, in `gavel judge` as on a
 server (for instance `architecture_violations` without `archtest` in
-`tooling`). `gavel lint` only judges what it collects: a rule without
-evidence is shown as `NOT EVALUATED` (`"evaluated": false` in the JSON, where
-`passed` stays `true` for older readers), and takes no part in the verdict.
-A tool that fails still fails the run.
+`tooling`, or an `archtest` of one language that left no report). `gavel lint`
+runs without tests, so only the rules that need them (`coverage`,
+`new_code_coverage`) are shown as `NOT EVALUATED` (`"evaluated": false` in the
+JSON, where `passed` stays `true` for older readers) and take no part in the
+verdict; the others fail like in `judge`. A run over part of the project
+(`--target-file`) does not evaluate a rule without evidence either. A tool that
+fails still fails the run.
 
 **`findings`** — limits on new code quality findings by severity. When no
 thresholds are specified, defaults to zero tolerance (no new findings
@@ -305,6 +308,8 @@ Rust they are an approximation (lines that are not blank, comments, imports,
 closing braces or type declarations, in a file that defines a function). For
 any other language of the report, and for a Go file that does not parse, every
 non-blank changed line counts.
+With a server, the default branch is the one the server follows for the
+project, not the `default_branch` of this file.
 When the default branch cannot be found (`origin/<branch>` is tried when there
 is no local one) the changed lines are unknown and the rule fails with
 `coverage was not measured: …`; in CI fetch it (`fetch-depth: 0`).

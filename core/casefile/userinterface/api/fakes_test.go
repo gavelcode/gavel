@@ -102,7 +102,7 @@ func testCaseFileDetail() *casefileget.CaseFileDetail {
 			{ID: "33333333-3333-3333-3333-333333333333", Subtype: "code_quality", Source: "golangci-lint"},
 		},
 		Rulings: []casefileget.RulingView{
-			{Subtype: "code_quality", Passed: true, Detail: "0 findings"},
+			{Subtype: "code_quality", Passed: true, Detail: "0 findings", State: "passed"},
 		},
 	}
 }

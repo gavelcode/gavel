@@ -33,14 +33,26 @@ type CaseFile struct {
 	verdict      *verdict.Result
 	changes      *changes.Changes
 	absolute     bool
-	version      int
-	events       []event.DomainEvent
+	scope        projectvo.Scope
+
+	seenWithheld     bool
+	coverageWithheld bool
+	version          int
+	events           []event.DomainEvent
 }
 
 type Option func(*CaseFile)
 
 func Absolute() Option {
 	return func(cf *CaseFile) { cf.absolute = true }
+}
+
+func WithWhatMayBecomeTheBaseline(whatWasSeen, coverage bool) Option {
+	return func(cf *CaseFile) { cf.seenWithheld, cf.coverageWithheld = !whatWasSeen, !coverage }
+}
+
+func LookingAt(scope projectvo.Scope) Option {
+	return func(cf *CaseFile) { cf.scope = scope }
 }
 
 func CommitFirstSeenAt(moment time.Time) Option {
@@ -83,7 +95,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, commitSeenAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, commitSeenAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int, opts ...Option) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -111,7 +123,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if found != nil && absolute {
 		return CaseFile{}, fmt.Errorf("%w: an absolute case file is not compared, so it has no changes", casefilevo.ErrInvalidCaseFile)
 	}
-	return CaseFile{
+	reconstituted := CaseFile{
 		id:           caseFileID,
 		tenantID:     tenantID,
 		projectID:    projectID,
@@ -124,7 +136,11 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		changes:      copyChanges(found),
 		absolute:     absolute,
 		version:      version,
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&reconstituted)
+	}
+	return reconstituted, nil
 }
 
 func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time) error {
@@ -175,7 +191,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 		return verdict.Result{}, nil, fmt.Errorf("%w: submit the evidence before finalizing", ErrNothingToJudge)
 	}
 
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return verdict.Result{}, nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -204,6 +220,8 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 	}
 	cf.verdict = &result
 	cf.changes = found
+	cf.seenWithheld = !circumstance.WhatWasSeenMayBecomeTheBaseline()
+	cf.coverageWithheld = !circumstance.CoverageMayBecomeTheBaseline()
 
 	cf.emitVerdictEvents(result, rulings, evaluatedAt)
 
@@ -211,7 +229,7 @@ func (cf *CaseFile) Judge(qualityGate qualitygate.Gate, circumstance circumstanc
 }
 
 func (cf *CaseFile) ComparedWith(reference standing.Standing, circumstance circumstances.Circumstances) (comparison.Comparison, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return comparison.Comparison{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -243,7 +261,7 @@ func (cf *CaseFile) comparisonFor(held dossier.Dossier, circumstance circumstanc
 }
 
 func (cf *CaseFile) Observed() (standing.Standing, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return standing.Standing{}, fmt.Errorf("group evidence: %w", err)
 	}
@@ -255,7 +273,7 @@ func (cf *CaseFile) Observed() (standing.Standing, error) {
 }
 
 func (cf *CaseFile) Findings() ([]finding.Finding, error) {
-	held, err := dossier.Of(cf.contents())
+	held, err := cf.dossier()
 	if err != nil {
 		return nil, fmt.Errorf("group evidence: %w", err)
 	}
@@ -280,6 +298,9 @@ func collectFailingSubtypes(rulings []verdict.Ruling) []evidence.Subtype {
 	return subtypes
 }
 
+func (cf *CaseFile) WhatWasSeenMayBecomeTheBaseline() bool { return !cf.seenWithheld }
+func (cf *CaseFile) CoverageMayBecomeTheBaseline() bool    { return !cf.coverageWithheld }
+
 func (cf *CaseFile) ID() casefilevo.CaseFileID       { return cf.id }
 func (cf *CaseFile) TenantID() tenant.TenantID       { return cf.tenantID }
 func (cf *CaseFile) ProjectID() projectvo.ProjectID  { return cf.projectID }
@@ -288,12 +309,20 @@ func (cf *CaseFile) Branch() casefilevo.Branch       { return cf.branch }
 func (cf *CaseFile) StartedAt() time.Time            { return cf.startedAt }
 func (cf *CaseFile) CommitSeenAt() time.Time         { return cf.commitSeenAt }
 
-func (cf *CaseFile) contents() []evidence.Content {
-	held := make([]evidence.Content, 0, len(cf.evidences))
+func (cf *CaseFile) dossier() (dossier.Dossier, error) {
+	held := make([]dossier.Submission, 0, len(cf.evidences))
 	for _, each := range cf.evidences {
-		held = append(held, each.Content())
+		held = append(held, dossier.Submitted(each.Source(), each.Content()))
 	}
-	return held
+	made, err := dossier.Of(held)
+	if err != nil {
+		return dossier.Dossier{}, fmt.Errorf("file the submissions of the case file: %w", err)
+	}
+	return made.LookingAt(cf.scope), nil
+}
+
+func (cf *CaseFile) Scope() (projectvo.Scope, bool) {
+	return cf.scope, !cf.scope.Pattern().IsZero()
 }
 
 func (cf *CaseFile) Evidences() []Evidence {

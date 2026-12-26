@@ -26,6 +26,7 @@ go_library(
 go_test(
     name = "preparebaseline_test",
     srcs = [
+        "branch_test.go",
         "brokenfiles_test.go",
         "fakes_test.go",
         "handler_test.go",

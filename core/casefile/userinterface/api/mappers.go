@@ -2,11 +2,14 @@ package api
 
 import (
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
+	casefilegetbaseline "github.com/usegavel/gavel/core/casefile/application/getbaseline"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 )
+
+func stateOf(state string) *string { return nonEmpty(state) }
 
 func caseFileFromSummary(summary casefilelist.CaseFileSummary) gen.CaseFile {
 	caseF := gen.CaseFile{
@@ -43,7 +46,7 @@ func caseFileDetailFrom(src *casefileget.CaseFileDetail) gen.CaseFileDetail {
 	rulings := make([]gen.Ruling, 0, len(src.Rulings))
 	for _, r := range src.Rulings {
 		rulings = append(rulings, gen.Ruling{
-			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail,
+			Subtype: r.Subtype, Passed: r.Passed, Detail: r.Detail, State: stateOf(r.State),
 		})
 	}
 	detail := gen.CaseFileDetail{
@@ -84,4 +87,27 @@ func findingFromView(view findinglist.FindingView) gen.Finding {
 		ProjectKey:  view.ProjectKey,
 		CasefileId:  httpx.ParseUUIDOrZero(view.CaseFileID),
 	}
+}
+
+func findingOriginsOf(origins map[string]casefilegetbaseline.Origin) *map[string]gen.FindingOrigin {
+	published := make(map[string]gen.FindingOrigin, len(origins))
+	for fingerprint, origin := range origins {
+		published[fingerprint] = gen.FindingOrigin{Source: nonEmpty(origin.Source), File: nonEmpty(origin.Place)}
+	}
+	return &published
+}
+
+func violationOriginsOf(origins map[string]casefilegetbaseline.Origin) *map[string]gen.ViolationOrigin {
+	published := make(map[string]gen.ViolationOrigin, len(origins))
+	for id, origin := range origins {
+		published[id] = gen.ViolationOrigin{Source: nonEmpty(origin.Source), Directory: nonEmpty(origin.Place)}
+	}
+	return &published
+}
+
+func nonEmpty(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

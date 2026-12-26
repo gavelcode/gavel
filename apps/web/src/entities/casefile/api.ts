@@ -1,8 +1,8 @@
 import { request } from "@/shared/api/client";
 import { listResource, type ListOptions } from "@/shared/api/pagination";
 import { v1Path, type PaginatedResponse } from "@/shared/api/types";
-import type { CaseFile } from "./model";
-import { type CaseFileDTO, toCaseFile } from "./mappers";
+import type { CaseFile, CaseFileDetail } from "./model";
+import { type CaseFileDTO, type CaseFileDetailDTO, toCaseFile, toCaseFileDetail } from "./mappers";
 
 export interface CaseFileFilters extends ListOptions {
   projectId?: string;
@@ -25,7 +25,7 @@ export async function listCaseFiles(
   );
 }
 
-export async function getCaseFile(id: string): Promise<CaseFile> {
-  const dto = await request<CaseFileDTO>(v1Path(`/casefiles/${id}`));
-  return toCaseFile(dto);
+export async function getCaseFile(id: string): Promise<CaseFileDetail> {
+  const dto = await request<CaseFileDetailDTO>(v1Path(`/casefiles/${id}`));
+  return toCaseFileDetail(dto);
 }

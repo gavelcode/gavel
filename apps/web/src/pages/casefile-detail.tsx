@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as casefileApi from "@/entities/casefile/api";
 import { useCaseFileFindings } from "@/entities/finding/use-casefile-findings";
 import { CaseFileSummaryCards } from "@/entities/casefile/ui/casefile-summary-cards";
+import { RulingsCard } from "@/entities/casefile/ui/rulings-card";
 import { AbsoluteBadge } from "@/entities/casefile/ui/absolute-badge";
 import { VerdictBadge } from "@/entities/casefile/ui/verdict-badge";
 import { FindingsTable } from "@/entities/finding/ui/findings-table";
@@ -84,6 +85,8 @@ export function CaseFileDetailPage() {
       )}
 
       {caseFile && <CaseFileSummaryCards caseFile={caseFile} />}
+
+      {caseFile && <RulingsCard rulings={caseFile.rulings} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <select

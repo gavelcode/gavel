@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,14 +133,10 @@ func printedReportDir(output string) (string, bool) {
 	return dir, found
 }
 
-func withInstrumentedFiles(ctx context.Context, log *slog.Logger, merged []byte, output string) ([]byte, error) {
-	if log == nil {
-		log = slog.New(slog.NewTextHandler(io.Discard, nil))
-	}
+func withInstrumentedFiles(merged []byte, output string) ([]byte, error) {
 	dir, printed := printedReportDir(output)
 	if !printed {
-		log.WarnContext(ctx, "bazel did not say where the LCOV coverage report is: files that no test touches are not in the coverage")
-		return merged, nil
+		return nil, fmt.Errorf("bazel did not say where the LCOV coverage report is (%q), so the files that no test touches are not known: check that no .bazelrc hides the INFO lines of bazel", printedReportPrefix)
 	}
 	path := filepath.Join(dir, baselineReportName)
 	listed, err := os.ReadFile(path)

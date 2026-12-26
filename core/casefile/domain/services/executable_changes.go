@@ -1,15 +1,23 @@
 package services
 
+import "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
+
 type ChangedSources interface {
-	LanguageOf(file string) string
+	LanguageOf(file string) coverage.Language
 	ExecutableLines(file string, lines []int) []int
 }
 
-func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []string) map[string][]int {
-	measured := make(map[string]bool)
+func ExecutableChanges(code ChangedSources, belongsToProject func(file string) bool, changed map[string][]int, perLine map[string]map[int]int, declaredLanguages []coverage.Language) map[string][]int {
+	known := append([]coverage.Language{}, declaredLanguages...)
+	measured := make(map[coverage.Language]struct{})
 	for file := range perLine {
-		if language := code.LanguageOf(file); language != "" {
-			measured[language] = true
+		language := code.LanguageOf(file)
+		if language.IsZero() {
+			continue
+		}
+		if _, again := measured[language]; !again {
+			measured[language] = struct{}{}
+			known = append(known, language)
 		}
 	}
 	result := make(map[string][]int)
@@ -21,7 +29,7 @@ func ExecutableChanges(code ChangedSources, belongsToProject func(file string) b
 		if !belongsToProject(file) {
 			continue
 		}
-		if language := code.LanguageOf(file); !languageCounts(language, measured, declaredLanguages) {
+		if language := code.LanguageOf(file); !languageCounts(language, known) {
 			continue
 		}
 		if kept := code.ExecutableLines(file, lines); len(kept) > 0 {

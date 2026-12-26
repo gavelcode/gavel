@@ -17,6 +17,13 @@ func NewContent(subtype evidence.Subtype, findings []Finding) (Content, error) {
 		return Content{}, fmt.Errorf("%w: subtype %q is not finding-based", ErrInvalidContent, subtype)
 	}
 
+	return Content{
+		subtype:  subtype,
+		findings: Distinct(findings),
+	}, nil
+}
+
+func Distinct(findings []Finding) []Finding {
 	kept := make([]Finding, 0, len(findings))
 	position := make(map[string]int, len(findings))
 	for _, candidate := range findings {
@@ -30,11 +37,7 @@ func NewContent(subtype evidence.Subtype, findings []Finding) (Content, error) {
 		position[fingerprint] = len(kept)
 		kept = append(kept, candidate)
 	}
-
-	return Content{
-		subtype:  subtype,
-		findings: kept,
-	}, nil
+	return kept
 }
 
 func (fc Content) Type() evidence.Type {

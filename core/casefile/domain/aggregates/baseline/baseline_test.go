@@ -217,6 +217,23 @@ func TestApplyVerdictFailOnlyShrinksTheStanding(t *testing.T) {
 	assert.InDelta(t, 70, percent, 0.001, "a failing run does not move the coverage")
 }
 
+func notEvaluatedPass(t *testing.T) verdict.Result {
+	t.Helper()
+	result, err := verdict.Compose([]verdict.Ruling{verdict.NotEvaluated(evidence.SubtypeCoverage)}, evaluatedAt)
+	require.NoError(t, err)
+	require.Equal(t, verdict.OutcomePass, result.Outcome())
+	return result
+}
+
+func TestApplyVerdictPassOfARuleNobodyEvaluatedAddsNothingNew(t *testing.T) {
+	current := seeded(t, snap([]string{"old", "fixed"}, []string{"old-v"}, coverageOf(t, 70)))
+
+	current.ApplyVerdict(notEvaluatedPass(t), snap([]string{"old", "brand-new"}, []string{"old-v", "new-v"}, coverageOf(t, 90)), time.Time{})
+
+	assert.Equal(t, []string{"old"}, current.Standing().Fingerprints())
+	assert.Equal(t, []string{"old-v"}, current.Standing().ViolationIDs())
+}
+
 func TestApplyVerdictDoesNotChangeTheVersion(t *testing.T) {
 	current, err := baseline.Reconstitute(testTenant, testProject, branchOf(t, "main"), snap([]string{"a"}, nil, standing.Unmeasured()), time.Time{}, 4)
 	require.NoError(t, err)

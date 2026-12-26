@@ -20,7 +20,10 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	if defaultBranch.IsZero() {
 		return FirstRunBaselines{}, fmt.Errorf("%w: the default branch must not be empty", ErrInvalidBaseline)
 	}
-	first := startingStanding(judged, observed, reference)
+	first, err := startingFrom(tenantID, projectID, branch, judged, observed, reference, standsFor)
+	if err != nil {
+		return FirstRunBaselines{}, err
+	}
 	own, err := SeedFromRun(tenantID, projectID, branch, first, standsFor)
 	if err != nil {
 		return FirstRunBaselines{}, err
@@ -37,17 +40,16 @@ func OfFirstRun(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch,
 	return started, nil
 }
 
-func startingStanding(judged verdict.Result, observed, reference standing.Standing) standing.Standing {
+func startingFrom(tenantID tenant.TenantID, projectID projectvo.ProjectID, branch casefilevo.Branch, judged verdict.Result, observed, reference standing.Standing, standsFor time.Time) (standing.Standing, error) {
 	if reference.IsEmpty() {
-		return observed.KeepingUnknownOf(reference)
+		return observed.KeepingUnknownOf(reference), nil
 	}
-	if !judged.AnalysisCompleted() {
-		return reference
+	starting, err := Seed(tenantID, projectID, branch, reference)
+	if err != nil {
+		return standing.Standing{}, err
 	}
-	if judged.Outcome().ShouldRecordAsBaseline() {
-		return observed.KeepingUnknownOf(reference)
-	}
-	return reference.RatchetedBy(observed)
+	starting.ApplyVerdict(judged, observed, standsFor)
+	return starting.Standing(), nil
 }
 
 func (started FirstRunBaselines) Own() Baseline { return started.own }

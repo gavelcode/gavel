@@ -22,12 +22,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
-	evidencevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelserver"
 	memcf "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	gavelapi "github.com/usegavel/gavel/core/platform/infrastructure/gavelapi/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
@@ -195,7 +195,17 @@ func TestARuleNobodySubmittedEvidenceForFailsTheSameLocallyAndOnTheServer(t *tes
 }
 
 type baselineOfTheHandler struct {
-	handler *casefilev1.Handler
+	handler  *casefilev1.Handler
+	projects *memproject.ProjectRepository
+	project  aggregates.Project
+}
+
+func (published baselineOfTheHandler) DefaultBranch(ctx context.Context, _ string) (string, error) {
+	stored, err := published.projects.FindByID(ctx, published.project.TenantID(), published.project.ID())
+	if err != nil {
+		return "", fmt.Errorf("read the project: %w", err)
+	}
+	return stored.DefaultBranch().String(), nil
 }
 
 func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
@@ -207,23 +217,19 @@ func (published baselineOfTheHandler) FetchBaseline(ctx context.Context, project
 	if !ok {
 		return nil, fmt.Errorf("unexpected response %T", resp)
 	}
-	filed := map[evidencevo.Subtype][]string{}
-	if baseline.FingerprintsBySubtype != nil {
-		for name, fingerprints := range *baseline.FingerprintsBySubtype {
-			subtype, err := evidencevo.NewSubtype(name)
-			if err != nil {
-				return nil, fmt.Errorf("subtype %s: %w", name, err)
-			}
-			filed[subtype] = fingerprints
-		}
+	encoded, err := json.Marshal(baseline)
+	if err != nil {
+		return nil, fmt.Errorf("encode the baseline of %s: %w", projectKey, err)
 	}
-	return &preparebaseline.RemoteBaseline{
-		Fingerprints:        filed,
-		ArchViolationIDs:    baseline.ArchitectureIds,
-		ArchViolationsKnown: baseline.ArchitectureKnown != nil && *baseline.ArchitectureKnown,
-		CoveragePercent:     baseline.CoveragePercent,
-		HasPrevious:         baseline.HasPrevious,
-	}, nil
+	var wire gavelapi.Baseline
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		return nil, fmt.Errorf("decode the baseline of %s: %w", projectKey, err)
+	}
+	remote, err := gavelserver.BaselineFromWire(&wire)
+	if err != nil {
+		return nil, fmt.Errorf("read the baseline of %s: %w", projectKey, err)
+	}
+	return remote, nil
 }
 
 func coverageEvidence(covered, total int) evidencedto.Evidence {
@@ -256,7 +262,7 @@ func TestACoverageThatFellBelowTheBaselineOfTheServerFailsTheSameInALocalRun(t *
 	localBaselines := casefiletest.NewBaselines()
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
 	require.NoError(t, err)
-	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server, projects: projects, project: project})).Execute(context.Background(), prepare)
 	require.NoError(t, err)
 	localCaseFiles := memcf.NewCaseFileRepository()
 	submitter := submit.NewHandler(
@@ -304,7 +310,7 @@ func TestALocalRunComparesWithTheDefaultBranchOfTheServerWhateverGavelYamlSays(t
 	localBaselines := casefiletest.NewBaselines()
 	prepare, err := preparebaseline.NewCommand(testTenant, []preparebaseline.ProjectInput{{ID: project.ID().String(), Key: "core", Name: "core", DefaultBranch: "main"}})
 	require.NoError(t, err)
-	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server})).Execute(context.Background(), prepare)
+	_, err = preparebaseline.NewHandler(localBaselines, preparebaseline.WithFetcher(baselineOfTheHandler{handler: server, projects: projects, project: project})).Execute(context.Background(), prepare)
 	require.NoError(t, err)
 
 	tenantID, err := tenant.ParseTenantID(testTenant)

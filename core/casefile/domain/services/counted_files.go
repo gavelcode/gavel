@@ -6,13 +6,14 @@ import (
 
 type CoverageSources interface {
 	CountsAsSource(file string) bool
-	LanguageOf(file string) string
+	LanguageOf(file string) coverage.Language
 	ExecutableLinesOf(file string) []int
 }
 
-func CountedFiles(code CoverageSources, reported []coverage.File, declaredLanguages []string) []coverage.File {
+func CountedFiles(code CoverageSources, reported []coverage.File, declaredLanguages []coverage.Language) []coverage.File {
 	var counted, lineless []coverage.File
-	measured := make(map[string]bool)
+	known := append([]coverage.Language{}, declaredLanguages...)
+	measured := make(map[coverage.Language]struct{})
 	for _, file := range reported {
 		if file.Path() != "" && !code.CountsAsSource(file.Path()) {
 			continue
@@ -22,14 +23,17 @@ func CountedFiles(code CoverageSources, reported []coverage.File, declaredLangua
 			continue
 		}
 		counted = append(counted, file)
-		measured[file.Language()] = true
+		if _, again := measured[file.Language()]; !again {
+			measured[file.Language()] = struct{}{}
+			known = append(known, file.Language())
+		}
 	}
 	if len(counted) == 0 {
 		return counted
 	}
 	for _, file := range lineless {
 		name := code.LanguageOf(file.Path())
-		if !languageCounts(name, measured, declaredLanguages) {
+		if !languageCounts(name, known) {
 			continue
 		}
 		executable := code.ExecutableLinesOf(file.Path())

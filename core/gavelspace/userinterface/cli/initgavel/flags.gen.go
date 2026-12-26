@@ -7,8 +7,8 @@ import (
 
 type Options struct {
 	Config string
-	Force  bool
-	From   string
+	Force bool
+	From string
 }
 
 func RegisterFlags(cmd *cobra.Command, opts *Options) {

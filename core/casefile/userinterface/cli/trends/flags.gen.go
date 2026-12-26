@@ -9,11 +9,11 @@ import (
 
 type Options struct {
 	AllBranches bool
-	Branch      string
-	JSONOutput  bool
-	Limit       int
-	Project     string
-	ServerURL   string
+	Branch string
+	JSONOutput bool
+	Limit int
+	Project string
+	ServerURL string
 	ServerToken string
 }
 

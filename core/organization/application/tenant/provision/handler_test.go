@@ -13,6 +13,7 @@ import (
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -37,12 +38,12 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 	require.Len(t, result.Events, 2, "provision must record TenantCreated + UserCreated")
 	assert.Equal(t, tenant.EventNameTenantCreated, result.Events[0].Name)
 
-	slug, _ := tenantvo.NewSlug("acme")
+	slug := organizationtest.TenantSlug(t, "acme")
 	savedTenant, err := tenants.BySlug(context.Background(), slug)
 	require.NoError(t, err)
 	assert.True(t, savedTenant.Status().IsActive())
 
-	email, _ := user.NewEmail("admin@acme.com")
+	email := organizationtest.UserEmail(t, "admin@acme.com")
 	admin, err := users.ByEmail(context.Background(), savedTenant.ID(), email)
 	require.NoError(t, err)
 	assert.Equal(t, user.RoleAdmin, admin.Role(), "the seeded admin must have the admin role")
@@ -52,11 +53,13 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	first, _ := provision.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", testTime)
-	_, err := handler.Execute(context.Background(), first)
+	first, err := provision.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", testTime)
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), first)
 	require.NoError(t, err)
 
-	second, _ := provision.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", testTime)
+	second, err := provision.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", testTime)
+	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), second)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenant.ErrSlugTaken)
@@ -65,8 +68,9 @@ func TestExecuteRejectsDuplicateSlug(t *testing.T) {
 func TestExecuteRejectsInvalidSlug(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	cmd, _ := provision.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", testTime)
-	_, err := handler.Execute(context.Background(), cmd)
+	cmd, err := provision.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", testTime)
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects a slug with whitespace and uppercase")
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
@@ -74,8 +78,9 @@ func TestExecuteRejectsInvalidSlug(t *testing.T) {
 func TestExecuteRejectsInvalidAdminEmail(t *testing.T) {
 	handler, _, _ := newHandler()
 
-	cmd, _ := provision.NewCommand("acme", "Acme", "not-an-email", "Administrator", testTime)
-	_, err := handler.Execute(context.Background(), cmd)
+	cmd, err := provision.NewCommand("acme", "Acme", "not-an-email", "Administrator", testTime)
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), cmd)
 	require.Error(t, err, "domain rejects a malformed admin email")
 }
 

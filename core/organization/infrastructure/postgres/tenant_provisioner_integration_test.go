@@ -47,12 +47,12 @@ func TestProvisionPersistsTenantAndAdmin(t *testing.T) {
 	admin := buildAdmin(t, newTenant.ID(), "admin@acme.com")
 	require.NoError(t, provisioner.Provision(ctx, newTenant, admin))
 
-	slug, _ := tenantvo.NewSlug("acme")
+	slug := organizationtest.TenantSlug(t, "acme")
 	savedTenant, err := postgres.NewTenantRepo(testDB).BySlug(ctx, slug)
 	require.NoError(t, err)
 	assert.Equal(t, newTenant.ID().String(), savedTenant.ID().String())
 
-	email, _ := uservo.NewEmail("admin@acme.com")
+	email := organizationtest.UserEmail(t, "admin@acme.com")
 	savedAdmin, err := postgres.NewUserRepo(testDB).ByEmail(ctx, newTenant.ID(), email)
 	require.NoError(t, err)
 	assert.Equal(t, uservo.RoleAdmin, savedAdmin.Role())
@@ -83,7 +83,7 @@ func TestProvisionRollsBackTenantWhenAdminSaveFails(t *testing.T) {
 	err := provisioner.Provision(ctx, newTenant, admin)
 	require.Error(t, err, "a failing admin save must fail the whole provision")
 
-	slug, _ := tenantvo.NewSlug("rollback")
+	slug := organizationtest.TenantSlug(t, "rollback")
 	_, err = postgres.NewTenantRepo(testDB).BySlug(ctx, slug)
 	require.ErrorIs(t, err, tenantagg.ErrTenantNotFound, "the tenant must be rolled back, not left orphaned")
 }

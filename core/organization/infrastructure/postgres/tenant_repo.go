@@ -81,5 +81,9 @@ func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (te
 	if err != nil {
 		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant status: %w", err)
 	}
-	return tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time)
+	reconstituted, err := tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time)
+	if err != nil {
+		return tenantagg.Tenant{}, fmt.Errorf("reconstitute tenant: %w", err)
+	}
+	return reconstituted, nil
 }

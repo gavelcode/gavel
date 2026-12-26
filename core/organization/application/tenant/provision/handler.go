@@ -26,11 +26,11 @@ func NewHandler(provisioner services.TenantProvisioner) *Handler {
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	slug, err := tenantvo.NewSlug(cmd.Slug())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("parse tenant slug: %w", err)
 	}
 	email, err := uservo.NewEmail(cmd.AdminEmail())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("parse admin email: %w", err)
 	}
 	displayName, err := tenantvo.NewDisplayName(cmd.DisplayName())
 	if err != nil {

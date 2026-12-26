@@ -44,7 +44,7 @@ func NewTenant(slug tenantvo.Slug, displayName tenantvo.DisplayName, createdAt t
 func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, status tenantvo.Status, createdAt time.Time) (Tenant, error) {
 	displayNameVO, err := tenantvo.NewDisplayName(displayName)
 	if err != nil {
-		return Tenant{}, err
+		return Tenant{}, fmt.Errorf("parse display name: %w", err)
 	}
 	if createdAt.IsZero() {
 		return Tenant{}, fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)

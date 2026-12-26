@@ -30,6 +30,7 @@ go_test(
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/memory",
+        "//core/organization/organizationtest",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

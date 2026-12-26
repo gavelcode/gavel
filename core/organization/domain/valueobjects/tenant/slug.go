@@ -32,9 +32,9 @@ func NewSlug(raw string) (Slug, error) {
 	return Slug{value: normalised}, nil
 }
 
-func (s Slug) String() string { return s.value }
+func (slug Slug) String() string { return slug.value }
 
-func (s Slug) Equal(other Slug) bool { return s.value == other.value }
+func (slug Slug) Equal(other Slug) bool { return slug.value == other.value }
 
 func isSlugRune(char rune) bool {
 	switch {

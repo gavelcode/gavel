@@ -46,18 +46,20 @@ func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
 func TestExecuteSaysWhichPartIsMissing(t *testing.T) {
 	handler, _ := provisioned(t)
 
-	noTenant, _ := memberbyslug.NewQuery("other", "admin@acme.com")
-	_, err := handler.Execute(context.Background(), noTenant)
-	assert.ErrorIs(t, err, tenant.ErrTenantNotFound)
+	noTenant, err := memberbyslug.NewQuery("other", "admin@acme.com")
+	require.NoError(t, err)
+	_, err = handler.Execute(context.Background(), noTenant)
+	require.ErrorIs(t, err, tenant.ErrTenantNotFound)
 
-	noUser, _ := memberbyslug.NewQuery("acme", "nobody@acme.com")
+	noUser, err := memberbyslug.NewQuery("acme", "nobody@acme.com")
+	require.NoError(t, err)
 	_, err = handler.Execute(context.Background(), noUser)
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	require.ErrorIs(t, err, user.ErrUserNotFound)
 }
 
 func TestNewQueryRefusesEmptyParts(t *testing.T) {
 	_, err := memberbyslug.NewQuery(" ", "a@b.com")
-	assert.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
+	require.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
 	_, err = memberbyslug.NewQuery("acme", "")
-	assert.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
+	require.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
 }

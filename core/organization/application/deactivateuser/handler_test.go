@@ -24,7 +24,7 @@ var (
 func seedUser(t *testing.T, users *memorg.UserRepository) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
+	email := organizationtest.UserEmail(t, "alice@example.com")
 	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
@@ -36,44 +36,48 @@ func TestExecuteDeactivatesTheUser(t *testing.T) {
 	users := memorg.NewUserRepository()
 	foundUser := seedUser(t, users)
 
-	cmd, _ := deactivateuser.NewCommand(foundUser.ID().String(), testTime.Add(time.Hour))
+	cmd, err := deactivateuser.NewCommand(foundUser.ID().String(), testTime.Add(time.Hour))
+	require.NoError(t, err)
 	result, err := deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 	assert.Equal(t, foundUser.ID().String(), result.UserID)
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, user.EventNameUserDeactivated, result.Events[0].Name)
 
-	got, _ := users.ByID(context.Background(), foundUser.ID())
+	got, err := users.ByID(context.Background(), foundUser.ID())
+	require.NoError(t, err)
 	assert.False(t, got.IsActive())
 }
 
 func TestExecuteRejectsMissingUser(t *testing.T) {
 	users := memorg.NewUserRepository()
-	cmd, _ := deactivateuser.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
-	_, err := deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
+	cmd, err := deactivateuser.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	require.ErrorIs(t, err, user.ErrUserNotFound)
 }
 
 func TestExecuteRejectsAlreadyInactive(t *testing.T) {
 	users := memorg.NewUserRepository()
 	foundUser := seedUser(t, users)
 
-	cmd, _ := deactivateuser.NewCommand(foundUser.ID().String(), testTime.Add(time.Hour))
-	_, err := deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
+	cmd, err := deactivateuser.NewCommand(foundUser.ID().String(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
 	_, err = deactivateuser.NewHandler(users).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
+	require.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	_, err := deactivateuser.NewCommand("", testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
+	require.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
 
 	_, err = deactivateuser.NewCommand(uuid.NewString(), time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
+	require.ErrorIs(t, err, deactivateuser.ErrInvalidCommand)
 }

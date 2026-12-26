@@ -47,7 +47,7 @@ func TestExecuteDoesNotFindTheMemberOfAnotherTenant(t *testing.T) {
 
 func TestNewQueryRefusesWhatIsNotAnIDOrEmail(t *testing.T) {
 	_, err := memberbyemail.NewQuery("not-a-uuid", "a@b.com")
-	assert.ErrorIs(t, err, memberbyemail.ErrInvalidQuery)
+	require.ErrorIs(t, err, memberbyemail.ErrInvalidQuery)
 	_, err = memberbyemail.NewQuery(uuid.NewString(), " ")
-	assert.ErrorIs(t, err, memberbyemail.ErrInvalidQuery)
+	require.ErrorIs(t, err, memberbyemail.ErrInvalidQuery)
 }

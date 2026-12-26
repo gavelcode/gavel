@@ -9,6 +9,20 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
+func TenantSlug(tb testing.TB, value string) tenantvo.Slug {
+	tb.Helper()
+	slug, err := tenantvo.NewSlug(value)
+	require.NoError(tb, err)
+	return slug
+}
+
+func UserEmail(tb testing.TB, value string) uservo.Email {
+	tb.Helper()
+	email, err := uservo.NewEmail(value)
+	require.NoError(tb, err)
+	return email
+}
+
 func TenantDisplayName(tb testing.TB, value string) tenantvo.DisplayName {
 	tb.Helper()
 	name, err := tenantvo.NewDisplayName(value)

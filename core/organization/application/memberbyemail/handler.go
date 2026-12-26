@@ -26,7 +26,7 @@ func NewHandler(tenants repositories.TenantRepository, users repositories.UserRe
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	email, err := uservo.NewEmail(query.Email())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("parse email: %w", err)
 	}
 	found, err := h.users.ByEmail(ctx, query.TenantID(), email)
 	if err != nil {

@@ -19,7 +19,7 @@ func NewTenantID(value uuid.UUID) TenantID {
 func ParseTenantID(s string) (TenantID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return TenantID{}, fmt.Errorf("%w: %v", ErrInvalidTenant, err)
+		return TenantID{}, fmt.Errorf("%w: %w", ErrInvalidTenant, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return TenantID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidTenant)

@@ -38,7 +38,7 @@ func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
 func seedInternalUser(t *testing.T) user.User {
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
+	email := organizationtest.UserEmail(t, "alice@example.com")
 	u, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
 	require.NoError(t, err)
 	u.ClearEvents()

@@ -51,9 +51,12 @@ func TestNewTenantSlug(t *testing.T) {
 }
 
 func TestTenantSlugEqualAndZero(t *testing.T) {
-	a, _ := tenant.NewSlug("acme")
-	b, _ := tenant.NewSlug("ACME")
-	c, _ := tenant.NewSlug("acme-corp")
-	assert.True(t, a.Equal(b))
-	assert.False(t, a.Equal(c))
+	original, err := tenant.NewSlug("acme")
+	require.NoError(t, err)
+	sameNormalised, err := tenant.NewSlug("ACME")
+	require.NoError(t, err)
+	different, err := tenant.NewSlug("acme-corp")
+	require.NoError(t, err)
+	assert.True(t, original.Equal(sameNormalised))
+	assert.False(t, original.Equal(different))
 }

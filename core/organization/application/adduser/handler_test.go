@@ -62,7 +62,8 @@ func TestExecuteCreatesUser(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, user.EventNameUserCreated, result.Events[0].Name)
 
-	uid, _ := uservo.ParseUserID(result.UserID)
+	uid, err := uservo.ParseUserID(result.UserID)
+	require.NoError(t, err)
 	saved, err := setup.users.ByID(context.Background(), uid)
 	require.NoError(t, err)
 	assert.True(t, saved.IsActive())
@@ -70,8 +71,9 @@ func TestExecuteCreatesUser(t *testing.T) {
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	setup := newSetup(t)
-	cmd, _ := adduser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", testTime)
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	cmd, err := adduser.NewCommand(uuid.NewString(), "alice@example.com", "Alice", "admin", testTime)
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenant.ErrTenantNotFound)
 }
@@ -82,19 +84,22 @@ func TestExecuteRejectsSuspendedTenant(t *testing.T) {
 	setup.tenant.ClearEvents()
 	require.NoError(t, setup.tenants.Save(context.Background(), setup.tenant))
 
-	cmd, _ := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "admin", testTime)
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	cmd, err := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "admin", testTime)
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestExecuteRejectsDuplicateEmailWithinTenant(t *testing.T) {
 	setup := newSetup(t)
-	cmd, _ := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "admin", testTime)
-	_, err := setup.handler.Execute(context.Background(), cmd)
+	cmd, err := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "admin", testTime)
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
-	cmd2, _ := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "viewer", testTime)
+	cmd2, err := adduser.NewCommand(setup.tenant.ID().String(), "alice@example.com", "Alice", "viewer", testTime)
+	require.NoError(t, err)
 	_, err = setup.handler.Execute(context.Background(), cmd2)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, user.ErrEmailAlreadyInUse)

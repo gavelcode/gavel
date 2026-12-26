@@ -28,7 +28,7 @@ func TestNewDisplayName(t *testing.T) {
 
 			if tcase.wantErr {
 				require.Error(t, err)
-				assert.ErrorIs(t, err, tenant.ErrInvalidTenant)
+				require.ErrorIs(t, err, tenant.ErrInvalidTenant)
 				assert.True(t, got.IsZero())
 				return
 			}

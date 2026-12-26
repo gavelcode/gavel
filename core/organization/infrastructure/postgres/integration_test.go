@@ -21,7 +21,10 @@ import (
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func setupDB(t *testing.T) *database.DB { return testkit.TestDB(t) }
+func setupDB(t *testing.T) *database.DB {
+	t.Helper()
+	return testkit.TestDB(t)
+}
 
 func seedTenant(t *testing.T, database *database.DB, slugRaw string) tenantagg.Tenant {
 	t.Helper()
@@ -77,7 +80,8 @@ func TestTenantRepoUpdateOnConflict(t *testing.T) {
 	tenant.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), tenant))
 
-	got, _ := repo.ByID(context.Background(), tenant.ID())
+	got, err := repo.ByID(context.Background(), tenant.ID())
+	require.NoError(t, err)
 	assert.False(t, got.Status().IsActive())
 }
 
@@ -182,7 +186,7 @@ func TestUserRepoSaveAdvancesTheVersionAndRefusesAStaleOne(t *testing.T) {
 	require.NoError(t, second.Deactivate(testTime.Add(2*time.Hour)))
 	second.ClearEvents()
 	err = repo.Save(context.Background(), second)
-	assert.ErrorIs(t, err, useragg.ErrConcurrentUpdate)
+	require.ErrorIs(t, err, useragg.ErrConcurrentUpdate)
 
 	got, err := repo.ByID(context.Background(), seeded.ID())
 	require.NoError(t, err)
@@ -230,7 +234,7 @@ func TestTenantByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, err := pgorg.NewTenantRepo(database).ByID(ctx, tenantvo.NewTenantID(uuid.New()))
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.NotErrorIs(t, err, tenantagg.ErrTenantNotFound)
 }
 
@@ -266,7 +270,7 @@ func TestUserByIDReturnsErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	_, err := pgorg.NewUserRepo(database).ByID(ctx, uservo.NewUserID(uuid.New()))
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.NotErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
@@ -280,7 +284,7 @@ func TestTenantByIDReturnsErrorOnCorruptedSlug(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = pgorg.NewTenantRepo(database).ByID(ctx, tenant.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "slug")
 }
 
@@ -295,6 +299,6 @@ func TestUserByIDReturnsErrorOnCorruptedEmail(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = pgorg.NewUserRepo(database).ByID(ctx, user.ID())
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "email")
 }

@@ -17,7 +17,7 @@ func NewUserID(value uuid.UUID) UserID {
 func ParseUserID(s string) (UserID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return UserID{}, fmt.Errorf("%w: %v", ErrInvalidUser, err)
+		return UserID{}, fmt.Errorf("%w: %w", ErrInvalidUser, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return UserID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalidUser)

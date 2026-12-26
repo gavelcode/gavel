@@ -39,7 +39,11 @@ func TestNewTenant(t *testing.T) {
 
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {
-			displayName, _ := tenantvo.NewDisplayName(tcase.displayName)
+			displayName, nameErr := tenantvo.NewDisplayName(tcase.displayName)
+			if nameErr != nil {
+				require.True(t, tcase.wantErr)
+				require.ErrorIs(t, nameErr, tenantvo.ErrInvalidTenant)
+			}
 			tnt, err := tenant.NewTenant(slug, displayName, tcase.createdAt)
 			if tcase.wantErr {
 				require.Error(t, err)
@@ -90,11 +94,12 @@ func TestReconstituteTenant(t *testing.T) {
 
 func TestTenantSuspend(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	tnt, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, err)
 	tnt.ClearEvents()
 
 	suspendedAt := orgTestTime.Add(time.Hour)
-	err := tnt.Suspend(suspendedAt)
+	err = tnt.Suspend(suspendedAt)
 	require.NoError(t, err)
 	assert.False(t, tnt.Status().IsActive())
 
@@ -113,21 +118,23 @@ func TestTenantSuspend(t *testing.T) {
 
 func TestTenantSuspendRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	tnt, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, err)
 
-	err := tnt.Suspend(time.Time{})
+	err = tnt.Suspend(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestTenantActivate(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	tnt, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, err)
 	require.NoError(t, tnt.Suspend(orgTestTime.Add(time.Hour)))
 	tnt.ClearEvents()
 
 	activatedAt := orgTestTime.Add(2 * time.Hour)
-	err := tnt.Activate(activatedAt)
+	err = tnt.Activate(activatedAt)
 	require.NoError(t, err)
 	assert.True(t, tnt.Status().IsActive())
 
@@ -146,10 +153,11 @@ func TestTenantActivate(t *testing.T) {
 
 func TestTenantActivateRejectsZeroTimestamp(t *testing.T) {
 	slug := mustTenantSlug(t, "acme")
-	tnt, _ := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	tnt, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Acme Corp"), orgTestTime)
+	require.NoError(t, err)
 	require.NoError(t, tnt.Suspend(orgTestTime.Add(time.Hour)))
 
-	err := tnt.Activate(time.Time{})
+	err = tnt.Activate(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }

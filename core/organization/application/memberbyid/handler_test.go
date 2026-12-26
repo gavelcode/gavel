@@ -2,6 +2,7 @@ package memberbyid_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -41,58 +42,62 @@ func (w world) ask(t *testing.T) (memberbyid.Result, error) {
 	t.Helper()
 	query, err := memberbyid.NewQuery(w.result.AdminUserID)
 	require.NoError(t, err)
-	return w.handler.Execute(context.Background(), query)
+	found, err := w.handler.Execute(context.Background(), query)
+	if err != nil {
+		return memberbyid.Result{}, fmt.Errorf("ask for the member: %w", err)
+	}
+	return found, nil
 }
 
 func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
-	w := newWorld(t)
+	scene := newWorld(t)
 
-	found, err := w.ask(t)
+	found, err := scene.ask(t)
 
 	require.NoError(t, err)
-	assert.Equal(t, w.result.TenantID, found.TenantID)
+	assert.Equal(t, scene.result.TenantID, found.TenantID)
 	assert.Equal(t, "admin", found.Role)
 	assert.True(t, found.Admitted)
 }
 
 func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
-	w := newWorld(t)
-	id, err := tenantvo.ParseTenantID(w.result.TenantID)
+	scene := newWorld(t)
+	id, err := tenantvo.ParseTenantID(scene.result.TenantID)
 	require.NoError(t, err)
-	home, err := w.tenants.ByID(context.Background(), id)
+	home, err := scene.tenants.ByID(context.Background(), id)
 	require.NoError(t, err)
 	require.NoError(t, home.Suspend(testTime.Add(time.Hour)))
 	home.ClearEvents()
-	require.NoError(t, w.tenants.Save(context.Background(), home))
+	require.NoError(t, scene.tenants.Save(context.Background(), home))
 
-	found, err := w.ask(t)
+	found, err := scene.ask(t)
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
 }
 
 func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
-	w := newWorld(t)
-	id, err := uservo.ParseUserID(w.result.AdminUserID)
+	scene := newWorld(t)
+	id, err := uservo.ParseUserID(scene.result.AdminUserID)
 	require.NoError(t, err)
-	member, err := w.users.ByID(context.Background(), id)
+	member, err := scene.users.ByID(context.Background(), id)
 	require.NoError(t, err)
 	require.NoError(t, member.Deactivate(testTime.Add(time.Hour)))
 	member.ClearEvents()
-	require.NoError(t, w.users.Save(context.Background(), member))
+	require.NoError(t, scene.users.Save(context.Background(), member))
 
-	found, err := w.ask(t)
+	found, err := scene.ask(t)
 
 	require.NoError(t, err)
 	assert.False(t, found.Admitted)
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
-	w := newWorld(t)
+	scene := newWorld(t)
 	query, err := memberbyid.NewQuery(uuid.NewString())
 	require.NoError(t, err)
 
-	_, err = w.handler.Execute(context.Background(), query)
+	_, err = scene.handler.Execute(context.Background(), query)
 
 	assert.ErrorIs(t, err, user.ErrUserNotFound)
 }

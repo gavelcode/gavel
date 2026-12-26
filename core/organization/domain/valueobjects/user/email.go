@@ -36,9 +36,9 @@ func NewEmail(raw string) (Email, error) {
 	return Email{value: normalised}, nil
 }
 
-func (e Email) String() string { return e.value }
+func (email Email) String() string { return email.value }
 
-func (e Email) Equal(other Email) bool { return e.value == other.value }
+func (email Email) Equal(other Email) bool { return email.value == other.value }
 
 func containsWhitespace(s string) bool {
 	for _, r := range s {

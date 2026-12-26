@@ -33,8 +33,8 @@ func NewRole(raw string) (Role, error) {
 	}
 }
 
-func (r Role) String() string { return r.value }
+func (role Role) String() string { return role.value }
 
-func (r Role) Equal(other Role) bool { return r.value == other.value }
+func (role Role) Equal(other Role) bool { return role.value == other.value }
 
-func (r Role) IsAdmin() bool { return r.value == RoleAdmin.value }
+func (role Role) IsAdmin() bool { return role.value == RoleAdmin.value }

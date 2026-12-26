@@ -14,20 +14,21 @@ import (
 )
 
 func TestNewUserRefusesEmptyValueObjects(t *testing.T) {
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	createdAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	tenantID := tenantvo.NewTenantID(uuid.New())
-	email, err := uservo.NewEmail("a@example.com")
-	require.NoError(t, err)
+	email := organizationtest.UserEmail(t, "a@example.com")
 	name := organizationtest.UserDisplayName(t, "Alice")
 	tests := map[string]func() (user.User, error){
 		"tenant id": func() (user.User, error) {
-			return user.NewUser(tenantvo.TenantID{}, email, name, uservo.RoleAdmin, at)
+			return user.NewUser(tenantvo.TenantID{}, email, name, uservo.RoleAdmin, createdAt)
 		},
-		"email": func() (user.User, error) { return user.NewUser(tenantID, uservo.Email{}, name, uservo.RoleAdmin, at) },
+		"email": func() (user.User, error) {
+			return user.NewUser(tenantID, uservo.Email{}, name, uservo.RoleAdmin, createdAt)
+		},
 		"display name": func() (user.User, error) {
-			return user.NewUser(tenantID, email, uservo.DisplayName{}, uservo.RoleAdmin, at)
+			return user.NewUser(tenantID, email, uservo.DisplayName{}, uservo.RoleAdmin, createdAt)
 		},
-		"role": func() (user.User, error) { return user.NewUser(tenantID, email, name, uservo.Role{}, at) },
+		"role": func() (user.User, error) { return user.NewUser(tenantID, email, name, uservo.Role{}, createdAt) },
 	}
 	for name, build := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -44,37 +44,40 @@ func TestExecuteSuspendsTenant(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, tenant.EventNameTenantSuspended, result.Events[0].Name)
 
-	got, _ := tenants.ByID(context.Background(), foundTenant.ID())
+	got, err := tenants.ByID(context.Background(), foundTenant.ID())
+	require.NoError(t, err)
 	assert.False(t, got.Status().IsActive())
 }
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
-	cmd, _ := suspend.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
-	_, err := suspend.NewHandler(tenants).Execute(context.Background(), cmd)
+	cmd, err := suspend.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrTenantNotFound)
+	require.ErrorIs(t, err, tenant.ErrTenantNotFound)
 }
 
 func TestExecuteRejectsDoubleSuspend(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
 	foundTenant := seedTenant(t, tenants, "acme")
 
-	cmd, _ := suspend.NewCommand(foundTenant.ID().String(), testTime.Add(time.Hour))
-	_, err := suspend.NewHandler(tenants).Execute(context.Background(), cmd)
+	cmd, err := suspend.NewCommand(foundTenant.ID().String(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.NoError(t, err)
 
 	_, err = suspend.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
+	require.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	_, err := suspend.NewCommand("", testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, suspend.ErrInvalidCommand)
+	require.ErrorIs(t, err, suspend.ErrInvalidCommand)
 
 	_, err = suspend.NewCommand(uuid.NewString(), time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, suspend.ErrInvalidCommand)
+	require.ErrorIs(t, err, suspend.ErrInvalidCommand)
 }

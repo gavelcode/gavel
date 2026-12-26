@@ -43,16 +43,18 @@ func TestExecuteActivatesTenant(t *testing.T) {
 	require.Len(t, result.Events, 1)
 	assert.Equal(t, tenant.EventNameTenantActivated, result.Events[0].Name)
 
-	got, _ := tenants.ByID(context.Background(), foundTenant.ID())
+	got, err := tenants.ByID(context.Background(), foundTenant.ID())
+	require.NoError(t, err)
 	assert.True(t, got.Status().IsActive())
 }
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {
 	tenants := memorg.NewTenantRepository()
-	cmd, _ := activate.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
-	_, err := activate.NewHandler(tenants).Execute(context.Background(), cmd)
+	cmd, err := activate.NewCommand(uuid.NewString(), testTime.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = activate.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrTenantNotFound)
+	require.ErrorIs(t, err, tenant.ErrTenantNotFound)
 }
 
 func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
@@ -64,18 +66,19 @@ func TestExecuteRejectsActivatingActiveTenant(t *testing.T) {
 	active.ClearEvents()
 	require.NoError(t, tenants.Save(context.Background(), active))
 
-	cmd, _ := activate.NewCommand(active.ID().String(), testTime.Add(time.Hour))
+	cmd, err := activate.NewCommand(active.ID().String(), testTime.Add(time.Hour))
+	require.NoError(t, err)
 	_, err = activate.NewHandler(tenants).Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
+	require.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 	_, err := activate.NewCommand("", testTime)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, activate.ErrInvalidCommand)
+	require.ErrorIs(t, err, activate.ErrInvalidCommand)
 
 	_, err = activate.NewCommand(uuid.NewString(), time.Time{})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, activate.ErrInvalidCommand)
+	require.ErrorIs(t, err, activate.ErrInvalidCommand)
 }

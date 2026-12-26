@@ -109,5 +109,9 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 		return useragg.User{}, fmt.Errorf("hydrate role: %w", err)
 	}
 
-	return useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, createdAt.Time, version)
+	reconstituted, err := useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, createdAt.Time, version)
+	if err != nil {
+		return useragg.User{}, fmt.Errorf("reconstitute user: %w", err)
+	}
+	return reconstituted, nil
 }

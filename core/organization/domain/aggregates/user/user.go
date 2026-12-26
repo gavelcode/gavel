@@ -67,7 +67,7 @@ func ReconstituteUser(
 ) (User, error) {
 	displayNameVO, err := uservo.NewDisplayName(displayName)
 	if err != nil {
-		return User{}, err
+		return User{}, fmt.Errorf("parse display name: %w", err)
 	}
 	if err := validateUserFields(displayNameVO, createdAt); err != nil {
 		return User{}, err

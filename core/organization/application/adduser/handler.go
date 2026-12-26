@@ -28,11 +28,11 @@ func NewHandler(tenants repositories.TenantRepository, users repositories.UserRe
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	email, err := uservo.NewEmail(cmd.Email())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("parse email: %w", err)
 	}
 	role, err := uservo.NewRole(cmd.Role())
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("parse role: %w", err)
 	}
 	displayName, err := uservo.NewDisplayName(cmd.DisplayName())
 	if err != nil {

@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -20,12 +22,16 @@ func NewTenantProvisioner(db *database.DB) *TenantProvisioner {
 	return &TenantProvisioner{db: db}
 }
 
-func (p *TenantProvisioner) Provision(ctx context.Context, tenant tenantagg.Tenant, admin useragg.User) error {
+func (p *TenantProvisioner) Provision(ctx context.Context, tenant tenantagg.Tenant, admin useragg.User) (provisionErr error) {
 	transaction, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin provision tx: %w", err)
 	}
-	defer func() { _ = transaction.Rollback() }()
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			provisionErr = errors.Join(provisionErr, fmt.Errorf("rollback provision tx: %w", rollbackErr))
+		}
+	}()
 
 	if err := NewTenantRepo(transaction).Save(ctx, tenant); err != nil {
 		return fmt.Errorf("save tenant: %w", err)
@@ -33,5 +39,8 @@ func (p *TenantProvisioner) Provision(ctx context.Context, tenant tenantagg.Tena
 	if err := NewUserRepo(transaction).Save(ctx, admin); err != nil {
 		return fmt.Errorf("save admin: %w", err)
 	}
-	return transaction.Commit()
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit provision tx: %w", err)
+	}
+	return nil
 }

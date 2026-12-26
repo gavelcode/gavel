@@ -46,10 +46,13 @@ func TestNewEmail(t *testing.T) {
 }
 
 func TestEmailEqualAndZero(t *testing.T) {
-	a, _ := user.NewEmail("alice@example.com")
-	b, _ := user.NewEmail("ALICE@example.com")
-	c, _ := user.NewEmail("bob@example.com")
+	original, err := user.NewEmail("alice@example.com")
+	require.NoError(t, err)
+	sameNormalised, err := user.NewEmail("ALICE@example.com")
+	require.NoError(t, err)
+	different, err := user.NewEmail("bob@example.com")
+	require.NoError(t, err)
 
-	assert.True(t, a.Equal(b), "case-different inputs must normalise to equal Emails")
-	assert.False(t, a.Equal(c))
+	assert.True(t, original.Equal(sameNormalised), "case-different inputs must normalise to equal Emails")
+	assert.False(t, original.Equal(different))
 }

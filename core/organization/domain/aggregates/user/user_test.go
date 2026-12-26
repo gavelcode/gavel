@@ -76,7 +76,10 @@ func TestNewUserRejectsInvalidInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			bad := input
 			tc.patch(&bad)
-			displayName, _ := uservo.NewDisplayName(bad.displayName)
+			displayName, nameErr := uservo.NewDisplayName(bad.displayName)
+			if nameErr != nil {
+				require.ErrorIs(t, nameErr, uservo.ErrInvalidUser)
+			}
 			_, err := user.NewUser(bad.tenantID, bad.email, displayName, bad.role, bad.createdAt)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, uservo.ErrInvalidUser)
@@ -123,20 +126,22 @@ func TestReconstituteUserRejectsInvalidInputs(t *testing.T) {
 
 func TestUserDeactivateRejectsZeroTimestamp(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
+	require.NoError(t, err)
 
-	err := usr.Deactivate(time.Time{})
+	err = usr.Deactivate(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestUserDeactivate(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
+	require.NoError(t, err)
 	usr.ClearEvents()
 
 	eventTime := testTime.Add(time.Hour)
-	err := usr.Deactivate(eventTime)
+	err = usr.Deactivate(eventTime)
 	require.NoError(t, err)
 	assert.False(t, usr.IsActive())
 

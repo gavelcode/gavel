@@ -121,3 +121,34 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestAWrongCurrentPasswordIsCountedLikeAWrongPasswordAtLogin(t *testing.T) {
+	setup := newSetup(t, false)
+	wrong, _ := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", testTime.Add(time.Minute))
+
+	_, err := setup.handler.Execute(context.Background(), wrong)
+
+	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
+	stored, err := setup.credentials.ByUserID(context.Background(), setup.userID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, stored.FailedAttempts())
+}
+
+func TestAfterTenWrongCurrentPasswordsTheRightOneIsRefusedForFifteenMinutes(t *testing.T) {
+	setup := newSetup(t, false)
+	last := testTime
+	for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
+		last = testTime.Add(time.Duration(i) * time.Second)
+		wrong, _ := changepassword.NewCommand(setup.userID.String(), "not-the-one", "newPassword!", last)
+		_, err := setup.handler.Execute(context.Background(), wrong)
+		require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
+	}
+
+	right, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(time.Minute))
+	_, err := setup.handler.Execute(context.Background(), right)
+	require.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong, "the right password is refused while the credential refuses attempts")
+
+	later, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", last.Add(passwordcredential.LockDuration))
+	_, err = setup.handler.Execute(context.Background(), later)
+	require.NoError(t, err)
+}

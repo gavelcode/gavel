@@ -13,6 +13,7 @@ type Handler struct {
 	credentials repositories.PasswordCredentialRepository
 	sessions    repositories.SessionRepository
 	hasher      services.PasswordHasher
+	checker     *services.PasswordChecker
 }
 
 func NewHandler(credentials repositories.PasswordCredentialRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher) *Handler {
@@ -25,22 +26,18 @@ func NewHandler(credentials repositories.PasswordCredentialRepository, sessions 
 	if hasher == nil {
 		panic("authentication/changepassword: password hasher must not be nil")
 	}
-	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher}
+	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher, checker: services.NewPasswordChecker(credentials, hasher)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	credential, err := h.credentials.ByUserID(ctx, cmd.UserID())
+	checked, err := h.checker.Check(ctx, cmd.UserID(), cmd.Change().Current(), cmd.OccurredAt())
 	if err != nil {
-		return Result{}, fmt.Errorf("find password credential: %w", err)
+		return Result{}, fmt.Errorf("check the current password: %w", err)
 	}
-
-	ok, err := h.hasher.Verify(ctx, cmd.Change().Current(), credential.Hash())
-	if err != nil {
-		return Result{}, fmt.Errorf("verify password: %w", err)
-	}
-	if !ok {
+	if checked.Result != services.RightPassword {
 		return Result{}, ErrCurrentPasswordWrong
 	}
+	credential := checked.Credential
 
 	newHash, err := h.hasher.Hash(ctx, cmd.Change().New())
 	if err != nil {

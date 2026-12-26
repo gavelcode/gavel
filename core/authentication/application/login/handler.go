@@ -31,6 +31,7 @@ type Handler struct {
 	hasher      services.PasswordHasher
 	secrets     services.SecretGenerator
 	decoy       password.PasswordHash
+	checker     *services.PasswordChecker
 }
 
 func NewHandler(
@@ -56,7 +57,7 @@ func NewHandler(
 	if err != nil {
 		panic(fmt.Sprintf("authentication/login: prepare the hash that stands in for a missing one: %v", err))
 	}
-	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy}
+	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: services.NewPasswordChecker(credentials, hasher)}
 }
 
 func (h *Handler) refuse(ctx context.Context, cmd Command) (Result, error) {
@@ -96,33 +97,20 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return h.refuse(ctx, cmd)
 	}
 
-	if err := credential.RecordAttempt(cmd.OccurredAt()); err != nil {
-		return Result{}, fmt.Errorf("record the attempt: %w", err)
-	}
-	if err := h.credentials.Save(ctx, credential); err != nil {
-		if errors.Is(err, passwordcredential.ErrConcurrentUpdate) {
-			return h.refuse(ctx, cmd)
-		}
-		return Result{}, fmt.Errorf("save the attempt: %w", err)
-	}
-	credential, err = h.credentials.ByUserID(ctx, member.UserID)
+	checked, err := h.checker.Check(ctx, member.UserID, cmd.PlainPassword(), cmd.OccurredAt())
 	if err != nil {
-		return Result{}, fmt.Errorf("read the password credential again: %w", err)
+		return Result{}, fmt.Errorf("check the password: %w", err)
 	}
-
-	ok, err := h.hasher.Verify(ctx, cmd.PlainPassword(), credential.Hash())
-	if err != nil {
-		return Result{}, fmt.Errorf("verify password: %w", err)
-	}
-	if !ok {
+	switch checked.Result {
+	case services.AttemptsRefused:
+		return h.refuse(ctx, cmd)
+	case services.WrongPassword:
 		return Result{}, ErrInvalidCredentials
+	case services.RightPassword:
 	}
-	credential.ClearAttempts()
-	if err := h.credentials.Save(ctx, credential); err != nil {
-		if errors.Is(err, passwordcredential.ErrConcurrentUpdate) {
-			return Result{}, ErrInvalidCredentials
-		}
-		return Result{}, fmt.Errorf("clear the attempts: %w", err)
+	verdict = services.AdmitLogin(member.Admitted, checked.Credential, cmd.OccurredAt())
+	if verdict == services.Refused {
+		return h.refuse(ctx, cmd)
 	}
 
 	sessionToken, err := h.secrets.NewSessionToken()

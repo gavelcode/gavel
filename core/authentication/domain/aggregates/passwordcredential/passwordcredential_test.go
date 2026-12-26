@@ -209,3 +209,17 @@ func TestClearingTheAttemptsLiftsTheRefusal(t *testing.T) {
 	assert.False(t, credential.RefusesAttemptsAt(testTime))
 	assert.Zero(t, credential.FailedAttempts())
 }
+
+func TestAnAttemptAfterTheLockEndedStartsTheCountOver(t *testing.T) {
+	credential := newCredential(t, false)
+	for attempt := 0; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
+		require.NoError(t, credential.RecordAttempt(testTime))
+	}
+	after := testTime.Add(passwordcredential.LockDuration)
+
+	require.NoError(t, credential.RecordAttempt(after))
+
+	assert.Equal(t, 1, credential.FailedAttempts())
+	assert.False(t, credential.RefusesAttemptsAt(after))
+	assert.Equal(t, after, credential.LastAttemptAt())
+}

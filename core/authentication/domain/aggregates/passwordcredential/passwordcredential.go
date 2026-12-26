@@ -103,6 +103,9 @@ func (c *PasswordCredential) RecordAttempt(at time.Time) error {
 	if at.IsZero() {
 		return fmt.Errorf("%w: an attempt needs the time it was made", password.ErrInvalid)
 	}
+	if c.failedAttempts >= MaxFailedAttempts && !at.Before(c.lastAttemptAt.Add(LockDuration)) {
+		c.failedAttempts = 0
+	}
 	c.failedAttempts++
 	c.lastAttemptAt = at
 	return nil

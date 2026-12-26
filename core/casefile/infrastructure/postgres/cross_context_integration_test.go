@@ -2,7 +2,6 @@ package postgres_test
 
 import (
 	"context"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 	"testing"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {

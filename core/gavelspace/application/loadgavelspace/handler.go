@@ -41,7 +41,7 @@ func WithLogger(log *slog.Logger) HandlerOption {
 	return func(h *Handler) { h.log = log }
 }
 
-func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
+func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	declaration, err := h.finder.Load(query.Workspace(), query.ConfigPath())
 	if err != nil {
 		return Result{}, fmt.Errorf("load workspace: %w", err)
@@ -53,13 +53,13 @@ func (h *Handler) Execute(_ context.Context, query Query) (Result, error) {
 		policy, err := h.archLoader.LoadPolicy(query.Workspace())
 		switch {
 		case errors.Is(err, ErrNoArchPolicy):
-			h.log.Debug("no architecture policy", "reason", err)
+			h.log.DebugContext(ctx, "no architecture policy", "reason", err)
 		case err != nil:
 			archPolicyError = err.Error()
-			h.log.Warn("the architecture policy cannot be read", "reason", err)
+			h.log.WarnContext(ctx, "the architecture policy cannot be read", "reason", err)
 		default:
 			declared = declared.GovernedBy(policy)
-			h.log.Debug("architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
+			h.log.DebugContext(ctx, "architecture policy loaded", "layers", len(policy.Layers()), "rules", len(policy.DenyRules()))
 		}
 	}
 

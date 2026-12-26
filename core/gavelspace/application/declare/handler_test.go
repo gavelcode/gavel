@@ -3,6 +3,7 @@ package declare_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -39,79 +40,83 @@ func newFixture(t *testing.T, keys ...string) fixture {
 	return fixture{repo: repo, projects: projects, ids: ids, handler: declare.NewHandler(repo, projects)}
 }
 
-func (f fixture) declare(t *testing.T, name string, keys ...string) (declare.Result, error) {
+func (world fixture) declare(t *testing.T, name string, keys ...string) (declare.Result, error) {
 	t.Helper()
 	cmd, err := declare.NewCommand(testTenant, name, keys)
 	require.NoError(t, err)
-	return f.handler.Execute(context.Background(), cmd)
+	result, err := world.handler.Execute(context.Background(), cmd)
+	if err != nil {
+		return result, fmt.Errorf("declare %s: %w", name, err)
+	}
+	return result, nil
 }
 
-func (f fixture) stored(t *testing.T, name string) []projectvo.ProjectID {
+func (world fixture) stored(t *testing.T, name string) []projectvo.ProjectID {
 	t.Helper()
-	found, err := f.repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, name))
+	found, err := world.repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, name))
 	require.NoError(t, err)
 	return found.Projects()
 }
 
 func TestDeclaringCreatesTheGavelspaceWithItsProjects(t *testing.T) {
-	f := newFixture(t, "core", "cli")
+	world := newFixture(t, "core", "cli")
 
-	result, err := f.declare(t, "mono", "core", "cli")
+	result, err := world.declare(t, "mono", "core", "cli")
 
 	require.NoError(t, err)
 	assert.True(t, result.Created)
 	assert.Equal(t, []string{"core", "cli"}, result.Added)
-	assert.Len(t, f.stored(t, "mono"), 2)
+	assert.Len(t, world.stored(t, "mono"), 2)
 	require.Len(t, result.Events, 3)
 	assert.Equal(t, gavelspaceagg.EventNameCreated, result.Events[0].Name)
 }
 
 func TestDeclaringAddsOnlyTheMissingOnesAndNeverRemoves(t *testing.T) {
-	f := newFixture(t, "core", "cli", "web")
-	f.repo.Seed(t, testTenantID, "mono", f.ids["core"], f.ids["web"])
+	world := newFixture(t, "core", "cli", "web")
+	world.repo.Seed(t, testTenantID, "mono", world.ids["core"], world.ids["web"])
 
-	result, err := f.declare(t, "mono", "core", "cli")
+	result, err := world.declare(t, "mono", "core", "cli")
 
 	require.NoError(t, err)
 	assert.False(t, result.Created)
 	assert.Equal(t, []string{"cli"}, result.Added)
-	assert.Len(t, f.stored(t, "mono"), 3)
+	assert.Len(t, world.stored(t, "mono"), 3)
 }
 
 func TestDeclaringWhatIsAlreadyThereChangesNothingAndSavesNothing(t *testing.T) {
-	f := newFixture(t, "core")
-	f.repo.Seed(t, testTenantID, "mono", f.ids["core"])
+	world := newFixture(t, "core")
+	world.repo.Seed(t, testTenantID, "mono", world.ids["core"])
 
-	result, err := f.declare(t, "mono", "core")
+	result, err := world.declare(t, "mono", "core")
 
 	require.NoError(t, err)
 	assert.False(t, result.Created)
 	assert.Empty(t, result.Added)
 	assert.Empty(t, result.Events)
-	assert.Equal(t, 0, f.repo.SaveAttempts())
+	assert.Equal(t, 0, world.repo.SaveAttempts())
 }
 
 func TestDeclaringAProjectOfAnotherOrganizationNamesItAndCreatesNothing(t *testing.T) {
-	f := newFixture(t, "core")
+	world := newFixture(t, "core")
 
-	_, err := f.declare(t, "mono", "core", "ghost", "phantom")
+	_, err := world.declare(t, "mono", "core", "ghost", "phantom")
 
 	require.ErrorIs(t, err, declare.ErrUnknownProject)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
-	assert.ErrorContains(t, err, "ghost, phantom")
-	_, findErr := f.repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, "mono"))
+	require.ErrorContains(t, err, "ghost, phantom")
+	_, findErr := world.repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, "mono"))
 	require.ErrorIs(t, findErr, gavelspaceagg.ErrGavelspaceNotFound)
 }
 
 func TestTwoDeclarationsAtOnceBothEndWellAndKeepEveryProject(t *testing.T) {
-	f := newFixture(t, "core", "cli", "web", "docs")
+	world := newFixture(t, "core", "cli", "web", "docs")
 	var group sync.WaitGroup
 	failures := make(chan error, 2)
 	for _, keys := range [][]string{{"core", "cli", "web"}, {"cli", "web", "docs"}} {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			_, err := f.declare(t, "mono", keys...)
+			_, err := world.declare(t, "mono", keys...)
 			failures <- err
 		}()
 	}
@@ -121,18 +126,18 @@ func TestTwoDeclarationsAtOnceBothEndWellAndKeepEveryProject(t *testing.T) {
 	for err := range failures {
 		require.NoError(t, err)
 	}
-	assert.Len(t, f.stored(t, "mono"), 4)
+	assert.Len(t, world.stored(t, "mono"), 4)
 }
 
 func TestTwentyDeclarationsAtOnceCreateItOnce(t *testing.T) {
-	f := newFixture(t, "core")
+	world := newFixture(t, "core")
 	var group sync.WaitGroup
 	results := make(chan declare.Result, 20)
 	for range 20 {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			result, err := f.declare(t, "mono", "core")
+			result, err := world.declare(t, "mono", "core")
 			assert.NoError(t, err)
 			results <- result
 		}()
@@ -147,18 +152,18 @@ func TestTwentyDeclarationsAtOnceCreateItOnce(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, created)
-	assert.Len(t, f.stored(t, "mono"), 1)
+	assert.Len(t, world.stored(t, "mono"), 1)
 }
 
 func TestHandlerSaysWhatFailed(t *testing.T) {
-	f := newFixture(t, "core")
-	f.projects.Err = errors.New("projects store down")
-	_, err := f.declare(t, "mono", "core")
+	world := newFixture(t, "core")
+	world.projects.Err = errors.New("projects store down")
+	_, err := world.declare(t, "mono", "core")
 	require.ErrorContains(t, err, "projects store down")
 
-	f = newFixture(t, "core")
-	f.repo.SaveErr = errors.New("disk full")
-	_, err = f.declare(t, "mono", "core")
+	world = newFixture(t, "core")
+	world.repo.SaveErr = errors.New("disk full")
+	_, err = world.declare(t, "mono", "core")
 	require.ErrorContains(t, err, "disk full")
 }
 

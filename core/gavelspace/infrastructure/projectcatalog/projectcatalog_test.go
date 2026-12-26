@@ -73,15 +73,15 @@ func TestNewPanicsWithoutTheHandlers(t *testing.T) {
 }
 
 func TestExistsSaysYesOnlyForAProjectOfTheOrganization(t *testing.T) {
-	id := uuid.New()
-	projects := &fakeProjects{idByKey: map[string]string{"core": id.String()}}
+	known := uuid.New()
+	projects := &fakeProjects{idByKey: map[string]string{"core": known.String()}}
 	catalog := resolver(projects)
 
-	mine, err := catalog.Exists(context.Background(), testTenant, projectvo.NewProjectID(id))
+	mine, err := catalog.Exists(context.Background(), testTenant, projectvo.NewProjectID(known))
 	require.NoError(t, err)
 	assert.True(t, mine)
 
-	theirs, err := catalog.Exists(context.Background(), otherTenant, projectvo.NewProjectID(id))
+	theirs, err := catalog.Exists(context.Background(), otherTenant, projectvo.NewProjectID(known))
 	require.NoError(t, err)
 	assert.False(t, theirs, "a project of another organization does not exist for this one")
 
@@ -99,15 +99,15 @@ func TestExistsSaysWhyItCouldNotAsk(t *testing.T) {
 }
 
 func TestIDsOfAnswersForTheKeysThatExistAndLeavesOutTheRest(t *testing.T) {
-	id := uuid.New()
-	projects := &fakeProjects{idByKey: map[string]string{"core": id.String()}}
+	known := uuid.New()
+	projects := &fakeProjects{idByKey: map[string]string{"core": known.String()}}
 	core, ghost := mustKey(t, "core"), mustKey(t, "ghost")
 
 	found, err := resolver(projects).IDsOf(context.Background(), testTenant, []projectvo.Key{core, ghost})
 
 	require.NoError(t, err)
 	require.Len(t, found, 1)
-	assert.Equal(t, id.String(), found["core"].String())
+	assert.Equal(t, known.String(), found["core"].String())
 }
 
 func TestIDsOfDoesNotShowTheProjectsOfAnotherOrganization(t *testing.T) {

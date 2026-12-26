@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
@@ -195,7 +196,7 @@ func (h *Handler) RegisterGavelspaceProject(ctx context.Context, req gen.Registe
 		case classified && kind == apperr.Conflict:
 			return gen.RegisterGavelspaceProject409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("register project in gavelspace %s: %w", req.Name, err)
 		}
 	}
 	return gen.RegisterGavelspaceProject204Response{}, nil
@@ -219,7 +220,7 @@ func (h *Handler) RemoveGavelspaceProject(ctx context.Context, req gen.RemoveGav
 		case classified && kind == apperr.Validation:
 			return gen.RemoveGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
-			return nil, err
+			return nil, fmt.Errorf("remove project from gavelspace %s: %w", req.Name, err)
 		}
 	}
 	return gen.RemoveGavelspaceProject204Response{}, nil

@@ -70,7 +70,7 @@ func (r *Reviser) revise(ctx context.Context, tenantID tenant.TenantID, name val
 		if err == nil {
 			return Revision{Created: created, Events: event.EventsFromDomain(events)}, nil
 		}
-		if !errors.Is(err, aggregates.ErrConcurrentUpdate) && !(created && errors.Is(err, aggregates.ErrNameTaken)) {
+		if !errors.Is(err, aggregates.ErrConcurrentUpdate) && (!created || !errors.Is(err, aggregates.ErrNameTaken)) {
 			return Revision{}, fmt.Errorf("save gavelspace: %w", err)
 		}
 		lastConflict = err

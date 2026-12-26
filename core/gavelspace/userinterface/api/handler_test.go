@@ -145,10 +145,10 @@ func TestGetGavelspace_FinderErrorReturnsError(t *testing.T) {
 }
 
 func TestCreateGavelspace_Success(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
 
 	body := gen.CreateGavelspaceRequest{Name: "test-gs"}
-	resp, err := w.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
+	resp, err := world.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
 
 	require.NoError(t, err)
 	jsonResp, ok := resp.(gen.CreateGavelspace201JSONResponse)
@@ -178,11 +178,11 @@ func TestCreateGavelspace_InvalidNamesReturn400(t *testing.T) {
 }
 
 func TestCreateGavelspace_ThatExistsIsAConflictWithTheDomainText(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.Seed(t, testTenantID, "dup-gs", projectvo.NewProjectID(uuid.New()))
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.Seed(t, testTenantID, "dup-gs", projectvo.NewProjectID(uuid.New()))
 
 	body := gen.CreateGavelspaceRequest{Name: "dup-gs"}
-	resp, err := w.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
+	resp, err := world.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
 
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
@@ -191,11 +191,11 @@ func TestCreateGavelspace_ThatExistsIsAConflictWithTheDomainText(t *testing.T) {
 }
 
 func TestCreateGavelspace_StoreFailureIsNotAClientError(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.SaveErr = errFake
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.SaveErr = errFake
 
 	body := gen.CreateGavelspaceRequest{Name: "x"}
-	resp, err := w.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
+	resp, err := world.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
 
 	require.ErrorIs(t, err, errFake)
 	assert.Nil(t, resp)
@@ -211,23 +211,23 @@ func TestRegisterGavelspaceProject_NilBody(t *testing.T) {
 }
 
 func TestRegisterGavelspaceProject_SuccessReturns204(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.Seed(t, testTenantID, "test-reg")
-	project := w.knownProject("core")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.Seed(t, testTenantID, "test-reg")
+	project := world.knownProject("core")
 
 	body := gen.RegisterGavelspaceProjectRequest{ProjectId: project.UUID()}
-	resp, err := w.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "test-reg", Body: &body})
+	resp, err := world.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "test-reg", Body: &body})
 
 	require.NoError(t, err)
 	assert.IsType(t, gen.RegisterGavelspaceProject204Response{}, resp)
 }
 
 func TestRegisterGavelspaceProject_GavelspaceNotFoundSaysSo(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	project := w.knownProject("core")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	project := world.knownProject("core")
 
 	body := gen.RegisterGavelspaceProjectRequest{ProjectId: project.UUID()}
-	resp, err := w.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "missing", Body: &body})
+	resp, err := world.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "missing", Body: &body})
 
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
@@ -236,11 +236,11 @@ func TestRegisterGavelspaceProject_GavelspaceNotFoundSaysSo(t *testing.T) {
 }
 
 func TestRegisterGavelspaceProject_ProjectOfAnotherOrganizationHasItsOwnText(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.Seed(t, testTenantID, "test-reg")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.Seed(t, testTenantID, "test-reg")
 
 	body := gen.RegisterGavelspaceProjectRequest{ProjectId: uuid.New()}
-	resp, err := w.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "test-reg", Body: &body})
+	resp, err := world.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "test-reg", Body: &body})
 
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
@@ -249,12 +249,12 @@ func TestRegisterGavelspaceProject_ProjectOfAnotherOrganizationHasItsOwnText(t *
 }
 
 func TestRegisterGavelspaceProject_ProjectAlreadyThereReturns409(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	project := w.knownProject("core")
-	w.repo.Seed(t, testTenantID, "dup-reg", project)
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	project := world.knownProject("core")
+	world.repo.Seed(t, testTenantID, "dup-reg", project)
 
 	body := gen.RegisterGavelspaceProjectRequest{ProjectId: project.UUID()}
-	resp, err := w.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "dup-reg", Body: &body})
+	resp, err := world.handler.RegisterGavelspaceProject(authContext(), gen.RegisterGavelspaceProjectRequestObject{Name: "dup-reg", Body: &body})
 
 	require.NoError(t, err)
 	status, title := problemTitle(t, resp)
@@ -263,11 +263,11 @@ func TestRegisterGavelspaceProject_ProjectAlreadyThereReturns409(t *testing.T) {
 }
 
 func TestRemoveGavelspaceProject_SuccessReturns204(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	project := w.knownProject("core")
-	w.repo.Seed(t, testTenantID, "rm-test", project)
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	project := world.knownProject("core")
+	world.repo.Seed(t, testTenantID, "rm-test", project)
 
-	resp, err := w.handler.RemoveGavelspaceProject(authContext(), gen.RemoveGavelspaceProjectRequestObject{Name: "rm-test", ProjectId: project.UUID()})
+	resp, err := world.handler.RemoveGavelspaceProject(authContext(), gen.RemoveGavelspaceProjectRequestObject{Name: "rm-test", ProjectId: project.UUID()})
 
 	require.NoError(t, err)
 	assert.IsType(t, gen.RemoveGavelspaceProject204Response{}, resp)
@@ -288,10 +288,10 @@ func TestRemoveGavelspaceProject_NotFoundReturns404(t *testing.T) {
 }
 
 func TestRemoveGavelspaceProject_ProjectNotInTheGavelspaceReturns404WithItsText(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.Seed(t, testTenantID, "rm-test")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.Seed(t, testTenantID, "rm-test")
 
-	resp, err := w.handler.RemoveGavelspaceProject(authContext(), gen.RemoveGavelspaceProjectRequestObject{Name: "rm-test", ProjectId: uuid.New()})
+	resp, err := world.handler.RemoveGavelspaceProject(authContext(), gen.RemoveGavelspaceProjectRequestObject{Name: "rm-test", ProjectId: uuid.New()})
 
 	require.NoError(t, err)
 	notFound, ok := resp.(gen.RemoveGavelspaceProject404JSONResponse)
@@ -300,15 +300,15 @@ func TestRemoveGavelspaceProject_ProjectNotInTheGavelspaceReturns404WithItsText(
 }
 
 func TestDeleteGavelspace_Returns204AndTheNameIsFreeAgain(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.repo.Seed(t, testTenantID, "doomed")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.repo.Seed(t, testTenantID, "doomed")
 
-	resp, err := w.handler.DeleteGavelspace(authContext(), gen.DeleteGavelspaceRequestObject{Name: "doomed"})
+	resp, err := world.handler.DeleteGavelspace(authContext(), gen.DeleteGavelspaceRequestObject{Name: "doomed"})
 
 	require.NoError(t, err)
 	assert.IsType(t, gen.DeleteGavelspace204Response{}, resp)
 	body := gen.CreateGavelspaceRequest{Name: "doomed"}
-	again, err := w.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
+	again, err := world.handler.CreateGavelspace(authContext(), gen.CreateGavelspaceRequestObject{Body: &body})
 	require.NoError(t, err)
 	assert.IsType(t, gen.CreateGavelspace201JSONResponse{}, again)
 }
@@ -334,12 +334,12 @@ func TestDeleteGavelspace_InvalidNameReturns400(t *testing.T) {
 }
 
 func TestDeclareGavelspace_CreatesItAndAddsTheProjects(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.knownProject("core")
-	w.knownProject("cli")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.knownProject("core")
+	world.knownProject("cli")
 
 	body := gen.DeclareGavelspaceRequest{ProjectKeys: []string{"core", "cli"}}
-	resp, err := w.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
+	resp, err := world.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
 
 	require.NoError(t, err)
 	declared, ok := resp.(gen.DeclareGavelspace200JSONResponse)
@@ -349,13 +349,13 @@ func TestDeclareGavelspace_CreatesItAndAddsTheProjects(t *testing.T) {
 }
 
 func TestDeclareGavelspace_AgainAddsNothingAndSaysAnEmptyList(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.knownProject("core")
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.knownProject("core")
 	body := gen.DeclareGavelspaceRequest{ProjectKeys: []string{"core"}}
-	_, err := w.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
+	_, err := world.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
 	require.NoError(t, err)
 
-	resp, err := w.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
+	resp, err := world.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
 
 	require.NoError(t, err)
 	declared, ok := resp.(gen.DeclareGavelspace200JSONResponse)
@@ -395,13 +395,13 @@ func TestDeclareGavelspace_WhatIsNotADeclarationIs400(t *testing.T) {
 }
 
 func TestDeclareGavelspace_ThatKeepsChangingIs409(t *testing.T) {
-	w := newWorld(&fakeListFinder{}, &fakeGetFinder{})
-	w.knownProject("core")
-	w.repo.Seed(t, testTenantID, "mono")
-	w.repo.ConflictOnNextSaves(1000)
+	world := newWorld(&fakeListFinder{}, &fakeGetFinder{})
+	world.knownProject("core")
+	world.repo.Seed(t, testTenantID, "mono")
+	world.repo.ConflictOnNextSaves(1000)
 
 	body := gen.DeclareGavelspaceRequest{ProjectKeys: []string{"core"}}
-	resp, err := w.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
+	resp, err := world.handler.DeclareGavelspace(authContext(), gen.DeclareGavelspaceRequestObject{Name: "mono", Body: &body})
 
 	require.NoError(t, err)
 	status, _ := problemTitle(t, resp)

@@ -136,7 +136,7 @@ func TestIsolatesByTenant(t *testing.T) {
 	require.NoError(t, repo.Save(ctx, gavelspace))
 
 	_, err := repo.FindByName(ctx, otherTenantID, gavelspace.ID())
-	assert.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not read another tenant's gavelspace")
+	require.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not read another tenant's gavelspace")
 	err = repo.Delete(ctx, otherTenantID, gavelspace.ID())
 	assert.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not delete another tenant's gavelspace")
 }

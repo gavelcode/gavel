@@ -40,7 +40,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return true, nil
 	})
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("register project in gavelspace %s: %w", cmd.GavelspaceID(), err)
 	}
 	return Result{Events: revision.Events}, nil
 }

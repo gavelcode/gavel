@@ -2,6 +2,7 @@ package gavelspacetest
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -68,14 +69,21 @@ func (repository *Repository) Save(ctx context.Context, gavelspace aggregates.Ga
 	if conflict {
 		return aggregates.ErrConcurrentUpdate
 	}
-	return repository.GavelspaceRepository.Save(ctx, gavelspace)
+	if err := repository.GavelspaceRepository.Save(ctx, gavelspace); err != nil {
+		return fmt.Errorf("save gavelspace in the memory store: %w", err)
+	}
+	return nil
 }
 
 func (repository *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
 	if repository.FindErr != nil {
 		return aggregates.Gavelspace{}, repository.FindErr
 	}
-	return repository.GavelspaceRepository.FindByName(ctx, tenantID, name)
+	found, err := repository.GavelspaceRepository.FindByName(ctx, tenantID, name)
+	if err != nil {
+		return aggregates.Gavelspace{}, fmt.Errorf("find gavelspace in the memory store: %w", err)
+	}
+	return found, nil
 }
 
 func (repository *Repository) Seed(tb testing.TB, tenantID tenant.TenantID, name string, projects ...projectvo.ProjectID) {
@@ -84,5 +92,5 @@ func (repository *Repository) Seed(tb testing.TB, tenantID tenant.TenantID, name
 	require.NoError(tb, err)
 	_, err = gavelspace.Adopt(projects, time.Now().UTC())
 	require.NoError(tb, err)
-	require.NoError(tb, repository.GavelspaceRepository.Save(context.Background(), gavelspace))
+	require.NoError(tb, repository.GavelspaceRepository.Save(tb.Context(), gavelspace))
 }

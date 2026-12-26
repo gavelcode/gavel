@@ -36,16 +36,16 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	keyOf := make(map[string]string, len(keys))
 	var missing []string
 	for _, key := range keys {
-		id, ok := found[key.String()]
+		projectID, ok := found[key.String()]
 		if !ok {
 			missing = append(missing, key.String())
 			continue
 		}
-		ids = append(ids, id)
-		keyOf[id.String()] = key.String()
+		ids = append(ids, projectID)
+		keyOf[projectID.String()] = key.String()
 	}
 	if len(missing) > 0 {
-		return Result{}, unknownProjects{keys: missing}
+		return Result{}, unknownProjectsError{keys: missing}
 	}
 
 	var added []string
@@ -55,13 +55,13 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			return false, fmt.Errorf("adopt the projects of the declaration: %w", err)
 		}
 		added = added[:0]
-		for _, id := range adopted {
-			added = append(added, keyOf[id.String()])
+		for _, projectID := range adopted {
+			added = append(added, keyOf[projectID.String()])
 		}
 		return len(adopted) > 0, nil
 	})
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("declare gavelspace %s: %w", cmd.Name(), err)
 	}
 	return Result{Created: revision.Created, Added: added, Events: revision.Events}, nil
 }

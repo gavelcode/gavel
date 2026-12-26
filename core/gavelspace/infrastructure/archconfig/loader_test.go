@@ -71,13 +71,13 @@ func TestLoadPolicyThatCannotBeUsedSaysWhy(t *testing.T) {
 		"a file that is not yaml":                       {"layers: [unclosed", "parse architecture config"},
 		"a misspelled layers key":                       {"layerz:\n  domain: [\"d/...\"]\n", "at least one layer"},
 	}
-	for name, tc := range cases {
+	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := archconfig.NewPolicyLoader().LoadPolicy(writePolicy(t, tc.content))
+			_, err := archconfig.NewPolicyLoader().LoadPolicy(writePolicy(t, scenario.content))
 
 			require.Error(t, err)
 			require.NotErrorIs(t, err, loadgavelspace.ErrNoArchPolicy)
-			assert.Contains(t, err.Error(), tc.reason)
+			assert.Contains(t, err.Error(), scenario.reason)
 		})
 	}
 }

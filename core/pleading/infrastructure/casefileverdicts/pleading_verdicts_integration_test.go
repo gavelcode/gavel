@@ -3,7 +3,6 @@ package casefileverdicts_test
 import (
 	"context"
 	"fmt"
-	"github.com/usegavel/gavel/core/shared/domain/failure"
 	"testing"
 	"time"
 
@@ -37,6 +36,7 @@ import (
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var epoch = time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)

@@ -29,13 +29,13 @@ func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.Ten
 
 	exists := false
 	for rows.Next() {
-		var id uuid.NullUUID
-		if scanErr := rows.Scan(&id); scanErr != nil {
+		var linked uuid.NullUUID
+		if scanErr := rows.Scan(&linked); scanErr != nil {
 			return nil, fmt.Errorf("scan project id: %w", scanErr)
 		}
 		exists = true
-		if id.Valid {
-			ids = append(ids, id.UUID.String())
+		if linked.Valid {
+			ids = append(ids, linked.UUID.String())
 		}
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {

@@ -11,14 +11,14 @@ var (
 	ErrUnknownProject = failure.New("the project does not exist in this organization", failure.NotFound)
 )
 
-type unknownProjects struct {
+type unknownProjectsError struct {
 	keys []string
 }
 
-func (e unknownProjects) Error() string {
+func (e unknownProjectsError) Error() string {
 	return "these projects do not exist in this organization: " + strings.Join(e.keys, ", ")
 }
 
-func (e unknownProjects) Kind() failure.Kind { return failure.NotFound }
+func (e unknownProjectsError) Kind() failure.Kind { return failure.NotFound }
 
-func (e unknownProjects) Unwrap() error { return ErrUnknownProject }
+func (e unknownProjectsError) Unwrap() error { return ErrUnknownProject }

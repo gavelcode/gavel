@@ -65,7 +65,7 @@ func TestHandlerRefusesAProjectThatIsNotInTheOrganizationWithItsOwnText(t *testi
 	_, err := registerproject.NewHandler(repo, gavelspacetest.NewKnownProjects()).Execute(context.Background(), command(t, "alpha", stranger))
 
 	require.ErrorIs(t, err, registerproject.ErrUnknownProject)
-	assert.NotErrorIs(t, err, gavelspaceagg.ErrGavelspaceNotFound)
+	require.NotErrorIs(t, err, gavelspaceagg.ErrGavelspaceNotFound)
 	assert.Empty(t, storedProjects(t, repo, "alpha"))
 }
 

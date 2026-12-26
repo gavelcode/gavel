@@ -363,13 +363,13 @@ func TestProjectsWithoutAnArchitectureFileSaysNothingAboutIt(t *testing.T) {
 }
 
 func TestProjectsSaysWhetherTheArchitecturePolicyChecksCycles(t *testing.T) {
-	gs := newGavelspace(t, "myrepo")
+	space := newGavelspace(t, "myrepo")
 	proj := newProject(t, "core", "//core/...")
 	layer, err := archpolicy.NewLayer("domain", []string{"d/..."})
 	require.NoError(t, err)
 	policy, err := archpolicy.NewPolicy([]archpolicy.Layer{layer}, nil, true)
 	require.NoError(t, err)
-	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj), Workspace: workspace.Workspace{}.GovernedBy(policy)}}
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: space.TenantID(), Name: space.ID(), Projects: gavelspacetest.Projects(t, proj), Workspace: workspace.Workspace{}.GovernedBy(policy)}}
 	handler, register := handlersOf(finder, fakeRegistry{})
 	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
 	var buf bytes.Buffer

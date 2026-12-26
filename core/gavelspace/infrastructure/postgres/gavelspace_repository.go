@@ -121,7 +121,11 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 	if !found {
 		return gavelspaceagg.Gavelspace{}, fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, name)
 	}
-	return gavelspaceagg.ReconstituteGavelspace(name, tenantID, projects, version)
+	rebuilt, err := gavelspaceagg.ReconstituteGavelspace(name, tenantID, projects, version)
+	if err != nil {
+		return gavelspaceagg.Gavelspace{}, fmt.Errorf("rebuild gavelspace %s: %w", name, err)
+	}
+	return rebuilt, nil
 }
 
 func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) error {

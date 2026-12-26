@@ -11,6 +11,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/verdict"
 )
@@ -57,6 +58,30 @@ func TestAFirstRunKeepsWhatTheReferenceKnewWhereItObservedNothing(t *testing.T) 
 	assert.Equal(t, observed.KeepingUnknownOf(reference), started.Own().Standing())
 	defaultBranch, _ := started.Default()
 	assert.Equal(t, observed.KeepingUnknownOf(reference), defaultBranch.Standing())
+}
+
+func TestAFirstRunOverAReferenceAcceptsNothingNewWhenARuleWasNotEvaluated(t *testing.T) {
+	observed := snap([]string{"fp-ref", "fp-new"}, []string{"arch-ref", "arch-new"}, coverageOf(t, 90))
+	reference := snap([]string{"fp-ref", "fp-fixed"}, []string{"arch-ref"}, coverageOf(t, 70))
+	judged, err := verdict.Compose([]verdict.Ruling{verdict.NotEvaluated(evidence.SubtypeCoverage)}, firstRunPlace)
+	require.NoError(t, err)
+
+	started, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "feature"), branchOf(t, "main"), judged, observed, reference, firstRunPlace)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fp-ref"}, started.Own().Standing().Fingerprints())
+	assert.Equal(t, []string{"arch-ref"}, started.Own().Standing().ViolationIDs())
+}
+
+func TestAFirstRunWithoutAReferenceSeedsWhateverTheVerdict(t *testing.T) {
+	observed := snap([]string{"fp-1"}, []string{"arch-1"}, coverageOf(t, 90))
+	judged, err := verdict.Compose([]verdict.Ruling{verdict.NotEvaluated(evidence.SubtypeCoverage)}, firstRunPlace)
+	require.NoError(t, err)
+
+	started, err := baseline.OfFirstRun(testTenant, testProject, branchOf(t, "main"), branchOf(t, "main"), judged, observed, standing.Standing{}, firstRunPlace)
+
+	require.NoError(t, err)
+	assert.Equal(t, observed, started.Own().Standing())
 }
 
 func TestAFirstRunPrefersWhatItObservedToWhatTheReferenceKnew(t *testing.T) {

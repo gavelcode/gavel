@@ -215,6 +215,41 @@ func VerifyCaseFileRepositoryContract(t *testing.T, newSubject func(t *testing.T
 		assert.Equal(t, map[string]string{"code_quality": "failed", "coverage": "not_evaluated", "tool_execution": "incomplete"}, states)
 	})
 
+	t.Run("a case file reads back the scope it looked at", func(t *testing.T) {
+		subject := newSubject(t)
+		pattern, err := projectvo.NewTargetPattern("//backend/...")
+		require.NoError(t, err)
+		exclude, err := projectvo.NewTargetPattern("//backend/legacy/...")
+		require.NoError(t, err)
+		scope, err := projectvo.NewScope(pattern, []projectvo.TargetPattern{exclude})
+		require.NoError(t, err)
+		commitSHA, err := casefilevo.NewCommitSHA("abc")
+		require.NoError(t, err)
+		opened, err := casefileagg.NewCaseFile(subject.TenantID, subject.NewProjectID(), commitSHA, Branch(t, "main"), Epoch, Epoch, casefileagg.LookingAt(scope))
+		require.NoError(t, err)
+		require.NoError(t, subject.Repository.Save(t.Context(), opened))
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, opened.ID())
+		require.NoError(t, err)
+
+		read, looked := stored.Scope()
+		require.True(t, looked)
+		assert.Equal(t, "//backend/...", read.Pattern().String())
+		require.Len(t, read.Excludes(), 1)
+		assert.Equal(t, "//backend/legacy/...", read.Excludes()[0].String())
+	})
+
+	t.Run("a case file that never said its scope reads back without one", func(t *testing.T) {
+		subject := newSubject(t)
+		run := OpenRun(t, subject, subject.NewProjectID(), "abc", "main", Epoch)
+
+		stored, err := subject.Repository.FindByID(t.Context(), subject.TenantID, run.ID())
+		require.NoError(t, err)
+
+		_, looked := stored.Scope()
+		assert.False(t, looked)
+	})
+
 	t.Run("an open case file has no changes", func(t *testing.T) {
 		subject := newSubject(t)
 		run := RunWithFindings(t, subject, subject.NewProjectID(), "abc", "fp-1")

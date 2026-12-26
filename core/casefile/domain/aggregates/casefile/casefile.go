@@ -88,7 +88,7 @@ func NewCaseFile(tenantID tenant.TenantID, projectID projectvo.ProjectID, commit
 	return caseFile, nil
 }
 
-func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, commitSeenAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int) (CaseFile, error) {
+func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.TenantID, projectID projectvo.ProjectID, commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt, commitSeenAt time.Time, evidences []Evidence, verdict *verdict.Result, found *changes.Changes, absolute bool, version int, opts ...Option) (CaseFile, error) {
 	if caseFileID.IsZero() {
 		return CaseFile{}, fmt.Errorf("%w: caseFileID must not be zero", casefilevo.ErrInvalidCaseFile)
 	}
@@ -116,7 +116,7 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 	if found != nil && absolute {
 		return CaseFile{}, fmt.Errorf("%w: an absolute case file is not compared, so it has no changes", casefilevo.ErrInvalidCaseFile)
 	}
-	return CaseFile{
+	reconstituted := CaseFile{
 		id:           caseFileID,
 		tenantID:     tenantID,
 		projectID:    projectID,
@@ -129,7 +129,11 @@ func ReconstituteCaseFile(caseFileID casefilevo.CaseFileID, tenantID tenant.Tena
 		changes:      copyChanges(found),
 		absolute:     absolute,
 		version:      version,
-	}, nil
+	}
+	for _, opt := range opts {
+		opt(&reconstituted)
+	}
+	return reconstituted, nil
 }
 
 func validateCaseFileFields(commitSHA casefilevo.CommitSHA, branch casefilevo.Branch, startedAt time.Time) error {

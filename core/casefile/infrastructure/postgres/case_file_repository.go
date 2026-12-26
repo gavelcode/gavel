@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -133,17 +134,21 @@ func (r *Repository) upsertCaseFile(ctx context.Context, transaction *database.T
 }
 
 func (r *Repository) insertCaseFile(ctx context.Context, transaction *database.Tx, caseFile casefileagg.CaseFile, verdictOutcome, verdictEvaluatedAt any, total int, counts changeCounts) (sql.Result, error) {
+	pattern, excludes, err := scopeColumns(caseFile)
+	if err != nil {
+		return nil, err
+	}
 	result, err := transaction.ExecContext(ctx, `
 		INSERT INTO casefiles (id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		                       verdict_outcome, verdict_evaluated_at,
 		                       total_findings, new_findings, existing_findings, resolved_findings, compared,
-		                       is_fresh_evaluation, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		                       is_fresh_evaluation, scope_pattern, scope_excludes, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 	`, caseFile.ID().UUID(), caseFile.ProjectID().UUID(), caseFile.TenantID().UUID(), caseFile.CommitSHA().String(), caseFile.Branch().String(),
 		caseFile.StartedAt().UTC().Format(time.RFC3339), caseFile.CommitSeenAt().UTC().Format(time.RFC3339),
 		verdictOutcome, verdictEvaluatedAt,
 		total, counts.new, counts.existing, counts.resolved, counts.compared,
-		caseFile.IsAbsolute())
+		caseFile.IsAbsolute(), pattern, excludes)
 	if err != nil {
 		return nil, fmt.Errorf("insert casefile: %w", err)
 	}
@@ -439,21 +444,68 @@ type reading struct {
 	transaction *database.Tx
 }
 
+func scopeColumns(caseFile casefileagg.CaseFile) (any, any, error) {
+	scope, known := caseFile.Scope()
+	if !known {
+		return nil, nil, nil
+	}
+	excluded := make([]string, 0, len(scope.Excludes()))
+	for _, exclude := range scope.Excludes() {
+		excluded = append(excluded, exclude.String())
+	}
+	encoded, err := json.Marshal(excluded)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal the excludes of the scope: %w", err)
+	}
+	return scope.Pattern().String(), string(encoded), nil
+}
+
+func scopeFrom(pattern, excludes sql.NullString) ([]casefileagg.Option, error) {
+	if !pattern.Valid {
+		return nil, nil
+	}
+	parsedPattern, err := projectvo.NewTargetPattern(pattern.String)
+	if err != nil {
+		return nil, fmt.Errorf("stored scope pattern: %w", err)
+	}
+	var excluded []string
+	if excludes.Valid {
+		if err := json.Unmarshal([]byte(excludes.String), &excluded); err != nil {
+			return nil, fmt.Errorf("unmarshal the excludes of the scope: %w", err)
+		}
+	}
+	parsedExcludes := make([]projectvo.TargetPattern, 0, len(excluded))
+	for _, raw := range excluded {
+		parsed, err := projectvo.NewTargetPattern(raw)
+		if err != nil {
+			return nil, fmt.Errorf("stored scope exclude: %w", err)
+		}
+		parsedExcludes = append(parsedExcludes, parsed)
+	}
+	scope, err := projectvo.NewScope(parsedPattern, parsedExcludes)
+	if err != nil {
+		return nil, fmt.Errorf("stored scope: %w", err)
+	}
+	return []casefileagg.Option{casefileagg.LookingAt(scope)}, nil
+}
+
 func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, caseFileID casefilevo.CaseFileID) (casefileagg.CaseFile, error) {
 	var cfID, projectID, tenantID uuid.UUID
 	var commitSHA, branch, startedAtStr, commitSeenAtStr string
 	var verdictOutcome, verdictEvaluatedAt sql.NullString
 	var isFreshEval, compared bool
+	var scopePattern, scopeExcludes sql.NullString
 	var existingCount, resolvedCount, newCount, version int
 
 	err := r.transaction.QueryRowContext(ctx, `
 		SELECT id, project_id, tenant_id, commit_sha, branch, started_at, commit_seen_at,
 		       verdict_outcome, verdict_evaluated_at, is_fresh_evaluation, version,
-		       new_findings, existing_findings, resolved_findings, compared
+		       new_findings, existing_findings, resolved_findings, compared,
+		       scope_pattern, scope_excludes
 		FROM casefiles WHERE id = ? AND tenant_id = ?
 	`, caseFileID.UUID(), tenantScope.UUID()).Scan(&cfID, &projectID, &tenantID, &commitSHA, &branch, &startedAtStr, &commitSeenAtStr,
 		&verdictOutcome, &verdictEvaluatedAt, &isFreshEval, &version,
-		&newCount, &existingCount, &resolvedCount, &compared)
+		&newCount, &existingCount, &resolvedCount, &compared, &scopePattern, &scopeExcludes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return casefileagg.CaseFile{}, fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
@@ -505,7 +557,11 @@ func (r reading) caseFile(ctx context.Context, tenantScope tenant.TenantID, case
 	scannedCaseFileID := casefilevo.NewCaseFileID(cfID)
 	projID := projectvo.NewProjectID(projectID)
 
-	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version)
+	looked, err := scopeFrom(scopePattern, scopeExcludes)
+	if err != nil {
+		return casefileagg.CaseFile{}, fmt.Errorf("case file %s: %w", caseFileID, err)
+	}
+	reconstituted, err := casefileagg.ReconstituteCaseFile(scannedCaseFileID, tenant.NewTenantID(tenantID), projID, commit, branchName, startedAt, commitSeenAt, evidences, verdict, found, isFreshEval, version, looked...)
 	if err != nil {
 		return casefileagg.CaseFile{}, fmt.Errorf("reconstitute case file: %w", err)
 	}

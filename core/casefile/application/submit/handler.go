@@ -53,6 +53,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Absolute() {
 		created = append(created, createcasefile.WithAbsolute())
 	}
+	if cmd.hasScope {
+		created = append(created, createcasefile.WithScope(cmd.scopePattern, cmd.scopeExcludes))
+	}
 	createCmd, err := createcasefile.NewCommand(cmd.TenantID().String(), cmd.ProjectID().String(), cmd.CommitSHA(), cmd.Branch(), cmd.StartedAt(), created...)
 	if err != nil {
 		return Result{}, fmt.Errorf("create case file: %w", err)

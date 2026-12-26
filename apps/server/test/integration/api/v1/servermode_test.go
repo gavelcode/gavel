@@ -322,7 +322,7 @@ func submitRun(t *testing.T, cli *gavelserver.Client, project sendtoserver.Proje
 	if spec.startedAt.IsZero() {
 		spec.startedAt = testNow
 	}
-	caseFileID, err := cli.OpenCaseFile(ctx, project.ID, spec.commit, spec.branch, spec.startedAt, spec.fresh)
+	caseFileID, err := cli.OpenCaseFile(ctx, project.ID, spec.commit, spec.branch, spec.startedAt, spec.fresh, nil)
 	require.NoError(t, err)
 	for _, evidence := range spec.evidences {
 		require.NoError(t, cli.IngestEvidence(ctx, caseFileID, evidence))
@@ -611,7 +611,7 @@ func TestServerMode_WhatTheClientCouldNotMeasureFailsTheRulesThatNeedIt(t *testi
 func TestServerMode_ARunWithoutEvidenceIsNotApproved(t *testing.T) {
 	testServer, token, cli := serverUp(t)
 	project := newProject(t, cli, "nothing", "")
-	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false)
+	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false, nil)
 	require.NoError(t, err)
 	finalize := func() *http.Response {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewBufferString(`{"tests":"passed"}`))
@@ -635,7 +635,7 @@ func TestServerMode_ARunWithoutEvidenceIsNotApproved(t *testing.T) {
 func TestServerMode_ABodyFromAnOutdatedCLIIsRefusedWithAnExplanation(t *testing.T) {
 	testServer, token, cli := serverUp(t)
 	project := newProject(t, cli, "outdated", "")
-	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false)
+	caseFileID, err := cli.OpenCaseFile(context.Background(), project.ID, "abc123", "main", testNow, false, nil)
 	require.NoError(t, err)
 	body := `{"verdict":{"outcome":"pass","evaluated_at":"2026-01-01T00:00:00Z"},"counters":{"findings_count":0,"coverage_percent":0,"new_count":0,"existing_count":0,"resolved_count":0,"has_tracking":false}}`
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, testServer.URL+"/api/v1/casefiles/"+caseFileID+"/finalize", bytes.NewBufferString(body))

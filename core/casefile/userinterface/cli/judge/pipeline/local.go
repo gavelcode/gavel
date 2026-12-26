@@ -34,6 +34,8 @@ func RunLocal(
 	cmd = cmd.WithoutBaselineUpdate(opts.NoBaselineUpdate)
 	if opts.PartOfTheProject {
 		cmd = cmd.OverPartOfTheProject()
+	} else if opts.TargetPattern != "" {
+		cmd = cmd.LookingAt(opts.TargetPattern, opts.ExcludePatterns)
 	}
 	res, err := deps.Submit.Execute(ctx, cmd)
 	if err != nil {

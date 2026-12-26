@@ -37,6 +37,7 @@ go_test(
         "handler_test.go",
         "parity_test.go",
         "run_branch_test.go",
+        "run_scope_test.go",
     ],
     deps = [
         ":api",

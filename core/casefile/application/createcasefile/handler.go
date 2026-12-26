@@ -63,6 +63,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if cmd.Absolute() {
 		opened = append(opened, casefileagg.Absolute())
 	}
+	if scope, looked := cmd.Scope(); looked {
+		opened = append(opened, casefileagg.LookingAt(scope))
+	}
 	firstSeen, seenBefore, err := h.caseFiles.CommitSeenAt(ctx, tenantID, projectID, commitSHA, branch)
 	if err != nil {
 		return Result{}, fmt.Errorf("find when the commit was first seen: %w", err)

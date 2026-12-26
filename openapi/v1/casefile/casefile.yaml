@@ -698,6 +698,25 @@ components:
             When true, the eventual judge step skips classify against the
             project's default branch — useful when the quality gate just
             changed and prior fingerprints are no longer comparable.
+        scope:
+          $ref: '#/components/schemas/RunScope'
+
+    RunScope:
+      type: object
+      required: [pattern]
+      description: |
+        What the run looked at. Absent means everything. A finding or an
+        architecture violation of the baseline that lies outside it is
+        neither resolved nor reported by this run.
+      properties:
+        pattern:
+          type: string
+          description: Bazel target pattern the run covered, such as //backend/...
+        excludes:
+          type: array
+          items:
+            type: string
+          description: Patterns inside the pattern that the run left out.
 
     CreatedCaseFile:
       type: object

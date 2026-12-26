@@ -14,6 +14,7 @@ type Options struct {
 	PRBranch         string
 	PRTarget         string
 	TargetPattern    string
+	ExcludePatterns  []string
 	Workspace        string
 	ServerURL        string
 	DefaultBranch    string

@@ -79,6 +79,9 @@ func sendCommand(
 	if opts.Absolute {
 		cmdOpts = append(cmdOpts, sendtoserver.WithAbsolute())
 	}
+	if opts.TargetPattern != "" {
+		cmdOpts = append(cmdOpts, sendtoserver.WithScope(opts.TargetPattern, opts.ExcludePatterns))
+	}
 	if opts.PRNumber > 0 {
 		sourceBranch := opts.PRBranch
 		if sourceBranch == "" {

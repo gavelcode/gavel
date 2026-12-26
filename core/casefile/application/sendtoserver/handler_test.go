@@ -51,6 +51,24 @@ func TestExecute_OpensTheCaseFileWithTheStartOfTheAnalysis(t *testing.T) {
 	assert.Contains(t, setup.server.opened[0], "|2026-06-01T10:30:00Z|")
 }
 
+func TestExecute_SendsTheScopeTheRunLookedAt(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithScope("//backend/...", []string{"//backend/legacy/..."})))
+
+	require.NoError(t, err)
+	assert.Equal(t, []*sendtoserver.RunScope{{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}}, setup.server.scopes)
+}
+
+func TestExecute_WithoutAScopeSendsNone(t *testing.T) {
+	setup := newFixture(t)
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil))
+
+	require.NoError(t, err)
+	assert.Equal(t, []*sendtoserver.RunScope{nil}, setup.server.scopes)
+}
+
 func TestExecute_SendsTheRunToTheServerInOrderAndReturnsItsJudgement(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.judgement = sendtoserver.Judgement{

@@ -992,7 +992,7 @@ func TestErrorsDoNotNameTheStepTheHandlerAlreadyNames(t *testing.T) {
 	_, failures["fetch project"] = down.FindProject(ctx, "core")
 	_, failures["create project"] = down.CreateProject(ctx, "x", "X", "//x/...", "")
 	failures["set quality gate"] = down.AdoptGate(ctx, "core", gate)
-	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", startedAt, false)
+	_, failures["open case file"] = down.OpenCaseFile(ctx, caseFile, "abc", "main", startedAt, false, nil)
 	failures["ingest evidence"] = down.IngestEvidence(ctx, caseFile, evidencedto.Evidence{Subtype: "coverage"})
 	_, failures["finalize"] = down.Finalize(ctx, caseFile, sendtoserver.Report{Tests: "passed"})
 
@@ -1069,7 +1069,7 @@ func TestOpenCaseFile_ReturnsIDAndSendsTheFreshEvaluationFlag(t *testing.T) {
 			return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
 		})
 
-		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, fresh)
+		caseFileID, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, fresh, nil)
 		srv.Close()
 
 		require.NoError(t, err)
@@ -1086,10 +1086,39 @@ func TestOpenCaseFile_SendsWhenTheAnalysisStarted(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false)
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "2026-06-01T10:30:00Z", posted["started_at"])
+}
+
+func TestOpenCaseFile_SendsTheScopeTheRunLookedAt(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+	})
+	defer srv.Close()
+	scope := &sendtoserver.RunScope{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, scope)
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"pattern": "//backend/...", "excludes": []any{"//backend/legacy/..."}}, posted["scope"])
+}
+
+func TestOpenCaseFile_WithoutAScopeSendsNone(t *testing.T) {
+	var posted map[string]any
+	srv := jsonServer(t, func(_ *http.Request, body map[string]any) (int, any) {
+		posted = body
+		return http.StatusCreated, map[string]any{"case_file_id": "00000000-0000-0000-0000-000000000003"}
+	})
+	defer srv.Close()
+
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc123", "main", startedAt, false, nil)
+
+	require.NoError(t, err)
+	assert.NotContains(t, posted, "scope")
 }
 
 func TestOpenCaseFile_ServerRejects(t *testing.T) {
@@ -1098,7 +1127,7 @@ func TestOpenCaseFile_ServerRejects(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", startedAt, false)
+	_, err := clientOf(t, srv).OpenCaseFile(context.Background(), "00000000-0000-0000-0000-000000000099", "abc", "main", startedAt, false, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "400")

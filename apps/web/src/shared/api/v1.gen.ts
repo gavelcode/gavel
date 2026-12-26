@@ -836,6 +836,7 @@ export interface components {
             branch: string;
             started_at?: string;
             fresh_evaluation?: boolean;
+            scope?: components["schemas"]["RunScope"];
         };
         CreatedCaseFile: {
             case_file_id: string;
@@ -920,6 +921,10 @@ export interface components {
         };
         UpdateDefaultBranchRequest: {
             default_branch: string;
+        };
+        RunScope: {
+            pattern: string;
+            excludes?: string[];
         };
         IngestFileCoverage: {
             file_path: string;

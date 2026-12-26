@@ -163,7 +163,19 @@ func problemText(body []byte) string {
 	return ": " + text
 }
 
-func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool) (string, error) {
+func scopeToWire(scope *sendtoserver.RunScope) *gavelapi.RunScope {
+	if scope == nil {
+		return nil
+	}
+	wire := &gavelapi.RunScope{Pattern: scope.Pattern}
+	if len(scope.Excludes) > 0 {
+		excludes := append([]string(nil), scope.Excludes...)
+		wire.Excludes = &excludes
+	}
+	return wire
+}
+
+func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
 	parsedID, err := parseID(projectID)
 	if err != nil {
 		return "", err
@@ -174,6 +186,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		Branch:          branch,
 		StartedAt:       &startedAt,
 		FreshEvaluation: &fresh,
+		Scope:           scopeToWire(scope),
 	}
 	resp, err := c.api.CreateCaseFileWithResponse(ctx, nil, body)
 	if err != nil {

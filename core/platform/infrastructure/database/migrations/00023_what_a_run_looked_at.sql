@@ -8,3 +8,6 @@ SET state = CASE
     WHEN subtype = 'tool_execution' AND detail LIKE 'incomplete analysis%' THEN 'incomplete'
     ELSE 'passed'
 END;
+
+ALTER TABLE casefiles ADD COLUMN scope_pattern TEXT;
+ALTER TABLE casefiles ADD COLUMN scope_excludes JSONB;

@@ -579,6 +579,7 @@ func runProject(
 		PRBranch:         opts.PRBranch,
 		PRTarget:         opts.PRTarget,
 		TargetPattern:    project.TargetPattern,
+		ExcludePatterns:  project.ExcludePatterns,
 		Workspace:        workspace,
 		ServerURL:        opts.ServerURL,
 		DefaultBranch:    project.DefaultBranch,

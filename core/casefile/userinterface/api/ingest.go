@@ -34,6 +34,14 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		opts = append(opts, createcasefile.WithAbsolute())
 	}
 
+	if req.Body.Scope != nil {
+		var excludes []string
+		if req.Body.Scope.Excludes != nil {
+			excludes = *req.Body.Scope.Excludes
+		}
+		opts = append(opts, createcasefile.WithScope(req.Body.Scope.Pattern, excludes))
+	}
+
 	cmd, err := createcasefile.NewCommand(
 		principal.TenantID,
 		req.Body.ProjectId.String(),

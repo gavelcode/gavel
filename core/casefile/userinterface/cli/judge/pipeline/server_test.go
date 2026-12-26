@@ -42,6 +42,7 @@ type recordingServer struct {
 	defaultBranch string
 	adopted       []sendtoserver.Gate
 	opened        []bool
+	scopes        []*sendtoserver.RunScope
 	starts        []time.Time
 	ingested      []evidencedto.Evidence
 	reported      []sendtoserver.Report
@@ -86,10 +87,11 @@ func (s *recordingServer) AdoptGate(_ context.Context, _ string, gate sendtoserv
 	return s.record("adopt")
 }
 
-func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string, startedAt time.Time, fresh bool) (string, error) {
+func (s *recordingServer) OpenCaseFile(_ context.Context, _, _, _ string, startedAt time.Time, fresh bool, scope *sendtoserver.RunScope) (string, error) {
 	s.mu.Lock()
 	s.starts = append(s.starts, startedAt)
 	s.opened = append(s.opened, fresh)
+	s.scopes = append(s.scopes, scope)
 	s.mu.Unlock()
 	return testCaseFileID, s.record("open")
 }
@@ -199,6 +201,15 @@ func TestRunServer_ReportsTheVerdictOfTheServerNotTheLocalOne(t *testing.T) {
 	assert.Equal(t, JudgedByServer, result.JudgedBy)
 	assert.Equal(t, "https://gavel.example", result.ServerURL)
 	assert.Equal(t, []string{"find", "open", "ingest", "finalize"}, server.calls)
+}
+
+func TestRunServer_TellsTheServerWhatTheRunLookedAt(t *testing.T) {
+	server := newRecordingServer()
+
+	_, _, err := runServer(t, server, withMinimalEvidence(), Options{ServerURL: "https://gavel.example", TargetPattern: "//backend/...", ExcludePatterns: []string{"//backend/legacy/..."}})
+
+	require.NoError(t, err)
+	assert.Equal(t, []*sendtoserver.RunScope{{Pattern: "//backend/...", Excludes: []string{"//backend/legacy/..."}}}, server.scopes)
 }
 
 func TestRunServer_APassingServerVerdictPassesEvenWhenTheLocalGateWouldFail(t *testing.T) {

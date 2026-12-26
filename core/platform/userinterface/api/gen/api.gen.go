@@ -400,6 +400,8 @@ type CreateCaseFileRequest struct {
 	FreshEvaluation *bool              `json:"fresh_evaluation,omitempty"`
 	ProjectId       openapi_types.UUID `json:"project_id"`
 
+	Scope *RunScope `json:"scope,omitempty"`
+
 	StartedAt *time.Time `json:"started_at,omitempty"`
 }
 
@@ -814,6 +816,12 @@ type Ruling struct {
 
 	State   *string `json:"state,omitempty"`
 	Subtype string  `json:"subtype"`
+}
+
+type RunScope struct {
+	Excludes *[]string `json:"excludes,omitempty"`
+
+	Pattern string `json:"pattern"`
 }
 
 type SearchResult struct {

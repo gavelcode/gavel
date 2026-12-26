@@ -51,17 +51,17 @@ paths:
     $ref: 'platform/platform.yaml#/paths/~1health'
 
   /sessions:
-    $ref: 'iam/iam.yaml#/paths/~1sessions'
+    $ref: 'authentication/authentication.yaml#/paths/~1sessions'
   /sessions/current:
-    $ref: 'iam/iam.yaml#/paths/~1sessions~1current'
+    $ref: 'authentication/authentication.yaml#/paths/~1sessions~1current'
   /me:
-    $ref: 'iam/iam.yaml#/paths/~1me'
+    $ref: 'authentication/authentication.yaml#/paths/~1me'
   /me/password:
-    $ref: 'iam/iam.yaml#/paths/~1me~1password'
+    $ref: 'authentication/authentication.yaml#/paths/~1me~1password'
   /me/tokens:
-    $ref: 'iam/iam.yaml#/paths/~1me~1tokens'
+    $ref: 'authentication/authentication.yaml#/paths/~1me~1tokens'
   /me/tokens/{id}:
-    $ref: 'iam/iam.yaml#/paths/~1me~1tokens~1{id}'
+    $ref: 'authentication/authentication.yaml#/paths/~1me~1tokens~1{id}'
 
   /gavelspaces:
     $ref: 'gavelspace/gavelspace.yaml#/paths/~1gavelspaces'
@@ -119,7 +119,7 @@ paths:
     $ref: 'supporting/source.yaml#/paths/~1projects~1{key}~1source'
 
   /admin/users:
-    $ref: 'iam/iam.yaml#/paths/~1admin~1users'
+    $ref: 'organization/organization.yaml#/paths/~1admin~1users'
 
 components:
   securitySchemes:
@@ -173,23 +173,23 @@ components:
       $ref: 'platform/platform.yaml#/components/schemas/Health'
 
     Me:
-      $ref: 'iam/iam.yaml#/components/schemas/Me'
+      $ref: 'authentication/authentication.yaml#/components/schemas/Me'
     LoginRequest:
-      $ref: 'iam/iam.yaml#/components/schemas/LoginRequest'
+      $ref: 'authentication/authentication.yaml#/components/schemas/LoginRequest'
     ChangePasswordRequest:
-      $ref: 'iam/iam.yaml#/components/schemas/ChangePasswordRequest'
+      $ref: 'authentication/authentication.yaml#/components/schemas/ChangePasswordRequest'
     CreateTokenRequest:
-      $ref: 'iam/iam.yaml#/components/schemas/CreateTokenRequest'
+      $ref: 'authentication/authentication.yaml#/components/schemas/CreateTokenRequest'
     CreatedToken:
-      $ref: 'iam/iam.yaml#/components/schemas/CreatedToken'
+      $ref: 'authentication/authentication.yaml#/components/schemas/CreatedToken'
     TokenSummary:
-      $ref: 'iam/iam.yaml#/components/schemas/TokenSummary'
+      $ref: 'authentication/authentication.yaml#/components/schemas/TokenSummary'
     TokenList:
-      $ref: 'iam/iam.yaml#/components/schemas/TokenList'
+      $ref: 'authentication/authentication.yaml#/components/schemas/TokenList'
     CreateUserRequest:
-      $ref: 'iam/iam.yaml#/components/schemas/CreateUserRequest'
+      $ref: 'organization/organization.yaml#/components/schemas/CreateUserRequest'
     CreatedUser:
-      $ref: 'iam/iam.yaml#/components/schemas/CreatedUser'
+      $ref: 'organization/organization.yaml#/components/schemas/CreatedUser'
 
     Gavelspace:
       $ref: 'gavelspace/gavelspace.yaml#/components/schemas/Gavelspace'

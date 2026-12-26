@@ -160,37 +160,6 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
 
-  /admin/users:
-    post:
-      summary: Create a user (admin only)
-      operationId: createUser
-      tags: [users]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateUserRequest'
-      responses:
-        "201":
-          description: User created.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatedUser'
-        "400":
-          $ref: '../shared/common.yaml#/components/responses/BadRequest'
-        "401":
-          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
-        "403":
-          $ref: '../shared/common.yaml#/components/responses/Forbidden'
-        "409":
-          description: Email already in use.
-          content:
-            application/json:
-              schema:
-                $ref: '../shared/common.yaml#/components/schemas/Problem'
-
 components:
   schemas:
     Me:
@@ -328,34 +297,3 @@ components:
           description: |
             Opaque cursor for the next page, or `null` when the caller has
             reached the end.
-
-    CreateUserRequest:
-      type: object
-      required: [email, display_name, password]
-      properties:
-        email:
-          type: string
-          format: email
-        display_name:
-          type: string
-        password:
-          type: string
-          format: password
-        role:
-          type: string
-          enum: [admin, maintainer, viewer]
-          default: viewer
-
-    CreatedUser:
-      type: object
-      required: [id, email, role]
-      properties:
-        id:
-          type: string
-          format: uuid
-        email:
-          type: string
-          format: email
-        role:
-          type: string
-          enum: [admin, maintainer, viewer]

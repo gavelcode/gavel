@@ -11,7 +11,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/searchprojects"
 	"github.com/usegavel/gavel/core/supporting/application/search"
 	searchinfra "github.com/usegavel/gavel/core/supporting/infrastructure/search"

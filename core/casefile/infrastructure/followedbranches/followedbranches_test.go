@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
 )

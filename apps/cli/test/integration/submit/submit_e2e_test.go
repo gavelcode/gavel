@@ -15,7 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"

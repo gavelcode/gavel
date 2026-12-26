@@ -11,7 +11,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/application/adoptinitialgate",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/gateinput",
         "//core/project/application/reviseproject",
         "//core/project/domain/aggregates",
@@ -32,7 +32,7 @@ go_test(
     ],
     deps = [
         ":adoptinitialgate",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/gateinput",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",

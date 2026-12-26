@@ -13,7 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/project/projecttest"
 	"github.com/usegavel/gavel/core/shared/domain/failure"

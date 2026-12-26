@@ -17,7 +17,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/project/application/create"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )

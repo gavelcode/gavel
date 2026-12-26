@@ -42,4 +42,41 @@ describe("ProtectedRoute", () => {
     expect(screen.getByText("Loading...")).toBeInTheDocument();
     expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
   });
+
+  it("should take who must change the password to the profile form, whatever they asked for", () => {
+    renderApp(
+      <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<div>Protected content</div>} />
+          <Route path="/profile" element={<div>Profile form</div>} />
+        </Route>
+      </Routes>,
+      {
+        auth: {
+          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true },
+          loading: false,
+        },
+      },
+    );
+    expect(screen.getByText("Profile form")).toBeInTheDocument();
+    expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+  });
+
+  it("should leave who must change the password on the profile form", () => {
+    renderApp(
+      <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/profile" element={<div>Profile form</div>} />
+        </Route>
+      </Routes>,
+      {
+        route: "/profile",
+        auth: {
+          user: { id: 1, email: "a@b.c", displayName: "A", role: "admin", mustChangePassword: true },
+          loading: false,
+        },
+      },
+    );
+    expect(screen.getByText("Profile form")).toBeInTheDocument();
+  });
 });

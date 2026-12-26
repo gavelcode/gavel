@@ -52,7 +52,7 @@ go_test(
         "//core/casefile/infrastructure/baselinefinder",
         "//core/casefile/userinterface/cli/judge",
         "//core/gavelspace/application/loadgavelspace",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",
         "@com_github_spf13_cobra//:cobra",

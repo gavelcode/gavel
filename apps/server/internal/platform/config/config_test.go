@@ -55,3 +55,37 @@ func TestLoadFailsWhenSarifDirNotCreatable(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "create sarif dir")
 }
+
+func TestLoadRefusesASettingItCannotReadAndNamesIt(t *testing.T) {
+	tests := []struct {
+		name, variable, value string
+	}{
+		{"ttl not a number", "GAVEL_SESSION_TTL_HOURS", "a week"},
+		{"ttl zero", "GAVEL_SESSION_TTL_HOURS", "0"},
+		{"ttl negative", "GAVEL_SESSION_TTL_HOURS", "-3"},
+		{"cookies not a boolean", "GAVEL_SECURE_COOKIES", "of course"},
+	}
+	for _, setting := range tests {
+		t.Run(setting.name, func(t *testing.T) {
+			t.Setenv("GAVEL_DATA_DIR", t.TempDir())
+			t.Setenv(setting.variable, setting.value)
+
+			_, err := config.Load()
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), setting.variable)
+			assert.Contains(t, err.Error(), `"`+setting.value+`"`)
+		})
+	}
+}
+
+func TestLoadAcceptsTheUsualWaysToWriteABoolean(t *testing.T) {
+	for _, value := range []string{"1", "t", "TRUE", "true", "0", "false"} {
+		t.Setenv("GAVEL_DATA_DIR", t.TempDir())
+		t.Setenv("GAVEL_SECURE_COOKIES", value)
+
+		_, err := config.Load()
+
+		require.NoError(t, err, value)
+	}
+}

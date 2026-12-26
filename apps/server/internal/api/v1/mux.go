@@ -7,8 +7,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/apitoken"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	authenticationapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
@@ -39,11 +40,24 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 		public.Post("/sessions", wrap.CreateSession)
 	})
 
+	router.Group(func(ownSession chi.Router) {
+		ownSession.Use(authMiddleware.AuthenticateFor(authenticationapi.EndOwnSession))
+		ownSession.Delete("/sessions/current", wrap.DeleteCurrentSession)
+	})
+
+	router.Group(func(ownProfile chi.Router) {
+		ownProfile.Use(authMiddleware.AuthenticateFor(authenticationapi.ReadOwnProfile))
+		ownProfile.Get("/me", wrap.GetMe)
+	})
+
+	router.Group(func(ownPassword chi.Router) {
+		ownPassword.Use(authMiddleware.AuthenticateFor(authenticationapi.ChangeOwnPassword))
+		ownPassword.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
+		ownPassword.Post("/me/password", wrap.ChangeMyPassword)
+	})
+
 	router.Group(func(authed chi.Router) {
 		authed.Use(authMiddleware.Authenticate)
-
-		authed.Delete("/sessions/current", wrap.DeleteCurrentSession)
-		authed.Get("/me", wrap.GetMe)
 
 		authed.Group(func(reader chi.Router) {
 			reader.Use(authMiddleware.RequireScope(apitoken.ScopeRead.String()))
@@ -71,7 +85,6 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 
 		authed.Group(func(credentials chi.Router) {
 			credentials.Use(authMiddleware.RequireScope(apitoken.ScopeAdmin.String()))
-			credentials.Post("/me/password", wrap.ChangeMyPassword)
 			credentials.Post("/me/tokens", wrap.CreateMyToken)
 			credentials.Delete("/me/tokens/{id}", wrap.DeleteMyToken)
 		})

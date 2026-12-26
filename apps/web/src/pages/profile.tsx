@@ -1,4 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import * as tokenApi from "@/entities/token/api";
 import { useAuth } from "@/entities/user/use-auth";
 import * as userApi from "@/entities/user/api";
 import { ApiErrorResponse } from "@/shared/api/client";
@@ -16,19 +19,24 @@ const DENSITY_OPTIONS: { value: Density; label: string; description: string }[] 
 ];
 
 export function ProfilePage() {
-  const { user } = useAuth();
+  const { user, sessionEnded } = useAuth();
+  const navigate = useNavigate();
+  const mustChange = user?.mustChangePassword ?? false;
   const { density, setDensity } = useDensity();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { data: workingTokens = 0 } = useQuery({
+    queryKey: ["tokens", "working"],
+    queryFn: tokenApi.countWorkingTokens,
+    enabled: !mustChange,
+  });
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuccess("");
 
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match");
@@ -42,10 +50,9 @@ export function ProfilePage() {
     setSubmitting(true);
     try {
       await userApi.changePassword(currentPassword, newPassword);
-      setSuccess("Password changed successfully");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      sessionEnded();
+      void navigate("/login", { state: { passwordChanged: true } });
+      return;
     } catch (err) {
       if (err instanceof ApiErrorResponse) {
         setError(err.message);
@@ -61,6 +68,11 @@ export function ProfilePage() {
     <div className="flex flex-col">
       <TopBar crumbs={["Profile"]} />
       <div className="flex flex-col gap-d-gap overflow-auto p-d-page">
+      {mustChange && (
+        <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          You must change your password before you can continue.
+        </div>
+      )}
 
       <Card elevated>
         <CardHeader>
@@ -121,11 +133,6 @@ export function ProfilePage() {
                 {error}
               </div>
             )}
-            {success && (
-              <div className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
-                {success}
-              </div>
-            )}
             <div className="space-y-2">
               <Label htmlFor="current">Current password</Label>
               <Input
@@ -159,6 +166,12 @@ export function ProfilePage() {
             <Button type="submit" loading={submitting}>
               Change password
             </Button>
+            {workingTokens > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {workingTokens === 1 ? "1 API token stays valid" : `${workingTokens} API tokens stay valid`}{" "}
+                when you change your password. Review them on the <Link className="underline" to="/tokens">API tokens</Link> page.
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>

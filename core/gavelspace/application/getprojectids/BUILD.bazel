@@ -12,7 +12,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/gavelspace/application/getprojectids",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
     ],
 )
@@ -22,7 +22,7 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":getprojectids",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

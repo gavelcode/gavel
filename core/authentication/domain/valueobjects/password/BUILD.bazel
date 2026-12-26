@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "password",
+    srcs = [
+        "errors.go",
+        "password.go",
+        "password_change.go",
+        "password_hash.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/password",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/shared/domain/failure",
+        "//core/shared/domain/redaction",
+    ],
+)
+
+go_test(
+    name = "password_test",
+    srcs = [
+        "password_change_test.go",
+        "password_hash_test.go",
+        "password_test.go",
+    ],
+    deps = [
+        ":password",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

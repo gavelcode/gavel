@@ -24,7 +24,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	projectgetsummaries "github.com/usegavel/gavel/core/project/application/getsummaries"

@@ -10,7 +10,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/supporting/application/getsource",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/application/apperr",
         "//core/shared/domain/failure",
         "//core/supporting/application/filecoverage",
@@ -26,7 +26,7 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":getsource",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/shared/domain/failure",
         "//core/supporting/application/filecoverage",
         "//core/supporting/application/filefindings",

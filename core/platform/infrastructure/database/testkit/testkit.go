@@ -15,11 +15,14 @@ import (
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	useragg "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	tenantprovision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	useragg "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -29,7 +32,7 @@ var (
 	once          sync.Once
 	sharedDB      *database.DB
 	sharedDSN     string
-	seedAdminHash useragg.PasswordHash
+	seedAdminHash password.PasswordHash
 	initErr       error
 	seedTime      = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 )
@@ -51,13 +54,6 @@ const (
 	testIsolationAdvisoryLock = 8723451
 )
 
-type cachedHasher struct{ hash useragg.PasswordHash }
-
-func (h cachedHasher) Hash(string) (useragg.PasswordHash, error) { return h.hash, nil }
-func (h cachedHasher) Verify(plain string, hash useragg.PasswordHash) (bool, error) {
-	return argon2.New(rand.Reader).Verify(plain, hash)
-}
-
 const truncateSQL = `
 	TRUNCATE gavelspace_projects, gavelspaces,
 	         pleadings,
@@ -67,7 +63,7 @@ const truncateSQL = `
 	         findings, evidences, casefile_file_coverage, casefiles,
 	         project_baselines, project_quality_gate_rules, project_languages, projects,
 	         source_blobs,
-	         iam_api_tokens, iam_sessions, iam_users, iam_tenants
+	         authentication_password_credentials, iam_api_tokens, iam_sessions, iam_users, iam_tenants
 	CASCADE
 `
 
@@ -89,13 +85,17 @@ func TestDB(t *testing.T) *database.DB {
 	_, err = sharedDB.ExecContext(ctx, truncateSQL)
 	require.NoError(t, err)
 
-	handler := tenantprovision.NewHandler(pgiam.NewTenantProvisioner(sharedDB), cachedHasher{hash: seedAdminHash})
 	cmd, err := tenantprovision.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
-		bootstrap.DefaultAdminDisplayName, SeedAdminPassword, seedTime)
+		bootstrap.DefaultAdminDisplayName, seedTime)
 	require.NoError(t, err)
-	_, err = handler.Execute(ctx, cmd)
+	provisioned, err := tenantprovision.NewHandler(pgorg.NewTenantProvisioner(sharedDB)).Execute(ctx, cmd)
 	require.NoError(t, err)
+	adminID, err := useragg.ParseUserID(provisioned.AdminUserID)
+	require.NoError(t, err)
+	credential, err := passwordcredential.NewPasswordCredential(adminID, seedAdminHash, true, seedTime)
+	require.NoError(t, err)
+	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
 	return sharedDB
 }
 
@@ -114,7 +114,12 @@ func initialize() {
 		fmt.Fprintf(os.Stderr, "WARN: %v\n", initErr)
 		return
 	}
-	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(SeedAdminPassword)
+	seedPassword, err := password.NewPassword(SeedAdminPassword)
+	if err != nil {
+		initErr = err
+		return
+	}
+	seedAdminHash, initErr = argon2.New(rand.Reader).Hash(context.Background(), seedPassword)
 }
 
 func startPostgresContainer(ctx context.Context) (*database.DB, string, error) {

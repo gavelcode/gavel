@@ -13,6 +13,8 @@ export function toToken(dto: TokenDTO): Token {
     createdAt: dto.created_at,
     lastUsedAt: dto.last_used_at ?? undefined,
     expiresAt: dto.expires_at ?? undefined,
+    isRevoked: dto.is_revoked ?? false,
+    isExpired: dto.is_expired ?? false,
   };
 }
 

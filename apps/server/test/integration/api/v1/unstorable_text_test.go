@@ -1,6 +1,7 @@
 package v1integration_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -16,6 +17,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
+	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -38,13 +52,14 @@ import (
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyid"
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
@@ -76,13 +91,24 @@ func serverOverPostgres(t *testing.T) storedServer {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	now := func() time.Time { return time.Now().UTC() }
 
-	tenants, users, sessions, tokens := pgiam.NewTenantRepo(dbConn), pgiam.NewUserRepo(dbConn), pgiam.NewSessionRepo(dbConn), pgiam.NewAPITokenRepo(dbConn)
-	login, err := iamlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, "unstorable", "127.0.0.1", now(), time.Hour)
+	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
+	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
+	credentials := pgauth.NewPasswordCredentialRepo(dbConn)
+	signIn := func(plain string) authlogin.Result {
+		command, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, plain, now(), time.Hour)
+		require.NoError(t, err)
+		opened, err := authlogin.NewHandler(ctx, newMembersFor(dbConn, tenants, users), credentials, sessions, hasher, secrets, time.Now).Execute(ctx, command)
+		require.NoError(t, err)
+		return opened
+	}
+	first := signIn(testkit.SeedAdminPassword)
+	change, err := authchangepw.NewCommand(first.UserID, testkit.SeedAdminPassword, "settled-password-1", now())
 	require.NoError(t, err)
-	session, err := iamlogin.NewHandler(tenants, users, sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	_, err = authchangepw.NewHandler(credentials, sessions, hasher, time.Now).Execute(ctx, change)
 	require.NoError(t, err)
+	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens)), cookie, now)
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)
@@ -192,4 +218,122 @@ func TestEvidenceWithTextThatCannotBeStoredIsARefusedRequest(t *testing.T) {
 
 	accepted := server.send(t, http.MethodPost, "/casefiles/"+caseFileBody.CaseFileID+"/evidence", evidence("fine"))
 	assert.Equal(t, http.StatusCreated, accepted.Code, accepted.Body.String())
+}
+
+func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.UserRepo) *organizationmembers.Members {
+	return organizationmembers.New(
+		adduser.NewHandler(tenants, users),
+		memberbyemail.NewHandler(tenants, users),
+		memberbyid.NewHandler(tenants, users),
+		memberbyslug.NewHandler(tenants, users),
+		provision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
+	)
+}
+
+type authenticationOverPostgres struct {
+	mux http.Handler
+	db  *database.DB
+}
+
+func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
+	t.Helper()
+	testkit.TestDB(t)
+	store, err := database.Open(context.Background(), testkit.TestDSN(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	now := func() time.Time { return time.Now().UTC() }
+	tenants, users := pgorg.NewTenantRepo(store), pgorg.NewUserRepo(store)
+	sessions, tokens, credentials := pgauth.NewSessionRepo(store), pgauth.NewAPITokenRepo(store), pgauth.NewPasswordCredentialRepo(store)
+	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
+	members := newMembersFor(store, tenants, users)
+	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
+	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens))
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
+	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
+		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
+		Logout:         authlogout.NewHandler(sessions),
+		ChangePassword: authchangepw.NewHandler(credentials, sessions, hasher, now),
+		IssueToken:     authissuetoken.NewHandler(members, credentials, tokens, secrets),
+		RevokeToken:    authrevoketoken.NewHandler(tokens),
+		ListMyTokens:   authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(store)),
+		CreateUser:     authcreateuser.NewHandler(members, credentials, hasher),
+		Cookie:         cookie,
+		DefaultTenant:  bootstrap.DefaultTenantSlug,
+		Now:            now,
+	})}
+	return authenticationOverPostgres{mux: apiv1.NewMux(server, middleware, logger), db: store}
+}
+
+func (a authenticationOverPostgres) send(t *testing.T, method, target, body string, cookie *http.Cookie, bearer string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(context.Background(), method, target, bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	a.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func (a authenticationOverPostgres) loginAs(t *testing.T, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"email": bootstrap.DefaultAdminEmail, "password": password})
+	require.NoError(t, err)
+	return a.send(t, http.MethodPost, "/sessions", string(body), nil, "")
+}
+
+func sessionCookieOf(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == "gavel_session" && cookie.Value != "" {
+			return cookie
+		}
+	}
+	require.Fail(t, "the answer has no session cookie", rec.Body.String())
+	return nil
+}
+
+func TestElevenAttemptsThroughTheAPIRefuseTheRightPasswordToo(t *testing.T) {
+	server := newAuthenticationOverPostgres(t)
+	for attempt := 1; attempt <= 10; attempt++ {
+		rec := server.loginAs(t, "not-the-password")
+		require.Equal(t, http.StatusUnauthorized, rec.Code, "attempt %d: %s", attempt, rec.Body.String())
+	}
+
+	refused := server.loginAs(t, testkit.SeedAdminPassword)
+
+	assert.Equal(t, http.StatusUnauthorized, refused.Code, refused.Body.String())
+	assert.Contains(t, refused.Body.String(), "too many attempts")
+}
+
+func TestAStoreThatIsDownIsAnInternalErrorForLoginSessionTokenAndLogout(t *testing.T) {
+	server := newAuthenticationOverPostgres(t)
+	first := sessionCookieOf(t, server.loginAs(t, testkit.SeedAdminPassword))
+	changed := server.send(t, http.MethodPost, "/me/password", `{"current_password":"`+testkit.SeedAdminPassword+`","new_password":"settled-password-1"}`, first, "")
+	require.Equal(t, http.StatusNoContent, changed.Code, changed.Body.String())
+	cookie := sessionCookieOf(t, server.loginAs(t, "settled-password-1"))
+	issued := server.send(t, http.MethodPost, "/me/tokens", `{"name":"ci","scopes":["read"]}`, cookie, "")
+	require.Equal(t, http.StatusCreated, issued.Code, issued.Body.String())
+	var created struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(issued.Body.Bytes(), &created))
+	require.NoError(t, server.db.Close())
+
+	requests := map[string]*httptest.ResponseRecorder{
+		"login":       server.loginAs(t, "settled-password-1"),
+		"a session":   server.send(t, http.MethodGet, "/me", "", cookie, ""),
+		"a token":     server.send(t, http.MethodGet, "/me/tokens", "", nil, created.Token),
+		"logging out": server.send(t, http.MethodDelete, "/sessions/current", "", cookie, ""),
+	}
+
+	for name, rec := range requests {
+		assert.Equal(t, http.StatusInternalServerError, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Truef(t, strings.Contains(rec.Body.String(), "internal error, reference "), "%s: %s", name, rec.Body.String())
+	}
 }

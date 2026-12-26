@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
-	"github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 

@@ -6,7 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/project/application/reviseproject",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/repositories",
         "//core/project/domain/valueobjects",
@@ -19,7 +19,7 @@ go_test(
     srcs = ["reviser_test.go"],
     deps = [
         ":reviseproject",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/aggregates",
         "//core/project/domain/valueobjects",
         "//core/project/domain/valueobjects/gatepolicy",

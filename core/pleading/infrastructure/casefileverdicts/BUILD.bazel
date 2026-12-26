@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/latestverdicts",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
         "//core/project/domain/valueobjects",
@@ -36,7 +36,7 @@ go_test(
         "//core/casefile/infrastructure/postgres",
         "//core/gavelspace/application/getprojectids",
         "//core/gavelspace/infrastructure/postgres",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/database",
         "//core/platform/infrastructure/database/testkit",
         "//core/pleading/application/get",

@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "revoketoken",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/revoketoken",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "revoketoken_test",
+    srcs = [
+        "handler_internal_test.go",
+        "handler_test.go",
+        "ids_test.go",
+    ],
+    embed = [":revoketoken"],
+    deps = [
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/infrastructure/memory",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

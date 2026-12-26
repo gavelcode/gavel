@@ -73,7 +73,7 @@ go_test(
         "//core/gavelspace/gavelspacetest",
         "//core/gavelspace/infrastructure/gavelconfig",
         "//core/gavelspace/infrastructure/projectregistry",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/create",
         "//core/project/application/getpolicy",
         "//core/project/domain/aggregates",

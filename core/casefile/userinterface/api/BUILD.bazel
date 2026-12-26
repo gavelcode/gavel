@@ -78,7 +78,7 @@ go_test(
         "//core/casefile/infrastructure/memory",
         "//core/casefile/infrastructure/projectpolicy",
         "//core/casefile/infrastructure/sarif",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/platform/infrastructure/gavelapi/gen",
         "//core/platform/userinterface/api/gen",
         "//core/platform/userinterface/api/httpx",

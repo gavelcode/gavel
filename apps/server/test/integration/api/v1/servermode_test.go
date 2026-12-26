@@ -16,6 +16,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
+	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
+	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -35,20 +45,12 @@ import (
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
-	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
-	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
-	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
-	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -156,35 +158,40 @@ func (finder *repoBackedProjectFinder) List(_ context.Context, _ tenantvo.Tenant
 	return nil, 0, nil
 }
 
-func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionRepository) {
+func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionRepository) {
 	t.Helper()
 	ctx := context.Background()
 
-	tenants := memiam.NewTenantRepository()
-	users := memiam.NewUserRepository()
-	sessions := memiam.NewSessionRepository()
-	tokens := memiam.NewAPITokenRepository()
-	hasher := memiam.NewFakeHasher()
-	secrets := memiam.NewFakeSecretGenerator()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	sessions := memauth.NewSessionRepository()
+	tokens := memauth.NewAPITokenRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
+	hasher := memauth.NewFakeHasher()
+	secrets := memauth.NewFakeSecretGenerator()
 
-	slug, _ := tenantvo.NewSlug("default")
-	defaultTenant, _ := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), testNow)
+	slug, err := tenantvo.NewSlug("default")
+	require.NoError(t, err)
+	defaultTenant, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Default"), testNow)
+	require.NoError(t, err)
 	defaultTenant.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
-	email, _ := uservo.NewEmail(adminEmail)
-	hash, _ := hasher.Hash(adminPassword)
-	admin, _ := user.NewUser(defaultTenant.ID(), email, iamtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), testNow)
+	email, err := uservo.NewEmail(adminEmail)
+	require.NoError(t, err)
+	admin, err := user.NewUser(defaultTenant.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, testNow)
+	require.NoError(t, err)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
+	authenticationtest.Credential(t, credentials, hasher, admin.ID(), adminPassword, false, testNow)
 
-	loginH := iamlogin.NewHandler(tenants, users, sessions, hasher, secrets)
-	changePwH := iamchangepw.NewHandler(users, sessions, hasher)
-	issueTokenH := iamissuetoken.NewHandler(users, tokens, secrets)
-	revokeTokenH := iamrevoketoken.NewHandler(tokens)
-	listTokensH := iamlistmytokens.NewHandler(memiam.NewAPITokenFinder(tokens))
-	createUserH := iamcreateuser.NewHandler(tenants, users, hasher)
-	resolveH := iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens))
+	loginH := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now)
+	changePwH := authchangepw.NewHandler(credentials, sessions, hasher, time.Now)
+	issueTokenH := authissuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets)
+	revokeTokenH := authrevoketoken.NewHandler(tokens)
+	listTokensH := authlistmytokens.NewHandler(memauth.NewAPITokenFinder(tokens))
+	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 
@@ -212,7 +219,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 	plFileH := pleadingfile.NewHandler(plMemRepo)
 
 	cookie := auth.SessionCookie{Name: sessionCookieName, Secure: false, TTL: 24 * time.Hour}
-	authMw := auth.NewMiddleware(resolveH, cookie, clock)
+	authMw := auth.NewMiddleware(resolveH, cookie, clock, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
@@ -226,7 +233,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memiam.SessionReposit
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),
-		IAMHandler: iamv1.New(iamv1.Deps{
+		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 			Login:          loginH,
 			ChangePassword: changePwH,
 			IssueToken:     issueTokenH,

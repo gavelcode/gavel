@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/entities/user/use-auth";
 import { ApiErrorResponse } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
@@ -10,6 +10,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/sha
 export function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
+  const passwordChanged = (useLocation().state as { passwordChanged?: boolean } | null)?.passwordChanged === true;
   const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV ?? false;
   const [email, setEmail] = useState(isDev ? "admin@local" : "");
   const [password, setPassword] = useState(isDev ? "admin123!" : "");
@@ -46,6 +47,11 @@ export function LoginPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            {passwordChanged && !error && (
+              <div role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+                Password changed. Sign in with the new one.
+              </div>
+            )}
             {error && (
               <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {error}

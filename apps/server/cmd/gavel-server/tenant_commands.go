@@ -11,14 +11,15 @@ import (
 
 	"github.com/usegavel/gavel/apps/server/internal/platform/config"
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
-	tenantactivate "github.com/usegavel/gavel/core/iam/application/tenant/activate"
-	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	tenantsuspend "github.com/usegavel/gavel/core/iam/application/tenant/suspend"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
+	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	tenantactivate "github.com/usegavel/gavel/core/organization/application/tenant/activate"
+	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -52,7 +53,7 @@ func provisionTenantCmd() *cobra.Command {
 			}
 
 			handler := tenantprovision.NewHandler(
-				pgiam.NewTenantProvisioner(dbConn), argon2.New(rand.Reader))
+				newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 			provisionCmd, err := tenantprovision.NewCommand(
 				tenantSlug, displayName, adminEmail, adminName, password, time.Now().UTC())
 			if err != nil {
@@ -93,7 +94,7 @@ func suspendTenantCmd() *cobra.Command {
 			}
 			defer func() { _ = dbConn.Close() }()
 
-			tenants := pgiam.NewTenantRepo(dbConn)
+			tenants := pgorg.NewTenantRepo(dbConn)
 			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
 			if err != nil {
 				return err
@@ -127,7 +128,7 @@ func activateTenantCmd() *cobra.Command {
 			}
 			defer func() { _ = dbConn.Close() }()
 
-			tenants := pgiam.NewTenantRepo(dbConn)
+			tenants := pgorg.NewTenantRepo(dbConn)
 			found, err := tenantBySlug(cmd.Context(), tenants, tenantSlug)
 			if err != nil {
 				return err
@@ -161,7 +162,7 @@ func openOperatorDB(ctx context.Context) (*database.DB, *slog.Logger, error) {
 	return dbConn, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil
 }
 
-func tenantBySlug(ctx context.Context, tenants *pgiam.TenantRepo, slugRaw string) (tenant.Tenant, error) {
+func tenantBySlug(ctx context.Context, tenants *pgorg.TenantRepo, slugRaw string) (tenant.Tenant, error) {
 	slugVO, err := tenantvo.NewSlug(slugRaw)
 	if err != nil {
 		return tenant.Tenant{}, err

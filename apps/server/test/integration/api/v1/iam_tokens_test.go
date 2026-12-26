@@ -2,6 +2,7 @@ package v1integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -107,4 +108,22 @@ func TestDeleteMyToken_NotFound(t *testing.T) {
 
 	res := f.do(t, http.MethodDelete, "/me/tokens/3bdf1c30-1234-4abc-9def-0123456789ab", nil, cookie)
 	require.Equal(t, http.StatusNotFound, res.Code)
+}
+
+func TestCreateMyToken_RefusesANameWithControlCharactersOrTooLong(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	names := map[string]string{
+		"escape sequence": "ci\u001b[2Jbot",
+		"newline":         "ci\nbot",
+		"too long":        strings.Repeat("x", 101),
+	}
+
+	for label, name := range names {
+		t.Run(label, func(t *testing.T) {
+			res := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": name, "scopes": []string{"read"}}, cookie)
+
+			require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+		})
+	}
 }

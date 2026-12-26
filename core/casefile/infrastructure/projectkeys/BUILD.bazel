@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/listfindings",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getkeys",
         "//core/project/domain/valueobjects",
     ],
@@ -18,7 +18,7 @@ go_test(
     srcs = ["projectkeys_test.go"],
     deps = [
         ":projectkeys",
-        "//core/iam/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/tenant",
         "//core/project/application/getkeys",
         "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",

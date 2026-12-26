@@ -6,6 +6,8 @@ export interface Token {
   createdAt: string;
   lastUsedAt?: string;
   expiresAt?: string;
+  isRevoked: boolean;
+  isExpired: boolean;
 }
 
 export interface CreateTokenResult {

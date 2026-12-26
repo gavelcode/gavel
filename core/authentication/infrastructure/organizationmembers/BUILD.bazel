@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "organizationmembers",
+    srcs = ["organizationmembers.go"],
+    importpath = "github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/application/members",
+        "//core/organization/application/adduser",
+        "//core/organization/application/memberbyemail",
+        "//core/organization/application/memberbyid",
+        "//core/organization/application/memberbyslug",
+        "//core/organization/application/tenant/provision",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+    ],
+)

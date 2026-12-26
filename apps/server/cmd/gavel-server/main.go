@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/spf13/cobra"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
@@ -20,6 +19,20 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
+	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
+	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
+	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
+	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -52,27 +65,14 @@ import (
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
-	iamchangepw "github.com/usegavel/gavel/core/iam/application/changepassword"
-	iamcreateuser "github.com/usegavel/gavel/core/iam/application/createuser"
-	iamissuetoken "github.com/usegavel/gavel/core/iam/application/issuetoken"
-	iamlistmytokens "github.com/usegavel/gavel/core/iam/application/listmytokens"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamlogout "github.com/usegavel/gavel/core/iam/application/logout"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	iamrevoketoken "github.com/usegavel/gavel/core/iam/application/revoketoken"
-	tenantprovision "github.com/usegavel/gavel/core/iam/application/tenant/provision"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/iam/infrastructure/bootstrap"
-	"github.com/usegavel/gavel/core/iam/infrastructure/crypto"
-	pgiam "github.com/usegavel/gavel/core/iam/infrastructure/postgres"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	"github.com/usegavel/gavel/core/platform/infrastructure/sourceblob"
-	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
@@ -139,6 +139,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(serveCmd())
 	root.AddCommand(migrateCmd())
 	root.AddCommand(tenantCmd())
+	root.AddCommand(userCmd())
 	return root
 }
 
@@ -164,7 +165,7 @@ func serveCmd() *cobra.Command {
 			}
 
 			server, authMw, sessions := buildAPIServer(dbConn, cfg, logger)
-			router := mountRootRouter(apiv1.NewMux(server, authMw, logger), logger)
+			router := apiv1.NewRouter(server, authMw, logger, frontendHandler(logger))
 			return serveHTTP(cmd.Context(), cfg, router, sessions, logger)
 		},
 	}
@@ -208,34 +209,57 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	}
 	defer release()
 
-	tenants := pgiam.NewTenantRepo(dbConn)
-	users := pgiam.NewUserRepo(dbConn)
+	tenants := pgorg.NewTenantRepo(dbConn)
+	users := pgorg.NewUserRepo(dbConn)
 
 	slug, err := tenantvo.NewSlug(bootstrap.DefaultTenantSlug)
 	if err != nil {
 		return err
 	}
-	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
-	if err != nil {
-		return err
-	}
-
 	foundTenant, err := tenants.BySlug(ctx, slug)
 	switch {
 	case err == nil:
-		_, lookupErr := users.ByEmail(ctx, foundTenant.ID(), email)
-		if lookupErr == nil {
-			return nil
+		people, countErr := users.CountByTenant(ctx, foundTenant.ID())
+		if countErr != nil {
+			return fmt.Errorf("check default admin: %w", countErr)
 		}
-		if !errors.Is(lookupErr, user.ErrUserNotFound) {
-			return fmt.Errorf("check default admin: %w", lookupErr)
+		if people > 0 {
+			return completeDefaultAdmin(ctx, dbConn, users, foundTenant.ID(), cfg, logger)
 		}
-		return seedDefaultAdmin(ctx, tenants, users, foundTenant.ID(), cfg, logger)
+		return seedDefaultAdmin(ctx, dbConn, foundTenant.ID(), cfg, logger)
 	case errors.Is(err, tenant.ErrTenantNotFound):
 		return provisionDefaultTenant(ctx, dbConn, cfg, logger)
 	default:
 		return fmt.Errorf("check default tenant: %w", err)
 	}
+}
+
+func completeDefaultAdmin(
+	ctx context.Context, dbConn *database.DB, users *pgorg.UserRepo,
+	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
+) error {
+	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
+	if err != nil {
+		return fmt.Errorf("default admin email: %w", err)
+	}
+	found, err := users.ByEmail(ctx, tenantID, email)
+	if errors.Is(err, user.ErrUserNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("check default admin: %w", err)
+	}
+	if found.Role() != uservo.RoleAdmin {
+		return nil
+	}
+	_, err = pgauth.NewPasswordCredentialRepo(dbConn).ByUserID(ctx, found.ID())
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, passwordcredential.ErrNotFound) {
+		return fmt.Errorf("check the credential of the default admin: %w", err)
+	}
+	return seedDefaultAdmin(ctx, dbConn, tenantID, cfg, logger)
 }
 
 func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {
@@ -258,7 +282,7 @@ func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *confi
 	if err != nil {
 		return err
 	}
-	handler := tenantprovision.NewHandler(pgiam.NewTenantProvisioner(dbConn), argon2.New(rand.Reader))
+	handler := tenantprovision.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 	cmd, err := tenantprovision.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
 		bootstrap.DefaultAdminDisplayName, password, time.Now().UTC())
@@ -273,15 +297,15 @@ func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *confi
 }
 
 func seedDefaultAdmin(
-	ctx context.Context, tenants *pgiam.TenantRepo, users *pgiam.UserRepo,
+	ctx context.Context, dbConn *database.DB,
 	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
 ) error {
 	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
 		return err
 	}
-	handler := iamcreateuser.NewHandler(tenants, users, argon2.New(rand.Reader))
-	cmd, err := iamcreateuser.NewCommand(
+	handler := authcreateuser.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
+	cmd, err := authcreateuser.NewCommand(
 		tenantID.String(), bootstrap.DefaultAdminEmail, bootstrap.DefaultAdminDisplayName,
 		uservo.RoleAdmin.String(), password, true, time.Now().UTC())
 	if err != nil {
@@ -301,25 +325,25 @@ func logGeneratedPassword(logger *slog.Logger, generated bool, password string) 
 	}
 }
 
-func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *pgiam.SessionRepo) {
-	tenantRepo := pgiam.NewTenantRepo(dbConn)
-	userRepo := pgiam.NewUserRepo(dbConn)
-	sessionRepo := pgiam.NewSessionRepo(dbConn)
-	tokenRepo := pgiam.NewAPITokenRepo(dbConn)
+func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger) (*apiv1.Server, *auth.Middleware, *pgauth.SessionRepo) {
+	members := newMembers(dbConn)
+	sessionRepo := pgauth.NewSessionRepo(dbConn)
+	credentialRepo := pgauth.NewPasswordCredentialRepo(dbConn)
+	tokenRepo := pgauth.NewAPITokenRepo(dbConn)
 	hasher := argon2.New(rand.Reader)
 	secrets := crypto.NewSecretGenerator(rand.Reader)
 
-	loginH := iamlogin.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secrets)
-	logoutH := iamlogout.NewHandler(sessionRepo)
-	changePwH := iamchangepw.NewHandler(userRepo, sessionRepo, hasher)
-	createUserH := iamcreateuser.NewHandler(tenantRepo, userRepo, hasher)
-	issueTokenH := iamissuetoken.NewHandler(userRepo, tokenRepo, secrets)
-	revokeTokenH := iamrevoketoken.NewHandler(tokenRepo)
-	listTokensH := iamlistmytokens.NewHandler(pgiam.NewAPITokenFinder(dbConn))
-	resolveH := iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(userRepo, sessionRepo, tokenRepo))
+	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
+	logoutH := authlogout.NewHandler(sessionRepo)
+	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now)
+	createUserH := authcreateuser.NewHandler(members, credentialRepo, hasher)
+	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
+	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
+	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo))
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
-	authMw := auth.NewMiddleware(resolveH, cookie, time.Now)
+	authMw := auth.NewMiddleware(resolveH, cookie, time.Now, logger, authenticationv1.PasswordChangeGate{})
 
 	coreProjectRepo := projectpostgres.NewRepository(dbConn)
 	caseFileRepo := casefilepostgres.NewRepository(dbConn)
@@ -398,7 +422,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			RegisterGavelspaceProject: gsRegisterH,
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),
-		IAMHandler: iamv1.New(iamv1.Deps{
+		AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 			Login:          loginH,
 			Logout:         logoutH,
 			ChangePassword: changePwH,
@@ -439,26 +463,16 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	return server, authMw, sessionRepo
 }
 
-func mountRootRouter(v1Mux http.Handler, logger *slog.Logger) http.Handler {
-	router := chi.NewRouter()
-	router.HandleFunc("/healthz", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte("ok"))
-	})
-	router.Mount("/api/v1", v1Mux)
-	router.HandleFunc("/api/*", func(writer http.ResponseWriter, _ *http.Request) {
-		http.Error(writer, "not found", http.StatusNotFound)
-	})
+func frontendHandler(logger *slog.Logger) http.Handler {
 	frontendFS, err := frontend.Load()
 	if err != nil {
 		logger.Warn("frontend assets not found, serving API only", "err", err)
-		return httpx.NoSniff(router)
+		return nil
 	}
-	router.Mount("/", spa.Handler(frontendFS))
-	return httpx.NoSniff(router)
+	return spa.Handler(frontendFS)
 }
 
-func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgiam.SessionRepo, logger *slog.Logger) error {
+func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, sessions *pgauth.SessionRepo, logger *slog.Logger) error {
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
@@ -493,7 +507,7 @@ func serveHTTP(ctx context.Context, cfg *config.Config, router http.Handler, ses
 	return httpSrv.Shutdown(shutdownCtx)
 }
 
-func runSessionCleanup(ctx context.Context, sessions *pgiam.SessionRepo, logger *slog.Logger) {
+func runSessionCleanup(ctx context.Context, sessions *pgauth.SessionRepo, logger *slog.Logger) {
 	ticker := time.NewTicker(cleanupInterval)
 	defer ticker.Stop()
 	for {

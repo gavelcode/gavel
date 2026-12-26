@@ -18,15 +18,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
-	iamlogin "github.com/usegavel/gavel/core/iam/application/login"
-	iamresolveprincipal "github.com/usegavel/gavel/core/iam/application/resolveprincipal"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/iam/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/iam/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/iam/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/iam/iamtest"
-	memiam "github.com/usegavel/gavel/core/iam/infrastructure/memory"
-	iamv1 "github.com/usegavel/gavel/core/iam/userinterface/api"
+	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
+	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -46,32 +48,32 @@ var (
 func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	t.Helper()
 	ctx := context.Background()
-	tenants, users, sessions, tokens := memiam.NewTenantRepository(), memiam.NewUserRepository(), memiam.NewSessionRepository(), memiam.NewAPITokenRepository()
-	hasher, secrets := memiam.NewFakeHasher(), memiam.NewFakeSecretGenerator()
+	tenants, users, sessions, tokens := memorg.NewTenantRepository(), memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
+	hasher, secrets := memauth.NewFakeHasher(), memauth.NewFakeSecretGenerator()
 
 	slug, err := tenantvo.NewSlug("default")
 	require.NoError(t, err)
-	home, err := tenant.NewTenant(slug, iamtest.TenantDisplayName(t, "Default"), guardNow)
+	home, err := tenant.NewTenant(slug, organizationtest.TenantDisplayName(t, "Default"), guardNow)
 	require.NoError(t, err)
 	home.ClearEvents()
 	require.NoError(t, tenants.Save(ctx, home))
 
 	email, err := uservo.NewEmail(guardEmail)
 	require.NoError(t, err)
-	hash, err := hasher.Hash(guardPassword)
-	require.NoError(t, err)
-	admin, err := user.NewUser(home.ID(), email, iamtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, iamtest.PasswordChange(false), guardNow)
+	admin, err := user.NewUser(home.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, guardNow)
 	require.NoError(t, err)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
+	authenticationtest.Credential(t, credentials, hasher, admin.ID(), guardPassword, false, guardNow)
 
-	cmd, err := iamlogin.NewCommand("default", guardEmail, guardPassword, "guard", "127.0.0.1", guardNow, time.Hour)
+	cmd, err := authlogin.NewCommand("default", guardEmail, guardPassword, guardNow, time.Hour)
 	require.NoError(t, err)
-	session, err := iamlogin.NewHandler(tenants, users, sessions, hasher, secrets).Execute(ctx, cmd)
+	session, err := authlogin.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now).Execute(ctx, cmd)
 	require.NoError(t, err)
 
 	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}
-	middleware := auth.NewMiddleware(iamv1.NewPrincipalResolver(iamresolveprincipal.NewHandler(users, sessions, tokens)), cookie, func() time.Time { return guardNow })
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens)), cookie, func() time.Time { return guardNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 	return middleware, &http.Cookie{Name: guardCookie, Value: session.SessionToken}
 }
 

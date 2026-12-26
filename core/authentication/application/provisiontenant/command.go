@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 )
 
 type Command struct {
@@ -11,17 +13,20 @@ type Command struct {
 	displayName      string
 	adminEmail       string
 	adminDisplayName string
-	adminPassword    string
+	adminPassword    password.Password
 	occurredAt       time.Time
 }
 
 func NewCommand(slug, displayName, adminEmail, adminDisplayName, adminPassword string, occurredAt time.Time) (Command, error) {
+	chosen, err := password.NewPassword(adminPassword)
+	if err != nil {
+		return Command{}, fmt.Errorf("%w: adminPassword: %w", ErrInvalidCommand, err)
+	}
 	required := []struct{ name, value string }{
 		{"slug", slug},
 		{"displayName", displayName},
 		{"adminEmail", adminEmail},
 		{"adminDisplayName", adminDisplayName},
-		{"adminPassword", adminPassword},
 	}
 	for _, field := range required {
 		if strings.TrimSpace(field.value) == "" {
@@ -36,14 +41,14 @@ func NewCommand(slug, displayName, adminEmail, adminDisplayName, adminPassword s
 		displayName:      displayName,
 		adminEmail:       adminEmail,
 		adminDisplayName: adminDisplayName,
-		adminPassword:    adminPassword,
+		adminPassword:    chosen,
 		occurredAt:       occurredAt,
 	}, nil
 }
 
-func (c Command) Slug() string             { return c.slug }
-func (c Command) DisplayName() string      { return c.displayName }
-func (c Command) AdminEmail() string       { return c.adminEmail }
-func (c Command) AdminDisplayName() string { return c.adminDisplayName }
-func (c Command) AdminPassword() string    { return c.adminPassword }
-func (c Command) OccurredAt() time.Time    { return c.occurredAt }
+func (c Command) Slug() string                     { return c.slug }
+func (c Command) DisplayName() string              { return c.displayName }
+func (c Command) AdminEmail() string               { return c.adminEmail }
+func (c Command) AdminDisplayName() string         { return c.adminDisplayName }
+func (c Command) AdminPassword() password.Password { return c.adminPassword }
+func (c Command) OccurredAt() time.Time            { return c.occurredAt }

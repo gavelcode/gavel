@@ -4,11 +4,9 @@ go_library(
     name = "session",
     srcs = [
         "errors.go",
-        "ip_address.go",
         "session_id.go",
         "token.go",
         "token_hash.go",
-        "user_agent.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session",
     visibility = ["//visibility:public"],
@@ -22,12 +20,10 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
-        "ip_address_test.go",
         "session_id_test.go",
         "token_hash_test.go",
         "token_redaction_test.go",
         "token_test.go",
-        "user_agent_test.go",
     ],
     deps = [
         ":session",

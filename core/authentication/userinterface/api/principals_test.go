@@ -12,8 +12,10 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
@@ -44,14 +46,18 @@ func newPrincipalSetup(t *testing.T, mustChangePassword bool) principalSetup {
 	users, sessions, tokens := memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
 	email, err := uservo.NewEmail("alice@example.com")
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
 	require.NoError(t, err)
-	alice, err := user.NewUser(tenant.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleMaintainer, hash, organizationtest.PasswordChange(mustChangePassword), occurredAt)
+	alice, err := user.NewUser(tenant.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleMaintainer, occurredAt)
 	require.NoError(t, err)
 	require.NoError(t, users.Save(context.Background(), alice))
+	credentials := memauth.NewPasswordCredentialRepository()
+	credential, err := passwordcredential.NewPasswordCredential(alice.ID(), hash, mustChangePassword, occurredAt)
+	require.NoError(t, err)
+	require.NoError(t, credentials.Save(context.Background(), credential))
 	return principalSetup{
 		at: occurredAt, alice: alice, sessions: sessions, tokens: tokens,
-		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(users, sessions, tokens)),
+		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(users, credentials, sessions, tokens)),
 	}
 }
 
@@ -59,7 +65,7 @@ func TestPrincipalResolverTurnsASessionIntoAPrincipalOfThePerson(t *testing.T) {
 	setup := newPrincipalSetup(t, true)
 	token, err := sessionvo.NewToken(principalSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(token, setup.alice.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), setup.at, setup.at.Add(time.Hour))
+	sess, err := session.NewSession(token, setup.alice.ID(), setup.at, setup.at.Add(time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -100,7 +106,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
+	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(memorg.NewUserRepository(), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 

@@ -40,9 +40,7 @@ func seedUser(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, e
 	t.Helper()
 	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	require.NoError(t, err)
-	user, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
+	user, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 	require.NoError(t, pgorg.NewUserRepo(database).Save(context.Background(), user))
@@ -119,8 +117,7 @@ func TestUserRepoRejectsDuplicateEmailWithinTenant(t *testing.T) {
 
 	dup, err := uservo.NewEmail("alice@example.com")
 	require.NoError(t, err)
-	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	user, err := useragg.NewUser(tenant.ID(), dup, organizationtest.UserDisplayName(t, "Other Alice"), uservo.RoleViewer, hash, organizationtest.PasswordChange(false), testTime)
+	user, err := useragg.NewUser(tenant.ID(), dup, organizationtest.UserDisplayName(t, "Other Alice"), uservo.RoleViewer, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 	err = pgorg.NewUserRepo(database).Save(context.Background(), user)
@@ -168,20 +165,31 @@ func TestUserRepoByEmailNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, useragg.ErrUserNotFound)
 }
 
-func TestUserRepoUpdateLastLogin(t *testing.T) {
+func TestUserRepoSaveAdvancesTheVersionAndRefusesAStaleOne(t *testing.T) {
 	database := setupDB(t)
 	repo := pgorg.NewUserRepo(database)
 	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
+	seeded := seedUser(t, database, tenant.ID(), "alice@example.com")
 
-	loginTime := testTime.Add(2 * time.Hour)
-	require.NoError(t, user.TouchLogin(loginTime))
-	user.ClearEvents()
-	require.NoError(t, repo.Save(context.Background(), user))
-
-	got, err := repo.ByID(context.Background(), user.ID())
+	first, err := repo.ByID(context.Background(), seeded.ID())
 	require.NoError(t, err)
-	assert.True(t, loginTime.Equal(got.LastLoginAt()))
+	second, err := repo.ByID(context.Background(), seeded.ID())
+	require.NoError(t, err)
+	assert.Equal(t, 1, first.Version())
+
+	require.NoError(t, first.Deactivate(testTime.Add(time.Hour)))
+	first.ClearEvents()
+	require.NoError(t, repo.Save(context.Background(), first))
+
+	require.NoError(t, second.Deactivate(testTime.Add(2*time.Hour)))
+	second.ClearEvents()
+	err = repo.Save(context.Background(), second)
+	assert.ErrorIs(t, err, useragg.ErrConcurrentUpdate)
+
+	got, err := repo.ByID(context.Background(), seeded.ID())
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.Version())
+	assert.False(t, got.IsActive())
 }
 
 func TestUserRepoCountByTenantMultipleUsers(t *testing.T) {
@@ -232,9 +240,7 @@ func TestUserSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
 	email, err := uservo.NewEmail("cancel@example.com")
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	require.NoError(t, err)
-	user, err := useragg.NewUser(tenantvo.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Cancel"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
+	user, err := useragg.NewUser(tenantvo.NewTenantID(uuid.New()), email, organizationtest.UserDisplayName(t, "Cancel"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 
@@ -293,19 +299,4 @@ func TestUserByIDReturnsErrorOnCorruptedEmail(t *testing.T) {
 	_, err = pgorg.NewUserRepo(database).ByID(ctx, user.ID())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "email")
-}
-
-func TestUserByIDReturnsErrorOnCorruptedPasswordHash(t *testing.T) {
-	database := setupDB(t)
-	tenant := seedTenant(t, database, "acme")
-	user := seedUser(t, database, tenant.ID(), "alice@example.com")
-	ctx := context.Background()
-
-	_, err := database.ExecContext(ctx,
-		"UPDATE iam_users SET password_hash = 'x' WHERE id = ?", user.ID().UUID())
-	require.NoError(t, err)
-
-	_, err = pgorg.NewUserRepo(database).ByID(ctx, user.ID())
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "password hash")
 }

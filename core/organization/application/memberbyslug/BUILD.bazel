@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "memberbyslug",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/application/memberbyslug",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/repositories",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "memberbyslug_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":memberbyslug",
+        "//core/organization/application/tenant/provision",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/infrastructure/memory",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

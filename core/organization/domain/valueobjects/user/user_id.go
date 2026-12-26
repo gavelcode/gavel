@@ -30,3 +30,5 @@ func (id UserID) UUID() uuid.UUID { return id.value }
 func (id UserID) String() string { return id.value.String() }
 
 func (id UserID) Equal(other UserID) bool { return id.value == other.value }
+
+func (id UserID) IsZero() bool { return id.value == uuid.Nil }

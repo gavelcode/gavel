@@ -4,12 +4,14 @@ go_library(
     name = "repositories",
     srcs = [
         "apitoken_repository.go",
+        "password_credential_repository.go",
         "session_repository.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/repositories",
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/session",

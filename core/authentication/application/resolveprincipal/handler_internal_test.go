@@ -10,10 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -25,25 +26,32 @@ var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(nil, &stubSessionRepo{}, &stubTokenRepo{})
+		NewHandler(nil, &stubCredentials{}, &stubSessionRepo{}, &stubTokenRepo{})
+	})
+}
+
+func TestNewHandlerPanicsOnNilCredentials(t *testing.T) {
+	assert.Panics(t, func() {
+		NewHandler(&stubUserRepo{}, nil, &stubSessionRepo{}, &stubTokenRepo{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilSessions(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, nil, &stubTokenRepo{})
+		NewHandler(&stubUserRepo{}, &stubCredentials{}, nil, &stubTokenRepo{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilTokens(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubUserRepo{}, &stubSessionRepo{}, nil)
+		NewHandler(&stubUserRepo{}, &stubCredentials{}, &stubSessionRepo{}, nil)
 	})
 }
 
 func TestResolveBearerReturnsErrorOnTokenRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubUserRepo{},
+		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{byHashErr: errors.New("db broken")},
 	)
@@ -67,6 +75,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 
 	handler := NewHandler(
 		&stubUserRepo{err: errors.New("db broken")},
+		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
 	)
@@ -94,6 +103,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 
 	handler := NewHandler(
 		&stubUserRepo{user: foundUser},
+		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
 	)
@@ -106,6 +116,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubUserRepo{},
+		&stubCredentials{},
 		&stubSessionRepo{byHashErr: errors.New("db broken")},
 		&stubTokenRepo{},
 	)
@@ -118,12 +129,13 @@ func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	userID := uservo.NewUserID(uuid.New())
-	sess, err := session.NewSession(tok, userID, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), internalTestTime, internalTestTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, userID, internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 
 	handler := NewHandler(
 		&stubUserRepo{err: errors.New("db broken")},
+		&stubCredentials{},
 		&stubSessionRepo{session: sess},
 		&stubTokenRepo{},
 	)
@@ -136,8 +148,7 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 func seedInternalUser(t *testing.T, tenantID tenant.TenantID, active bool) user.User {
 	t.Helper()
 	email, _ := uservo.NewEmail("alice@example.com")
-	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), internalTestTime)
+	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {
@@ -197,4 +208,17 @@ func (r *stubTokenRepo) ByTokenHash(_ context.Context, _ apitokenvo.SecretHash) 
 		return apitoken.APIToken{}, r.byHashErr
 	}
 	return r.token, nil
+}
+
+type stubCredentials struct{}
+
+func (r *stubCredentials) Save(_ context.Context, _ passwordcredential.PasswordCredential) error {
+	return nil
+}
+func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (passwordcredential.PasswordCredential, error) {
+	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	if err != nil {
+		return passwordcredential.PasswordCredential{}, err
+	}
+	return passwordcredential.NewPasswordCredential(userID, hash, false, internalTestTime)
 }

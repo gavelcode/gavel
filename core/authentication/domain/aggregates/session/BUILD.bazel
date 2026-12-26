@@ -26,7 +26,6 @@ go_test(
     ],
     deps = [
         ":session",
-        "//core/authentication/authenticationtest",
         "//core/authentication/domain/valueobjects/session",
         "//core/organization/domain/valueobjects/user",
         "@com_github_google_uuid//:uuid",

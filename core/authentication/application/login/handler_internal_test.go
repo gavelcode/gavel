@@ -6,11 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
@@ -23,31 +26,37 @@ var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func TestNewHandlerPanicsOnNilTenants(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(nil, &stubUserRepo{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+		NewHandler(nil, &stubUserRepo{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubTenantRepo{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+		NewHandler(&stubTenantRepo{}, nil, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
+	})
+}
+
+func TestNewHandlerPanicsOnNilCredentials(t *testing.T) {
+	assert.Panics(t, func() {
+		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, nil, &stubSessionRepo{}, &stubHasher{}, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilSessions(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, nil, &stubHasher{}, &stubSecrets{})
+		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, &stubCredentials{}, nil, &stubHasher{}, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilHasher(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, &stubSessionRepo{}, nil, &stubSecrets{})
+		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, &stubCredentials{}, &stubSessionRepo{}, nil, &stubSecrets{})
 	})
 }
 
 func TestNewHandlerPanicsOnNilSecrets(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, &stubSessionRepo{}, &stubHasher{}, nil)
+		NewHandler(&stubTenantRepo{}, &stubUserRepo{}, &stubCredentials{}, &stubSessionRepo{}, &stubHasher{}, nil)
 	})
 }
 
@@ -57,6 +66,7 @@ func TestExecuteReturnsErrInvalidCredentialsOnBadSlug(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{verifyOK: true},
 		&stubSecrets{},
@@ -73,6 +83,7 @@ func TestExecuteReturnsErrInvalidCredentialsOnBadEmail(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{verifyOK: true},
 		&stubSecrets{},
@@ -87,6 +98,7 @@ func TestExecuteReturnsErrorOnTenantRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{err: errors.New("db broken")},
 		&stubUserRepo{},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{},
 		&stubSecrets{},
@@ -102,6 +114,7 @@ func TestExecuteReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{err: errors.New("db broken")},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{},
 		&stubSecrets{},
@@ -118,6 +131,7 @@ func TestExecuteReturnsErrorOnHasherVerifyFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{verifyErr: errors.New("hasher broken")},
 		&stubSecrets{},
@@ -134,6 +148,7 @@ func TestExecuteReturnsErrorOnSecretGeneratorFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{verifyOK: true},
 		&stubSecrets{tokenErr: errors.New("entropy depleted")},
@@ -151,6 +166,7 @@ func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{saveErr: errors.New("save broken")},
 		&stubHasher{verifyOK: true},
 		&stubSecrets{token: tok},
@@ -168,6 +184,7 @@ func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 	handler := NewHandler(
 		&stubTenantRepo{tenant: tn},
 		&stubUserRepo{user: u},
+		&stubCredentials{credential: seedInternalCredential(t)},
 		&stubSessionRepo{},
 		&stubHasher{verifyOK: true},
 		&stubSecrets{token: tok},
@@ -176,23 +193,6 @@ func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "new session")
-}
-
-func TestExecuteReturnsErrorOnUserSaveFailure(t *testing.T) {
-	tn := seedInternalTenant(t)
-	u := seedInternalUser(t, tn.ID())
-	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	handler := NewHandler(
-		&stubTenantRepo{tenant: tn},
-		&stubUserRepo{user: u, saveErr: errors.New("save broken")},
-		&stubSessionRepo{},
-		&stubHasher{verifyOK: true},
-		&stubSecrets{token: tok},
-	)
-	cmd := Command{tenantSlug: "acme", email: "alice@example.com", plainPassword: "hunter22", occurredAt: internalTestTime, sessionTTL: time.Hour}
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "save user")
 }
 
 func seedInternalTenant(t *testing.T) tenant.Tenant {
@@ -208,11 +208,30 @@ func seedInternalTenant(t *testing.T) tenant.Tenant {
 func seedInternalUser(t *testing.T, tenantID tenantvo.TenantID) user.User {
 	t.Helper()
 	email, _ := uservo.NewEmail("alice@example.com")
-	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	u, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), internalTestTime)
+	u, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, internalTestTime)
 	require.NoError(t, err)
 	u.ClearEvents()
 	return u
+}
+
+func seedInternalCredential(t *testing.T) passwordcredential.PasswordCredential {
+	t.Helper()
+	hash, err := password.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
+	require.NoError(t, err)
+	c, err := passwordcredential.NewPasswordCredential(uservo.NewUserID(uuid.New()), hash, false, internalTestTime)
+	require.NoError(t, err)
+	return c
+}
+
+type stubCredentials struct {
+	credential passwordcredential.PasswordCredential
+}
+
+func (r *stubCredentials) Save(_ context.Context, _ passwordcredential.PasswordCredential) error {
+	return nil
+}
+func (r *stubCredentials) ByUserID(_ context.Context, _ uservo.UserID) (passwordcredential.PasswordCredential, error) {
+	return r.credential, nil
 }
 
 type stubTenantRepo struct {
@@ -232,12 +251,11 @@ func (r *stubTenantRepo) BySlug(_ context.Context, _ tenantvo.Slug) (tenant.Tena
 }
 
 type stubUserRepo struct {
-	user    user.User
-	err     error
-	saveErr error
+	user user.User
+	err  error
 }
 
-func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return r.saveErr }
+func (r *stubUserRepo) Save(_ context.Context, _ user.User) error { return nil }
 func (r *stubUserRepo) ByID(_ context.Context, _ uservo.UserID) (user.User, error) {
 	return r.user, r.err
 }
@@ -269,8 +287,10 @@ type stubHasher struct {
 	verifyErr error
 }
 
-func (h *stubHasher) Hash(_ string) (uservo.PasswordHash, error) { return uservo.PasswordHash{}, nil }
-func (h *stubHasher) Verify(_ string, _ uservo.PasswordHash) (bool, error) {
+func (h *stubHasher) Hash(_ password.Password) (password.PasswordHash, error) {
+	return password.PasswordHash{}, nil
+}
+func (h *stubHasher) Verify(_ string, _ password.PasswordHash) (bool, error) {
 	return h.verifyOK, h.verifyErr
 }
 

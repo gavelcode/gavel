@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "apitoken_finder.go",
         "apitoken_repo.go",
+        "password_credential_repo.go",
         "scanner.go",
         "session_repo.go",
     ],
@@ -13,9 +14,11 @@ go_library(
     deps = [
         "//core/authentication/application/listmytokens",
         "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
@@ -29,14 +32,17 @@ go_test(
     srcs = [
         "apitoken_finder_integration_test.go",
         "integration_test.go",
+        "password_credential_integration_test.go",
     ],
     deps = [
         ":postgres",
         "//core/authentication/authenticationtest",
         "//core/authentication/domain/aggregates/apitoken",
+        "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/session",
+        "//core/authentication/infrastructure/memory",
         "//core/organization/domain/aggregates/tenant",
         "//core/organization/domain/aggregates/user",
         "//core/organization/domain/valueobjects/tenant",

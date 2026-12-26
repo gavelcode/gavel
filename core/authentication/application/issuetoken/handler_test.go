@@ -35,8 +35,7 @@ func seedUserWithRole(t *testing.T, users *memorg.UserRepository, active bool, r
 	t.Helper()
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
-	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), role, hash, organizationtest.PasswordChange(false), testTime)
+	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), role, testTime)
 	require.NoError(t, err)
 	foundUser.ClearEvents()
 	if !active {

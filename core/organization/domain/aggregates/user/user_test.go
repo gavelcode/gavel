@@ -28,52 +28,37 @@ func mustEmail(t *testing.T, raw string) uservo.Email {
 	return e
 }
 
-const validArgon2Hash = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g"
-
-func mustHash(t *testing.T) uservo.PasswordHash {
-	t.Helper()
-	h, err := uservo.NewPasswordHash(validArgon2Hash)
-	require.NoError(t, err)
-	return h
-}
-
 type newUserInput struct {
-	tenantID           tenant.TenantID
-	email              uservo.Email
-	displayName        string
-	role               uservo.Role
-	hash               uservo.PasswordHash
-	mustChangePassword bool
-	createdAt          time.Time
+	tenantID    tenant.TenantID
+	email       uservo.Email
+	displayName string
+	role        uservo.Role
+	createdAt   time.Time
 }
 
 func validUserInput(t *testing.T) newUserInput {
 	t.Helper()
 	return newUserInput{
-		tenantID:           mustTenantID(t),
-		email:              mustEmail(t, "alice@example.com"),
-		displayName:        "Alice",
-		role:               uservo.RoleAdmin,
-		hash:               mustHash(t),
-		mustChangePassword: false,
-		createdAt:          testTime,
+		tenantID:    mustTenantID(t),
+		email:       mustEmail(t, "alice@example.com"),
+		displayName: "Alice",
+		role:        uservo.RoleAdmin,
+		createdAt:   testTime,
 	}
 }
 
 func TestNewUser(t *testing.T) {
 	input := validUserInput(t)
-	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(input.mustChangePassword), input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
 	require.NoError(t, err)
 
 	assert.True(t, input.tenantID.Equal(usr.TenantID()))
 	assert.True(t, input.email.Equal(usr.Email()))
 	assert.Equal(t, input.displayName, usr.DisplayName())
 	assert.True(t, input.role.Equal(usr.Role()))
-	assert.True(t, input.hash.Equal(usr.PasswordHash()))
-	assert.False(t, usr.MustChangePassword())
 	assert.True(t, usr.IsActive())
 	assert.Equal(t, input.createdAt, usr.CreatedAt())
-	assert.True(t, usr.LastLoginAt().IsZero())
+	assert.Equal(t, 0, usr.Version(), "a user that was never stored has no version")
 }
 
 func TestNewUserRejectsInvalidInputs(t *testing.T) {
@@ -92,7 +77,7 @@ func TestNewUserRejectsInvalidInputs(t *testing.T) {
 			bad := input
 			tc.patch(&bad)
 			displayName, _ := uservo.NewDisplayName(bad.displayName)
-			_, err := user.NewUser(bad.tenantID, bad.email, displayName, bad.role, bad.hash, organizationtest.PasswordChange(bad.mustChangePassword), bad.createdAt)
+			_, err := user.NewUser(bad.tenantID, bad.email, displayName, bad.role, bad.createdAt)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 		})
@@ -101,7 +86,7 @@ func TestNewUserRejectsInvalidInputs(t *testing.T) {
 
 func TestNewUserRecordsUserCreatedEvent(t *testing.T) {
 	input := validUserInput(t)
-	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(true), input.createdAt)
+	usr, err := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
 	require.NoError(t, err)
 
 	events := usr.Events()
@@ -112,7 +97,6 @@ func TestNewUserRecordsUserCreatedEvent(t *testing.T) {
 	assert.True(t, created.TenantID().Equal(input.tenantID))
 	assert.True(t, created.Email().Equal(input.email))
 	assert.True(t, created.Role().Equal(input.role))
-	assert.True(t, created.MustChangePassword())
 	assert.Equal(t, input.createdAt, created.OccurredAt())
 }
 
@@ -120,12 +104,11 @@ func TestReconstituteUser(t *testing.T) {
 	id := uservo.NewUserID(uuid.New())
 	input := validUserInput(t)
 
-	usr, err := user.ReconstituteUser(id, input.tenantID, input.email, input.displayName, input.role, input.hash, true, true, input.createdAt, testTime.Add(time.Hour))
+	usr, err := user.ReconstituteUser(id, input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, 3)
 	require.NoError(t, err)
 	assert.True(t, id.Equal(usr.ID()))
-	assert.True(t, usr.MustChangePassword())
 	assert.True(t, usr.IsActive())
-	assert.Equal(t, testTime.Add(time.Hour), usr.LastLoginAt())
+	assert.Equal(t, 3, usr.Version())
 	assert.Empty(t, usr.Events())
 }
 
@@ -133,48 +116,23 @@ func TestReconstituteUserRejectsInvalidInputs(t *testing.T) {
 	id := uservo.NewUserID(uuid.New())
 	input := validUserInput(t)
 
-	_, err := user.ReconstituteUser(id, input.tenantID, input.email, "  ", input.role, input.hash, false, true, input.createdAt, time.Time{})
+	_, err := user.ReconstituteUser(id, input.tenantID, input.email, "  ", input.role, true, input.createdAt, 1)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
 func TestUserDeactivateRejectsZeroTimestamp(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
 
 	err := usr.Deactivate(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
-func TestUserChangePassword(t *testing.T) {
-	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(true), input.createdAt)
-	usr.ClearEvents()
-
-	newHash, err := uservo.NewPasswordHash(validArgon2Hash)
-	require.NoError(t, err)
-
-	eventTime := testTime.Add(time.Hour)
-	err = usr.ChangePassword(newHash, eventTime)
-	require.NoError(t, err)
-	assert.False(t, usr.MustChangePassword(), "ChangePassword must clear the must-change flag")
-	assert.True(t, newHash.Equal(usr.PasswordHash()))
-
-	events := usr.Events()
-	require.Len(t, events, 1)
-	changed, ok := events[0].(user.PasswordChanged)
-	require.True(t, ok)
-	assert.True(t, changed.UserID().Equal(usr.ID()))
-	assert.Equal(t, eventTime, changed.OccurredAt())
-
-	err = usr.ChangePassword(newHash, time.Time{})
-	require.Error(t, err, "zero occurredAt must be rejected")
-}
-
 func TestUserDeactivate(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
+	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.createdAt)
 	usr.ClearEvents()
 
 	eventTime := testTime.Add(time.Hour)
@@ -194,15 +152,10 @@ func TestUserDeactivate(t *testing.T) {
 	assert.ErrorIs(t, err, uservo.ErrInvalidUser)
 }
 
-func TestUserTouchLogin(t *testing.T) {
+func TestReconstituteUserRejectsAVersionBelowOne(t *testing.T) {
 	input := validUserInput(t)
-	usr, _ := user.NewUser(input.tenantID, input.email, organizationtest.UserDisplayName(t, input.displayName), input.role, input.hash, organizationtest.PasswordChange(false), input.createdAt)
-	usr.ClearEvents()
-
-	eventTime := testTime.Add(time.Hour)
-	require.NoError(t, usr.TouchLogin(eventTime))
-	assert.Equal(t, eventTime, usr.LastLoginAt())
-	assert.Empty(t, usr.Events(), "TouchLogin must not record events")
-
-	require.Error(t, usr.TouchLogin(time.Time{}), "zero occurredAt must be rejected")
+	for _, version := range []int{0, -1} {
+		_, err := user.ReconstituteUser(uservo.NewUserID(uuid.New()), input.tenantID, input.email, input.displayName, input.role, true, input.createdAt, version)
+		require.ErrorIs(t, err, uservo.ErrInvalidUser, "version %d", version)
+	}
 }

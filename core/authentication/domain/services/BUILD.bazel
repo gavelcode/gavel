@@ -10,8 +10,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
-        "//core/organization/domain/valueobjects/user",
     ],
 )
 
@@ -21,7 +21,7 @@ go_test(
     deps = [
         ":services",
         "//core/authentication/domain/valueobjects/apitoken",
+        "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
-        "//core/organization/domain/valueobjects/user",
     ],
 )

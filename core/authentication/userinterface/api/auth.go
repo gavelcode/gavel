@@ -56,8 +56,6 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 		tenant,
 		string(req.Body.Email),
 		req.Body.Password,
-		auth.UserAgentFromContext(ctx),
-		auth.ClientIPFromContext(ctx),
 		now,
 		h.deps.Cookie.TTL,
 	)

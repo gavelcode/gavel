@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 )
 
 const fakeHashPrefix = "$argon2id$v=19$m=65536,t=3,p=4$dGVzdHNhbHRzYWx0c2FsdA$"
@@ -18,14 +18,14 @@ var _ services.PasswordHasher = (*FakeHasher)(nil)
 
 func NewFakeHasher() *FakeHasher { return &FakeHasher{} }
 
-func (h *FakeHasher) Hash(plain string) (user.PasswordHash, error) {
-	encoded := base64.RawStdEncoding.EncodeToString([]byte(plain))
-	return user.NewPasswordHash(fakeHashPrefix + encoded)
+func (h *FakeHasher) Hash(plain password.Password) (password.PasswordHash, error) {
+	encoded := base64.RawStdEncoding.EncodeToString([]byte(plain.Reveal()))
+	return password.NewPasswordHash(fakeHashPrefix + encoded)
 }
 
 const argon2HashParts = 6
 
-func (h *FakeHasher) Verify(plain string, hash user.PasswordHash) (bool, error) {
+func (h *FakeHasher) Verify(attempt string, hash password.PasswordHash) (bool, error) {
 	parts := strings.Split(hash.String(), "$")
 	if len(parts) != argon2HashParts {
 		return false, errors.New("fake hasher: malformed hash")
@@ -34,5 +34,5 @@ func (h *FakeHasher) Verify(plain string, hash user.PasswordHash) (bool, error) 
 	if err != nil {
 		return false, fmt.Errorf("fake hasher: %w", err)
 	}
-	return string(expected) == plain, nil
+	return string(expected) == attempt, nil
 }

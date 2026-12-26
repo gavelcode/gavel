@@ -39,3 +39,8 @@ func TestParseUserIDRejectsNonUUID(t *testing.T) {
 		assert.ErrorIs(t, err, user.ErrInvalidUser)
 	}
 }
+
+func TestUserIDIsZeroOnlyForTheEmptyValue(t *testing.T) {
+	assert.True(t, user.UserID{}.IsZero())
+	assert.False(t, user.NewUserID(uuid.New()).IsZero())
+}

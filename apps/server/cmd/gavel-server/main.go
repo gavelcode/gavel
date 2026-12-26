@@ -140,6 +140,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(serveCmd())
 	root.AddCommand(migrateCmd())
 	root.AddCommand(tenantCmd())
+	root.AddCommand(userCmd())
 	return root
 }
 
@@ -231,7 +232,7 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 		if !errors.Is(lookupErr, user.ErrUserNotFound) {
 			return fmt.Errorf("check default admin: %w", lookupErr)
 		}
-		return seedDefaultAdmin(ctx, tenants, users, foundTenant.ID(), cfg, logger)
+		return seedDefaultAdmin(ctx, dbConn, foundTenant.ID(), cfg, logger)
 	case errors.Is(err, tenant.ErrTenantNotFound):
 		return provisionDefaultTenant(ctx, dbConn, cfg, logger)
 	default:
@@ -259,7 +260,7 @@ func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *confi
 	if err != nil {
 		return err
 	}
-	handler := tenantprovision.NewHandler(pgorg.NewTenantProvisioner(dbConn), argon2.New(rand.Reader))
+	handler := tenantprovision.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 	cmd, err := tenantprovision.NewCommand(
 		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
 		bootstrap.DefaultAdminDisplayName, password, time.Now().UTC())
@@ -274,14 +275,14 @@ func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *confi
 }
 
 func seedDefaultAdmin(
-	ctx context.Context, tenants *pgorg.TenantRepo, users *pgorg.UserRepo,
+	ctx context.Context, dbConn *database.DB,
 	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
 ) error {
 	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
 		return err
 	}
-	handler := authcreateuser.NewHandler(tenants, users, argon2.New(rand.Reader))
+	handler := authcreateuser.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 	cmd, err := authcreateuser.NewCommand(
 		tenantID.String(), bootstrap.DefaultAdminEmail, bootstrap.DefaultAdminDisplayName,
 		uservo.RoleAdmin.String(), password, true, time.Now().UTC())
@@ -306,18 +307,19 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	tenantRepo := pgorg.NewTenantRepo(dbConn)
 	userRepo := pgorg.NewUserRepo(dbConn)
 	sessionRepo := pgauth.NewSessionRepo(dbConn)
+	credentialRepo := pgauth.NewPasswordCredentialRepo(dbConn)
 	tokenRepo := pgauth.NewAPITokenRepo(dbConn)
 	hasher := argon2.New(rand.Reader)
 	secrets := crypto.NewSecretGenerator(rand.Reader)
 
-	loginH := authlogin.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secrets)
+	loginH := authlogin.NewHandler(tenantRepo, userRepo, credentialRepo, sessionRepo, hasher, secrets)
 	logoutH := authlogout.NewHandler(sessionRepo)
-	changePwH := authchangepw.NewHandler(userRepo, sessionRepo, hasher)
-	createUserH := authcreateuser.NewHandler(tenantRepo, userRepo, hasher)
+	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher)
+	createUserH := authcreateuser.NewHandler(newMembers(dbConn), credentialRepo, hasher)
 	issueTokenH := authissuetoken.NewHandler(userRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(userRepo, sessionRepo, tokenRepo))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(userRepo, credentialRepo, sessionRepo, tokenRepo))
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}
 	authMw := auth.NewMiddleware(resolveH, cookie, time.Now)

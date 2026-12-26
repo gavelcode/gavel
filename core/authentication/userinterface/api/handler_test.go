@@ -19,8 +19,15 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -49,6 +56,7 @@ func newTestFixture(t *testing.T) testFixture {
 
 	tenantRepo := memorg.NewTenantRepository()
 	userRepo := memorg.NewUserRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	sessionRepo := memauth.NewSessionRepository()
 	tokenRepo := memauth.NewAPITokenRepository()
 	hasher := memauth.NewFakeHasher()
@@ -64,26 +72,34 @@ func newTestFixture(t *testing.T) testFixture {
 	require.NoError(t, err)
 	role, err := uservo.NewRole("admin")
 	require.NoError(t, err)
-	hash, err := hasher.Hash("password123")
+	plain, err := password.NewPassword("password123")
 	require.NoError(t, err)
-	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, hash, organizationtest.PasswordChange(false), fixedNow)
+	hash, err := hasher.Hash(plain)
+	require.NoError(t, err)
+	testUser, err := user.NewUser(testTenant.ID(), email, organizationtest.UserDisplayName(t, "Test User"), role, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), testUser))
+	credential, err := passwordcredential.NewPasswordCredential(testUser.ID(), hash, false, fixedNow)
+	require.NoError(t, err)
+	require.NoError(t, credentials.Save(context.Background(), credential))
 
 	viewerEmail, err := uservo.NewEmail("reader@example.com")
 	require.NoError(t, err)
-	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, hash, organizationtest.PasswordChange(false), fixedNow)
+	viewer, err := user.NewUser(testTenant.ID(), viewerEmail, organizationtest.UserDisplayName(t, "Viewer"), uservo.RoleViewer, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, userRepo.Save(context.Background(), viewer))
+	viewerCredential, err := passwordcredential.NewPasswordCredential(viewer.ID(), hash, false, fixedNow)
+	require.NoError(t, err)
+	require.NoError(t, credentials.Save(context.Background(), viewerCredential))
 
 	handler := authapi.New(authapi.Deps{
-		Login:          login.NewHandler(tenantRepo, userRepo, sessionRepo, hasher, secretGen),
+		Login:          login.NewHandler(tenantRepo, userRepo, credentials, sessionRepo, hasher, secretGen),
 		Logout:         logout.NewHandler(sessionRepo),
-		ChangePassword: changepassword.NewHandler(userRepo, sessionRepo, hasher),
+		ChangePassword: changepassword.NewHandler(credentials, sessionRepo, hasher),
 		IssueToken:     issuetoken.NewHandler(userRepo, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(tenantRepo, userRepo, hasher),
+		CreateUser:     createuser.NewHandler(organizationmembers.New(adduser.NewHandler(tenantRepo, userRepo), memberbyemail.NewHandler(userRepo), memberbyslug.NewHandler(tenantRepo, userRepo), provision.NewHandler(memorg.NewProvisioner(tenantRepo, userRepo))), credentials, hasher),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,

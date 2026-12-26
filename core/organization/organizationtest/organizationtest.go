@@ -22,7 +22,3 @@ func UserDisplayName(tb testing.TB, value string) uservo.DisplayName {
 	require.NoError(tb, err)
 	return name
 }
-
-func PasswordChange(required bool) uservo.PasswordChange {
-	return uservo.NewPasswordChange(required)
-}

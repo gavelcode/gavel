@@ -26,7 +26,6 @@ go_test(
     ],
     embed = [":logout"],
     deps = [
-        "//core/authentication/authenticationtest",
         "//core/authentication/domain/aggregates/session",
         "//core/authentication/domain/valueobjects/session",
         "//core/authentication/infrastructure/memory",

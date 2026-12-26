@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database/testkit"
 )
 
@@ -32,8 +32,9 @@ func TestSeed(t *testing.T) {
 		var hashStr, role string
 		var mustChange bool
 		err := database.DB.QueryRowContext(ctx, `
-			SELECT u.password_hash, u.role, u.must_change_password
+			SELECT c.password_hash, u.role, c.must_change
 			FROM iam_users u
+			JOIN authentication_password_credentials c ON c.user_id = u.id
 			JOIN iam_tenants t ON t.id = u.tenant_id
 			WHERE t.slug = $1 AND u.email = $2
 		`, "default", "admin@gavel.local").Scan(&hashStr, &role, &mustChange)
@@ -41,7 +42,7 @@ func TestSeed(t *testing.T) {
 		require.Equal(t, "admin", role)
 		require.True(t, mustChange, "first login must be forced to change the seeded password")
 
-		hash, err := user.NewPasswordHash(hashStr)
+		hash, err := password.NewPasswordHash(hashStr)
 		require.NoError(t, err)
 		ok, err := argon2.New(rand.Reader).Verify("changeme", hash)
 		require.NoError(t, err)

@@ -6,23 +6,29 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 type Handler struct {
-	users    orgrepos.UserRepository
-	sessions authrepos.SessionRepository
-	tokens   authrepos.APITokenRepository
+	users       orgrepos.UserRepository
+	credentials authrepos.PasswordCredentialRepository
+	sessions    authrepos.SessionRepository
+	tokens      authrepos.APITokenRepository
 }
 
-func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository) *Handler {
+func NewHandler(users orgrepos.UserRepository, credentials authrepos.PasswordCredentialRepository, sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository) *Handler {
 	if users == nil {
 		panic("authentication/resolveprincipal: users repository must not be nil")
+	}
+	if credentials == nil {
+		panic("authentication/resolveprincipal: password credentials repository must not be nil")
 	}
 	if sessions == nil {
 		panic("authentication/resolveprincipal: sessions repository must not be nil")
@@ -30,7 +36,7 @@ func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionReposit
 	if tokens == nil {
 		panic("authentication/resolveprincipal: tokens repository must not be nil")
 	}
-	return &Handler{users: users, sessions: sessions, tokens: tokens}
+	return &Handler{users: users, credentials: credentials, sessions: sessions, tokens: tokens}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Principal, error) {
@@ -72,6 +78,10 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 		return Principal{}, ErrUnauthenticated
 	}
 
+	mustChange, err := h.mustChangePassword(ctx, foundUser.ID())
+	if err != nil {
+		return Principal{}, err
+	}
 	scopes := token.Scopes().GrantableTo(foundUser.Role()).Effective()
 	scopeStrings := make([]string, 0, len(scopes))
 	for _, s := range scopes {
@@ -84,7 +94,7 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 		Email:              foundUser.Email().String(),
 		DisplayName:        foundUser.DisplayName(),
 		Role:               foundUser.Role().String(),
-		MustChangePassword: foundUser.MustChangePassword(),
+		MustChangePassword: mustChange,
 		ViaAPIToken:        true,
 		APITokenID:         token.ID().String(),
 		Scopes:             scopeStrings,
@@ -120,13 +130,28 @@ func (h *Handler) resolveCookie(ctx context.Context, query Query) (Principal, er
 		return Principal{}, ErrUnauthenticated
 	}
 
+	mustChange, err := h.mustChangePassword(ctx, foundUser.ID())
+	if err != nil {
+		return Principal{}, err
+	}
 	return Principal{
 		UserID:             foundUser.ID().String(),
 		TenantID:           foundUser.TenantID().String(),
 		Email:              foundUser.Email().String(),
 		DisplayName:        foundUser.DisplayName(),
 		Role:               foundUser.Role().String(),
-		MustChangePassword: foundUser.MustChangePassword(),
+		MustChangePassword: mustChange,
 		ViaAPIToken:        false,
 	}, nil
+}
+
+func (h *Handler) mustChangePassword(ctx context.Context, userID uservo.UserID) (bool, error) {
+	credential, err := h.credentials.ByUserID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, passwordcredential.ErrNotFound) {
+			return false, ErrUnauthenticated
+		}
+		return false, fmt.Errorf("find password credential: %w", err)
+	}
+	return credential.MustChange(), nil
 }

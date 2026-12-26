@@ -11,7 +11,7 @@ import (
 	xargon2 "golang.org/x/crypto/argon2"
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 )
 
 var (
@@ -29,26 +29,26 @@ var _ services.PasswordHasher = (*Hasher)(nil)
 func New(rng io.Reader) *Hasher                     { return &Hasher{cfg: DefaultConfig(), rng: rng} }
 func NewWithConfig(rng io.Reader, c Config) *Hasher { return &Hasher{cfg: c, rng: rng} }
 
-func (h *Hasher) Hash(plain string) (user.PasswordHash, error) {
+func (h *Hasher) Hash(plain password.Password) (password.PasswordHash, error) {
 	if h.cfg.SaltLen <= 0 || h.cfg.KeyLen == 0 {
-		return user.PasswordHash{}, fmt.Errorf("argon2: invalid config")
+		return password.PasswordHash{}, fmt.Errorf("argon2: invalid config")
 	}
 	salt := make([]byte, h.cfg.SaltLen)
 	if _, err := io.ReadFull(h.rng, salt); err != nil {
-		return user.PasswordHash{}, fmt.Errorf("argon2: read salt: %w", err)
+		return password.PasswordHash{}, fmt.Errorf("argon2: read salt: %w", err)
 	}
-	key := xargon2.IDKey([]byte(plain), salt, h.cfg.Time, h.cfg.Memory, h.cfg.Threads, h.cfg.KeyLen)
+	key := xargon2.IDKey([]byte(plain.Reveal()), salt, h.cfg.Time, h.cfg.Memory, h.cfg.Threads, h.cfg.KeyLen)
 	encoded := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		xargon2.Version, h.cfg.Memory, h.cfg.Time, h.cfg.Threads,
 		base64.RawStdEncoding.EncodeToString(salt),
 		base64.RawStdEncoding.EncodeToString(key),
 	)
-	return user.NewPasswordHash(encoded)
+	return password.NewPasswordHash(encoded)
 }
 
 const argon2HashParts = 6
 
-func (h *Hasher) Verify(plain string, hash user.PasswordHash) (bool, error) {
+func (h *Hasher) Verify(attempt string, hash password.PasswordHash) (bool, error) {
 	parts := strings.Split(hash.String(), "$")
 	if len(parts) != argon2HashParts {
 		return false, errInvalidHash
@@ -73,6 +73,6 @@ func (h *Hasher) Verify(plain string, hash user.PasswordHash) (bool, error) {
 	if err != nil {
 		return false, errInvalidHash
 	}
-	gotKey := xargon2.IDKey([]byte(plain), salt, timeCost, memory, threads, uint32(len(expectedKey)))
+	gotKey := xargon2.IDKey([]byte(attempt), salt, timeCost, memory, threads, uint32(len(expectedKey)))
 	return subtle.ConstantTimeCompare(expectedKey, gotKey) == 1, nil
 }

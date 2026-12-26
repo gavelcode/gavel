@@ -377,8 +377,8 @@ func TestServeCleansTheSessionsThatExpired(t *testing.T) {
 	t.Cleanup(func() { cleanupInterval = previous })
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
-	_, err := env.database.ExecContext(context.Background(), `INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, last_seen_at)
-		SELECT gen_random_uuid(), 'expired-token', id, now() - interval '2 days', now() - interval '1 day', now() - interval '2 days' FROM iam_users LIMIT 1`)
+	_, err := env.database.ExecContext(context.Background(), `INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at)
+		SELECT gen_random_uuid(), 'expired-token', id, now() - interval '2 days', now() - interval '1 day' FROM iam_users LIMIT 1`)
 	require.NoError(t, err)
 
 	require.Eventually(t, func() bool {
@@ -534,4 +534,47 @@ func TestServeGeneratesAnAdministratorPasswordWhenNoneIsConfigured(t *testing.T)
 	guessed := login(t, env, "", bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword)
 
 	assert.Equal(t, http.StatusUnauthorized, guessed.status)
+}
+
+func TestSettingAPasswordLetsThePersonInWithItAndNotWithTheOldOne(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	_, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
+	require.NoError(t, err)
+
+	old := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	assert.Equal(t, http.StatusUnauthorized, old.status, old.body)
+	fresh := login(t, env, "acme", "owner@acme.test", "temporary-pass-9")
+	assert.Equal(t, http.StatusOK, fresh.status, fresh.body)
+	assert.Contains(t, fresh.body, `"must_change_password":true`)
+}
+
+func TestSettingAPasswordWithoutOneGeneratesIt(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test")
+
+	require.NoError(t, err)
+}
+
+func TestSettingAPasswordForSomeoneWhoIsNotAMemberFails(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, err := execute("user", "set-password", "--tenant", "acme", "--email", "nobody@acme.test", "--password", "temporary-pass-9")
+
+	require.Error(t, err)
+}
+
+func TestSettingAPasswordThatBreaksTheRuleFails(t *testing.T) {
+	configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+
+	_, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "short")
+
+	require.Error(t, err)
 }

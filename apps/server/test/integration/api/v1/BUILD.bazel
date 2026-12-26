@@ -33,6 +33,7 @@ go_test(
         "//core/authentication/application/logout",
         "//core/authentication/application/resolveprincipal",
         "//core/authentication/application/revoketoken",
+        "//core/authentication/authenticationtest",
         "//core/authentication/infrastructure/argon2",
         "//core/authentication/infrastructure/crypto",
         "//core/authentication/infrastructure/memory",

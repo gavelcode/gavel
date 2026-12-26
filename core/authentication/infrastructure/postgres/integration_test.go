@@ -50,9 +50,7 @@ func seedUser(t *testing.T, database *database.DB, tenantID tenantvo.TenantID, e
 	t.Helper()
 	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	require.NoError(t, err)
-	user, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
+	user, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	user.ClearEvents()
 	require.NoError(t, pgorg.NewUserRepo(database).Save(context.Background(), user))
@@ -67,7 +65,7 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), authenticationtest.UserAgent("Mozilla/5.0"), authenticationtest.IPAddress("203.0.113.42"), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -75,7 +73,6 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 	got, err := repo.ByTokenHash(context.Background(), sess.TokenHash())
 	require.NoError(t, err)
 	assert.True(t, user.ID().Equal(got.UserID()))
-	assert.Equal(t, "Mozilla/5.0", got.UserAgent())
 	assert.False(t, got.IsRevoked())
 
 	missing, _ := sessionvo.NewTokenHash(validHash)
@@ -91,7 +88,7 @@ func TestSessionRepoDeleteAllForUser(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -107,7 +104,7 @@ func TestSessionRepoDeleteExpired(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -232,7 +229,7 @@ func TestSessionRepoRevokedSessionRoundTrip(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), authenticationtest.UserAgent("Mozilla/5.0"), authenticationtest.IPAddress("203.0.113.42"), testTime, testTime.Add(24*time.Hour))
+	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -252,7 +249,7 @@ func TestSessionRepoDeleteExpiredIncludesRevoked(t *testing.T) {
 	user := seedUser(t, database, tenant.ID(), "alice@example.com")
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(24*time.Hour))
+	sess, _ := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
 
@@ -273,17 +270,17 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 	other := seedUser(t, database, tenant.ID(), "bob@example.com")
 
 	tok1, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	sess1, _ := session.NewSession(tok1, user.ID(), authenticationtest.UserAgent("ua1"), authenticationtest.IPAddress("ip1"), testTime, testTime.Add(time.Hour))
+	sess1, _ := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour))
 	sess1.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess1))
 
 	tok2, _ := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
-	sess2, _ := session.NewSession(tok2, user.ID(), authenticationtest.UserAgent("ua2"), authenticationtest.IPAddress("ip2"), testTime, testTime.Add(time.Hour))
+	sess2, _ := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour))
 	sess2.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess2))
 
 	tok3, _ := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
-	sess3, _ := session.NewSession(tok3, other.ID(), authenticationtest.UserAgent("ua3"), authenticationtest.IPAddress("ip3"), testTime, testTime.Add(time.Hour))
+	sess3, _ := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour))
 	sess3.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess3))
 
@@ -303,7 +300,7 @@ func TestSessionSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, uservo.NewUserID(uuid.New()), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uservo.NewUserID(uuid.New()), testTime, testTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 

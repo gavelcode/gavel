@@ -78,12 +78,12 @@ func serverOverPostgres(t *testing.T) storedServer {
 	now := func() time.Time { return time.Now().UTC() }
 
 	tenants, users, sessions, tokens := pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn), pgauth.NewSessionRepo(dbConn), pgauth.NewAPITokenRepo(dbConn)
-	login, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, "unstorable", "127.0.0.1", now(), time.Hour)
+	login, err := authlogin.NewCommand(bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, testkit.SeedAdminPassword, now(), time.Hour)
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(tenants, users, sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
+	session, err := authlogin.NewHandler(tenants, users, pgauth.NewPasswordCredentialRepo(dbConn), sessions, argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)).Execute(ctx, login)
 	require.NoError(t, err)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, sessions, tokens)), cookie, now)
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now)
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)

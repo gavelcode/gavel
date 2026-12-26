@@ -6,8 +6,11 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database/testkit",
     visibility = ["//visibility:public"],
     deps = [
-        "//core/authentication/application/provisiontenant",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/valueobjects/password",
         "//core/authentication/infrastructure/argon2",
+        "//core/authentication/infrastructure/postgres",
+        "//core/organization/application/tenant/provision",
         "//core/organization/domain/valueobjects/user",
         "//core/organization/infrastructure/bootstrap",
         "//core/organization/infrastructure/postgres",

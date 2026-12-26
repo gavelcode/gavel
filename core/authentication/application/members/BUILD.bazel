@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "members",
+    srcs = [
+        "errors.go",
+        "members.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/members",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
+    ],
+)

@@ -71,6 +71,20 @@ before it reaches the database. Seeding only fires when the `iam_users` table is
 empty, so as long as any user remains it never runs again — a deliberately
 removed admin is not resurrected while other users exist.
 
+## Resetting a password
+
+An operator who has the database settings can replace anyone's password
+without the old one:
+
+```bash
+gavel-server user set-password --tenant acme --email owner@acme.test
+gavel-server user set-password --tenant acme --email owner@acme.test --password '<temporary>'
+```
+
+Without `--password` a temporary one is generated and logged once. The person
+must change it at the next login, and the sessions they had open end. Tokens
+are not affected.
+
 ## Health checks
 
 | Endpoint | Purpose |

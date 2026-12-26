@@ -12,8 +12,10 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
@@ -33,40 +35,56 @@ const (
 )
 
 type setup struct {
-	users    *memorg.UserRepository
-	sessions *memauth.SessionRepository
-	tokens   *memauth.APITokenRepository
-	user     user.User
-	handler  *resolveprincipal.Handler
+	users       *memorg.UserRepository
+	credentials *memauth.PasswordCredentialRepository
+	sessions    *memauth.SessionRepository
+	tokens      *memauth.APITokenRepository
+	user        user.User
+	handler     *resolveprincipal.Handler
 }
 
 func newSetup(t *testing.T) *setup {
 	t.Helper()
 	users := memorg.NewUserRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	sessions := memauth.NewSessionRepository()
 	tokens := memauth.NewAPITokenRepository()
 
 	tenantID := tenant.NewTenantID(uuid.New())
 	email, _ := uservo.NewEmail("alice@example.com")
-	hash, _ := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	seededUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
+	seededUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	seededUser.ClearEvents()
 	require.NoError(t, users.Save(context.Background(), seededUser))
+	seededUser, err = users.ByID(context.Background(), seededUser.ID())
+	require.NoError(t, err)
+	hash, err := memauth.NewFakeHasher().Hash(mustPassword(t, "hunter22"))
+	require.NoError(t, err)
+	credential, err := passwordcredential.NewPasswordCredential(seededUser.ID(), hash, false, testTime)
+	require.NoError(t, err)
+	require.NoError(t, credentials.Save(context.Background(), credential))
 
 	return &setup{
-		users:    users,
-		sessions: sessions,
-		tokens:   tokens,
-		user:     seededUser,
-		handler:  resolveprincipal.NewHandler(users, sessions, tokens),
+		users:       users,
+		credentials: credentials,
+		sessions:    sessions,
+		tokens:      tokens,
+		user:        seededUser,
+		handler:     resolveprincipal.NewHandler(users, credentials, sessions, tokens),
 	}
+}
+
+func mustPassword(t *testing.T, raw string) password.Password {
+	t.Helper()
+	p, err := password.NewPassword(raw)
+	require.NoError(t, err)
+	return p
 }
 
 func TestExecuteResolvesViaCookie(t *testing.T) {
 	setup := newSetup(t)
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -120,7 +138,7 @@ func TestExecuteKeepsOnlyTheScopesTheOwnerRoleMayHold(t *testing.T) {
 			require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
 			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-				tcase.role, setup.user.PasswordHash(), false, true, setup.user.CreatedAt(), setup.user.LastLoginAt())
+				tcase.role, true, setup.user.CreatedAt(), setup.user.Version())
 			require.NoError(t, err)
 			require.NoError(t, setup.users.Save(context.Background(), owner))
 
@@ -143,7 +161,7 @@ func TestExecutePublishesReadForAnAdministratorTokenThatOnlyHoldsAdmin(t *testin
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleAdmin, setup.user.PasswordHash(), false, true, setup.user.CreatedAt(), setup.user.LastLoginAt())
+		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.Version())
 	require.NoError(t, err)
 	require.NoError(t, setup.users.Save(context.Background(), admin))
 
@@ -166,7 +184,7 @@ func TestExecuteRejectsNoCredentials(t *testing.T) {
 func TestExecuteRejectsExpiredSession(t *testing.T) {
 	setup := newSetup(t)
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -199,7 +217,7 @@ func TestExecuteRejectsInactiveUser(t *testing.T) {
 	require.NoError(t, setup.users.Save(context.Background(), setup.user))
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.user.ID(), testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
@@ -276,7 +294,7 @@ func TestExecuteRejectsCookieSessionUserNotFound(t *testing.T) {
 	setup := newSetup(t)
 	tok, _ := sessionvo.NewToken(validSession)
 	orphanUserID := uservo.NewUserID(uuid.New())
-	sess, _ := session.NewSession(tok, orphanUserID, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, orphanUserID, testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 

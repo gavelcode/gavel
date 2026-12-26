@@ -37,7 +37,22 @@ func (r *UserRepository) Save(_ context.Context, user useragg.User) error {
 	if existingID, taken := r.idByTenantEmail[key]; taken && existingID != user.ID().String() {
 		return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email().String())
 	}
-	r.byID[user.ID().String()] = user
+	current, exists := r.byID[user.ID().String()]
+	if user.Version() == 0 && exists {
+		return fmt.Errorf("%w: %s", useragg.ErrConcurrentUpdate, user.ID())
+	}
+	if user.Version() > 0 && (!exists || current.Version() != user.Version()) {
+		return fmt.Errorf("%w: %s at version %d", useragg.ErrConcurrentUpdate, user.ID(), user.Version())
+	}
+	next, err := useragg.ReconstituteUser(
+		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.CreatedAt(), user.Version()+1)
+	if err != nil {
+		return fmt.Errorf("advance user version: %w", err)
+	}
+	if exists {
+		delete(r.idByTenantEmail, tenantEmailKey(current.TenantID(), current.Email()))
+	}
+	r.byID[user.ID().String()] = next
 	r.idByTenantEmail[key] = user.ID().String()
 	return nil
 }

@@ -5,6 +5,8 @@ go_library(
     srcs = [
         "errors.go",
         "password.go",
+        "password_change.go",
+        "password_hash.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/valueobjects/password",
     visibility = ["//visibility:public"],
@@ -16,7 +18,11 @@ go_library(
 
 go_test(
     name = "password_test",
-    srcs = ["password_test.go"],
+    srcs = [
+        "password_change_test.go",
+        "password_hash_test.go",
+        "password_test.go",
+    ],
     deps = [
         ":password",
         "//core/shared/domain/failure",

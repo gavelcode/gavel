@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/application/deactivateuser"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
@@ -45,19 +46,20 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	users := memorg.NewUserRepository()
 	sessions := memauth.NewSessionRepository()
 	tokens := memauth.NewAPITokenRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
 
 	return authenticationFixture{
 		tenants:     tenants,
-		createUser:  createuser.NewHandler(tenants, users, hasher),
-		login:       login.NewHandler(tenants, users, sessions, hasher, secrets),
+		createUser:  createuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher),
+		login:       login.NewHandler(tenants, users, credentials, sessions, hasher, secrets),
 		issueToken:  issuetoken.NewHandler(users, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
-		changePw:    changepassword.NewHandler(users, sessions, hasher),
+		changePw:    changepassword.NewHandler(credentials, sessions, hasher),
 		deactivate:  deactivateuser.NewHandler(users),
-		resolve:     resolveprincipal.NewHandler(users, sessions, tokens),
+		resolve:     resolveprincipal.NewHandler(users, credentials, sessions, tokens),
 		suspend:     tenantsuspend.NewHandler(tenants),
 	}
 }
@@ -85,7 +87,7 @@ func mustCreateUser(t *testing.T, f authenticationFixture, tenantID, email, pass
 
 func mustLogin(t *testing.T, f authenticationFixture, tenantSlug, email, password string) login.Result {
 	t.Helper()
-	cmd, err := login.NewCommand(tenantSlug, email, password, "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	cmd, err := login.NewCommand(tenantSlug, email, password, testTime, 24*time.Hour)
 	require.NoError(t, err)
 	result, err := f.login.Execute(context.Background(), cmd)
 	require.NoError(t, err)
@@ -99,7 +101,7 @@ func TestAuthenticationLifecycle_CreateUserAndLogin(t *testing.T) {
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "alice@example.com", "password123")
 
-	cmd, err := login.NewCommand("acme", "alice@example.com", "password123", "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	cmd, err := login.NewCommand("acme", "alice@example.com", "password123", testTime, 24*time.Hour)
 	require.NoError(t, err)
 
 	result, err := fixture.login.Execute(ctx, cmd)
@@ -165,14 +167,14 @@ func TestAuthenticationLifecycle_ChangePassword(t *testing.T) {
 	_, err = fixture.changePw.Execute(ctx, changePwCmd)
 	require.NoError(t, err)
 
-	newLoginCmd, err := login.NewCommand("acme", "carol@example.com", "newpass456", "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	newLoginCmd, err := login.NewCommand("acme", "carol@example.com", "newpass456", testTime, 24*time.Hour)
 	require.NoError(t, err)
 
 	result, err := fixture.login.Execute(ctx, newLoginCmd)
 	require.NoError(t, err)
 	assert.Equal(t, userID, result.UserID)
 
-	oldLoginCmd, err := login.NewCommand("acme", "carol@example.com", "oldpass123", "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	oldLoginCmd, err := login.NewCommand("acme", "carol@example.com", "oldpass123", testTime, 24*time.Hour)
 	require.NoError(t, err)
 
 	_, err = fixture.login.Execute(ctx, oldLoginCmd)
@@ -195,7 +197,7 @@ func TestAuthenticationLifecycle_DeactivateUser(t *testing.T) {
 	_, err = fixture.deactivate.Execute(ctx, deactivateCmd)
 	require.NoError(t, err)
 
-	loginCmd, err := login.NewCommand("acme", "dave@example.com", "password123", "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	loginCmd, err := login.NewCommand("acme", "dave@example.com", "password123", testTime, 24*time.Hour)
 	require.NoError(t, err)
 
 	_, err = fixture.login.Execute(ctx, loginCmd)
@@ -218,7 +220,7 @@ func TestAuthenticationLifecycle_TenantSuspend(t *testing.T) {
 	_, err = fixture.suspend.Execute(ctx, suspendCmd)
 	require.NoError(t, err)
 
-	loginCmd, err := login.NewCommand("acme", "eve@example.com", "password123", "test-agent", "127.0.0.1", testTime, 24*time.Hour)
+	loginCmd, err := login.NewCommand("acme", "eve@example.com", "password123", testTime, 24*time.Hour)
 	require.NoError(t, err)
 
 	_, err = fixture.login.Execute(ctx, loginCmd)

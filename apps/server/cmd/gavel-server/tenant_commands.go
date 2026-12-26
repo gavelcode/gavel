@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/firstadmin"
 	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
+	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	tenantactivate "github.com/usegavel/gavel/core/organization/application/tenant/activate"
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -52,7 +53,7 @@ func provisionTenantCmd() *cobra.Command {
 			}
 
 			handler := tenantprovision.NewHandler(
-				pgorg.NewTenantProvisioner(dbConn), argon2.New(rand.Reader))
+				newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
 			provisionCmd, err := tenantprovision.NewCommand(
 				tenantSlug, displayName, adminEmail, adminName, password, time.Now().UTC())
 			if err != nil {

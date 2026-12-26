@@ -20,6 +20,7 @@ import (
 	apiv1 "github.com/usegavel/gavel/apps/server/internal/api/v1"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -48,6 +49,7 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	t.Helper()
 	ctx := context.Background()
 	tenants, users, sessions, tokens := memorg.NewTenantRepository(), memorg.NewUserRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	hasher, secrets := memauth.NewFakeHasher(), memauth.NewFakeSecretGenerator()
 
 	slug, err := tenantvo.NewSlug("default")
@@ -59,20 +61,19 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 
 	email, err := uservo.NewEmail(guardEmail)
 	require.NoError(t, err)
-	hash, err := hasher.Hash(guardPassword)
-	require.NoError(t, err)
-	admin, err := user.NewUser(home.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), guardNow)
+	admin, err := user.NewUser(home.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, guardNow)
 	require.NoError(t, err)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
+	authenticationtest.Credential(t, credentials, hasher, admin.ID(), guardPassword, false, guardNow)
 
-	cmd, err := authlogin.NewCommand("default", guardEmail, guardPassword, "guard", "127.0.0.1", guardNow, time.Hour)
+	cmd, err := authlogin.NewCommand("default", guardEmail, guardPassword, guardNow, time.Hour)
 	require.NoError(t, err)
-	session, err := authlogin.NewHandler(tenants, users, sessions, hasher, secrets).Execute(ctx, cmd)
+	session, err := authlogin.NewHandler(tenants, users, credentials, sessions, hasher, secrets).Execute(ctx, cmd)
 	require.NoError(t, err)
 
 	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, sessions, tokens)), cookie, func() time.Time { return guardNow })
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, credentials, sessions, tokens)), cookie, func() time.Time { return guardNow })
 	return middleware, &http.Cookie{Name: guardCookie, Value: session.SessionToken}
 }
 

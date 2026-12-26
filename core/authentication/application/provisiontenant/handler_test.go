@@ -2,83 +2,144 @@ package provisiontenant_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
+	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func newHandler() (*provisiontenant.Handler, *memorg.TenantRepository, *memorg.UserRepository) {
-	tenants := memorg.NewTenantRepository()
-	users := memorg.NewUserRepository()
-	provisioner := memorg.NewProvisioner(tenants, users)
-	return provisiontenant.NewHandler(provisioner, memauth.NewFakeHasher()), tenants, users
+type setup struct {
+	tenants      *memorg.TenantRepository
+	users        *memorg.UserRepository
+	credentials  *memauth.PasswordCredentialRepository
+	organization members.Members
 }
 
-func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
-	handler, tenants, users := newHandler()
+func newSetup() *setup {
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	return &setup{
+		tenants: tenants, users: users, credentials: memauth.NewPasswordCredentialRepository(),
+		organization: organizationmembers.New(
+			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(users), memberbyslug.NewHandler(tenants, users),
+			provision.NewHandler(memorg.NewProvisioner(tenants, users))),
+	}
+}
 
+func (s *setup) handler(credentials *failingCredentials) *provisiontenant.Handler {
+	credentials.PasswordCredentialRepository = s.credentials
+	return provisiontenant.NewHandler(s.organization, credentials, memauth.NewFakeHasher())
+}
+
+func TestExecuteProvisionsTenantWithAdminAndItsCredential(t *testing.T) {
+	s := newSetup()
 	cmd, err := provisiontenant.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
 	require.NoError(t, err)
 
-	result, err := handler.Execute(context.Background(), cmd)
+	result, err := s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.TenantID)
 	assert.NotEmpty(t, result.AdminUserID)
-	require.Len(t, result.Events, 2, "provision must record TenantCreated + UserCreated")
-	assert.Equal(t, tenant.EventNameTenantCreated, result.Events[0].Name)
-
 	slug, _ := tenantvo.NewSlug("acme")
-	savedTenant, err := tenants.BySlug(context.Background(), slug)
+	savedTenant, err := s.tenants.BySlug(context.Background(), slug)
 	require.NoError(t, err)
 	assert.True(t, savedTenant.Status().IsActive())
-
-	email, _ := user.NewEmail("admin@acme.com")
-	admin, err := users.ByEmail(context.Background(), savedTenant.ID(), email)
+	email, _ := uservo.NewEmail("admin@acme.com")
+	admin, err := s.users.ByEmail(context.Background(), savedTenant.ID(), email)
 	require.NoError(t, err)
-	assert.Equal(t, user.RoleAdmin, admin.Role(), "the seeded admin must have the admin role")
-	assert.True(t, admin.MustChangePassword(), "the provisioned admin must rotate its password on first login")
-	assert.Equal(t, savedTenant.ID().String(), admin.TenantID().String())
+	assert.Equal(t, uservo.RoleAdmin, admin.Role())
+	credential, err := s.credentials.ByUserID(context.Background(), admin.ID())
+	require.NoError(t, err)
+	assert.True(t, credential.MustChange(), "the provisioned admin must rotate its password on first login")
 }
 
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
-	handler, _, _ := newHandler()
-
+	s := newSetup()
 	first, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err := handler.Execute(context.Background(), first)
+	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), first)
 	require.NoError(t, err)
 
 	second, _ := provisiontenant.NewCommand("acme", "Acme Two", "other@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err = handler.Execute(context.Background(), second)
+	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), second)
+
+	require.ErrorIs(t, err, members.ErrSlugTaken)
+}
+
+func TestExecuteRefusesToRepeatAProvisionThatIsComplete(t *testing.T) {
+	s := newSetup()
+	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+
+	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+
+	require.ErrorIs(t, err, members.ErrSlugTaken)
+}
+
+func TestExecuteGivesACredentialToTheAdministratorLeftWithoutOne(t *testing.T) {
+	s := newSetup()
+	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	failing := &failingCredentials{failures: 1}
+	handler := s.handler(failing)
+
+	_, err := handler.Execute(context.Background(), cmd)
+	require.Error(t, err, "the credential could not be stored")
+
+	result, err := handler.Execute(context.Background(), cmd)
+
+	require.NoError(t, err, "repeating the request completes it")
+	slug, _ := tenantvo.NewSlug("acme")
+	savedTenant, err := s.tenants.BySlug(context.Background(), slug)
+	require.NoError(t, err)
+	assert.Equal(t, savedTenant.ID().String(), result.TenantID)
+	uid, err := uservo.ParseUserID(result.AdminUserID)
+	require.NoError(t, err)
+	_, err = s.credentials.ByUserID(context.Background(), uid)
+	require.NoError(t, err)
+}
+
+func TestExecuteDoesNotCompleteAnotherAdministratorOfATakenSlug(t *testing.T) {
+	s := newSetup()
+	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	failing := &failingCredentials{failures: 1}
+	handler := s.handler(failing)
+	_, err := handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, tenant.ErrSlugTaken)
+
+	other, _ := provisiontenant.NewCommand("acme", "Acme", "other@acme.com", "Administrator", "s3cret-pass", testTime)
+	_, err = handler.Execute(context.Background(), other)
+
+	require.ErrorIs(t, err, members.ErrSlugTaken)
 }
 
-func TestExecuteRejectsInvalidSlug(t *testing.T) {
-	handler, _, _ := newHandler()
+func TestExecuteRejectsInvalidSlugAndEmail(t *testing.T) {
+	s := newSetup()
+	badSlug, _ := provisiontenant.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	_, err := s.handler(&failingCredentials{}).Execute(context.Background(), badSlug)
+	require.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 
-	cmd, _ := provisiontenant.NewCommand("ACME corp!", "Acme", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err, "domain rejects a slug with whitespace and uppercase")
-	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
-}
-
-func TestExecuteRejectsInvalidAdminEmail(t *testing.T) {
-	handler, _, _ := newHandler()
-
-	cmd, _ := provisiontenant.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
-	_, err := handler.Execute(context.Background(), cmd)
-	require.Error(t, err, "domain rejects a malformed admin email")
+	badEmail, _ := provisiontenant.NewCommand("acme", "Acme", "not-an-email", "Administrator", "s3cret-pass", testTime)
+	_, err = s.handler(&failingCredentials{}).Execute(context.Background(), badEmail)
+	require.ErrorIs(t, err, uservo.ErrInvalidEmail)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {
@@ -87,18 +148,40 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		slug, displayName, email, adminName, adminPassword string
 		at                                                 time.Time
 	}{
-		{name: "empty slug", displayName: "Acme", email: "a@b.com", adminName: "Admin", adminPassword: "pw", at: testTime},
-		{name: "empty display name", slug: "acme", email: "a@b.com", adminName: "Admin", adminPassword: "pw", at: testTime},
-		{name: "empty admin email", slug: "acme", displayName: "Acme", adminName: "Admin", adminPassword: "pw", at: testTime},
-		{name: "empty admin name", slug: "acme", displayName: "Acme", email: "a@b.com", adminPassword: "pw", at: testTime},
+		{name: "empty slug", displayName: "Acme", email: "a@b.com", adminName: "Admin", adminPassword: "password1", at: testTime},
+		{name: "empty display name", slug: "acme", email: "a@b.com", adminName: "Admin", adminPassword: "password1", at: testTime},
+		{name: "empty admin email", slug: "acme", displayName: "Acme", adminName: "Admin", adminPassword: "password1", at: testTime},
+		{name: "empty admin name", slug: "acme", displayName: "Acme", email: "a@b.com", adminPassword: "password1", at: testTime},
 		{name: "empty admin password", slug: "acme", displayName: "Acme", email: "a@b.com", adminName: "Admin", at: testTime},
-		{name: "zero time", slug: "acme", displayName: "Acme", email: "a@b.com", adminName: "Admin", adminPassword: "pw", at: time.Time{}},
+		{name: "short admin password", slug: "acme", displayName: "Acme", email: "a@b.com", adminName: "Admin", adminPassword: "short", at: testTime},
+		{name: "zero time", slug: "acme", displayName: "Acme", email: "a@b.com", adminName: "Admin", adminPassword: "password1", at: time.Time{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := provisiontenant.NewCommand(tc.slug, tc.displayName, tc.email, tc.adminName, tc.adminPassword, tc.at)
-			require.Error(t, err)
-			assert.ErrorIs(t, err, provisiontenant.ErrInvalidCommand)
+			require.ErrorIs(t, err, provisiontenant.ErrInvalidCommand)
 		})
 	}
+	_, err := provisiontenant.NewCommand("acme", "Acme", "a@b.com", "Admin", "short", testTime)
+	require.ErrorIs(t, err, password.ErrInvalid)
+}
+
+func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
+	s := newSetup()
+	assert.Panics(t, func() { provisiontenant.NewHandler(nil, s.credentials, memauth.NewFakeHasher()) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(s.organization, nil, memauth.NewFakeHasher()) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(s.organization, s.credentials, nil) })
+}
+
+type failingCredentials struct {
+	*memauth.PasswordCredentialRepository
+	failures int
+}
+
+func (f *failingCredentials) Save(ctx context.Context, credential passwordcredential.PasswordCredential) error {
+	if f.failures > 0 {
+		f.failures--
+		return errors.New("database went away")
+	}
+	return f.PasswordCredentialRepository.Save(ctx, credential)
 }

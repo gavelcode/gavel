@@ -36,9 +36,7 @@ func newUserForTest(t *testing.T, tenantID tenantvo.TenantID, emailRaw string) u
 	t.Helper()
 	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g")
-	require.NoError(t, err)
-	u, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testTime)
+	u, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
 	require.NoError(t, err)
 	return u
 }

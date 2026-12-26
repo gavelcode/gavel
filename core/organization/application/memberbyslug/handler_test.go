@@ -1,0 +1,62 @@
+package memberbyslug_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+)
+
+var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
+
+func provisioned(t *testing.T) (*memberbyslug.Handler, provision.Result) {
+	t.Helper()
+	tenants := memorg.NewTenantRepository()
+	users := memorg.NewUserRepository()
+	cmd, err := provision.NewCommand("acme", "Acme", "Admin@Acme.com", "Administrator", testTime)
+	require.NoError(t, err)
+	result, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	return memberbyslug.NewHandler(tenants, users), result
+}
+
+func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
+	handler, created := provisioned(t)
+	query, err := memberbyslug.NewQuery("acme", "ADMIN@acme.com")
+	require.NoError(t, err)
+
+	found, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, created.AdminUserID, found.UserID)
+	assert.Equal(t, created.TenantID, found.TenantID)
+	assert.Equal(t, "admin@acme.com", found.Email)
+	assert.Equal(t, "admin", found.Role)
+}
+
+func TestExecuteSaysWhichPartIsMissing(t *testing.T) {
+	handler, _ := provisioned(t)
+
+	noTenant, _ := memberbyslug.NewQuery("other", "admin@acme.com")
+	_, err := handler.Execute(context.Background(), noTenant)
+	assert.ErrorIs(t, err, tenant.ErrTenantNotFound)
+
+	noUser, _ := memberbyslug.NewQuery("acme", "nobody@acme.com")
+	_, err = handler.Execute(context.Background(), noUser)
+	assert.ErrorIs(t, err, user.ErrUserNotFound)
+}
+
+func TestNewQueryRefusesEmptyParts(t *testing.T) {
+	_, err := memberbyslug.NewQuery(" ", "a@b.com")
+	assert.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
+	_, err = memberbyslug.NewQuery("acme", "")
+	assert.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
+}

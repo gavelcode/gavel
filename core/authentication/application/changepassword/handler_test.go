@@ -10,15 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/changepassword"
-	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
-	organizationtest "github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var (
@@ -28,33 +25,34 @@ var (
 const validSession = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 type setup struct {
-	users    *memorg.UserRepository
-	sessions *memauth.SessionRepository
-	hasher   *memauth.FakeHasher
-	user     user.User
-	handler  *changepassword.Handler
+	credentials *memauth.PasswordCredentialRepository
+	sessions    *memauth.SessionRepository
+	hasher      *memauth.FakeHasher
+	userID      uservo.UserID
+	handler     *changepassword.Handler
 }
 
 func newSetup(t *testing.T, mustChange bool) *setup {
 	t.Helper()
-	users := memorg.NewUserRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	sessions := memauth.NewSessionRepository()
 	hasher := memauth.NewFakeHasher()
 
-	tenantID := tenant.NewTenantID(uuid.New())
-	email, _ := uservo.NewEmail("alice@example.com")
-	hash, _ := hasher.Hash("hunter22")
-	foundUser, err := user.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(mustChange), testTime)
+	userID := uservo.NewUserID(uuid.New())
+	initial, err := password.NewPassword("hunter22")
 	require.NoError(t, err)
-	foundUser.ClearEvents()
-	require.NoError(t, users.Save(context.Background(), foundUser))
+	hash, err := hasher.Hash(initial)
+	require.NoError(t, err)
+	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, testTime)
+	require.NoError(t, err)
+	require.NoError(t, credentials.Save(context.Background(), credential))
 
 	return &setup{
-		users:    users,
-		sessions: sessions,
-		hasher:   hasher,
-		user:     foundUser,
-		handler:  changepassword.NewHandler(users, sessions, hasher),
+		credentials: credentials,
+		sessions:    sessions,
+		hasher:      hasher,
+		userID:      userID,
+		handler:     changepassword.NewHandler(credentials, sessions, hasher),
 	}
 }
 
@@ -62,21 +60,23 @@ func TestExecuteChangesPassword(t *testing.T) {
 	setup := newSetup(t, true)
 
 	tok, _ := sessionvo.NewToken(validSession)
-	sess, _ := session.NewSession(tok, setup.user.ID(), authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), testTime, testTime.Add(time.Hour))
+	sess, _ := session.NewSession(tok, setup.userID, testTime, testTime.Add(time.Hour))
 	sess.ClearEvents()
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 
-	cmd, _ := changepassword.NewCommand(setup.user.ID().String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
+	cmd, _ := changepassword.NewCommand(setup.userID.String(), "hunter22", "newPassword!", testTime.Add(time.Minute))
 	result, err := setup.handler.Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	assert.Equal(t, setup.user.ID().String(), result.UserID)
+	assert.Equal(t, setup.userID.String(), result.UserID)
 	require.Len(t, result.Events, 1)
-	assert.Equal(t, user.EventNamePasswordChanged, result.Events[0].Name)
+	assert.Equal(t, passwordcredential.EventNamePasswordChanged, result.Events[0].Name)
 
-	got, _ := setup.users.ByID(context.Background(), setup.user.ID())
-	assert.False(t, got.MustChangePassword(), "ChangePassword must clear must-change-password")
+	got, err := setup.credentials.ByUserID(context.Background(), setup.userID)
+	require.NoError(t, err)
+	assert.False(t, got.MustChange(), "changing the password must clear must-change")
+	assert.Equal(t, testTime.Add(time.Minute), got.ChangedAt())
 
-	ok, _ := setup.hasher.Verify("newPassword!", got.PasswordHash())
+	ok, _ := setup.hasher.Verify("newPassword!", got.Hash())
 	assert.True(t, ok)
 
 	_, err = setup.sessions.ByTokenHash(context.Background(), sess.TokenHash())
@@ -85,7 +85,7 @@ func TestExecuteChangesPassword(t *testing.T) {
 
 func TestExecuteRejectsWrongCurrentPassword(t *testing.T) {
 	setup := newSetup(t, false)
-	cmd, _ := changepassword.NewCommand(setup.user.ID().String(), "wrong", "newPassword!", testTime.Add(time.Minute))
+	cmd, _ := changepassword.NewCommand(setup.userID.String(), "wrong", "newPassword!", testTime.Add(time.Minute))
 	_, err := setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, changepassword.ErrCurrentPasswordWrong)
@@ -96,7 +96,7 @@ func TestExecuteRejectsMissingUser(t *testing.T) {
 	cmd, _ := changepassword.NewCommand(uuid.NewString(), "hunter22", "newPassword!", testTime.Add(time.Minute))
 	_, err := setup.handler.Execute(context.Background(), cmd)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.ErrorIs(t, err, passwordcredential.ErrNotFound)
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

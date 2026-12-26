@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/logout"
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -28,7 +27,7 @@ func seedSession(t *testing.T, sessions *memauth.SessionRepository) (session.Ses
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
-	sess, err := session.NewSession(token, testUser, authenticationtest.UserAgent("test-agent"), authenticationtest.IPAddress("127.0.0.1"), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(token, testUser, testTime, testTime.Add(24*time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, sessions.Save(context.Background(), sess))

@@ -26,33 +26,39 @@ func NewUserRepo(db database.Querier) *UserRepo {
 }
 
 func (r *UserRepo) Save(ctx context.Context, user useragg.User) error {
-	var lastLogin any
-	if !user.LastLoginAt().IsZero() {
-		lastLogin = user.LastLoginAt()
+	var result sql.Result
+	var err error
+	if user.Version() == 0 {
+		result, err = r.db.ExecContext(ctx, `
+			INSERT INTO iam_users (id, tenant_id, email, display_name, role, is_active, created_at, version)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+			ON CONFLICT (id) DO NOTHING
+		`,
+			user.ID().UUID(), user.TenantID().UUID(), user.Email().String(),
+			user.DisplayName(), user.Role().String(), user.IsActive(), user.CreatedAt(),
+		)
+	} else {
+		result, err = r.db.ExecContext(ctx, `
+			UPDATE iam_users
+			SET email = ?, display_name = ?, role = ?, is_active = ?, version = version + 1
+			WHERE id = ? AND version = ?
+		`,
+			user.Email().String(), user.DisplayName(), user.Role().String(), user.IsActive(),
+			user.ID().UUID(), user.Version(),
+		)
 	}
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO iam_users (
-			id, tenant_id, email, display_name, role, password_hash,
-			must_change_password, is_active, created_at, last_login_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET
-			email = EXCLUDED.email,
-			display_name = EXCLUDED.display_name,
-			role = EXCLUDED.role,
-			password_hash = EXCLUDED.password_hash,
-			must_change_password = EXCLUDED.must_change_password,
-			is_active = EXCLUDED.is_active,
-			last_login_at = EXCLUDED.last_login_at
-	`,
-		user.ID().UUID(), user.TenantID().UUID(), user.Email().String(),
-		user.DisplayName(), user.Role().String(), user.PasswordHash().String(),
-		user.MustChangePassword(), user.IsActive(), user.CreatedAt(), lastLogin,
-	)
 	if err != nil {
 		if database.IsUniqueViolation(err, "iam_users_tenant_id_email_key") {
 			return fmt.Errorf("%w: %s", useragg.ErrEmailAlreadyInUse, user.Email())
 		}
 		return fmt.Errorf("save user: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("save user: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s at version %d", useragg.ErrConcurrentUpdate, user.ID(), user.Version())
 	}
 	return nil
 }
@@ -76,17 +82,16 @@ func (r *UserRepo) CountByTenant(ctx context.Context, tenantID tenantagg.TenantI
 
 func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (useragg.User, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, tenant_id, email, display_name, role, password_hash,
-		       must_change_password, is_active, created_at, last_login_at
+		SELECT id, tenant_id, email, display_name, role, is_active, created_at, version
 		FROM iam_users
 	`+where, args...)
 
 	var idVal, tenantIDVal uuid.UUID
-	var emailRaw, displayName, roleRaw, hashRaw string
-	var mustChange, isActive bool
+	var emailRaw, displayName, roleRaw string
+	var isActive bool
 	var createdAt sql.NullTime
-	var lastLoginAt sql.NullTime
-	if err := row.Scan(&idVal, &tenantIDVal, &emailRaw, &displayName, &roleRaw, &hashRaw, &mustChange, &isActive, &createdAt, &lastLoginAt); err != nil {
+	var version int
+	if err := row.Scan(&idVal, &tenantIDVal, &emailRaw, &displayName, &roleRaw, &isActive, &createdAt, &version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return useragg.User{}, fmt.Errorf("%w", useragg.ErrUserNotFound)
 		}
@@ -103,11 +108,6 @@ func (r *UserRepo) scanOne(ctx context.Context, where string, args ...any) (user
 	if err != nil {
 		return useragg.User{}, fmt.Errorf("hydrate role: %w", err)
 	}
-	hash, err := uservo.NewPasswordHash(hashRaw)
-	if err != nil {
-		return useragg.User{}, fmt.Errorf("hydrate password hash: %w", err)
-	}
 
-	return useragg.ReconstituteUser(
-		userID, tenantID, email, displayName, role, hash, mustChange, isActive, createdAt.Time, lastLoginAt.Time)
+	return useragg.ReconstituteUser(userID, tenantID, email, displayName, role, isActive, createdAt.Time, version)
 }

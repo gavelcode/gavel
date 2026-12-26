@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -165,6 +167,7 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	users := memorg.NewUserRepository()
 	sessions := memauth.NewSessionRepository()
 	tokens := memauth.NewAPITokenRepository()
+	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
 
@@ -174,18 +177,18 @@ func newServerModeServer(t *testing.T) (*httptest.Server, *memauth.SessionReposi
 	require.NoError(t, tenants.Save(ctx, defaultTenant))
 
 	email, _ := uservo.NewEmail(adminEmail)
-	hash, _ := hasher.Hash(adminPassword)
-	admin, _ := user.NewUser(defaultTenant.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(false), testNow)
+	admin, _ := user.NewUser(defaultTenant.ID(), email, organizationtest.UserDisplayName(t, "Admin"), uservo.RoleAdmin, testNow)
 	admin.ClearEvents()
 	require.NoError(t, users.Save(ctx, admin))
+	authenticationtest.Credential(t, credentials, hasher, admin.ID(), adminPassword, false, testNow)
 
-	loginH := authlogin.NewHandler(tenants, users, sessions, hasher, secrets)
-	changePwH := authchangepw.NewHandler(users, sessions, hasher)
+	loginH := authlogin.NewHandler(tenants, users, credentials, sessions, hasher, secrets)
+	changePwH := authchangepw.NewHandler(credentials, sessions, hasher)
 	issueTokenH := authissuetoken.NewHandler(users, tokens, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	listTokensH := authlistmytokens.NewHandler(memauth.NewAPITokenFinder(tokens))
-	createUserH := authcreateuser.NewHandler(tenants, users, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, sessions, tokens))
+	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(users, credentials, sessions, tokens))
 
 	clock := func() time.Time { return testNow }
 

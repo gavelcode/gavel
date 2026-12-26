@@ -4,22 +4,20 @@ import (
 	"context"
 	"fmt"
 
-	orgrepos "github.com/usegavel/gavel/core/organization/domain/repositories"
-
-	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	users    orgrepos.UserRepository
-	sessions authrepos.SessionRepository
-	hasher   services.PasswordHasher
+	credentials repositories.PasswordCredentialRepository
+	sessions    repositories.SessionRepository
+	hasher      services.PasswordHasher
 }
 
-func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionRepository, hasher services.PasswordHasher) *Handler {
-	if users == nil {
-		panic("authentication/changepassword: users repository must not be nil")
+func NewHandler(credentials repositories.PasswordCredentialRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher) *Handler {
+	if credentials == nil {
+		panic("authentication/changepassword: password credentials repository must not be nil")
 	}
 	if sessions == nil {
 		panic("authentication/changepassword: sessions repository must not be nil")
@@ -27,17 +25,16 @@ func NewHandler(users orgrepos.UserRepository, sessions authrepos.SessionReposit
 	if hasher == nil {
 		panic("authentication/changepassword: password hasher must not be nil")
 	}
-	return &Handler{users: users, sessions: sessions, hasher: hasher}
+	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	userID := cmd.UserID()
-	foundUser, err := h.users.ByID(ctx, userID)
+	credential, err := h.credentials.ByUserID(ctx, cmd.UserID())
 	if err != nil {
-		return Result{}, fmt.Errorf("find user: %w", err)
+		return Result{}, fmt.Errorf("find password credential: %w", err)
 	}
 
-	ok, err := h.hasher.Verify(cmd.CurrentPassword(), foundUser.PasswordHash())
+	ok, err := h.hasher.Verify(cmd.Change().Current(), credential.Hash())
 	if err != nil {
 		return Result{}, fmt.Errorf("verify password: %w", err)
 	}
@@ -45,26 +42,26 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, ErrCurrentPasswordWrong
 	}
 
-	newHash, err := h.hasher.Hash(cmd.NewPassword())
+	newHash, err := h.hasher.Hash(cmd.Change().New())
 	if err != nil {
 		return Result{}, fmt.Errorf("hash password: %w", err)
 	}
-	if err := foundUser.ChangePassword(newHash, cmd.OccurredAt()); err != nil {
+	if err := credential.Change(newHash, cmd.OccurredAt()); err != nil {
 		return Result{}, fmt.Errorf("change password: %w", err)
 	}
 
-	events := foundUser.Events()
-	foundUser.ClearEvents()
+	events := credential.Events()
+	credential.ClearEvents()
 
-	if err := h.users.Save(ctx, foundUser); err != nil {
-		return Result{}, fmt.Errorf("save user: %w", err)
+	if err := h.credentials.Save(ctx, credential); err != nil {
+		return Result{}, fmt.Errorf("save password credential: %w", err)
 	}
-	if err := h.sessions.DeleteAllForUser(ctx, foundUser.ID()); err != nil {
+	if err := h.sessions.DeleteAllForUser(ctx, cmd.UserID()); err != nil {
 		return Result{}, fmt.Errorf("delete sessions: %w", err)
 	}
 
 	return Result{
-		UserID: foundUser.ID().String(),
+		UserID: cmd.UserID().String(),
 		Events: event.EventsFromDomain(events),
 	}, nil
 }

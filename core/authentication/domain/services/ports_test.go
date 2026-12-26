@@ -5,14 +5,16 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
-	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 type fakeHasher struct{}
 
-func (fakeHasher) Hash(string) (uservo.PasswordHash, error)         { return uservo.PasswordHash{}, nil }
-func (fakeHasher) Verify(string, uservo.PasswordHash) (bool, error) { return false, nil }
+func (fakeHasher) Hash(password.Password) (password.PasswordHash, error) {
+	return password.PasswordHash{}, nil
+}
+func (fakeHasher) Verify(string, password.PasswordHash) (bool, error) { return false, nil }
 
 type fakeSecretGen struct{}
 

@@ -10,13 +10,11 @@ type Command struct {
 	tenantSlug    string
 	email         string
 	plainPassword string
-	userAgent     string
-	ipAddress     string
 	occurredAt    time.Time
 	sessionTTL    time.Duration
 }
 
-func NewCommand(tenantSlug, email, plainPassword, userAgent, ipAddress string, occurredAt time.Time, sessionTTL time.Duration) (Command, error) {
+func NewCommand(tenantSlug, email, plainPassword string, occurredAt time.Time, sessionTTL time.Duration) (Command, error) {
 	if strings.TrimSpace(tenantSlug) == "" {
 		return Command{}, fmt.Errorf("%w: tenantSlug must not be empty", ErrInvalidCommand)
 	}
@@ -36,8 +34,6 @@ func NewCommand(tenantSlug, email, plainPassword, userAgent, ipAddress string, o
 		tenantSlug:    tenantSlug,
 		email:         email,
 		plainPassword: plainPassword,
-		userAgent:     userAgent,
-		ipAddress:     ipAddress,
 		occurredAt:    occurredAt,
 		sessionTTL:    sessionTTL,
 	}, nil
@@ -46,7 +42,5 @@ func NewCommand(tenantSlug, email, plainPassword, userAgent, ipAddress string, o
 func (c Command) TenantSlug() string        { return c.tenantSlug }
 func (c Command) Email() string             { return c.email }
 func (c Command) PlainPassword() string     { return c.plainPassword }
-func (c Command) UserAgent() string         { return c.userAgent }
-func (c Command) IPAddress() string         { return c.ipAddress }
 func (c Command) OccurredAt() time.Time     { return c.occurredAt }
 func (c Command) SessionTTL() time.Duration { return c.sessionTTL }

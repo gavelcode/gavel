@@ -33,9 +33,7 @@ func buildAdmin(t *testing.T, tenantID tenantvo.TenantID, emailRaw string) usera
 	t.Helper()
 	email, err := uservo.NewEmail(emailRaw)
 	require.NoError(t, err)
-	hash, err := uservo.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$YWJjZGVmZ2hpamts$c29tZWtleXZhbHVlaGVy")
-	require.NoError(t, err)
-	admin, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Administrator"), uservo.RoleAdmin, hash, organizationtest.PasswordChange(true), provisionerTestTime)
+	admin, err := useragg.NewUser(tenantID, email, organizationtest.UserDisplayName(t, "Administrator"), uservo.RoleAdmin, provisionerTestTime)
 	require.NoError(t, err)
 	return admin
 }
@@ -60,14 +58,12 @@ func TestProvisionPersistsTenantAndAdmin(t *testing.T) {
 	assert.Equal(t, uservo.RoleAdmin, savedAdmin.Role())
 
 	var (
-		mustChange   bool
 		active       bool
 		tenantStatus string
 	)
 	require.NoError(t, testDB.QueryRow(
-		"SELECT must_change_password, is_active FROM iam_users WHERE email = 'admin@acme.com'").
-		Scan(&mustChange, &active))
-	assert.True(t, mustChange, "the provisioned admin must be forced to change the password on first login")
+		"SELECT is_active FROM iam_users WHERE email = 'admin@acme.com'").
+		Scan(&active))
 	assert.True(t, active, "the provisioned admin must be active")
 
 	require.NoError(t, testDB.QueryRow(

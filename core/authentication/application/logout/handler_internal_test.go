@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -35,7 +34,7 @@ func TestExecuteReturnsErrorOnInvalidSessionToken(t *testing.T) {
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	userID := user.NewUserID(uuid.New())
 	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	sess, err := session.NewSession(tok, userID, authenticationtest.UserAgent("ua"), authenticationtest.IPAddress("ip"), internalTestTime, internalTestTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, userID, internalTestTime, internalTestTime.Add(time.Hour))
 	require.NoError(t, err)
 	sess.ClearEvents()
 

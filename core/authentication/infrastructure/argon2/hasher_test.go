@@ -9,14 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
 func TestHasherRoundTrip(t *testing.T) {
 	hasher := argon2.NewWithConfig(rand.Reader, argon2.Config{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8})
 
-	hash, err := hasher.Hash("hunter22")
+	hash, err := hasher.Hash(secret(t, "hunter22"))
 	require.NoError(t, err)
 	assert.NotEmpty(t, hash.String())
 
@@ -32,58 +32,18 @@ func TestHasherRoundTrip(t *testing.T) {
 func TestHasherHashRejectsInvalidConfig(t *testing.T) {
 	h := argon2.NewWithConfig(rand.Reader, argon2.Config{SaltLen: 0, KeyLen: 16, Time: 1, Memory: 8 * 1024, Threads: 1})
 
-	_, err := h.Hash("password")
+	_, err := h.Hash(secret(t, "password"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid config")
 }
 
-func TestHasherVerifyRejectsBadVersion(t *testing.T) {
-	h := argon2.New(rand.Reader)
-	hash, err := user.NewPasswordHash("$argon2id$vNaN$m=65536,t=3,p=4$dGVzdA$dGVzdA")
-	require.NoError(t, err)
-
-	_, err = h.Verify("password", hash)
-
-	require.Error(t, err)
-}
-
-func TestHasherVerifyRejectsBadParams(t *testing.T) {
-	h := argon2.New(rand.Reader)
-	hash, err := user.NewPasswordHash("$argon2id$v=19$bad-params$dGVzdA$dGVzdA")
-	require.NoError(t, err)
-
-	_, err = h.Verify("password", hash)
-
-	require.Error(t, err)
-}
-
-func TestHasherVerifyRejectsBadSaltBase64(t *testing.T) {
-	h := argon2.New(rand.Reader)
-	hash, err := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$!!!invalid!!!$dGVzdA")
-	require.NoError(t, err)
-
-	_, err = h.Verify("password", hash)
-
-	require.Error(t, err)
-}
-
-func TestHasherVerifyRejectsBadKeyBase64(t *testing.T) {
-	h := argon2.New(rand.Reader)
-	hash, err := user.NewPasswordHash("$argon2id$v=19$m=65536,t=3,p=4$dGVzdA$!!!invalid!!!")
-	require.NoError(t, err)
-
-	_, err = h.Verify("password", hash)
-
-	require.Error(t, err)
-}
-
 func TestHasherDifferentSaltsProduceDifferentHashes(t *testing.T) {
 	hasher := argon2.NewWithConfig(rand.Reader, argon2.Config{Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8})
 
-	hashA, err := hasher.Hash("samepass")
+	hashA, err := hasher.Hash(secret(t, "samepass"))
 	require.NoError(t, err)
-	hashB, err := hasher.Hash("samepass")
+	hashB, err := hasher.Hash(secret(t, "samepass"))
 	require.NoError(t, err)
 	assert.NotEqual(t, hashA.String(), hashB.String(), "different salts must yield different hashes")
 
@@ -98,8 +58,15 @@ func TestHasherHashReturnsErrorOnReaderFailure(t *testing.T) {
 		Time: 1, Memory: 8 * 1024, Threads: 1, KeyLen: 16, SaltLen: 8,
 	})
 
-	_, err := h.Hash("password")
+	_, err := h.Hash(secret(t, "password"))
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "read salt")
+}
+
+func secret(t *testing.T, raw string) password.Password {
+	t.Helper()
+	value, err := password.NewPassword(raw)
+	require.NoError(t, err)
+	return value
 }

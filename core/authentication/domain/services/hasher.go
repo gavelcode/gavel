@@ -1,8 +1,8 @@
 package services
 
-import "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+import "github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 
 type PasswordHasher interface {
-	Hash(plain string) (user.PasswordHash, error)
-	Verify(plain string, hash user.PasswordHash) (bool, error)
+	Hash(plain password.Password) (password.PasswordHash, error)
+	Verify(attempt string, hash password.PasswordHash) (bool, error)
 }

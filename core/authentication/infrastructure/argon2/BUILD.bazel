@@ -10,7 +10,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//core/authentication/domain/services",
-        "//core/organization/domain/valueobjects/user",
+        "//core/authentication/domain/valueobjects/password",
         "@org_golang_x_crypto//argon2",
     ],
 )
@@ -20,7 +20,7 @@ go_test(
     srcs = ["hasher_test.go"],
     deps = [
         ":argon2",
-        "//core/organization/domain/valueobjects/user",
+        "//core/authentication/domain/valueobjects/password",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

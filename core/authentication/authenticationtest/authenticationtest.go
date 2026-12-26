@@ -1,12 +1,25 @@
 package authenticationtest
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	authrepos "github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
-	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
+	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
+	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
+	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
+	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
+	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
 func APITokenName(tb testing.TB, value string) apitokenvo.Name {
@@ -16,10 +29,33 @@ func APITokenName(tb testing.TB, value string) apitokenvo.Name {
 	return name
 }
 
-func UserAgent(value string) sessionvo.UserAgent {
-	return sessionvo.NewUserAgent(value)
+func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) members.Members {
+	return organizationmembers.New(
+		adduser.NewHandler(tenants, users),
+		memberbyemail.NewHandler(users),
+		memberbyslug.NewHandler(tenants, users),
+		provision.NewHandler(memorg.NewProvisioner(tenants, users)),
+	)
 }
 
-func IPAddress(value string) sessionvo.IPAddress {
-	return sessionvo.NewIPAddress(value)
+func Password(tb testing.TB, raw string) password.Password {
+	tb.Helper()
+	chosen, err := password.NewPassword(raw)
+	require.NoError(tb, err)
+	return chosen
+}
+
+func Credential(
+	tb testing.TB, credentials authrepos.PasswordCredentialRepository, hasher services.PasswordHasher,
+	userID uservo.UserID, plain string, mustChange bool, at time.Time,
+) passwordcredential.PasswordCredential {
+	tb.Helper()
+	hash, err := hasher.Hash(Password(tb, plain))
+	require.NoError(tb, err)
+	credential, err := passwordcredential.NewPasswordCredential(userID, hash, mustChange, at)
+	require.NoError(tb, err)
+	require.NoError(tb, credentials.Save(context.Background(), credential))
+	saved, err := credentials.ByUserID(context.Background(), userID)
+	require.NoError(tb, err)
+	return saved
 }

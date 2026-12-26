@@ -132,3 +132,24 @@ func TestNewViolationsOfNothingIsNothing(t *testing.T) {
 	assert.Empty(t, evidencedto.NewViolations(nil, map[string]bool{"x:y:z": true}))
 	assert.Empty(t, evidencedto.NewViolations([]evidencedto.Violation{{Rule: "a", SourcePkg: "b", TargetPkg: "c"}}, nil))
 }
+
+func TestExtractFindingsKeepsTheWorstSeverityOfOneFingerprint(t *testing.T) {
+	for name, severities := range map[string][2]string{
+		"the worst comes last":  {"note", "error"},
+		"the worst comes first": {"error", "note"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			evidences := []evidencedto.Evidence{
+				{Findings: []evidencedto.Finding{{RuleID: "r", FingerprintID: "aaa", Severity: severities[0]}, {RuleID: "other", FingerprintID: "bbb", Severity: "warning"}}},
+				{Findings: []evidencedto.Finding{{RuleID: "r", FingerprintID: "aaa", Severity: severities[1]}}},
+			}
+
+			got := evidencedto.ExtractFindings(evidences)
+
+			require.Len(t, got, 2)
+			assert.Equal(t, "aaa", got[0].FingerprintID)
+			assert.Equal(t, "error", got[0].Severity)
+			assert.Equal(t, "bbb", got[1].FingerprintID)
+		})
+	}
+}

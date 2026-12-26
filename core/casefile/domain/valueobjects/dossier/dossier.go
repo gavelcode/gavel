@@ -20,7 +20,8 @@ type Dossier struct {
 
 func Of(held []evidence.Content) (Dossier, error) {
 	made := Dossier{contents: make(map[evidence.Subtype]evidence.Content), bySubtype: make(map[evidence.Subtype][]string)}
-	seen := make(map[string]struct{})
+	var reported []finding.Finding
+	firstFiledUnder := make(map[string]evidence.Subtype)
 	for _, each := range held {
 		subtype := each.Subtype()
 		if existing, merged := made.contents[subtype]; merged {
@@ -39,15 +40,19 @@ func Of(held []evidence.Content) (Dossier, error) {
 		if _, filed := made.bySubtype[subtype]; !filed {
 			made.bySubtype[subtype] = nil
 		}
-		for _, reported := range content.Findings() {
-			fingerprint := reported.ID().Value()
-			if _, duplicate := seen[fingerprint]; duplicate {
-				continue
+		for _, found := range content.Findings() {
+			fingerprint := found.ID().Value()
+			if _, filed := firstFiledUnder[fingerprint]; !filed {
+				firstFiledUnder[fingerprint] = subtype
 			}
-			seen[fingerprint] = struct{}{}
-			made.findings = append(made.findings, reported)
-			made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
+			reported = append(reported, found)
 		}
+	}
+	made.findings = finding.Distinct(reported)
+	for _, listed := range made.findings {
+		fingerprint := listed.ID().Value()
+		subtype := firstFiledUnder[fingerprint]
+		made.bySubtype[subtype] = append(made.bySubtype[subtype], fingerprint)
 	}
 	return made, nil
 }

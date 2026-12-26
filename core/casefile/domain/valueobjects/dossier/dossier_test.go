@@ -253,3 +253,40 @@ func TestStandingIsOfAnIncompleteAnalysisOnlyWhenAToolFailed(t *testing.T) {
 	assert.True(t, complete.IsComplete())
 	assert.False(t, incomplete.IsComplete())
 }
+
+func foundAs(t *testing.T, fingerprint string, severity finding.Severity) finding.Finding {
+	t.Helper()
+	id, err := finding.NewFingerprintID(fingerprint)
+	require.NoError(t, err)
+	made, err := finding.NewFinding("tool", "rule", severity, "f.go", 1, "msg", id)
+	require.NoError(t, err)
+	return made
+}
+
+func contentOf(t *testing.T, findings ...finding.Finding) evidence.Content {
+	t.Helper()
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, findings)
+	require.NoError(t, err)
+	return content
+}
+
+func TestOfListsTheWorstSeverityOfAFindingTwoEvidencesReportedWithAnother(t *testing.T) {
+	for name, held := range map[string][]evidence.Content{
+		"the worst comes last":  {contentOf(t, foundAs(t, "a", finding.SeverityNote)), contentOf(t, foundAs(t, "b", finding.SeverityWarning), foundAs(t, "a", finding.SeverityError))},
+		"the worst comes first": {contentOf(t, foundAs(t, "a", finding.SeverityError)), contentOf(t, foundAs(t, "b", finding.SeverityWarning), foundAs(t, "a", finding.SeverityNote))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			made := ofEvidences(t, held...)
+
+			listed := made.Findings()
+
+			require.Len(t, listed, 2)
+			assert.Equal(t, "a", listed[0].ID().Value())
+			assert.Equal(t, finding.SeverityError, listed[0].Severity())
+			assert.Equal(t, "b", listed[1].ID().Value())
+			content, present := made.Content(evidence.SubtypeCodeQuality)
+			require.True(t, present)
+			assert.Equal(t, listed, content.(finding.Content).Findings())
+		})
+	}
+}

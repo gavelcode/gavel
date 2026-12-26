@@ -32,7 +32,10 @@ func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
 	defer cancel()
 
-	query := buildRdepsQuery(fileSet, scope)
+	query, err := buildRdepsQuery(fileSet, scope)
+	if err != nil {
+		return nil, err
+	}
 
 	queryFile, cleanup, err := writeQueryFile(query)
 	if err != nil {
@@ -92,12 +95,16 @@ func quoteQueryWord(word string) (string, bool) {
 	}
 }
 
-func buildRdepsQuery(fileSet, scope string) string {
+func buildRdepsQuery(fileSet, scope string) (string, error) {
 	universe := "//..."
 	if scope != "" {
-		universe = scope
+		quoted, ok := quoteQueryWord(scope)
+		if !ok {
+			return "", fmt.Errorf("bazel query scope: %s contains both quote characters and cannot be written in a Bazel query", scope)
+		}
+		universe = quoted
 	}
-	return fmt.Sprintf("rdeps(%s, set(%s))", universe, fileSet)
+	return fmt.Sprintf("rdeps(%s, set(%s))", universe, fileSet), nil
 }
 
 func (r *BazelTargetResolver) FindOwnerTarget(ctx context.Context, workspace, file string) (string, error) {

@@ -280,3 +280,20 @@ func TestParsePatternsSaysWhichOneIsNotAPattern(t *testing.T) {
 	require.ErrorIs(t, err, projectvo.ErrInvalidProject)
 	assert.Contains(t, err.Error(), `"nope"`)
 }
+
+func TestPackagesNamedLikeNpmScopesRoutesAndGroupsKeepTheirFilesInTheFilterToo(t *testing.T) {
+	for _, directory := range []string{"packages/@acme/ui", "app/[id]", "libs/(group)", "tools/a+b=c", ".github/tools"} {
+		t.Run(directory, func(t *testing.T) {
+			scope := scopeOf(t, "//"+directory+"/...", []string{"//" + directory + "/gen:all"})
+			derived := scopeOf(t, "//"+directory+"/...", []string{"//" + directory + "/gen:all"},
+				targetscope.WithInstrumentationFilter(scope.InstrumentationFilter()))
+
+			for _, file := range []string{directory + "/a.ts", directory + "/gen/a.ts", directory + "/sub/a.ts", directory + "x/a.ts"} {
+				assert.Equal(t, scope.HasFile(file, nil), derived.HasFile(file, nil), file)
+			}
+			assert.True(t, scope.HasFile(directory+"/a.ts", nil))
+			assert.False(t, scope.HasFile(directory+"/gen/a.ts", nil))
+			assert.False(t, derived.HasFile(directory+"x/a.ts", nil))
+		})
+	}
+}

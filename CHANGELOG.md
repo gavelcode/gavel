@@ -83,7 +83,8 @@
   `//app:legacy` inside `//app/...` is accepted. `//p` excludes the one target
   `//p:p`, not the package: use `//p/...` or `//p:all` for that. The root
   package (`//:all`, `//:name`) is a valid pattern. In the new-code coverage,
-  the files of a package left out with `//p:all` no longer count.
+  the files of a package left out with `//p:all` no longer count. A pattern
+  names any package Bazel accepts (`//packages/@acme/ui`, `//app/[id]`).
 
 ### CLI
 

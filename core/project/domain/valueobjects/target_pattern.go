@@ -2,11 +2,10 @@ package valueobjects
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
-var targetPatternRegex = regexp.MustCompile(`^//([a-zA-Z0-9][a-zA-Z0-9._/-]*(\.\.\.|(:[a-zA-Z0-9._-]+))?|\.\.\.|:[a-zA-Z0-9._-]+)$`)
+const namePunctuation = "!#$%&()+-.;<=>?@[]^_{|}~"
 
 type patternKind int
 
@@ -21,10 +20,56 @@ type TargetPattern struct {
 }
 
 func NewTargetPattern(value string) (TargetPattern, error) {
-	if !targetPatternRegex.MatchString(value) {
+	if !isTargetPattern(value) {
 		return TargetPattern{}, fmt.Errorf("%w: targetPattern must be a valid Bazel pattern (e.g. //pkg/...)", ErrInvalidProject)
 	}
 	return TargetPattern{value: value}, nil
+}
+
+func isTargetPattern(value string) bool {
+	body, ok := strings.CutPrefix(value, "//")
+	if !ok || body == "" {
+		return false
+	}
+	if body == "..." {
+		return true
+	}
+	if directory, recursive := strings.CutSuffix(body, "/..."); recursive {
+		return directory != "" && validElements(directory, true)
+	}
+	if strings.HasSuffix(body, "...") {
+		return false
+	}
+	directory, name, hasName := strings.Cut(body, ":")
+	if !hasName {
+		return directory != "" && validElements(directory, true)
+	}
+	return (directory == "" || validElements(directory, true)) && validElements(name, false)
+}
+
+func validElements(text string, inPackage bool) bool {
+	for index, element := range strings.Split(text, "/") {
+		if element == "" || strings.Trim(element, ".") == "" {
+			return false
+		}
+		if inPackage && index == 0 && element[0] == '-' {
+			return false
+		}
+		for _, character := range element {
+			if !isNameCharacter(character) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isNameCharacter(character rune) bool {
+	switch {
+	case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z', character >= '0' && character <= '9':
+		return true
+	}
+	return strings.ContainsRune(namePunctuation, character)
 }
 
 func WholeRepository() TargetPattern { return TargetPattern{value: "//..."} }

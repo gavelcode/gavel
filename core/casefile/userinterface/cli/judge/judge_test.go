@@ -799,6 +799,18 @@ func TestRun_TargetFileInTheRootPackageOfTheProjectIsAnalysed(t *testing.T) {
 	assert.Len(t, got["projects"].([]any), 1)
 }
 
+func TestRun_TargetFileOfAPackageNamedAsAnNpmScopeIsAnalysed(t *testing.T) {
+	ui := newProject(t, "ui", "//packages/...")
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{ui}}
+
+	buf, err := newTargetFileRun(t, "//packages/@acme/ui:all", finder, "--target-file=packages/@acme/ui/button.tsx", "--json")
+
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Len(t, got["projects"].([]any), 1)
+}
+
 func TestRun_TargetFileNoProjectCoversIsAnError(t *testing.T) {
 	core := newProject(t, "core", "//core/...")
 	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{core}}

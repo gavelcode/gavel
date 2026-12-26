@@ -21,7 +21,7 @@ func bepOfAspects(t *testing.T, dir string, reportedBy map[string][]string) func
 			}
 		}
 		require.NotEmpty(t, bepPath)
-		var lines []string
+		lines := make([]string, 0, 2*len(reportedBy))
 		index := 0
 		for aspect, names := range reportedBy {
 			setID := string(rune('a' + index))

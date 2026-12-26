@@ -23,7 +23,7 @@ go_library(
 go_test(
     name = "mcp_test",
     srcs = [
-        "arch_test.go",
+        "arch_internal_test.go",
         "architecture_test.go",
         "bridge_test.go",
         "coverage_test.go",

@@ -49,11 +49,11 @@ func (f *fakeRunner) Run(_ context.Context, dir, name string, args ...string) ([
 	if f.idx >= len(f.results) {
 		return nil, nil, fmt.Errorf("fakeRunner: unexpected call #%d to %s %v", f.idx+1, name, args)
 	}
-	r := f.results[f.idx]
+	outcome := f.results[f.idx]
 	f.idx++
-	stderr := r.Stderr
+	stderr := outcome.Stderr
 	if len(args) > 0 && args[0] == "coverage" && !f.printsNoReport && !bytes.Contains(stderr, []byte(printedReportPrefix)) {
 		stderr = append(append([]byte(nil), stderr...), []byte(printedReportPrefix+filepath.Join(printedEmptyReports(), "_coverage_report.dat")+"\n")...)
 	}
-	return r.Stdout, stderr, r.Err
+	return outcome.Stdout, stderr, outcome.Err
 }

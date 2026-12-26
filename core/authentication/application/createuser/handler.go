@@ -50,7 +50,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		TenantID: cmd.TenantID(), Email: email, DisplayName: displayName, Role: role, OccurredAt: cmd.OccurredAt(),
 	})
 	if errors.Is(err, members.ErrEmailTaken) {
-		member, err = h.finishUnfinishedMember(ctx, cmd, email, err)
+		member, err = h.finishUnfinishedMember(ctx, cmd, email, role, displayName, err)
 	}
 	if err != nil {
 		return Result{}, err
@@ -78,7 +78,9 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}, nil
 }
 
-func (h *Handler) finishUnfinishedMember(ctx context.Context, cmd Command, email uservo.Email, taken error) (members.Member, error) {
+func (h *Handler) finishUnfinishedMember(
+	ctx context.Context, cmd Command, email uservo.Email, role uservo.Role, displayName uservo.DisplayName, taken error,
+) (members.Member, error) {
 	existing, err := h.members.ByTenantAndEmail(ctx, cmd.TenantID(), email)
 	if err != nil {
 		return members.Member{}, fmt.Errorf("find the member of a repeated request: %w", err)
@@ -87,6 +89,9 @@ func (h *Handler) finishUnfinishedMember(ctx context.Context, cmd Command, email
 		return members.Member{}, taken
 	} else if !errors.Is(err, passwordcredential.ErrNotFound) {
 		return members.Member{}, fmt.Errorf("find the credential of a repeated request: %w", err)
+	}
+	if existing.Role != role || existing.DisplayName != displayName.String() {
+		return members.Member{}, &memberWithoutPassword{role: existing.Role.String(), name: existing.DisplayName}
 	}
 	return existing, nil
 }

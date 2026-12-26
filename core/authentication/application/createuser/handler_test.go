@@ -22,6 +22,7 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
@@ -164,6 +165,73 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	count, err = s.users.CountByTenant(context.Background(), s.tenant.ID())
 	require.NoError(t, err)
 	assert.Equal(t, 1, count, "no second member")
+}
+
+func (s *setup) handlerLosingTheCredential(failures int) *createuser.Handler {
+	failing := &failingCredentials{PasswordCredentialRepository: s.credentials, failures: failures}
+	organization := authenticationtest.Members(s.tenants, s.users)
+	return createuser.NewHandler(organization, failing, s.hasher)
+}
+
+func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Command {
+	t.Helper()
+	cmd, err := createuser.NewCommand(s.tenant.ID().String(), email, name, role, "hunter22", false, testTime)
+	require.NoError(t, err)
+	return cmd
+}
+
+func TestExecuteDoesNotCompleteAMemberWithTheRoleOrNameOfAnotherRequest(t *testing.T) {
+	tests := []struct {
+		name   string
+		repeat func(s *setup, t *testing.T) createuser.Command
+	}{
+		{name: "other role", repeat: func(s *setup, t *testing.T) createuser.Command {
+			return s.commandAs(t, "alice@example.com", "Alice", "admin")
+		}},
+		{name: "other name", repeat: func(s *setup, t *testing.T) createuser.Command {
+			return s.commandAs(t, "alice@example.com", "Alicia", "viewer")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSetup(t)
+			handler := s.handlerLosingTheCredential(1)
+			_, err := handler.Execute(context.Background(), s.commandAs(t, "alice@example.com", "Alice", "viewer"))
+			require.Error(t, err)
+
+			_, err = handler.Execute(context.Background(), tc.repeat(s, t))
+
+			require.ErrorIs(t, err, createuser.ErrMemberWithoutPassword)
+			assert.Equal(t, failure.Conflict, failure.Of(err))
+			var classified failure.Failure
+			require.ErrorAs(t, err, &classified)
+			assert.Equal(t, "a member with this email exists without a password, as viewer named Alice: repeat the request with that role and name to complete it", classified.Error())
+			uid, lookupErr := s.users.ByEmail(context.Background(), s.tenant.ID(), mustEmail(t, "alice@example.com"))
+			require.NoError(t, lookupErr)
+			_, credErr := s.credentials.ByUserID(context.Background(), uid.ID())
+			assert.ErrorIs(t, credErr, passwordcredential.ErrNotFound, "nothing was given to the member")
+		})
+	}
+}
+
+func TestExecuteCompletesAMemberWhenTheRepeatedRequestIsTheSame(t *testing.T) {
+	s := newSetup(t)
+	handler := s.handlerLosingTheCredential(1)
+	same := s.commandAs(t, "alice@example.com", "Alice", "viewer")
+	_, err := handler.Execute(context.Background(), same)
+	require.Error(t, err)
+
+	result, err := handler.Execute(context.Background(), same)
+
+	require.NoError(t, err)
+	assert.Equal(t, "viewer", result.Role)
+}
+
+func mustEmail(t *testing.T, raw string) uservo.Email {
+	t.Helper()
+	email, err := uservo.NewEmail(raw)
+	require.NoError(t, err)
+	return email
 }
 
 func TestNewCommandRejectsInvalidInputs(t *testing.T) {

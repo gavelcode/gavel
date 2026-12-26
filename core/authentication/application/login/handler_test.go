@@ -208,3 +208,164 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 		})
 	}
 }
+
+type countingHasher struct {
+	*memauth.FakeHasher
+	verifications  int
+	whileVerifying func()
+	verifyErr      error
+}
+
+func (h *countingHasher) Verify(ctx context.Context, attempt string, hash password.PasswordHash) (bool, error) {
+	h.verifications++
+	ok, err := h.FakeHasher.Verify(ctx, attempt, hash)
+	if h.whileVerifying != nil {
+		h.whileVerifying()
+	}
+	if h.verifyErr != nil {
+		return false, h.verifyErr
+	}
+	return ok, err
+}
+
+func (s *setup) handlerWith(hasher *countingHasher) *login.Handler {
+	return login.NewHandler(authenticationtest.Members(s.tenants, s.users), s.credentials, s.sessions, hasher, s.secrets)
+}
+
+func attemptAt(t *testing.T, handler *login.Handler, plain string, at time.Time) (login.Result, error) {
+	t.Helper()
+	cmd, err := login.NewCommand("acme", "alice@example.com", plain, at, time.Hour)
+	require.NoError(t, err)
+	return handler.Execute(context.Background(), cmd)
+}
+
+func failedAttemptsOf(t *testing.T, s *setup) int {
+	t.Helper()
+	credential := storedCredential(t, s)
+	return credential.FailedAttempts()
+}
+
+func storedCredential(t *testing.T, s *setup) passwordcredential.PasswordCredential {
+	t.Helper()
+	credential, err := s.credentials.ByUserID(context.Background(), s.user.ID())
+	require.NoError(t, err)
+	return credential
+}
+
+func TestTheAnswerNamesBothReasonsBecauseItIsTheSameForBoth(t *testing.T) {
+	assert.EqualError(t, login.ErrInvalidCredentials, "invalid credentials, or too many attempts: try again in 15 minutes")
+}
+
+func TestEveryRefusalDoesTheSameHashingWorkAsAWrongPassword(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, s *setup)
+		tenant  string
+		email   string
+		plain   string
+	}{
+		{name: "right password", tenant: "acme", email: "alice@example.com", plain: "hunter22"},
+		{name: "wrong password", tenant: "acme", email: "alice@example.com", plain: "wrong-pass"},
+		{name: "unknown tenant", tenant: "nowhere", email: "alice@example.com", plain: "hunter22"},
+		{name: "unknown member", tenant: "acme", email: "nobody@example.com", plain: "hunter22"},
+		{name: "member without a credential", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			prepare: func(t *testing.T, s *setup) { s.credentials = memauth.NewPasswordCredentialRepository() }},
+		{name: "member deactivated", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			prepare: func(t *testing.T, s *setup) {
+				u, err := s.users.ByID(context.Background(), s.user.ID())
+				require.NoError(t, err)
+				require.NoError(t, u.Deactivate(testTime))
+				u.ClearEvents()
+				require.NoError(t, s.users.Save(context.Background(), u))
+			}},
+		{name: "credential refusing attempts", tenant: "acme", email: "alice@example.com", plain: "hunter22",
+			prepare: func(t *testing.T, s *setup) {
+				c := storedCredential(t, s)
+				for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
+					require.NoError(t, c.RecordAttempt(testTime))
+				}
+				require.NoError(t, s.credentials.Save(context.Background(), c))
+			}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSetup(t)
+			if tc.prepare != nil {
+				tc.prepare(t, s)
+			}
+			hasher := &countingHasher{FakeHasher: s.hasher}
+			handler := s.handlerWith(hasher)
+			hasher.verifications = 0
+			cmd, err := login.NewCommand(tc.tenant, tc.email, tc.plain, testTime.Add(time.Minute), time.Hour)
+			require.NoError(t, err)
+
+			_, _ = handler.Execute(context.Background(), cmd)
+
+			assert.Equal(t, 1, hasher.verifications)
+		})
+	}
+}
+
+func TestTheAttemptIsRecordedBeforeThePasswordIsChecked(t *testing.T) {
+	s := newSetup(t)
+	hasher := &countingHasher{FakeHasher: s.hasher, verifyErr: assert.AnError}
+
+	_, err := attemptAt(t, s.handlerWith(hasher), "hunter22", testTime.Add(time.Minute))
+
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, 1, failedAttemptsOf(t, s), "an attempt that never ended still counts")
+}
+
+func TestAttemptsStartOverWhenThePasswordIsRight(t *testing.T) {
+	s := newSetup(t)
+	handler := s.handlerWith(&countingHasher{FakeHasher: s.hasher})
+	for i := 0; i < 3; i++ {
+		_, err := attemptAt(t, handler, "wrong-pass", testTime.Add(time.Duration(i)*time.Second))
+		require.ErrorIs(t, err, login.ErrInvalidCredentials)
+	}
+	require.Equal(t, 3, failedAttemptsOf(t, s))
+
+	_, err := attemptAt(t, handler, "hunter22", testTime.Add(time.Minute))
+
+	require.NoError(t, err)
+	assert.Zero(t, failedAttemptsOf(t, s))
+}
+
+func TestTenFailuresRefuseEvenTheRightPasswordForFifteenMinutesFromTheLastOne(t *testing.T) {
+	s := newSetup(t)
+	handler := s.handlerWith(&countingHasher{FakeHasher: s.hasher})
+	last := testTime
+	for i := 0; i < passwordcredential.MaxFailedAttempts; i++ {
+		last = testTime.Add(time.Duration(i) * time.Second)
+		_, err := attemptAt(t, handler, "wrong-pass", last)
+		require.ErrorIs(t, err, login.ErrInvalidCredentials)
+	}
+
+	_, err := attemptAt(t, handler, "hunter22", last.Add(time.Minute))
+	require.ErrorIs(t, err, login.ErrInvalidCredentials, "the right password is refused while the credential refuses attempts")
+	_, err = attemptAt(t, handler, "hunter22", last.Add(passwordcredential.LockDuration-time.Second))
+	require.ErrorIs(t, err, login.ErrInvalidCredentials, "a refused attempt does not push the end of the refusal")
+
+	_, err = attemptAt(t, handler, "hunter22", last.Add(passwordcredential.LockDuration))
+	require.NoError(t, err)
+}
+
+func TestAPasswordThatChangesWhileItIsBeingCheckedNeverOpensASession(t *testing.T) {
+	s := newSetup(t)
+	hasher := &countingHasher{FakeHasher: s.hasher}
+	hasher.whileVerifying = func() {
+		hasher.whileVerifying = nil
+		credential := storedCredential(t, s)
+		newHash, err := s.hasher.Hash(context.Background(), mustPassword(t, "brand-new-pass"))
+		require.NoError(t, err)
+		require.NoError(t, credential.Change(newHash, testTime.Add(2*time.Minute)))
+		credential.ClearEvents()
+		require.NoError(t, s.credentials.Save(context.Background(), credential))
+	}
+
+	_, err := attemptAt(t, s.handlerWith(hasher), "hunter22", testTime.Add(time.Minute))
+
+	require.ErrorIs(t, err, login.ErrInvalidCredentials)
+	_, err = attemptAt(t, s.handlerWith(&countingHasher{FakeHasher: s.hasher}), "hunter22", testTime.Add(3*time.Minute))
+	require.ErrorIs(t, err, login.ErrInvalidCredentials, "the old password never comes back")
+}

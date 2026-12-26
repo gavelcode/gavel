@@ -9,6 +9,11 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/event"
 )
 
+const (
+	MaxFailedAttempts = 10
+	LockDuration      = 15 * time.Minute
+)
+
 type PasswordCredential struct {
 	userID         uservo.UserID
 	hash           password.PasswordHash
@@ -101,6 +106,10 @@ func (c *PasswordCredential) RecordAttempt(at time.Time) error {
 	c.failedAttempts++
 	c.lastAttemptAt = at
 	return nil
+}
+
+func (c *PasswordCredential) RefusesAttemptsAt(at time.Time) bool {
+	return c.failedAttempts >= MaxFailedAttempts && at.Before(c.lastAttemptAt.Add(LockDuration))
 }
 
 func (c *PasswordCredential) ClearAttempts() {

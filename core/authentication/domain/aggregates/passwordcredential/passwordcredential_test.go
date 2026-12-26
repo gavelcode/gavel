@@ -172,3 +172,40 @@ func TestReconstitutePasswordCredentialRefusesWhatCannotBeStored(t *testing.T) {
 		})
 	}
 }
+
+func TestTheCredentialIsRefusedForFifteenMinutesAfterTenFailuresInARow(t *testing.T) {
+	require.Equal(t, 10, passwordcredential.MaxFailedAttempts)
+	require.Equal(t, 15*time.Minute, passwordcredential.LockDuration)
+	credential := newCredential(t, false)
+	last := testTime
+	for attempt := 1; attempt <= passwordcredential.MaxFailedAttempts; attempt++ {
+		assert.False(t, credential.RefusesAttemptsAt(last), "before attempt %d is recorded", attempt)
+		last = testTime.Add(time.Duration(attempt) * time.Minute)
+		require.NoError(t, credential.RecordAttempt(last))
+	}
+
+	assert.True(t, credential.RefusesAttemptsAt(last))
+	assert.True(t, credential.RefusesAttemptsAt(last.Add(passwordcredential.LockDuration-time.Second)))
+	assert.False(t, credential.RefusesAttemptsAt(last.Add(passwordcredential.LockDuration)))
+}
+
+func TestNineFailuresDoNotRefuseTheCredential(t *testing.T) {
+	credential := newCredential(t, false)
+	for attempt := 1; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
+		require.NoError(t, credential.RecordAttempt(testTime))
+	}
+
+	assert.False(t, credential.RefusesAttemptsAt(testTime))
+}
+
+func TestClearingTheAttemptsLiftsTheRefusal(t *testing.T) {
+	credential := newCredential(t, false)
+	for attempt := 1; attempt <= passwordcredential.MaxFailedAttempts; attempt++ {
+		require.NoError(t, credential.RecordAttempt(testTime))
+	}
+
+	credential.ClearAttempts()
+
+	assert.False(t, credential.RefusesAttemptsAt(testTime))
+	assert.Zero(t, credential.FailedAttempts())
+}

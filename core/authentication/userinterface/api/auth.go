@@ -69,7 +69,7 @@ func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionReques
 	res, err := h.deps.Login.Execute(ctx, cmd)
 	if err != nil {
 		if errors.Is(err, login.ErrInvalidCredentials) {
-			return gen.CreateSession401JSONResponse{InvalidCredentialsJSONResponse: httpx.InvalidCredentials("invalid credentials")}, nil
+			return gen.CreateSession401JSONResponse{InvalidCredentialsJSONResponse: httpx.InvalidCredentials(login.ErrInvalidCredentials.Error())}, nil
 		}
 		return nil, err
 	}

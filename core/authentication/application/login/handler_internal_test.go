@@ -111,7 +111,7 @@ func TestExecuteReturnsErrorOnNewSessionFailure(t *testing.T) {
 	tok, _ := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	handler := newHandlerWith(&stubMembers{member: admittedMember()}, &stubSessionRepo{}, &stubHasher{verifyOK: true}, &stubSecrets{token: tok})
 	cmd := aliceCommand()
-	cmd.occurredAt = time.Time{}
+	cmd.sessionTTL = -time.Hour
 
 	_, err := handler.Execute(context.Background(), cmd)
 

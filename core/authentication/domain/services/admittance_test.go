@@ -55,9 +55,9 @@ func tokenOf(t *testing.T, userID uservo.UserID, expiresAt time.Time) apitoken.A
 func TestAdmitLoginRefusesWhoIsNotAdmittedAndFlagsWhoMustChangeThePassword(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 
-	assert.Equal(t, services.Refused, services.AdmitLogin(false, credentialChangedAt(t, userID, false, admittanceNow)))
-	assert.Equal(t, services.Admitted, services.AdmitLogin(true, credentialChangedAt(t, userID, false, admittanceNow)))
-	assert.Equal(t, services.ChangePasswordOnly, services.AdmitLogin(true, credentialChangedAt(t, userID, true, admittanceNow)))
+	assert.Equal(t, services.Refused, services.AdmitLogin(false, credentialChangedAt(t, userID, false, admittanceNow), admittanceNow))
+	assert.Equal(t, services.Admitted, services.AdmitLogin(true, credentialChangedAt(t, userID, false, admittanceNow), admittanceNow))
+	assert.Equal(t, services.ChangePasswordOnly, services.AdmitLogin(true, credentialChangedAt(t, userID, true, admittanceNow), admittanceNow))
 }
 
 func TestAdmitSession(t *testing.T) {
@@ -149,4 +149,29 @@ func TestOnlyReadingChangingAndLeavingArePermittedWhileThePasswordMustChange(t *
 	}
 	assert.False(t, services.PermittedWhileChangingPassword(services.Operation("")), "an operation nobody named is refused")
 	assert.False(t, services.PermittedWhileChangingPassword(services.Operation("create-token")))
+}
+
+func failedTenTimes(t *testing.T) passwordcredential.PasswordCredential {
+	t.Helper()
+	credential := credentialChangedAt(t, uservo.NewUserID(uuid.New()), false, admittanceNow)
+	for attempt := 0; attempt < passwordcredential.MaxFailedAttempts; attempt++ {
+		require.NoError(t, credential.RecordAttempt(admittanceNow))
+	}
+	return credential
+}
+
+func TestLoginIsRefusedWhileTheCredentialRefusesAttempts(t *testing.T) {
+	credential := failedTenTimes(t)
+
+	assert.Equal(t, services.Refused, services.AdmitLogin(true, credential, admittanceNow.Add(time.Minute)))
+	assert.Equal(t, services.Admitted, services.AdmitLogin(true, credential, admittanceNow.Add(passwordcredential.LockDuration)))
+}
+
+func TestWhatAlreadyWorksKeepsWorkingWhileTheCredentialRefusesAttempts(t *testing.T) {
+	credential := failedTenTimes(t)
+	opened := sessionOf(t, credential.UserID(), admittanceNow.Add(time.Second), admittanceNow.Add(time.Hour))
+	issued := tokenOf(t, credential.UserID(), time.Time{})
+
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, credential, opened, admittanceNow.Add(time.Minute)))
+	assert.Equal(t, services.Admitted, services.AdmitToken(true, credential, issued, admittanceNow.Add(time.Minute)))
 }

@@ -27,7 +27,10 @@ func (v Verdict) String() string {
 	}
 }
 
-func AdmitLogin(memberAdmitted bool, credential passwordcredential.PasswordCredential) Verdict {
+func AdmitLogin(memberAdmitted bool, credential passwordcredential.PasswordCredential, at time.Time) Verdict {
+	if credential.RefusesAttemptsAt(at) {
+		return Refused
+	}
 	return settle(memberAdmitted, credential)
 }
 

@@ -21,8 +21,6 @@ var (
 	testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 )
 
-const ()
-
 func newTenantForTest(t *testing.T, slugRaw string) tenantagg.Tenant {
 	t.Helper()
 	slug, err := tenantvo.NewSlug(slugRaw)

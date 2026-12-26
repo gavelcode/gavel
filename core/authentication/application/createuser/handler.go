@@ -91,7 +91,7 @@ func (h *Handler) finishUnfinishedMember(
 		return members.Member{}, fmt.Errorf("find the credential of a repeated request: %w", err)
 	}
 	if existing.Role != role || existing.DisplayName != displayName.String() {
-		return members.Member{}, &memberWithoutPassword{role: existing.Role.String(), name: existing.DisplayName}
+		return members.Member{}, &memberWithoutPasswordError{role: existing.Role.String(), name: existing.DisplayName}
 	}
 	return existing, nil
 }

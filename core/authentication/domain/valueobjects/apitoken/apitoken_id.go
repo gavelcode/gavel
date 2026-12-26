@@ -17,7 +17,7 @@ func NewAPITokenID(value uuid.UUID) APITokenID {
 func ParseAPITokenID(s string) (APITokenID, error) {
 	parsedUUID, err := uuid.Parse(s)
 	if err != nil {
-		return APITokenID{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+		return APITokenID{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	if parsedUUID == uuid.Nil {
 		return APITokenID{}, fmt.Errorf("%w: id must not be nil uuid", ErrInvalid)

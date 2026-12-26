@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
 	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"

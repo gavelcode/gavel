@@ -30,6 +30,7 @@ go_library(
 go_test(
     name = "postgres_test",
     srcs = [
+        "admission_integration_test.go",
         "apitoken_finder_integration_test.go",
         "integration_test.go",
         "login_concurrency_integration_test.go",
@@ -37,7 +38,9 @@ go_test(
     ],
     deps = [
         ":postgres",
+        "//core/authentication/application/changepassword",
         "//core/authentication/application/login",
+        "//core/authentication/application/resolveprincipal",
         "//core/authentication/authenticationtest",
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",

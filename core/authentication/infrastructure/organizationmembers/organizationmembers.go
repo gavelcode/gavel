@@ -11,8 +11,6 @@ import (
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
-	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
@@ -140,13 +138,13 @@ func memberOf(userID, tenantID, email, displayName, role string, admitted bool) 
 
 func translate(err error) error {
 	switch {
-	case errors.Is(err, useragg.ErrEmailAlreadyInUse):
+	case errors.Is(err, adduser.ErrEmailAlreadyInUse):
 		return fmt.Errorf("%w: %w", members.ErrEmailTaken, err)
-	case errors.Is(err, useragg.ErrUserNotFound):
+	case errors.Is(err, memberbyid.ErrUserNotFound):
 		return fmt.Errorf("%w: %w", members.ErrMemberNotFound, err)
-	case errors.Is(err, tenantagg.ErrSlugTaken):
+	case errors.Is(err, provision.ErrSlugTaken):
 		return fmt.Errorf("%w: %w", members.ErrSlugTaken, err)
-	case errors.Is(err, tenantagg.ErrTenantNotFound):
+	case errors.Is(err, memberbyid.ErrTenantNotFound):
 		return fmt.Errorf("%w: %w", members.ErrTenantNotFound, err)
 	default:
 		return err

@@ -5,7 +5,6 @@ go_library(
     srcs = [
         "admittance.go",
         "hasher.go",
-        "passwordchecker.go",
         "secret_generator.go",
     ],
     importpath = "github.com/usegavel/gavel/core/authentication/domain/services",
@@ -14,11 +13,9 @@ go_library(
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
-        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
-        "//core/organization/domain/valueobjects/user",
     ],
 )
 
@@ -26,7 +23,6 @@ go_test(
     name = "services_test",
     srcs = [
         "admittance_test.go",
-        "passwordchecker_test.go",
         "ports_test.go",
     ],
     deps = [
@@ -35,11 +31,9 @@ go_test(
         "//core/authentication/domain/aggregates/apitoken",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/aggregates/session",
-        "//core/authentication/domain/repositories",
         "//core/authentication/domain/valueobjects/apitoken",
         "//core/authentication/domain/valueobjects/password",
         "//core/authentication/domain/valueobjects/session",
-        "//core/authentication/infrastructure/memory",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "@com_github_google_uuid//:uuid",

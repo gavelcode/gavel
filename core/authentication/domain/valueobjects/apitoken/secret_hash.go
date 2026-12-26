@@ -20,7 +20,7 @@ func NewSecretHash(raw string) (SecretHash, error) {
 	}
 	normalised := strings.ToLower(raw)
 	if _, err := hex.DecodeString(normalised); err != nil {
-		return SecretHash{}, fmt.Errorf("%w: hash must be hex-encoded: %v", ErrInvalid, err)
+		return SecretHash{}, fmt.Errorf("%w: hash must be hex-encoded: %w", ErrInvalid, err)
 	}
 	return SecretHash{value: normalised}, nil
 }

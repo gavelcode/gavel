@@ -11,6 +11,8 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/application/memberbyid",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
         "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/user",
         "//core/shared/domain/failure",

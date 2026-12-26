@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
+
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
 	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/shared/application/event"
@@ -13,7 +15,7 @@ type Handler struct {
 	credentials repositories.PasswordCredentialRepository
 	sessions    repositories.SessionRepository
 	hasher      services.PasswordHasher
-	checker     *services.PasswordChecker
+	checker     *passwordcheck.Checker
 }
 
 func NewHandler(credentials repositories.PasswordCredentialRepository, sessions repositories.SessionRepository, hasher services.PasswordHasher) *Handler {
@@ -26,7 +28,7 @@ func NewHandler(credentials repositories.PasswordCredentialRepository, sessions 
 	if hasher == nil {
 		panic("authentication/changepassword: password hasher must not be nil")
 	}
-	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher, checker: services.NewPasswordChecker(credentials, hasher)}
+	return &Handler{credentials: credentials, sessions: sessions, hasher: hasher, checker: passwordcheck.NewChecker(credentials, hasher)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -34,10 +36,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("check the current password: %w", err)
 	}
-	if checked.Result != services.RightPassword {
+	if checked.Result() != passwordcheck.RightPassword {
 		return Result{}, ErrCurrentPasswordWrong
 	}
-	credential := checked.Credential
+	credential := checked.Credential()
 
 	newHash, err := h.hasher.Hash(ctx, cmd.Change().New())
 	if err != nil {

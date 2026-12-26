@@ -1,5 +1,13 @@
 package memberbyid
 
-import "github.com/usegavel/gavel/core/shared/domain/failure"
+import (
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
+)
 
-var ErrInvalidQuery = failure.New("invalid member by id query", failure.Validation)
+var (
+	ErrInvalidQuery   = failure.New("invalid member by id query", failure.Validation)
+	ErrUserNotFound   = user.ErrUserNotFound
+	ErrTenantNotFound = tenant.ErrTenantNotFound
+)

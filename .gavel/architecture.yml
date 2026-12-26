@@ -61,7 +61,7 @@ ddd:
       tables: [iam_tenants, iam_users]
     authentication:
       path: core/authentication/...
-      tables: [iam_sessions, iam_api_tokens]
+      tables: [iam_sessions, iam_api_tokens, authentication_password_credentials]
     project:
       path: core/project/...
       tables: [projects, project_languages, project_quality_gate_rules]
@@ -93,6 +93,12 @@ ddd:
   context_free: ["core/shared/...", "core/platform/..."]
 
   allow:
+    - rule: D8-raw-factory-parameter
+      path: core/authentication/domain/aggregates/passwordcredential
+      reason: the flag only says whether the password is temporary, and a value object would hold nothing else
+    - rule: D12-foreign-context
+      path: core/authentication/authenticationtest
+      reason: the support for tests builds a world of both contexts to try one against the other
     - rule: D11-query-loads-aggregates
       path: core/authentication/application/resolveprincipal
       reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them

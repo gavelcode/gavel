@@ -1,0 +1,9 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "passwordgate",
+    srcs = ["gate.go"],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/passwordgate",
+    visibility = ["//visibility:public"],
+    deps = ["//core/authentication/domain/services"],
+)

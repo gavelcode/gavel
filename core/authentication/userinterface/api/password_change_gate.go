@@ -1,15 +1,11 @@
 package api
 
-import "github.com/usegavel/gavel/core/authentication/domain/services"
+import "github.com/usegavel/gavel/core/authentication/application/passwordgate"
 
 const (
-	ReadOwnProfile    = string(services.ReadOwnProfile)
-	ChangeOwnPassword = string(services.ChangeOwnPassword)
-	EndOwnSession     = string(services.EndOwnSession)
+	ReadOwnProfile    = passwordgate.ReadOwnProfile
+	ChangeOwnPassword = passwordgate.ChangeOwnPassword
+	EndOwnSession     = passwordgate.EndOwnSession
 )
 
-type PasswordChangeGate struct{}
-
-func (PasswordChangeGate) Permits(operation string) bool {
-	return services.PermittedWhileChangingPassword(services.Operation(operation))
-}
+type PasswordChangeGate = passwordgate.Gate

@@ -21,8 +21,6 @@ import (
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-const ()
-
 func setupDB(t *testing.T) *database.DB { return testkit.TestDB(t) }
 
 func seedTenant(t *testing.T, database *database.DB, slugRaw string) tenantagg.Tenant {

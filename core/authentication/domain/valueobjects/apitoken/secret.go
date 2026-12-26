@@ -35,7 +35,7 @@ func NewSecret(raw string) (Secret, error) {
 	}
 	body := raw[len(apiTokenSecretPrefix):]
 	if _, err := base64.RawURLEncoding.DecodeString(body); err != nil {
-		return Secret{}, fmt.Errorf("%w: secret body must be url-safe base64 (no padding): %v", ErrInvalid, err)
+		return Secret{}, fmt.Errorf("%w: secret body must be url-safe base64 (no padding): %w", ErrInvalid, err)
 	}
 	return Secret{value: raw}, nil
 }

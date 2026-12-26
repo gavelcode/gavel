@@ -9,7 +9,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	"github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
-	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -54,9 +53,9 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 	}
 
 	now := h.deps.Now()
-	duration := apitoken.NoDuration()
+	duration := issuetoken.NoDuration()
 	if req.Body.ExpiresInDays != nil {
-		asked, err := apitoken.NewDuration(*req.Body.ExpiresInDays)
+		asked, err := issuetoken.DurationOfDays(*req.Body.ExpiresInDays)
 		if err != nil {
 			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		}

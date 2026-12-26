@@ -13,8 +13,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
-	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/gen"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
@@ -88,7 +86,7 @@ func (h *Handler) DeleteCurrentSession(ctx context.Context, _ gen.DeleteCurrentS
 		if err == nil {
 			_, err = h.deps.Logout.Execute(ctx, cmd)
 		}
-		if err != nil && !errors.Is(err, session.ErrNotFound) && !errors.Is(err, sessionvo.ErrAlreadyRevoked) {
+		if err != nil && !errors.Is(err, logout.ErrSessionNotFound) && !errors.Is(err, logout.ErrAlreadyEnded) {
 			return nil, fmt.Errorf("end the session: %w", err)
 		}
 	}

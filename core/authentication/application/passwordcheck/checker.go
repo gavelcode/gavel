@@ -1,4 +1,4 @@
-package services
+package passwordcheck
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 )
 
@@ -21,27 +22,31 @@ const (
 	RightPassword
 )
 
-type Check struct {
-	Result     CheckResult
-	Credential passwordcredential.PasswordCredential
+type Outcome struct {
+	result     CheckResult
+	credential passwordcredential.PasswordCredential
 }
 
-type PasswordChecker struct {
+func (o Outcome) Result() CheckResult { return o.result }
+
+func (o Outcome) Credential() passwordcredential.PasswordCredential { return o.credential }
+
+type Checker struct {
 	credentials repositories.PasswordCredentialRepository
-	hasher      PasswordHasher
+	hasher      services.PasswordHasher
 }
 
-func NewPasswordChecker(credentials repositories.PasswordCredentialRepository, hasher PasswordHasher) *PasswordChecker {
+func NewChecker(credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *Checker {
 	if credentials == nil {
-		panic("services: password checker needs the credentials repository")
+		panic("passwordcheck: checker needs the credentials repository")
 	}
 	if hasher == nil {
-		panic("services: password checker needs the password hasher")
+		panic("passwordcheck: checker needs the password hasher")
 	}
-	return &PasswordChecker{credentials: credentials, hasher: hasher}
+	return &Checker{credentials: credentials, hasher: hasher}
 }
 
-func (c *PasswordChecker) Check(ctx context.Context, userID user.UserID, plain string, at time.Time) (Check, error) {
+func (c *Checker) Check(ctx context.Context, userID user.UserID, plain string, at time.Time) (Outcome, error) {
 	recorded, outcome, err := c.record(ctx, userID, at)
 	if err != nil || outcome != nil {
 		return orRefused(outcome), err
@@ -49,29 +54,29 @@ func (c *PasswordChecker) Check(ctx context.Context, userID user.UserID, plain s
 
 	ok, err := c.hasher.Verify(ctx, plain, recorded.Hash())
 	if err != nil {
-		return Check{}, fmt.Errorf("verify password: %w", err)
+		return Outcome{}, fmt.Errorf("verify password: %w", err)
 	}
 	if !ok {
-		return Check{Result: WrongPassword}, nil
+		return Outcome{result: WrongPassword}, nil
 	}
 	return c.clear(ctx, userID, recorded.Hash().String())
 }
 
-func orRefused(outcome *Check) Check {
+func orRefused(outcome *Outcome) Outcome {
 	if outcome == nil {
-		return Check{}
+		return Outcome{}
 	}
 	return *outcome
 }
 
-func (c *PasswordChecker) record(ctx context.Context, userID user.UserID, at time.Time) (passwordcredential.PasswordCredential, *Check, error) {
+func (c *Checker) record(ctx context.Context, userID user.UserID, at time.Time) (passwordcredential.PasswordCredential, *Outcome, error) {
 	for try := 0; try < maxWriteTries; try++ {
 		credential, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
 			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("find password credential: %w", err)
 		}
 		if credential.RefusesAttemptsAt(at) {
-			return passwordcredential.PasswordCredential{}, &Check{Result: AttemptsRefused}, nil
+			return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
 		}
 		if err := credential.RecordAttempt(at); err != nil {
 			return passwordcredential.PasswordCredential{}, nil, fmt.Errorf("record the attempt: %w", err)
@@ -89,17 +94,17 @@ func (c *PasswordChecker) record(ctx context.Context, userID user.UserID, at tim
 		}
 		return saved, nil, nil
 	}
-	return passwordcredential.PasswordCredential{}, &Check{Result: AttemptsRefused}, nil
+	return passwordcredential.PasswordCredential{}, &Outcome{result: AttemptsRefused}, nil
 }
 
-func (c *PasswordChecker) clear(ctx context.Context, userID user.UserID, verifiedHash string) (Check, error) {
+func (c *Checker) clear(ctx context.Context, userID user.UserID, verifiedHash string) (Outcome, error) {
 	for try := 0; try < maxWriteTries; try++ {
 		credential, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
-			return Check{}, fmt.Errorf("read the password credential again: %w", err)
+			return Outcome{}, fmt.Errorf("read the password credential again: %w", err)
 		}
 		if credential.Hash().String() != verifiedHash {
-			return Check{Result: AttemptsRefused}, nil
+			return Outcome{result: AttemptsRefused}, nil
 		}
 		credential.ClearAttempts()
 		err = c.credentials.Save(ctx, credential)
@@ -107,13 +112,13 @@ func (c *PasswordChecker) clear(ctx context.Context, userID user.UserID, verifie
 			continue
 		}
 		if err != nil {
-			return Check{}, fmt.Errorf("clear the attempts: %w", err)
+			return Outcome{}, fmt.Errorf("clear the attempts: %w", err)
 		}
 		saved, err := c.credentials.ByUserID(ctx, userID)
 		if err != nil {
-			return Check{}, fmt.Errorf("read the password credential again: %w", err)
+			return Outcome{}, fmt.Errorf("read the password credential again: %w", err)
 		}
-		return Check{Result: RightPassword, Credential: saved}, nil
+		return Outcome{result: RightPassword, credential: saved}, nil
 	}
-	return Check{Result: AttemptsRefused}, nil
+	return Outcome{result: AttemptsRefused}, nil
 }

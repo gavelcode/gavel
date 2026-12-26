@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/authentication/application/passwordcheck"
+
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
@@ -31,7 +33,7 @@ type Handler struct {
 	hasher      services.PasswordHasher
 	secrets     services.SecretGenerator
 	decoy       password.PasswordHash
-	checker     *services.PasswordChecker
+	checker     *passwordcheck.Checker
 }
 
 func NewHandler(
@@ -57,7 +59,7 @@ func NewHandler(
 	if err != nil {
 		panic(fmt.Sprintf("authentication/login: prepare the hash that stands in for a missing one: %v", err))
 	}
-	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: services.NewPasswordChecker(credentials, hasher)}
+	return &Handler{members: m, credentials: credentials, sessions: sessions, hasher: hasher, secrets: secrets, decoy: decoy, checker: passwordcheck.NewChecker(credentials, hasher)}
 }
 
 func (h *Handler) refuse(ctx context.Context, cmd Command) (Result, error) {
@@ -101,14 +103,14 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("check the password: %w", err)
 	}
-	switch checked.Result {
-	case services.AttemptsRefused:
+	switch checked.Result() {
+	case passwordcheck.AttemptsRefused:
 		return h.refuse(ctx, cmd)
-	case services.WrongPassword:
+	case passwordcheck.WrongPassword:
 		return Result{}, ErrInvalidCredentials
-	case services.RightPassword:
+	case passwordcheck.RightPassword:
 	}
-	verdict = services.AdmitLogin(member.Admitted, checked.Credential, cmd.OccurredAt())
+	verdict = services.AdmitLogin(member.Admitted, checked.Credential(), cmd.OccurredAt())
 	if verdict == services.Refused {
 		return h.refuse(ctx, cmd)
 	}

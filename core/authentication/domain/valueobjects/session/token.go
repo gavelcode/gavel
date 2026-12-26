@@ -25,7 +25,7 @@ func NewToken(raw string) (Token, error) {
 		return Token{}, fmt.Errorf("%w: session token must be %d characters", ErrInvalid, sessionTokenLen)
 	}
 	if _, err := base64.RawURLEncoding.DecodeString(raw); err != nil {
-		return Token{}, fmt.Errorf("%w: session token must be url-safe base64 (no padding): %v", ErrInvalid, err)
+		return Token{}, fmt.Errorf("%w: session token must be url-safe base64 (no padding): %w", ErrInvalid, err)
 	}
 	return Token{value: raw}, nil
 }

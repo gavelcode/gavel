@@ -56,3 +56,9 @@ func (c Command) Scopes() []string {
 	copy(out, c.scopes)
 	return out
 }
+
+type Duration = apitoken.Duration
+
+func NoDuration() Duration { return apitoken.NoDuration() }
+
+func DurationOfDays(days int) (Duration, error) { return apitoken.NewDuration(days) }

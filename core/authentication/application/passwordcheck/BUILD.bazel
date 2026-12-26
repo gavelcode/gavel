@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "passwordcheck",
+    srcs = ["checker.go"],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/passwordcheck",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/services",
+        "//core/organization/domain/valueobjects/user",
+    ],
+)
+
+go_test(
+    name = "passwordcheck_test",
+    srcs = ["checker_test.go"],
+    deps = [
+        ":passwordcheck",
+        "//core/authentication/authenticationtest",
+        "//core/authentication/domain/aggregates/passwordcredential",
+        "//core/authentication/domain/repositories",
+        "//core/authentication/domain/valueobjects/password",
+        "//core/authentication/infrastructure/memory",
+        "//core/organization/domain/valueobjects/user",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

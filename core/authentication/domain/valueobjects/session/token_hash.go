@@ -22,7 +22,7 @@ func NewTokenHash(raw string) (TokenHash, error) {
 	}
 	normalised := strings.ToLower(raw)
 	if _, err := hex.DecodeString(normalised); err != nil {
-		return TokenHash{}, fmt.Errorf("%w: session token hash must be hex-encoded: %v", ErrInvalid, err)
+		return TokenHash{}, fmt.Errorf("%w: session token hash must be hex-encoded: %w", ErrInvalid, err)
 	}
 	return TokenHash{value: normalised}, nil
 }

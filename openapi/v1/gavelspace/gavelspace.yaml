@@ -9,7 +9,7 @@ paths:
         - $ref: '../shared/common.yaml#/components/parameters/Cursor'
       responses:
         "200":
-          description: Gavelspaces, sorted by `created_at` desc.
+          description: Gavelspaces, sorted by name.
           content:
             application/json:
               schema:
@@ -18,6 +18,10 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
     post:
       summary: Create a gavelspace (admin only)
+      description: |
+        The name is the identity of the gavelspace: trimmed text of at most
+        100 characters, without control characters, and neither `.` nor `..`.
+        Creating one that exists is refused and leaves it as it is.
       operationId: createGavelspace
       tags: [gavelspaces]
       requestBody:
@@ -64,12 +68,77 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+    delete:
+      summary: Delete a gavelspace (admin only)
+      description: |
+        Deletes the gavelspace and nothing else: its projects and their runs
+        stay. A run of `gavel judge --server` declares it again.
+      operationId: deleteGavelspace
+      tags: [gavelspaces]
+      responses:
+        "204":
+          description: Gavelspace deleted.
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          $ref: '../shared/common.yaml#/components/responses/NotFound'
+
+  /gavelspaces/{name}/declaration:
+    parameters:
+      - $ref: '#/components/parameters/GavelspaceName'
+    post:
+      summary: Declare the projects of a gavelspace (project_sync)
+      description: |
+        What `gavel judge --server` does at the end of a run: creates the
+        gavelspace when it does not exist and adds the projects named that are
+        not in it yet. It never removes one, so a run of part of the projects
+        does not take the others out. The answer is 200 whether or not there
+        was something to add. Two declarations at once both end well.
+      operationId: declareGavelspace
+      tags: [gavelspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclareGavelspaceRequest'
+      responses:
+        "200":
+          description: Gavelspace declared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeclaredGavelspace'
+        "400":
+          $ref: '../shared/common.yaml#/components/responses/BadRequest'
+        "401":
+          $ref: '../shared/common.yaml#/components/responses/Unauthorized'
+        "403":
+          $ref: '../shared/common.yaml#/components/responses/Forbidden'
+        "404":
+          description: Some project of the declaration does not exist in this organization.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
+        "409":
+          description: The gavelspace kept changing while it was declared; try again.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /gavelspaces/{name}/projects:
     parameters:
       - $ref: '#/components/parameters/GavelspaceName'
     post:
       summary: Register a project in a gavelspace (admin only)
+      description: |
+        The project must exist in this organization.
       operationId: registerGavelspaceProject
       tags: [gavelspaces]
       requestBody:
@@ -88,11 +157,15 @@ paths:
         "403":
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
-          $ref: '../shared/common.yaml#/components/responses/NotFound'
+          description: The gavelspace does not exist, or the project does not exist in this organization.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
         "409":
           description: |
-            Target pattern conflicts with another project already registered
-            in this gavelspace.
+            The project is already in the gavelspace, or the gavelspace kept
+            changing while it was registered.
           content:
             application/json:
               schema:
@@ -109,6 +182,10 @@ paths:
           format: uuid
     delete:
       summary: Remove a project from a gavelspace (admin only)
+      description: |
+        Only takes the project out of the list. The project and its runs stay,
+        and the next `gavel judge --server` of a `gavel.yaml` that still lists
+        it adds it back.
       operationId: removeGavelspaceProject
       tags: [gavelspaces]
       responses:
@@ -132,6 +209,8 @@ components:
       description: Gavelspace name (used as identity).
       schema:
         type: string
+        minLength: 1
+        maxLength: 100
 
   schemas:
     Gavelspace:
@@ -208,14 +287,33 @@ components:
 
     RegisterGavelspaceProjectRequest:
       type: object
-      required: [project_id, target_pattern]
+      required: [project_id]
       properties:
         project_id:
           type: string
           format: uuid
-        target_pattern:
-          type: string
-          description: |
-            Bazel target pattern this project owns inside the gavelspace
-            (e.g. `//apps/server/...`). Must be unique within the
-            gavelspace.
+
+    DeclareGavelspaceRequest:
+      type: object
+      required: [project_keys]
+      properties:
+        project_keys:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Keys of the projects of this run. They must exist in this organization.
+          items:
+            type: string
+
+    DeclaredGavelspace:
+      type: object
+      required: [created, added]
+      properties:
+        created:
+          type: boolean
+          description: True when this declaration created the gavelspace.
+        added:
+          type: array
+          description: Keys of the projects this declaration added; the ones that were already there are not listed.
+          items:
+            type: string

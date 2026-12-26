@@ -2,6 +2,7 @@ package aggregates
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
@@ -13,74 +14,102 @@ import (
 type Gavelspace struct {
 	id       gavelspacevo.GavelspaceID
 	tenantID tenant.TenantID
-	projects []gavelspacevo.ProjectRef
+	projects []projectvo.ProjectID
+	version  int
 	events   []event.DomainEvent
 }
 
-func NewGavelspace(tenantID tenant.TenantID, gavelspaceID gavelspacevo.GavelspaceID) (Gavelspace, error) {
+func NewGavelspace(tenantID tenant.TenantID, gavelspaceID gavelspacevo.GavelspaceID, createdAt time.Time) (Gavelspace, error) {
 	if tenantID.IsZero() {
 		return Gavelspace{}, fmt.Errorf("%w: tenantID must not be zero", gavelspacevo.ErrInvalidGavelspace)
 	}
 	if gavelspaceID.IsZero() {
 		return Gavelspace{}, fmt.Errorf("%w: gavelspace name must not be empty", gavelspacevo.ErrInvalidGavelspace)
 	}
-	return Gavelspace{id: gavelspaceID, tenantID: tenantID}, nil
+	return Gavelspace{
+		id:       gavelspaceID,
+		tenantID: tenantID,
+		events:   []event.DomainEvent{NewCreated(gavelspaceID, createdAt)},
+	}, nil
 }
 
-func ReconstituteGavelspace(gavelspaceID gavelspacevo.GavelspaceID, tenantID tenant.TenantID, projects []gavelspacevo.ProjectRef) (Gavelspace, error) {
+func ReconstituteGavelspace(gavelspaceID gavelspacevo.GavelspaceID, tenantID tenant.TenantID, projects []projectvo.ProjectID, version int) (Gavelspace, error) {
 	if gavelspaceID.IsZero() {
 		return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace must have an id", gavelspacevo.ErrInvalidGavelspace)
 	}
 	if tenantID.IsZero() {
 		return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace must belong to a tenant", gavelspacevo.ErrInvalidGavelspace)
 	}
-	seen := make(map[string]bool, len(projects))
-	for _, p := range projects {
-		if seen[p.TargetPattern()] {
-			return Gavelspace{}, fmt.Errorf("%w: %s", gavelspacevo.ErrDuplicateTargetPattern, p.TargetPattern())
-		}
-		seen[p.TargetPattern()] = true
+	if version < 1 {
+		return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace has a version of at least 1, got %d", gavelspacevo.ErrInvalidGavelspace, version)
 	}
-	copied := make([]gavelspacevo.ProjectRef, len(projects))
-	copy(copied, projects)
-	return Gavelspace{id: gavelspaceID, tenantID: tenantID, projects: copied}, nil
+	seen := make(map[string]bool, len(projects))
+	for _, project := range projects {
+		if project.IsZero() {
+			return Gavelspace{}, fmt.Errorf("%w: a stored gavelspace has a project without id", gavelspacevo.ErrInvalidGavelspace)
+		}
+		if seen[project.String()] {
+			return Gavelspace{}, fmt.Errorf("%w: project %s is twice in a stored gavelspace", gavelspacevo.ErrInvalidGavelspace, project)
+		}
+		seen[project.String()] = true
+	}
+	return Gavelspace{id: gavelspaceID, tenantID: tenantID, projects: slices.Clone(projects), version: version}, nil
 }
 
 func (g *Gavelspace) ID() gavelspacevo.GavelspaceID { return g.id }
 func (g *Gavelspace) TenantID() tenant.TenantID     { return g.tenantID }
+func (g *Gavelspace) Version() int                  { return g.version }
 
-func (g *Gavelspace) Projects() []gavelspacevo.ProjectRef {
-	copied := make([]gavelspacevo.ProjectRef, len(g.projects))
-	copy(copied, g.projects)
-	return copied
+func (g *Gavelspace) Projects() []projectvo.ProjectID {
+	return slices.Clone(g.projects)
 }
 
-func (g *Gavelspace) AddProject(ref gavelspacevo.ProjectRef, occurredAt time.Time) error {
-	for _, p := range g.projects {
-		if p.TargetPattern() == ref.TargetPattern() {
-			return fmt.Errorf("%w: %s", gavelspacevo.ErrDuplicateTargetPattern, ref.TargetPattern())
-		}
+func (g *Gavelspace) Register(project projectvo.ProjectID, occurredAt time.Time) error {
+	if project.IsZero() {
+		return fmt.Errorf("%w: project id must not be zero", gavelspacevo.ErrInvalidGavelspace)
 	}
-	g.projects = append(g.projects, ref)
-	g.events = append(g.events, NewProjectAdded(g.id, ref.ID(), ref.Pattern(), occurredAt))
+	if g.has(project) {
+		return fmt.Errorf("%w: %s", ErrProjectAlreadyRegistered, project)
+	}
+	g.projects = append(slices.Clone(g.projects), project)
+	g.events = append(g.events, NewProjectAdded(g.id, project, occurredAt))
 	return nil
 }
 
-func (g *Gavelspace) RemoveProject(projectID projectvo.ProjectID, occurredAt time.Time) error {
-	for i, p := range g.projects {
-		if p.ID().Equal(projectID) {
-			g.projects = append(g.projects[:i], g.projects[i+1:]...)
-			g.events = append(g.events, NewProjectRemoved(g.id, projectID, occurredAt))
-			return nil
+func (g *Gavelspace) Adopt(projects []projectvo.ProjectID, occurredAt time.Time) ([]projectvo.ProjectID, error) {
+	for _, project := range projects {
+		if project.IsZero() {
+			return nil, fmt.Errorf("%w: project id must not be zero", gavelspacevo.ErrInvalidGavelspace)
 		}
 	}
-	return fmt.Errorf("%w: %s", ErrProjectNotFound, projectID)
+	var added []projectvo.ProjectID
+	for _, project := range projects {
+		if g.has(project) {
+			continue
+		}
+		g.projects = append(slices.Clone(g.projects), project)
+		g.events = append(g.events, NewProjectAdded(g.id, project, occurredAt))
+		added = append(added, project)
+	}
+	return added, nil
+}
+
+func (g *Gavelspace) Remove(project projectvo.ProjectID, occurredAt time.Time) error {
+	index := slices.IndexFunc(g.projects, project.Equal)
+	if index < 0 {
+		return fmt.Errorf("%w: %s", ErrProjectNotRegistered, project)
+	}
+	g.projects = slices.Delete(slices.Clone(g.projects), index, index+1)
+	g.events = append(g.events, NewProjectRemoved(g.id, project, occurredAt))
+	return nil
+}
+
+func (g *Gavelspace) has(project projectvo.ProjectID) bool {
+	return slices.ContainsFunc(g.projects, project.Equal)
 }
 
 func (g *Gavelspace) Events() []event.DomainEvent {
-	copied := make([]event.DomainEvent, len(g.events))
-	copy(copied, g.events)
-	return copied
+	return slices.Clone(g.events)
 }
 
 func (g *Gavelspace) ClearEvents() {

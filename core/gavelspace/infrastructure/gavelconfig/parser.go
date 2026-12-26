@@ -10,12 +10,10 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
-	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -52,10 +50,6 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	if err != nil {
 		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
 	}
-	gavelspace, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspaceID)
-	if err != nil {
-		return WorkspaceConfig{}, fmt.Errorf("name: %w", err)
-	}
 
 	projects := declaredproject.Projects{}
 	for index, pdto := range dto.Projects {
@@ -79,9 +73,9 @@ func mapToDomain(dto configDTO) (WorkspaceConfig, error) {
 	}
 
 	return WorkspaceConfig{
-		gavelspace: gavelspace,
-		projects:   projects,
-		workspace:  workspaceDeclared,
+		name:      gavelspaceID,
+		projects:  projects,
+		workspace: workspaceDeclared,
 	}, nil
 }
 

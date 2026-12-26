@@ -3,6 +3,7 @@ package create
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
@@ -21,7 +22,7 @@ func NewHandler(gavelspaces repositories.GavelspaceRepository) *Handler {
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	gavelspace, err := aggregates.NewGavelspace(cmd.TenantID(), cmd.Name())
+	gavelspace, err := aggregates.NewGavelspace(cmd.TenantID(), cmd.Name(), time.Now().UTC())
 	if err != nil {
 		return Result{}, fmt.Errorf("new gavelspace: %w", err)
 	}
@@ -32,7 +33,6 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err := h.gavelspaces.Save(ctx, gavelspace); err != nil {
 		return Result{}, fmt.Errorf("save gavelspace: %w", err)
 	}
-
 	return Result{
 		Name:   gavelspace.ID().String(),
 		Events: event.EventsFromDomain(events),

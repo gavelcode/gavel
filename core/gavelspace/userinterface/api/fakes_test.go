@@ -7,9 +7,6 @@ import (
 
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
-	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
-	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
@@ -51,18 +48,6 @@ func (f *fakeGetFinder) GetByName(_ context.Context, _ tenant.TenantID, _ string
 
 func (f *fakeGetFinder) RefsOf(_ context.Context, _ tenant.TenantID, _ []string) ([]gsget.ProjectRefView, error) {
 	return f.detail.Projects, nil
-}
-
-type conflictRepo struct {
-	inner repositories.GavelspaceRepository
-}
-
-func (r *conflictRepo) Save(_ context.Context, _ aggregates.Gavelspace) error {
-	return failure.New("gavelspace already exists", failure.Conflict)
-}
-
-func (r *conflictRepo) FindByName(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) (aggregates.Gavelspace, error) {
-	return r.inner.FindByName(ctx, tenantID, name)
 }
 
 func testSummary() gslist.GavelspaceSummary {

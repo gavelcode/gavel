@@ -80,6 +80,18 @@ func (s *projectStore) IDOf(ctx context.Context, tenantID tenant.TenantID, key s
 	return detail.ID, nil
 }
 
+func (s *projectStore) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		if project, ok := s.byID[id.String()]; ok {
+			keys[id.String()] = project.Key
+		}
+	}
+	return keys, nil
+}
+
 func (s *projectStore) List(_ context.Context, _ tenant.TenantID, limit, offset int) ([]projectlist.ProjectSummary, int, error) {
 	s.limits.record(limit)
 	s.mu.Lock()

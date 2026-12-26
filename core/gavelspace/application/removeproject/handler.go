@@ -5,37 +5,31 @@ import (
 	"fmt"
 	"time"
 
-	gavelspacerepo "github.com/usegavel/gavel/core/gavelspace/domain/repositories"
-	"github.com/usegavel/gavel/core/shared/application/event"
+	"github.com/usegavel/gavel/core/gavelspace/application/revisegavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
 )
 
 type Handler struct {
-	gavelspaces gavelspacerepo.GavelspaceRepository
+	reviser *revisegavelspace.Reviser
 }
 
-func NewHandler(gavelspaces gavelspacerepo.GavelspaceRepository) *Handler {
+func NewHandler(gavelspaces repositories.GavelspaceRepository) *Handler {
 	if gavelspaces == nil {
 		panic("removeproject: gavelspaces repository must not be nil")
 	}
-	return &Handler{gavelspaces: gavelspaces}
+	return &Handler{reviser: revisegavelspace.NewReviser(gavelspaces)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
-	gavelspace, err := h.gavelspaces.FindByName(ctx, cmd.TenantID(), cmd.GavelspaceID())
+	revision, err := h.reviser.Revise(ctx, cmd.TenantID(), cmd.GavelspaceID(), func(gavelspace *aggregates.Gavelspace, now time.Time) (bool, error) {
+		if err := gavelspace.Remove(cmd.ProjectID(), now); err != nil {
+			return false, fmt.Errorf("remove project from gavelspace: %w", err)
+		}
+		return true, nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("load gavelspace: %w", err)
+		return Result{}, err
 	}
-
-	if err := gavelspace.RemoveProject(cmd.ProjectID(), time.Now().UTC()); err != nil {
-		return Result{}, fmt.Errorf("remove project: %w", err)
-	}
-
-	events := gavelspace.Events()
-	gavelspace.ClearEvents()
-
-	if err := h.gavelspaces.Save(ctx, gavelspace); err != nil {
-		return Result{}, fmt.Errorf("save gavelspace: %w", err)
-	}
-
-	return Result{Events: event.EventsFromDomain(events)}, nil
+	return Result{Events: revision.Events}, nil
 }

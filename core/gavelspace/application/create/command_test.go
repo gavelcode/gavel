@@ -1,6 +1,7 @@
 package create_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,9 @@ func TestNewCommand(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "valid", input: "monorepo"},
+		{name: "line break rejected", input: "mono\nrepo", wantErr: true},
+		{name: "two dots rejected", input: "..", wantErr: true},
+		{name: "three thousand characters rejected", input: strings.Repeat("x", 3000), wantErr: true},
 		{name: "empty name rejected", input: "", wantErr: true},
 		{name: "blank name rejected", input: "   ", wantErr: true},
 	}

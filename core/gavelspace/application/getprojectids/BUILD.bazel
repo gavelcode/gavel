@@ -22,7 +22,9 @@ go_test(
     srcs = ["handler_test.go"],
     deps = [
         ":getprojectids",
+        "//core/gavelspace/domain/aggregates",
         "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

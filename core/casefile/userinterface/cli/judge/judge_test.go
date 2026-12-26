@@ -417,7 +417,7 @@ func (s *stubTargetResolver) FindOwnerTarget(_ context.Context, _, _ string) (st
 
 func newGavelspace(t *testing.T, name string) gavelspaceagg.Gavelspace {
 	t.Helper()
-	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name))
+	gs, err := gavelspaceagg.NewGavelspace(tenant.LocalTenantID, gavelspacetest.ID(t, name), gavelspacetest.Moment)
 	require.NoError(t, err)
 	return gs
 }

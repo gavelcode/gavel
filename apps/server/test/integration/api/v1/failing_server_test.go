@@ -77,6 +77,14 @@ func (failingServer) GetGavelspace(context.Context, gen.GetGavelspaceRequestObje
 	return nil, errSecretStorage
 }
 
+func (failingServer) DeleteGavelspace(context.Context, gen.DeleteGavelspaceRequestObject) (gen.DeleteGavelspaceResponseObject, error) {
+	return nil, errSecretStorage
+}
+
+func (failingServer) DeclareGavelspace(context.Context, gen.DeclareGavelspaceRequestObject) (gen.DeclareGavelspaceResponseObject, error) {
+	return nil, errSecretStorage
+}
+
 func (failingServer) RegisterGavelspaceProject(context.Context, gen.RegisterGavelspaceProjectRequestObject) (gen.RegisterGavelspaceProjectResponseObject, error) {
 	return nil, errSecretStorage
 }

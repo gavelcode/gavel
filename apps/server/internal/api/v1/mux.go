@@ -107,6 +107,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			projectSync.Use(authMiddleware.Require(user.PermissionSyncProjects))
 			projectSync.Post("/projects", wrap.CreateProject)
 			projectSync.Post("/projects/{key}/quality-gate", wrap.AdoptProjectQualityGate)
+			projectSync.Post("/gavelspaces/{name}/declaration", wrap.DeclareGavelspace)
 		})
 
 		authed.Group(func(people chi.Router) {
@@ -122,6 +123,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 		authed.Group(func(admin chi.Router) {
 			admin.Use(authMiddleware.Require(user.PermissionAdministerProjects))
 			admin.Post("/gavelspaces", wrap.CreateGavelspace)
+			admin.Delete("/gavelspaces/{name}", wrap.DeleteGavelspace)
 			admin.Post("/gavelspaces/{name}/projects", wrap.RegisterGavelspaceProject)
 			admin.Delete("/gavelspaces/{name}/projects/{project_id}", wrap.RemoveGavelspaceProject)
 			admin.Put("/projects/{key}/quality-gate", wrap.UpdateProjectQualityGate)

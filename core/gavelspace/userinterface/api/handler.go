@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
+	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
+	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
@@ -19,6 +21,8 @@ type Deps struct {
 	ListGavelspaces           *gslist.Handler
 	CreateGavelspace          *gscreate.Handler
 	GetGavelspace             *gsget.Handler
+	DeleteGavelspace          *gsdelete.Handler
+	DeclareGavelspace         *gsdeclare.Handler
 	RegisterGavelspaceProject *gsregisterproject.Handler
 	RemoveGavelspaceProject   *gsremoveproject.Handler
 }
@@ -73,11 +77,12 @@ func (h *Handler) CreateGavelspace(ctx context.Context, req gen.CreateGavelspace
 	}
 	res, err := h.deps.CreateGavelspace.Execute(ctx, cmd)
 	if err != nil {
-		switch apperr.Of(err) {
-		case apperr.Conflict:
-			return gen.CreateGavelspace409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
-		case apperr.Validation:
-			return gen.CreateGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		kind, reason, classified := apperr.ReasonOf(err)
+		switch {
+		case classified && kind == apperr.Conflict:
+			return gen.CreateGavelspace409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
+		case classified && kind == apperr.Validation:
+			return gen.CreateGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
 			return nil, err
 		}
@@ -91,14 +96,14 @@ func (h *Handler) GetGavelspace(ctx context.Context, req gen.GetGavelspaceReques
 		return gen.GetGavelspace401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	q, err := gsget.NewQuery(principal.TenantID, string(req.Name))
+	q, err := gsget.NewQuery(principal.TenantID, req.Name)
 	if err != nil {
 		return nil, err
 	}
 	detail, err := h.deps.GetGavelspace.Execute(ctx, q)
 	if err != nil {
-		if apperr.Of(err) == apperr.NotFound {
-			return gen.GetGavelspace404JSONResponse{NotFoundJSONResponse: httpx.NotFound("gavelspace not found")}, nil
+		if kind, reason, classified := apperr.ReasonOf(err); classified && kind == apperr.NotFound {
+			return gen.GetGavelspace404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
 		}
 		return nil, err
 	}
@@ -114,6 +119,59 @@ func (h *Handler) GetGavelspace(ctx context.Context, req gen.GetGavelspaceReques
 	}, nil
 }
 
+func (h *Handler) DeleteGavelspace(ctx context.Context, req gen.DeleteGavelspaceRequestObject) (gen.DeleteGavelspaceResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.DeleteGavelspace401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+
+	cmd, err := gsdelete.NewCommand(principal.TenantID, req.Name)
+	if err != nil {
+		return gen.DeleteGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	if _, err := h.deps.DeleteGavelspace.Execute(ctx, cmd); err != nil {
+		if kind, reason, classified := apperr.ReasonOf(err); classified && kind == apperr.NotFound {
+			return gen.DeleteGavelspace404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
+		}
+		return nil, err
+	}
+	return gen.DeleteGavelspace204Response{}, nil
+}
+
+func (h *Handler) DeclareGavelspace(ctx context.Context, req gen.DeclareGavelspaceRequestObject) (gen.DeclareGavelspaceResponseObject, error) {
+	principal, ok := auth.PrincipalFromContext(ctx)
+	if !ok {
+		return gen.DeclareGavelspace401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
+	}
+	if req.Body == nil {
+		return gen.DeclareGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
+	}
+
+	cmd, err := gsdeclare.NewCommand(principal.TenantID, req.Name, req.Body.ProjectKeys)
+	if err != nil {
+		return gen.DeclareGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+	}
+	res, err := h.deps.DeclareGavelspace.Execute(ctx, cmd)
+	if err != nil {
+		kind, reason, classified := apperr.ReasonOf(err)
+		switch {
+		case classified && kind == apperr.NotFound:
+			return gen.DeclareGavelspace404JSONResponse(httpx.NewProblem(http.StatusNotFound, reason)), nil
+		case classified && kind == apperr.Conflict:
+			return gen.DeclareGavelspace409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
+		case classified && kind == apperr.Validation:
+			return gen.DeclareGavelspace400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
+		default:
+			return nil, err
+		}
+	}
+	added := res.Added
+	if added == nil {
+		added = []string{}
+	}
+	return gen.DeclareGavelspace200JSONResponse{Created: res.Created, Added: added}, nil
+}
+
 func (h *Handler) RegisterGavelspaceProject(ctx context.Context, req gen.RegisterGavelspaceProjectRequestObject) (gen.RegisterGavelspaceProjectResponseObject, error) {
 	principal, ok := auth.PrincipalFromContext(ctx)
 	if !ok {
@@ -123,18 +181,19 @@ func (h *Handler) RegisterGavelspaceProject(ctx context.Context, req gen.Registe
 		return gen.RegisterGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest("missing body")}, nil
 	}
 
-	cmd, err := gsregisterproject.NewCommand(principal.TenantID, string(req.Name), req.Body.ProjectId.String(), req.Body.TargetPattern)
+	cmd, err := gsregisterproject.NewCommand(principal.TenantID, req.Name, req.Body.ProjectId.String())
 	if err != nil {
 		return gen.RegisterGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 	if _, err := h.deps.RegisterGavelspaceProject.Execute(ctx, cmd); err != nil {
-		switch apperr.Of(err) {
-		case apperr.NotFound:
-			return gen.RegisterGavelspaceProject404JSONResponse{NotFoundJSONResponse: httpx.NotFound("gavelspace not found")}, nil
-		case apperr.Validation:
-			return gen.RegisterGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
-		case apperr.Conflict:
-			return gen.RegisterGavelspaceProject409JSONResponse(httpx.NewProblem(http.StatusConflict, err.Error())), nil
+		kind, reason, classified := apperr.ReasonOf(err)
+		switch {
+		case classified && kind == apperr.NotFound:
+			return gen.RegisterGavelspaceProject404JSONResponse(httpx.NewProblem(http.StatusNotFound, reason)), nil
+		case classified && kind == apperr.Validation:
+			return gen.RegisterGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
+		case classified && kind == apperr.Conflict:
+			return gen.RegisterGavelspaceProject409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
 		default:
 			return nil, err
 		}
@@ -148,16 +207,17 @@ func (h *Handler) RemoveGavelspaceProject(ctx context.Context, req gen.RemoveGav
 		return gen.RemoveGavelspaceProject401JSONResponse{UnauthorizedJSONResponse: httpx.Unauthorized("unauthenticated")}, nil
 	}
 
-	cmd, err := gsremoveproject.NewCommand(principal.TenantID, string(req.Name), req.ProjectId.String())
+	cmd, err := gsremoveproject.NewCommand(principal.TenantID, req.Name, req.ProjectId.String())
 	if err != nil {
 		return gen.RemoveGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 	if _, err := h.deps.RemoveGavelspaceProject.Execute(ctx, cmd); err != nil {
-		switch apperr.Of(err) {
-		case apperr.NotFound:
-			return gen.RemoveGavelspaceProject404JSONResponse{NotFoundJSONResponse: httpx.NotFound("gavelspace or project not found")}, nil
-		case apperr.Validation:
-			return gen.RemoveGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
+		kind, reason, classified := apperr.ReasonOf(err)
+		switch {
+		case classified && kind == apperr.NotFound:
+			return gen.RemoveGavelspaceProject404JSONResponse{NotFoundJSONResponse: httpx.NotFound(reason)}, nil
+		case classified && kind == apperr.Validation:
+			return gen.RemoveGavelspaceProject400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(reason)}, nil
 		default:
 			return nil, err
 		}

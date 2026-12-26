@@ -1,0 +1,67 @@
+package declare
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/revisegavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/repositories"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+)
+
+type Handler struct {
+	reviser  *revisegavelspace.Reviser
+	projects Projects
+}
+
+func NewHandler(gavelspaces repositories.GavelspaceRepository, projects Projects) *Handler {
+	if gavelspaces == nil {
+		panic("declare: gavelspaces repository must not be nil")
+	}
+	if projects == nil {
+		panic("declare: projects must not be nil")
+	}
+	return &Handler{reviser: revisegavelspace.NewReviser(gavelspaces), projects: projects}
+}
+
+func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
+	keys := cmd.ProjectKeys()
+	found, err := h.projects.IDsOf(ctx, cmd.TenantID(), keys)
+	if err != nil {
+		return Result{}, fmt.Errorf("find the projects of the declaration: %w", err)
+	}
+	ids := make([]projectvo.ProjectID, 0, len(keys))
+	keyOf := make(map[string]string, len(keys))
+	var missing []string
+	for _, key := range keys {
+		id, ok := found[key.String()]
+		if !ok {
+			missing = append(missing, key.String())
+			continue
+		}
+		ids = append(ids, id)
+		keyOf[id.String()] = key.String()
+	}
+	if len(missing) > 0 {
+		return Result{}, unknownProjects{keys: missing}
+	}
+
+	var added []string
+	revision, err := h.reviser.ReviseOrCreate(ctx, cmd.TenantID(), cmd.Name(), func(gavelspace *aggregates.Gavelspace, now time.Time) (bool, error) {
+		adopted, err := gavelspace.Adopt(ids, now)
+		if err != nil {
+			return false, fmt.Errorf("adopt the projects of the declaration: %w", err)
+		}
+		added = added[:0]
+		for _, id := range adopted {
+			added = append(added, keyOf[id.String()])
+		}
+		return len(adopted) > 0, nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Created: revision.Created, Added: added, Events: revision.Events}, nil
+}

@@ -3,13 +3,16 @@ package getprojectids_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
+	"github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 const testTenant = "22222222-2222-2222-2222-222222222222"
@@ -60,4 +63,15 @@ func TestExecuteReportsAFinderFailure(t *testing.T) {
 	_, err = getprojectids.NewHandler(fakeFinder{err: boom}).Execute(context.Background(), query)
 
 	require.ErrorIs(t, err, boom)
+}
+
+func TestExecuteOfAGavelspaceThatDoesNotExistIsNotFound(t *testing.T) {
+	query, err := getprojectids.NewQuery(testTenant, "gavel")
+	require.NoError(t, err)
+	finder := fakeFinder{err: fmt.Errorf("%w: gavel", aggregates.ErrGavelspaceNotFound)}
+
+	_, err = getprojectids.NewHandler(finder).Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 }

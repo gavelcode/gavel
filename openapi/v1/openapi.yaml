@@ -67,6 +67,8 @@ paths:
     $ref: 'gavelspace/gavelspace.yaml#/paths/~1gavelspaces'
   /gavelspaces/{name}:
     $ref: 'gavelspace/gavelspace.yaml#/paths/~1gavelspaces~1{name}'
+  /gavelspaces/{name}/declaration:
+    $ref: 'gavelspace/gavelspace.yaml#/paths/~1gavelspaces~1{name}~1declaration'
   /gavelspaces/{name}/projects:
     $ref: 'gavelspace/gavelspace.yaml#/paths/~1gavelspaces~1{name}~1projects'
   /gavelspaces/{name}/projects/{project_id}:

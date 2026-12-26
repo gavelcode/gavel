@@ -9,6 +9,11 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 )
 
+const (
+	testTenant  = "22222222-2222-2222-2222-222222222222"
+	testProject = "33333333-3333-3333-3333-333333333333"
+)
+
 func TestNewCommand(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -19,8 +24,10 @@ func TestNewCommand(t *testing.T) {
 		{name: "valid", gavelspaceName: "monorepo", projectID: testProject},
 		{name: "empty gavelspace name rejected", gavelspaceName: "", projectID: testProject, wantErr: true},
 		{name: "blank gavelspace name rejected", gavelspaceName: "   ", projectID: testProject, wantErr: true},
+		{name: "gavelspace name of one dot rejected", gavelspaceName: ".", projectID: testProject, wantErr: true},
 		{name: "empty project id rejected", gavelspaceName: "monorepo", projectID: "", wantErr: true},
 		{name: "blank project id rejected", gavelspaceName: "monorepo", projectID: "   ", wantErr: true},
+		{name: "project that is not an id rejected", gavelspaceName: "monorepo", projectID: "core", wantErr: true},
 	}
 
 	for _, testCase := range tests {
@@ -28,8 +35,7 @@ func TestNewCommand(t *testing.T) {
 			cmd, err := removeproject.NewCommand(testTenant, testCase.gavelspaceName, testCase.projectID)
 
 			if testCase.wantErr {
-				require.Error(t, err)
-				assert.ErrorIs(t, err, removeproject.ErrInvalidCommand)
+				require.ErrorIs(t, err, removeproject.ErrInvalidCommand)
 				return
 			}
 			require.NoError(t, err)
@@ -39,24 +45,11 @@ func TestNewCommand(t *testing.T) {
 	}
 }
 
-func TestNewCommandNamesTheProjectWhenItIsNotAnId(t *testing.T) {
-	_, err := removeproject.NewCommand(testTenant, "monorepo", "not-a-uuid")
-
+func TestNewCommandRefusesATenantThatIsNotAnId(t *testing.T) {
+	_, err := removeproject.NewCommand("", "monorepo", testProject)
 	require.ErrorIs(t, err, removeproject.ErrInvalidCommand)
-	assert.ErrorContains(t, err, "project id")
-}
 
-func TestNewCommandNamesTheTenantWhenItIsNotAnId(t *testing.T) {
-	_, err := removeproject.NewCommand("not-a-uuid", "monorepo", testProject)
-
+	_, err = removeproject.NewCommand("not-a-uuid", "monorepo", testProject)
 	require.ErrorIs(t, err, removeproject.ErrInvalidCommand)
 	assert.ErrorContains(t, err, "tenant id")
 }
-
-func TestNewCommandRejectsEmptyTenant(t *testing.T) {
-	_, err := removeproject.NewCommand("", "monorepo", testProject)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, removeproject.ErrInvalidCommand)
-}
-
-const testProject = "33333333-3333-3333-3333-333333333333"

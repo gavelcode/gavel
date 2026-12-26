@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 	"testing"
 	"time"
 
@@ -17,14 +18,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
-	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
 	gspostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/application/getfollowedbranches"
 	"github.com/usegavel/gavel/core/project/application/getkeys"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
-	"github.com/usegavel/gavel/core/project/projecttest"
 )
 
 func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testing.T) {
@@ -33,11 +32,9 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	inside := insertProjectKeyed(t, database, "inside")
 	outside := insertProjectKeyed(t, database, "outside")
 
-	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "mine"))
+	gavelspace, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "mine"), time.Now().UTC())
 	require.NoError(t, err)
-	ref, err := gavelspacevo.NewProjectRef(inside.ID(), projecttest.TargetPattern(t, "//inside/..."))
-	require.NoError(t, err)
-	require.NoError(t, gavelspace.AddProject(ref, time.Now().UTC()))
+	require.NoError(t, gavelspace.Register(inside.ID(), time.Now().UTC()))
 	require.NoError(t, gspostgres.NewRepository(database).Save(ctx, gavelspace))
 
 	saveCaseFileOf := func(projectID projectvo.ProjectID) string {
@@ -65,10 +62,9 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 
 	unknownQuery, err := casefilelist.NewQuery(tenantID, casefilelist.Criteria{Gavelspace: "nowhere"}, 10, 0)
 	require.NoError(t, err)
-	unknown, err := listCaseFiles.Execute(ctx, unknownQuery)
-	require.NoError(t, err)
-	assert.Zero(t, unknown.Total)
-	assert.Empty(t, unknown.Items)
+	_, err = listCaseFiles.Execute(ctx, unknownQuery)
+	require.Error(t, err)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 
 	findingsQuery, err := findinglist.NewQuery(tenantID, findinglist.Criteria{Gavelspace: "mine"}, 10, 0)
 	require.NoError(t, err)
@@ -79,6 +75,12 @@ func TestListsFilterByGavelspaceAndNameProjectsThroughTheOtherContexts(t *testin
 	for _, item := range findings.Items {
 		assert.Equal(t, "inside", item.ProjectKey)
 	}
+
+	unknownFindingsQuery, err := findinglist.NewQuery(tenantID, findinglist.Criteria{Gavelspace: "nowhere"}, 10, 0)
+	require.NoError(t, err)
+	_, err = listFindings.Execute(ctx, unknownFindingsQuery)
+	require.Error(t, err)
+	assert.Equal(t, failure.NotFound, failure.Of(err))
 
 	byFileQuery, err := listfindingsbyfile.NewQuery(tenantID, insideCaseFile, "src/Foo.java")
 	require.NoError(t, err)

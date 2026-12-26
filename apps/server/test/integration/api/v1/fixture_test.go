@@ -44,10 +44,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
 	gscreate "github.com/usegavel/gavel/core/gavelspace/application/create"
+	gsdeclare "github.com/usegavel/gavel/core/gavelspace/application/declare"
+	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/listmembers"
@@ -70,6 +73,7 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectgetid "github.com/usegavel/gavel/core/project/application/getid"
+	projectgetkeys "github.com/usegavel/gavel/core/project/application/getkeys"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/application/updatedefaultbranch"
@@ -163,8 +167,8 @@ func newTestFixture(t *testing.T) *testFixture {
 	gsStore := newGavelspaceStore(clock)
 	gsStore.limits = limits
 	gsCreateH := gscreate.NewHandler(gsStore)
-	gsRegisterH := gsregisterproject.NewHandler(gsStore)
 	gsRemoveH := gsremoveproject.NewHandler(gsStore)
+	gsDeleteH := gsdelete.NewHandler(gsStore)
 	gsListH := gslist.NewHandler(gsStore)
 	gsGetH := gsget.NewHandler(gsStore, gsStore)
 
@@ -174,6 +178,9 @@ func newTestFixture(t *testing.T) *testFixture {
 	projListH := projectlist.NewHandler(projStore, noAnalyses{})
 	projGetH := projectgetbykey.NewHandler(projStore, noAnalyses{})
 	projIDH := projectgetid.NewHandler(projStore)
+	gsProjects := projectcatalog.New(projectgetkeys.NewHandler(projStore), projIDH)
+	gsRegisterH := gsregisterproject.NewHandler(gsStore, gsProjects)
+	gsDeclareH := gsdeclare.NewHandler(gsStore, gsProjects)
 	projCreateH := projectcreate.NewHandler(projRepo)
 	projAdoptGateH := adoptinitialgate.NewHandler(projRepo)
 	projUpdDefaultBranchH := updatedefaultbranch.NewHandler(projRepo)
@@ -226,6 +233,8 @@ func newTestFixture(t *testing.T) *testFixture {
 			ListGavelspaces:           gsListH,
 			CreateGavelspace:          gsCreateH,
 			GetGavelspace:             gsGetH,
+			DeleteGavelspace:          gsDeleteH,
+			DeclareGavelspace:         gsDeclareH,
 			RegisterGavelspaceProject: gsRegisterH,
 			RemoveGavelspaceProject:   gsRemoveH,
 		}),

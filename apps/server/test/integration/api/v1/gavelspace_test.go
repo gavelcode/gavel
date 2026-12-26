@@ -1,7 +1,11 @@
 package v1integration
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -73,68 +77,266 @@ func TestGetGavelspace_Success(t *testing.T) {
 	require.Empty(t, body.Projects)
 }
 
-func TestRegisterGavelspaceProject_Success(t *testing.T) {
-	fixture := newTestFixture(t)
-	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+func createGavelspaceViaAPI(t *testing.T, f *testFixture, cookie *http.Cookie, name string) {
+	t.Helper()
+	res := f.do(t, http.MethodPost, "/gavelspaces", map[string]string{"name": name}, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+}
 
-	createRes := fixture.do(t, http.MethodPost, "/gavelspaces", map[string]string{"name": "acme"}, cookie)
-	require.Equal(t, http.StatusCreated, createRes.Code)
-
-	projectID := uuid.NewString()
-	res := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{
-		"project_id":     projectID,
-		"target_pattern": "//apps/server/...",
-	}, cookie)
-	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
-
-	getRes := fixture.do(t, http.MethodGet, "/gavelspaces/acme", nil, cookie)
-	require.Equal(t, http.StatusOK, getRes.Code)
+func projectIDsOfGavelspace(t *testing.T, f *testFixture, cookie *http.Cookie, name string) []string {
+	t.Helper()
+	res := f.do(t, http.MethodGet, "/gavelspaces/"+name, nil, cookie)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 	var detail struct {
 		Projects []struct {
 			ID string `json:"id"`
 		} `json:"projects"`
 	}
-	mustDecode(t, getRes.Body.Bytes(), &detail)
-	require.Len(t, detail.Projects, 1)
-	require.Equal(t, projectID, detail.Projects[0].ID)
+	mustDecode(t, res.Body.Bytes(), &detail)
+	ids := make([]string, 0, len(detail.Projects))
+	for _, project := range detail.Projects {
+		ids = append(ids, project.ID)
+	}
+	return ids
+}
+
+func problemTitleOf(t *testing.T, res *httptest.ResponseRecorder) string {
+	t.Helper()
+	var problem struct {
+		Title string `json:"title"`
+	}
+	mustDecode(t, res.Body.Bytes(), &problem)
+	return problem.Title
+}
+
+func TestCreateGavelspace_ThatExistsIsAConflictAndKeepsItsProjects(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, f, cookie, "acme")
+	projectID := seedProject(f, "core", "Core")
+	reg := f.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": projectID}, cookie)
+	require.Equal(t, http.StatusNoContent, reg.Code, reg.Body.String())
+
+	res := f.do(t, http.MethodPost, "/gavelspaces", map[string]string{"name": "acme"}, cookie)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	require.Equal(t, "a gavelspace with that name already exists", problemTitleOf(t, res))
+	require.Equal(t, []string{projectID}, projectIDsOfGavelspace(t, f, cookie, "acme"))
+}
+
+func TestCreateGavelspace_NamesThatCannotBeShownAreRefused(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	for _, name := range []string{"..", "two\nlines", strings.Repeat("a", 101)} {
+		res := f.do(t, http.MethodPost, "/gavelspaces", map[string]string{"name": name}, cookie)
+		require.Equal(t, http.StatusBadRequest, res.Code, "%q: %s", name, res.Body.String())
+	}
+}
+
+func TestRegisterGavelspaceProject_Success(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+	projectID := seedProject(fixture, "core", "Core")
+
+	res := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": projectID}, cookie)
+
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+	require.Equal(t, []string{projectID}, projectIDsOfGavelspace(t, fixture, cookie, "acme"))
+}
+
+func TestRegisterGavelspaceProject_TwelveAtOnceAllStay(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+	ids := make([]string, 0, 12)
+	for index := range 12 {
+		ids = append(ids, seedProject(fixture, fmt.Sprintf("p%d", index), "P"))
+	}
+
+	codes := make([]int, len(ids))
+	var group sync.WaitGroup
+	for index, id := range ids {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			res := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": id}, cookie)
+			codes[index] = res.Code
+		}()
+	}
+	group.Wait()
+
+	for _, code := range codes {
+		require.Equal(t, http.StatusNoContent, code)
+	}
+	require.ElementsMatch(t, ids, projectIDsOfGavelspace(t, fixture, cookie, "acme"))
+}
+
+func TestRegisterGavelspaceProject_ThatIsAlreadyThereIsAConflict(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+	projectID := seedProject(fixture, "core", "Core")
+	body := map[string]any{"project_id": projectID}
+	require.Equal(t, http.StatusNoContent, fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", body, cookie).Code)
+
+	res := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", body, cookie)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	require.Equal(t, "project is already in the gavelspace", problemTitleOf(t, res))
+}
+
+func TestRegisterGavelspaceProject_ThatDoesNotExistInTheOrganizationIsNotFoundWithItsOwnText(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+
+	res := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": uuid.NewString()}, cookie)
+
+	require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
+	require.Equal(t, "the project does not exist in this organization", problemTitleOf(t, res))
+	require.Empty(t, projectIDsOfGavelspace(t, fixture, cookie, "acme"))
 }
 
 func TestRegisterGavelspaceProject_RequiresAdmin(t *testing.T) {
 	f := newTestFixture(t)
 	cookie := f.loginCookie(t, viewerEmail, viewerPassword)
 
-	res := f.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{
-		"project_id":     uuid.NewString(),
-		"target_pattern": "//x/...",
-	}, cookie)
+	res := f.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": uuid.NewString()}, cookie)
 	require.Equal(t, http.StatusForbidden, res.Code)
 }
 
-func TestRegisterGavelspaceProject_NotFound(t *testing.T) {
+func TestRegisterGavelspaceProject_GavelspaceNotFound(t *testing.T) {
 	f := newTestFixture(t)
 	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	projectID := seedProject(f, "core", "Core")
 
-	res := f.do(t, http.MethodPost, "/gavelspaces/missing/projects", map[string]any{
-		"project_id":     uuid.NewString(),
-		"target_pattern": "//x/...",
-	}, cookie)
+	res := f.do(t, http.MethodPost, "/gavelspaces/missing/projects", map[string]any{"project_id": projectID}, cookie)
+
 	require.Equal(t, http.StatusNotFound, res.Code)
+	require.Equal(t, "gavelspace not found", problemTitleOf(t, res))
 }
 
 func TestRemoveGavelspaceProject_Success(t *testing.T) {
 	fixture := newTestFixture(t)
 	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
-
-	createRes := fixture.do(t, http.MethodPost, "/gavelspaces", map[string]string{"name": "acme"}, cookie)
-	require.Equal(t, http.StatusCreated, createRes.Code)
-
-	projectID := uuid.NewString()
-	reg := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{
-		"project_id":     projectID,
-		"target_pattern": "//apps/...",
-	}, cookie)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+	projectID := seedProject(fixture, "core", "Core")
+	reg := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": projectID}, cookie)
 	require.Equal(t, http.StatusNoContent, reg.Code)
 
 	del := fixture.do(t, http.MethodDelete, "/gavelspaces/acme/projects/"+projectID, nil, cookie)
+
 	require.Equal(t, http.StatusNoContent, del.Code, del.Body.String())
+	require.Empty(t, projectIDsOfGavelspace(t, fixture, cookie, "acme"))
+	require.Equal(t, http.StatusOK, fixture.do(t, http.MethodGet, "/projects/core", nil, cookie).Code)
+}
+
+func TestDeleteGavelspace_RemovesOnlyTheGavelspace(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	createGavelspaceViaAPI(t, fixture, cookie, "acme")
+	projectID := seedProject(fixture, "core", "Core")
+	reg := fixture.do(t, http.MethodPost, "/gavelspaces/acme/projects", map[string]any{"project_id": projectID}, cookie)
+	require.Equal(t, http.StatusNoContent, reg.Code)
+
+	res := fixture.do(t, http.MethodDelete, "/gavelspaces/acme", nil, cookie)
+
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+	require.Equal(t, http.StatusNotFound, fixture.do(t, http.MethodGet, "/gavelspaces/acme", nil, cookie).Code)
+	require.Equal(t, http.StatusOK, fixture.do(t, http.MethodGet, "/projects/core", nil, cookie).Code)
+}
+
+func TestDeleteGavelspace_ThatDoesNotExistIsNotFound(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	res := f.do(t, http.MethodDelete, "/gavelspaces/missing", nil, cookie)
+
+	require.Equal(t, http.StatusNotFound, res.Code)
+	require.Equal(t, "gavelspace not found", problemTitleOf(t, res))
+}
+
+func TestDeclareGavelspace_CreatesItAndAddsWhatIsMissing(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	coreID := seedProject(f, "core", "Core")
+	seedProject(f, "cli", "CLI")
+
+	first := f.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{"core"}}, cookie)
+	second := f.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{"core", "cli"}}, cookie)
+
+	var firstBody, secondBody struct {
+		Created bool     `json:"created"`
+		Added   []string `json:"added"`
+	}
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	require.Equal(t, http.StatusOK, second.Code, second.Body.String())
+	mustDecode(t, first.Body.Bytes(), &firstBody)
+	mustDecode(t, second.Body.Bytes(), &secondBody)
+	require.True(t, firstBody.Created)
+	require.Equal(t, []string{"core"}, firstBody.Added)
+	require.False(t, secondBody.Created)
+	require.Equal(t, []string{"cli"}, secondBody.Added)
+	require.Contains(t, projectIDsOfGavelspace(t, f, cookie, "mono"), coreID)
+	require.Len(t, projectIDsOfGavelspace(t, f, cookie, "mono"), 2)
+}
+
+func TestDeclareGavelspace_SeveralAtOnceCreateItOnceAndKeepEverything(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+	keys := make([]string, 0, 12)
+	for index := range 12 {
+		key := fmt.Sprintf("p%d", index)
+		keys = append(keys, key)
+		seedProject(f, key, "P")
+	}
+
+	created := make([]bool, len(keys))
+	var group sync.WaitGroup
+	for index, key := range keys {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			res := f.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{key}}, cookie)
+			var body struct {
+				Created bool `json:"created"`
+			}
+			if res.Code == http.StatusOK {
+				mustDecode(t, res.Body.Bytes(), &body)
+			}
+			created[index] = body.Created
+		}()
+	}
+	group.Wait()
+
+	creations := 0
+	for _, wasCreated := range created {
+		if wasCreated {
+			creations++
+		}
+	}
+	require.Equal(t, 1, creations)
+	require.Len(t, projectIDsOfGavelspace(t, f, cookie, "mono"), 12)
+}
+
+func TestDeclareGavelspace_ProjectOfNobodyIsNotFoundAndCreatesNothing(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	res := f.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{"ghost"}}, cookie)
+
+	require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
+	require.Equal(t, "these projects do not exist in this organization: ghost", problemTitleOf(t, res))
+	require.Equal(t, http.StatusNotFound, f.do(t, http.MethodGet, "/gavelspaces/mono", nil, cookie).Code)
+}
+
+func TestDeclareGavelspace_WithoutKeysIsABadRequest(t *testing.T) {
+	f := newTestFixture(t)
+	cookie := f.loginCookie(t, adminEmail, adminPassword)
+
+	res := f.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{}}, cookie)
+
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
 }

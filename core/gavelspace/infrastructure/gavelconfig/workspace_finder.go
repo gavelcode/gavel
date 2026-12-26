@@ -1,6 +1,9 @@
 package gavelconfig
 
-import "github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+import (
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+)
 
 type WorkspaceFinder struct{}
 
@@ -13,10 +16,9 @@ func (f *WorkspaceFinder) LoadFromConfig(configPath string) (loadgavelspace.Decl
 	if err != nil {
 		return loadgavelspace.Declaration{}, err
 	}
-	gavelspace := cfg.Gavelspace()
 	return loadgavelspace.Declaration{
-		TenantID:  gavelspace.TenantID(),
-		Name:      gavelspace.ID(),
+		TenantID:  tenant.LocalTenantID,
+		Name:      cfg.Name(),
 		Projects:  cfg.Projects(),
 		Workspace: cfg.Workspace(),
 	}, nil

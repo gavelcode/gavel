@@ -31,8 +31,8 @@ func OverPartOfTheProject() Option {
 	return func(c *Command) { c.circumstance = c.circumstance.OverPartOfTheProject() }
 }
 
-func OnTheEvidenceAtHand() Option {
-	return func(c *Command) { c.circumstance = c.circumstance.OnTheEvidenceAtHand() }
+func WithoutTests() Option {
+	return func(c *Command) { c.circumstance = c.circumstance.WithoutTests() }
 }
 
 func WithoutBaseline() Option {

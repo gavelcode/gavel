@@ -75,7 +75,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		finalized = append(finalized, finalize.OverPartOfTheProject())
 	}
 	if cmd.Quick() {
-		finalized = append(finalized, finalize.OnTheEvidenceAtHand())
+		finalized = append(finalized, finalize.WithoutTests())
 	}
 	if cmd.NoBaselineUpdate() {
 		finalized = append(finalized, finalize.WithoutBaseline())

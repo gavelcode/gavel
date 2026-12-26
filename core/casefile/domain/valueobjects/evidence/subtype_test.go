@@ -140,3 +140,12 @@ func TestSubtypeIsFindingBased(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyCoverageSubtypesNeedTheTests(t *testing.T) {
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCoverage, evidence.SubtypeNewCodeCoverage} {
+		assert.True(t, subtype.NeedsTests(), subtype.String())
+	}
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeArchitecture, evidence.SubtypeLicense, evidence.SubtypeToolExecution, evidence.SubtypeTests} {
+		assert.False(t, subtype.NeedsTests(), subtype.String())
+	}
+}

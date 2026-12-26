@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/catalog"
@@ -291,7 +292,7 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 		if !inTargetScope(file.name, include) {
 			continue
 		}
-		owners := longestSuffixOwners(file.name, config.Aspects)
+		owners := ownersOfReport(file, config.Aspects)
 		if len(owners) == 0 {
 			continue
 		}
@@ -304,6 +305,19 @@ func collectReportedSARIF(reported []reportedFile, config AnalysisConfig) (map[s
 		}
 	}
 	return result, nil
+}
+
+func ownersOfReport(file reportedFile, aspects []catalog.Aspect) []catalog.Aspect {
+	var named []catalog.Aspect
+	for _, asp := range aspects {
+		if slices.Contains(file.aspects, asp.Name) {
+			named = append(named, asp)
+		}
+	}
+	if len(named) > 0 {
+		return named
+	}
+	return longestSuffixOwners(file.name, aspects)
 }
 
 func longestSuffixOwners(name string, aspects []catalog.Aspect) []catalog.Aspect {

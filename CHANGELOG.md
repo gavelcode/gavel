@@ -95,6 +95,14 @@
   ran and Bazel still does not say where its LCOV report is, there is no
   coverage and the `coverage` rule fails with `coverage was not measured`;
   before, only the files a test touched counted, with a warning in the log.
+- **An `archtest` that left no report is said, and `gavel lint` fails the
+  rules it can evaluate.** Each language's `archtest` is its own evidence
+  (`archtest (go)`, `archtest (typescript)`): a report counts only for the
+  aspect that made it, and one that reported nothing is named as an analysis
+  that did not run. `gavel lint` excuses only `coverage` and
+  `new_code_coverage`; a rule without evidence fails like in `judge`
+  (`--target-file` still excuses any). The MCP tool `gavel_arch` says, per
+  project, when architecture was not evaluated.
 
 ### CLI
 

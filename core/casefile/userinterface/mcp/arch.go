@@ -44,6 +44,27 @@ func runArch(ctx context.Context, cli *executor.CLI, input ArchInput) (string, e
 	return formatArchOutput(output)
 }
 
+const archSubtype = "architecture"
+
+func architectureNotEvaluated(proj judgeProject) (string, bool) {
+	for _, ruling := range proj.Rulings {
+		if ruling.Subtype != archSubtype {
+			continue
+		}
+		switch {
+		case ruling.notEvaluated():
+			return "the run did not collect architecture evidence", true
+		case !ruling.Passed && proj.ViolationsCount == 0:
+			return ruling.Detail, true
+		}
+		return "", false
+	}
+	if proj.ViolationsCount > 0 {
+		return "", false
+	}
+	return "its gate has no architecture rule", true
+}
+
 func formatArchOutput(output []byte) (string, error) {
 	var resp judgeResponse
 	if err := json.Unmarshal(output, &resp); err != nil {
@@ -51,16 +72,31 @@ func formatArchOutput(output []byte) (string, error) {
 	}
 
 	totalViolations := 0
+	var skipped strings.Builder
+	var evaluated []string
 	for _, proj := range resp.Projects {
 		totalViolations += proj.ViolationsCount
+		if reason, notEvaluated := architectureNotEvaluated(proj); notEvaluated {
+			fmt.Fprintf(&skipped, "## %s — architecture was not evaluated: %s\n", proj.Name, reason)
+			continue
+		}
+		evaluated = append(evaluated, proj.Name)
+	}
+	if skipped.Len() > 0 {
+		skipped.WriteString("\n")
 	}
 
-	notice := incompleteAnalysisNotice(judgeToolFailures(resp))
+	notice := incompleteAnalysisNotice(judgeToolFailures(resp)) + skipped.String()
 	if totalViolations == 0 {
-		if notice != "" {
+		switch {
+		case skipped.Len() == 0 && notice != "":
 			return notice + "No architecture violation was reported by the part of the analysis that ran.\n", nil
+		case skipped.Len() == 0:
+			return "No architecture violations found.", nil
+		case len(evaluated) == 0:
+			return notice, nil
 		}
-		return "No architecture violations found.", nil
+		return notice + "No architecture violation was reported by " + strings.Join(evaluated, ", ") + ".\n", nil
 	}
 
 	var builder strings.Builder

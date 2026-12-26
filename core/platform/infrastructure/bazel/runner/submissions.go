@@ -28,8 +28,14 @@ func newBuildEventFile(prefix string) (string, func(), error) {
 }
 
 type reportedFile struct {
-	name string
-	path string
+	name    string
+	path    string
+	aspects []string
+}
+
+type submissionRoot struct {
+	setID  string
+	aspect string
 }
 
 type bepFile struct {
@@ -81,7 +87,7 @@ func submissionFiles(bepPath string) ([]reportedFile, error) {
 		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
 	sets := make(map[string]*bepEvent)
-	var roots []string
+	var roots []submissionRoot
 	var execRoot string
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, initialBuildEventBuffer), maxBuildEventBytes)
@@ -101,7 +107,7 @@ func submissionFiles(bepPath string) ([]reportedFile, error) {
 					continue
 				}
 				for _, set := range group.FileSets {
-					roots = append(roots, set.ID)
+					roots = append(roots, submissionRoot{setID: set.ID, aspect: aspectNameOf(event.ID.TargetCompleted.Aspect)})
 				}
 			}
 		}
@@ -110,46 +116,58 @@ func submissionFiles(bepPath string) ([]reportedFile, error) {
 		return nil, fmt.Errorf("read build event stream: %w", err)
 	}
 
-	var pending []bepFile
-	seenSets := make(map[string]bool)
-	var visit func(setID string) error
-	visit = func(setID string) error {
-		if seenSets[setID] {
+	var files []reportedFile
+	indexOfPath := make(map[string]int)
+	for _, root := range roots {
+		var pending []bepFile
+		seenSets := make(map[string]bool)
+		var visit func(setID string) error
+		visit = func(setID string) error {
+			if seenSets[setID] {
+				return nil
+			}
+			seenSets[setID] = true
+			set, ok := sets[setID]
+			if !ok {
+				return fmt.Errorf("build event stream references unknown file set %q", setID)
+			}
+			pending = append(pending, set.NamedSetOfFiles.Files...)
+			for _, child := range set.NamedSetOfFiles.FileSets {
+				if err := visit(child.ID); err != nil {
+					return err
+				}
+			}
 			return nil
 		}
-		seenSets[setID] = true
-		set, ok := sets[setID]
-		if !ok {
-			return fmt.Errorf("build event stream references unknown file set %q", setID)
+		if err := visit(root.setID); err != nil {
+			return nil, err
 		}
-		pending = append(pending, set.NamedSetOfFiles.Files...)
-		for _, child := range set.NamedSetOfFiles.FileSets {
-			if err := visit(child.ID); err != nil {
-				return err
+		for _, file := range pending {
+			path, err := resolvePath(execRoot, file)
+			if err != nil {
+				return nil, err
 			}
-		}
-		return nil
-	}
-	for _, root := range roots {
-		if err := visit(root); err != nil {
-			return nil, err
-		}
-	}
-
-	var files []reportedFile
-	seenFiles := make(map[string]bool)
-	for _, file := range pending {
-		path, err := resolvePath(execRoot, file)
-		if err != nil {
-			return nil, err
-		}
-		if !seenFiles[path] {
-			seenFiles[path] = true
-			files = append(files, reportedFile{name: file.Name, path: path})
+			index, seen := indexOfPath[path]
+			if !seen {
+				indexOfPath[path] = len(files)
+				files = append(files, reportedFile{name: file.Name, path: path})
+				index = len(files) - 1
+			}
+			if root.aspect != "" && !slices.Contains(files[index].aspects, root.aspect) {
+				files[index].aspects = append(files[index].aspects, root.aspect)
+			}
 		}
 	}
 	slices.SortFunc(files, func(a, b reportedFile) int { return strings.Compare(a.name, b.name) })
 	return files, nil
+}
+
+func aspectNameOf(label string) string {
+	_, name, found := strings.Cut(label, "%")
+	if !found {
+		return ""
+	}
+	return name
 }
 
 func resolvePath(execRoot string, file bepFile) (string, error) {

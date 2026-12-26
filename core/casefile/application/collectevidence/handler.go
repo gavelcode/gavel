@@ -139,6 +139,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	unanalyzedTools = append(unanalyzedTools, architecture.unreported...)
+	if len(cmd.ScopedTargets()) == 0 {
+		evidences = appendUnanalyzedTools(evidences, architecture.unreported)
+	}
 
 	if buildWarning == "" {
 		buildWarning = architecture.buildWarning
@@ -341,23 +345,31 @@ func failedBuildEvidence() evidencedto.Evidence {
 type architectureOutcome struct {
 	buildWarning string
 	violations   []evidencedto.Violation
+	unreported   []string
 }
 
 func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets []string, evidences *[]evidencedto.Evidence) (architectureOutcome, error) {
 	if h.architecture == nil {
 		return architectureOutcome{}, nil
 	}
-	archEv, run, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
+	archEvidences, run, err := h.architecture.CollectViolations(ctx, cmd.Workspace(), targets, cmd.ToolSelection(), cmd.BazelConfigs())
 	if err != nil {
 		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
 	*evidences = h.appendToolExecutionEvidence(*evidences, architectureReports(run))
-	if archEv == nil {
-		return architectureOutcome{buildWarning: run.BuildWarning}, nil
+	outcome := architectureOutcome{buildWarning: run.BuildWarning, unreported: run.Unreported}
+	seen := make(map[evidencedto.Violation]struct{})
+	for index := range archEvidences {
+		*evidences = append(*evidences, archEvidences[index])
+		for _, violation := range evidencedto.ExtractViolations(&archEvidences[index]) {
+			if _, duplicate := seen[violation]; duplicate {
+				continue
+			}
+			seen[violation] = struct{}{}
+			outcome.violations = append(outcome.violations, violation)
+		}
 	}
-
-	*evidences = append(*evidences, *archEv)
-	return architectureOutcome{buildWarning: run.BuildWarning, violations: evidencedto.ExtractViolations(archEv)}, nil
+	return outcome, nil
 }
 
 func architectureReports(run ArchitectureRun) []RawFile {

@@ -36,6 +36,7 @@ go_test(
         "coverage_test.go",
         "fakes_test.go",
         "query_test.go",
+        "reporting_aspect_test.go",
         "submissions_test.go",
         "target_analyzer_test.go",
     ],

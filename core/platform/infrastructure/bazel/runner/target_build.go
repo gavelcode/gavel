@@ -48,15 +48,16 @@ func (a *TargetBuilder) Build(ctx context.Context, workspace, target string, lan
 
 func readReported(reported []reportedFile, aspects []catalog.Aspect) []TargetSARIF {
 	var files []TargetSARIF
-	for _, asp := range aspects {
-		for _, file := range reported {
-			if !strings.HasSuffix(file.name, sarifSuffix(asp)) {
-				continue
-			}
-			data, err := os.ReadFile(file.path)
-			if err != nil {
-				continue
-			}
+	for _, file := range reported {
+		owners := ownersOfReport(file, aspects)
+		if len(owners) == 0 {
+			continue
+		}
+		data, err := os.ReadFile(file.path)
+		if err != nil {
+			continue
+		}
+		for _, asp := range owners {
 			files = append(files, TargetSARIF{Tool: asp.Name, Data: data})
 		}
 	}

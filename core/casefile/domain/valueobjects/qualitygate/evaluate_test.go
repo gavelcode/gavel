@@ -90,12 +90,43 @@ func TestEvaluateFailsARuleWhoseEvidenceWasNotSubmitted(t *testing.T) {
 	assert.True(t, ruling.Evaluated())
 }
 
-func TestEvaluateLeavesARuleWithoutEvidenceUnjudgedOnTheEvidenceAtHand(t *testing.T) {
-	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()))
+func TestEvaluateLeavesACoverageRuleWithoutEvidenceUnjudgedWhenTheRunHadNoTests(t *testing.T) {
+	minPercent, err := qualitygate.NewMinPercentage(50)
+	require.NoError(t, err)
+	minNew, err := qualitygate.NewMinNewCodeCoverage(50)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCoverage, minPercent), ruleOf(t, evidence.SubtypeNewCodeCoverage, minNew))
 
-	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().OnTheEvidenceAtHand())
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithoutTests())
+
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeCoverage).Evaluated())
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeNewCodeCoverage).Evaluated())
+}
+
+func TestEvaluateFailsARuleThatDoesNotNeedTheTestsWhenItsEvidenceWasNotSubmittedInARunWithoutTests(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, maxViolations))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().WithoutTests())
+
+	for _, subtype := range []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeArchitecture} {
+		ruling := rulingFor(t, rulings, subtype)
+		assert.True(t, ruling.Evaluated(), subtype.String())
+		assert.False(t, ruling.Passed(), subtype.String())
+		assert.Equal(t, "no "+subtype.String()+" evidence was submitted", ruling.Detail())
+	}
+}
+
+func TestEvaluateLeavesAnyRuleWithoutEvidenceUnjudgedOverPartOfTheProject(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeArchitecture, maxViolations))
+
+	rulings := gate.Evaluate(dossierOf(t), nil, circumstances.New().OverPartOfTheProject())
 
 	assert.False(t, rulingFor(t, rulings, evidence.SubtypeCodeQuality).Evaluated())
+	assert.False(t, rulingFor(t, rulings, evidence.SubtypeArchitecture).Evaluated())
 }
 
 func TestEvaluateFailsCoverageRulesWhenCoverageCouldNotBeMeasured(t *testing.T) {

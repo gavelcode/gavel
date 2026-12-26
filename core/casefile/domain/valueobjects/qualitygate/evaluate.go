@@ -34,7 +34,7 @@ func (g Gate) evaluateRules(held dossier.Dossier, compared *comparison.Compariso
 			continue
 		}
 		content, hasEvidence := held.Content(rule.Subtype())
-		if !hasEvidence && circumstance.OnlyOnTheEvidenceAtHand() {
+		if !hasEvidence && circumstance.Excuses(rule.Subtype()) {
 			rulings = append(rulings, verdict.NotEvaluated(rule.Subtype()))
 			continue
 		}

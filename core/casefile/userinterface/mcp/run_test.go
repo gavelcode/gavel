@@ -375,7 +375,7 @@ func TestRunArch_WithViolations(t *testing.T) {
 }
 
 func TestRunArch_WithProjectFilter(t *testing.T) {
-	archJSON := `{"projects":[{"name":"server","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[]}]}`
+	archJSON := `{"projects":[{"name":"server","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"evaluated":true,"detail":"0 violations"}]}]}`
 	cli := fakeCLI(t, archJSON)
 
 	result, err := runArch(context.Background(), cli, ArchInput{Project: "server"})

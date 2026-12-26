@@ -997,10 +997,10 @@ func TestCaseFileJudgeUnmeasuredCoverageLeavesAGateWithoutCoverageRulesAlone(t *
 	assert.Equal(t, "pass", v.Outcome().String())
 }
 
-func TestCaseFileJudgeOnTheEvidenceAtHandPassesARuleWithoutEvidence(t *testing.T) {
+func TestCaseFileJudgeWithoutTestsPassesACoverageRuleWithoutEvidence(t *testing.T) {
 	caseF := mustNewJudgeableCaseFile(t)
 
-	v, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().OnTheEvidenceAtHand(), testTime)
+	v, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().WithoutTests(), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", v.Outcome().String(), "lint: coverage skipped by request, rule not evaluated")
@@ -1107,7 +1107,7 @@ func TestCaseFileJudgeUnmeasuredNewCodeFailsOnlyTheNewCodeCoverageRule(t *testin
 func TestCaseFileJudgeUnmeasuredNewCodeLeavesAGateWithoutThatRuleAlone(t *testing.T) {
 	caseF := mustNewJudgeableCaseFile(t)
 
-	verdictResult, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().OnTheEvidenceAtHand().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
+	verdictResult, _, err := caseF.Judge(gateWithCoverageRules(t, evidence.SubtypeCoverage), circumstances.New().WithoutTests().WithoutNewCodeCoverage(casefilevo.CoverageNewCodeUndetermined), testTime)
 
 	require.NoError(t, err)
 	assert.Equal(t, "pass", verdictResult.Outcome().String())
@@ -1450,12 +1450,12 @@ func TestCaseFileJudgePassesEveryRuleWhoseEvidenceIsPresentEvenWhenEmpty(t *test
 	}
 }
 
-func TestCaseFileJudgeOnTheEvidenceAtHandLeavesEveryRuleWithoutEvidenceNotEvaluated(t *testing.T) {
+func TestCaseFileJudgeOverPartOfTheProjectLeavesEveryRuleWithoutEvidenceNotEvaluated(t *testing.T) {
 	for _, subject := range evidencedSubjects() {
 		t.Run(subject.name, func(t *testing.T) {
 			caseF := mustNewJudgeableCaseFile(t)
 
-			v, _, err := caseF.Judge(subject.gate(t), circumstances.New().OnTheEvidenceAtHand(), testTime)
+			v, _, err := caseF.Judge(subject.gate(t), circumstances.New().OverPartOfTheProject(), testTime)
 
 			require.NoError(t, err)
 			assert.False(t, rulingFor(v, subject.subtype).Evaluated())
@@ -1607,10 +1607,10 @@ func TestCaseFileJudgeFailsTheRuleOfEvidenceThatWasNotSubmitted(t *testing.T) {
 	assert.Equal(t, "no license evidence was submitted", rulingFor(v, evidence.SubtypeLicense).Detail())
 }
 
-func TestCaseFileJudgeOnTheEvidenceAtHandDoesNotEvaluateTheRuleOfEvidenceThatWasNotCollected(t *testing.T) {
+func TestCaseFileJudgeOverPartOfTheProjectDoesNotEvaluateTheRuleOfEvidenceThatWasNotCollected(t *testing.T) {
 	caseF := mustNewJudgeableCaseFile(t)
 
-	v, _, err := caseF.Judge(licenseGate(t), circumstances.New().OnTheEvidenceAtHand(), testTime)
+	v, _, err := caseF.Judge(licenseGate(t), circumstances.New().OverPartOfTheProject(), testTime)
 
 	require.NoError(t, err)
 	ruling := rulingFor(v, evidence.SubtypeLicense)
@@ -1618,7 +1618,7 @@ func TestCaseFileJudgeOnTheEvidenceAtHandDoesNotEvaluateTheRuleOfEvidenceThatWas
 	assert.Equal(t, "pass", v.Outcome().String())
 }
 
-func TestCaseFileJudgeOnTheEvidenceAtHandStillJudgesTheEvidenceItHas(t *testing.T) {
+func TestCaseFileJudgeOverPartOfTheProjectStillJudgesTheEvidenceItHas(t *testing.T) {
 	caseF := mustNewCaseFile(t)
 	require.NoError(t, caseF.AddEvidence(mustCodeQualityEvidenceWithFindings(t, "pmd", testTime, []finding.Finding{
 		mustFinding(t, "pmd", "r1", finding.SeverityError, "a.go", 1, "bad", mustFingerprintID(t, "fp-1")),
@@ -1628,7 +1628,7 @@ func TestCaseFileJudgeOnTheEvidenceAtHandStillJudgesTheEvidenceItHas(t *testing.
 	require.NoError(t, err)
 	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance()), ruleOf(t, evidence.SubtypeLicense, forbidden))
 
-	judged, _, err := caseF.Judge(gate, circumstances.New().OnTheEvidenceAtHand(), testTime)
+	judged, _, err := caseF.Judge(gate, circumstances.New().OverPartOfTheProject(), testTime)
 
 	require.NoError(t, err)
 	assert.True(t, rulingFor(judged, evidence.SubtypeCodeQuality).Evaluated())

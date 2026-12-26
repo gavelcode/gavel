@@ -75,6 +75,8 @@ vitest_bin.vitest_test(
         ":node_modules",
     ] + glob([
         "scripts/**",
-        "src/**",
+        "src/**/*.css",
+        "src/**/*.ts",
+        "src/**/*.tsx",
     ]),
 )

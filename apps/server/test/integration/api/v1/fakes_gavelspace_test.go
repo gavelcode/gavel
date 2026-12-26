@@ -34,14 +34,14 @@ func newGavelspaceStore(clock func() time.Time) *gavelspaceStore {
 	}
 }
 
-func (s *gavelspaceStore) Save(ctx context.Context, gs aggregates.Gavelspace) error {
-	if err := s.GavelspaceRepository.Save(ctx, gs); err != nil {
-		return err
+func (s *gavelspaceStore) Save(ctx context.Context, saved aggregates.Gavelspace) error {
+	if err := s.GavelspaceRepository.Save(ctx, saved); err != nil {
+		return fmt.Errorf("save gavelspace in the fake store: %w", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	name := gs.ID().String()
-	s.byName[name] = gs
+	name := saved.ID().String()
+	s.byName[name] = saved
 	if _, seen := s.createdAt[name]; !seen {
 		s.createdAt[name] = s.clock()
 	}
@@ -50,7 +50,7 @@ func (s *gavelspaceStore) Save(ctx context.Context, gs aggregates.Gavelspace) er
 
 func (s *gavelspaceStore) Delete(ctx context.Context, tenantID tenant.TenantID, name valueobjects.GavelspaceID) error {
 	if err := s.GavelspaceRepository.Delete(ctx, tenantID, name); err != nil {
-		return err
+		return fmt.Errorf("delete gavelspace in the fake store: %w", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

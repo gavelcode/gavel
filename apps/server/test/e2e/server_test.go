@@ -307,6 +307,64 @@ func TestServer_CLIJudgeSubmitsToServer(t *testing.T) {
 	assert.NotContains(t, stderr, "server submission failed")
 }
 
+func gavelspaceProjectKeys(t *testing.T, serverURL, readToken, name string) (int, []string) {
+	t.Helper()
+	status, body := sendJSON(t, http.MethodGet, serverURL+"/api/v1/gavelspaces/"+name, "", nil, readToken)
+	if status != http.StatusOK {
+		return status, nil
+	}
+	var detail struct {
+		Projects []struct {
+			Key string `json:"key"`
+		} `json:"projects"`
+	}
+	require.NoError(t, json.Unmarshal(body, &detail))
+	keys := make([]string, 0, len(detail.Projects))
+	for _, project := range detail.Projects {
+		keys = append(keys, project.Key)
+	}
+	return status, keys
+}
+
+func TestServer_JudgeLeavesTheGavelspaceOfGavelYamlWithItsProjectsOnTheServer(t *testing.T) {
+	srv := startRealServer(t)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	status, _ := gavelspaceProjectKeys(t, srv.URL, readToken, "example-go-repo")
+	require.Equal(t, http.StatusNotFound, status, "the gavelspace must not exist before the run")
+
+	stdout, stderr, exitCode := runGavel(t, workspace,
+		"judge", "--project=api-gateway", "--branch=main",
+		"--server="+srv.URL, "--token="+token)
+	require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+
+	status, keys := gavelspaceProjectKeys(t, srv.URL, readToken, "example-go-repo")
+	require.Equal(t, http.StatusOK, status, "the run must leave the gavelspace on the server")
+	assert.Equal(t, []string{"api-gateway"}, keys)
+}
+
+func TestServer_JudgeWithATokenThatMayNotDeclareStillJudges(t *testing.T) {
+	srv := startRealServer(t)
+	session := adminSession(t, srv.URL)
+	setup := createToken(t, srv.URL, session, `["ingest","project_sync"]`)
+	ingestOnly := createToken(t, srv.URL, session, `["ingest"]`)
+	readToken := createToken(t, srv.URL, session, `["read"]`)
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	_, _, first := runGavel(t, workspace, "judge", "--project=api-gateway", "--branch=main", "--server="+srv.URL, "--token="+setup)
+	require.True(t, first == 0 || first == 1)
+	status, _ := sendJSON(t, http.MethodDelete, srv.URL+"/api/v1/gavelspaces/example-go-repo", "", session, "")
+	require.Equal(t, http.StatusNoContent, status)
+
+	stdout, stderr, exitCode := runGavel(t, workspace, "judge", "--project=api-gateway", "--branch=main", "--server="+srv.URL, "--token="+ingestOnly)
+
+	require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+	assert.NotContains(t, stderr, "level=WARN msg=\"could not declare")
+	gone, _ := gavelspaceProjectKeys(t, srv.URL, readToken, "example-go-repo")
+	assert.Equal(t, http.StatusNotFound, gone, "a token without project_sync declares nothing")
+}
+
 func TestServer_TrendsAfterJudge(t *testing.T) {
 	srv := startRealServer(t)
 	token, readToken := issueSubmitAndReadTokens(t, srv.URL)

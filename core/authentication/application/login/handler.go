@@ -110,7 +110,8 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, ErrInvalidCredentials
 	case passwordcheck.RightPassword:
 	}
-	verdict = services.AdmitLogin(member.Admitted, checked.Credential(), cmd.OccurredAt())
+	verified := checked.Credential()
+	verdict = services.AdmitLogin(member.Admitted, verified, cmd.OccurredAt())
 	if verdict == services.Refused {
 		return h.refuse(ctx, cmd)
 	}
@@ -121,7 +122,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	expiresAt := cmd.OccurredAt().Add(cmd.SessionTTL())
-	sess, err := session.NewSession(sessionToken, member.UserID, cmd.OccurredAt(), expiresAt)
+	sess, err := session.NewSession(sessionToken, member.UserID, cmd.OccurredAt(), expiresAt, verified.ChangedAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new session: %w", err)
 	}

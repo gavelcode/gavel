@@ -33,11 +33,11 @@ func credentialChangedAt(t *testing.T, userID uservo.UserID, mustChange bool, ch
 	return credential
 }
 
-func sessionOf(t *testing.T, userID uservo.UserID, createdAt, expiresAt time.Time) session.Session {
+func sessionOf(t *testing.T, userID uservo.UserID, createdAt, expiresAt, passwordSetAt time.Time) session.Session {
 	t.Helper()
 	token, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
-	opened, err := session.NewSession(token, userID, createdAt, expiresAt)
+	opened, err := session.NewSession(token, userID, createdAt, expiresAt, passwordSetAt)
 	require.NoError(t, err)
 	return opened
 }
@@ -63,7 +63,8 @@ func TestAdmitLoginRefusesWhoIsNotAdmittedAndFlagsWhoMustChangeThePassword(t *te
 func TestAdmitSession(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
 	opened := admittanceNow.Add(-time.Hour)
-	live := sessionOf(t, userID, opened, admittanceNow.Add(time.Hour))
+	setAt := opened.Add(-time.Hour)
+	live := sessionOf(t, userID, opened, admittanceNow.Add(time.Hour), setAt)
 	tests := []struct {
 		name       string
 		admitted   bool
@@ -72,13 +73,14 @@ func TestAdmitSession(t *testing.T) {
 		at         time.Time
 		want       services.Verdict
 	}{
-		{"admitted", true, credentialChangedAt(t, userID, false, opened.Add(-time.Hour)), live, admittanceNow, services.Admitted},
-		{"member not admitted", false, credentialChangedAt(t, userID, false, opened.Add(-time.Hour)), live, admittanceNow, services.Refused},
-		{"opened before the password last changed", true, credentialChangedAt(t, userID, false, opened.Add(time.Minute)), live, admittanceNow, services.Refused},
-		{"opened at the moment the password changed", true, credentialChangedAt(t, userID, false, opened), live, admittanceNow, services.Admitted},
-		{"expired", true, credentialChangedAt(t, userID, false, opened.Add(-time.Hour)), live, admittanceNow.Add(2 * time.Hour), services.Refused},
-		{"must change the password", true, credentialChangedAt(t, userID, true, opened.Add(-time.Hour)), live, admittanceNow, services.ChangePasswordOnly},
-		{"must change but not admitted", false, credentialChangedAt(t, userID, true, opened.Add(-time.Hour)), live, admittanceNow, services.Refused},
+		{"admitted", true, credentialChangedAt(t, userID, false, setAt), live, admittanceNow, services.Admitted},
+		{"member not admitted", false, credentialChangedAt(t, userID, false, setAt), live, admittanceNow, services.Refused},
+		{"opened with a password that was later replaced", true, credentialChangedAt(t, userID, false, setAt.Add(time.Minute)), live, admittanceNow, services.Refused},
+		{"opened with a password set after the session began", true, credentialChangedAt(t, userID, false, opened.Add(time.Minute)), sessionOf(t, userID, opened, admittanceNow.Add(time.Hour), opened.Add(time.Minute)), admittanceNow, services.Admitted},
+		{"carries a password set later than the credential says", true, credentialChangedAt(t, userID, false, setAt.Add(-time.Minute)), live, admittanceNow, services.Refused},
+		{"expired", true, credentialChangedAt(t, userID, false, setAt), live, admittanceNow.Add(2 * time.Hour), services.Refused},
+		{"must change the password", true, credentialChangedAt(t, userID, true, setAt), live, admittanceNow, services.ChangePasswordOnly},
+		{"must change but not admitted", false, credentialChangedAt(t, userID, true, setAt), live, admittanceNow, services.Refused},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,7 +91,7 @@ func TestAdmitSession(t *testing.T) {
 
 func TestAdmitSessionRefusesARevokedSession(t *testing.T) {
 	userID := uservo.NewUserID(uuid.New())
-	opened := sessionOf(t, userID, admittanceNow.Add(-time.Hour), admittanceNow.Add(time.Hour))
+	opened := sessionOf(t, userID, admittanceNow.Add(-time.Hour), admittanceNow.Add(time.Hour), admittanceNow.Add(-2*time.Hour))
 	require.NoError(t, opened.Revoke(admittanceNow))
 
 	assert.Equal(t, services.Refused, services.AdmitSession(true, credentialChangedAt(t, userID, false, admittanceNow.Add(-2*time.Hour)), opened, admittanceNow))
@@ -169,7 +171,7 @@ func TestLoginIsRefusedWhileTheCredentialRefusesAttempts(t *testing.T) {
 
 func TestWhatAlreadyWorksKeepsWorkingWhileTheCredentialRefusesAttempts(t *testing.T) {
 	credential := failedTenTimes(t)
-	opened := sessionOf(t, credential.UserID(), admittanceNow.Add(time.Second), admittanceNow.Add(time.Hour))
+	opened := sessionOf(t, credential.UserID(), admittanceNow.Add(time.Second), admittanceNow.Add(time.Hour), credential.ChangedAt())
 	issued := tokenOf(t, credential.UserID(), time.Time{})
 
 	assert.Equal(t, services.Admitted, services.AdmitSession(true, credential, opened, admittanceNow.Add(time.Minute)))

@@ -37,7 +37,7 @@ func AdmitLogin(memberAdmitted bool, credential passwordcredential.PasswordCrede
 func AdmitSession(
 	memberAdmitted bool, credential passwordcredential.PasswordCredential, opened session.Session, at time.Time,
 ) Verdict {
-	if opened.IsExpired(at) || opened.CreatedAt().Before(credential.ChangedAt()) {
+	if opened.IsExpired(at) || !opened.PasswordSetAt().Equal(credential.ChangedAt()) {
 		return Refused
 	}
 	return settle(memberAdmitted, credential)

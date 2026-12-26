@@ -24,7 +24,15 @@ ALTER TABLE iam_api_tokens ADD COLUMN version BIGINT NOT NULL DEFAULT 1;
 ALTER TABLE iam_sessions
     DROP COLUMN user_agent,
     DROP COLUMN ip_address,
-    DROP COLUMN last_seen_at;
+    DROP COLUMN last_seen_at,
+    ADD COLUMN password_set_at TIMESTAMPTZ;
+
+UPDATE iam_sessions AS s
+SET password_set_at = c.changed_at
+FROM authentication_password_credentials AS c
+WHERE c.user_id = s.user_id;
+
+ALTER TABLE iam_sessions ALTER COLUMN password_set_at SET NOT NULL;
 
 WITH gap AS (
     SELECT '[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+' AS run

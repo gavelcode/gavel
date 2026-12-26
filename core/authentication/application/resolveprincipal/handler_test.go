@@ -307,11 +307,18 @@ func TestNewQueryRejectsZeroTime(t *testing.T) {
 	require.ErrorIs(t, err, resolveprincipal.ErrInvalidQuery)
 }
 
+func (s *setup) passwordSetAt(t *testing.T) time.Time {
+	t.Helper()
+	credential, err := s.credentials.ByUserID(context.Background(), s.user.ID())
+	require.NoError(t, err)
+	return credential.ChangedAt()
+}
+
 func (s *setup) openSession(t *testing.T, at time.Time) {
 	t.Helper()
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	opened, err := session.NewSession(tok, s.user.ID(), at, at.Add(24*time.Hour))
+	opened, err := session.NewSession(tok, s.user.ID(), at, at.Add(24*time.Hour), s.passwordSetAt(t))
 	require.NoError(t, err)
 	opened.ClearEvents()
 	require.NoError(t, s.sessions.Save(context.Background(), opened))
@@ -389,8 +396,6 @@ func TestExecuteKeepsTheTokenWorkingAfterThePasswordChanged(t *testing.T) {
 
 func TestExecuteFlagsWhoMustChangeThePassword(t *testing.T) {
 	setup := newSetup(t)
-	setup.openSession(t, testTime.Add(time.Minute))
-	setup.issueToken(t)
 	credential, err := setup.credentials.ByUserID(context.Background(), setup.user.ID())
 	require.NoError(t, err)
 	hash, err := setup.world.Hasher.Hash(context.Background(), mustPassword(t, "temporary-pass"))
@@ -398,6 +403,8 @@ func TestExecuteFlagsWhoMustChangeThePassword(t *testing.T) {
 	require.NoError(t, credential.ReplaceWithTemporary(hash, testTime))
 	credential.ClearEvents()
 	require.NoError(t, setup.credentials.Save(context.Background(), credential))
+	setup.openSession(t, testTime.Add(time.Minute))
+	setup.issueToken(t)
 
 	viaSession, err := setup.resolve(t, validSession, "", testTime.Add(2*time.Minute))
 	require.NoError(t, err)

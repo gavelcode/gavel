@@ -37,7 +37,7 @@ func TestSessionRepository(t *testing.T) {
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
 	uid := uservo.NewUserID(uuid.New())
-	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Save(ctx, sess))
@@ -60,14 +60,14 @@ func TestSessionRepositoryDeleteAllForUser(t *testing.T) {
 	uid := uservo.NewUserID(uuid.New())
 	tok1, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	session1, err := session.NewSession(tok1, uid, testTime, testTime.Add(24*time.Hour))
+	session1, err := session.NewSession(tok1, uid, testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, session1))
 
 	tok2, err := sessionvo.NewToken(validSession2)
 	require.NoError(t, err)
 	otherUser := uservo.NewUserID(uuid.New())
-	session2, err := session.NewSession(tok2, otherUser, testTime, testTime.Add(24*time.Hour))
+	session2, err := session.NewSession(tok2, otherUser, testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, session2))
 
@@ -86,7 +86,7 @@ func TestSessionRepositoryDeleteExpired(t *testing.T) {
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
 	uid := uservo.NewUserID(uuid.New())
-	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, sess))
 

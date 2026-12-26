@@ -35,7 +35,7 @@ func TestExecuteReturnsErrorOnInvalidSessionToken(t *testing.T) {
 func TestExecuteReturnsErrorOnSessionSaveFailure(t *testing.T) {
 	userID := user.NewUserID(uuid.New())
 	tok := authenticationtest.SessionToken(t, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	sess, err := session.NewSession(tok, userID, internalTestTime, internalTestTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, userID, internalTestTime, internalTestTime.Add(time.Hour), internalTestTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 

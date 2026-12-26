@@ -47,7 +47,7 @@ func SessionToken(tb testing.TB, raw string) sessionvo.Token {
 
 func NewSession(tb testing.TB, raw string, userID uservo.UserID, createdAt, expiresAt time.Time) session.Session {
 	tb.Helper()
-	created, err := session.NewSession(SessionToken(tb, raw), userID, createdAt, expiresAt)
+	created, err := session.NewSession(SessionToken(tb, raw), userID, createdAt, expiresAt, createdAt)
 	require.NoError(tb, err)
 	return created
 }

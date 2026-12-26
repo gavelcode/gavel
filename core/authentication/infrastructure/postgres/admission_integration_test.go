@@ -69,48 +69,73 @@ func (adm admission) logIn(t *testing.T, email, plain string, at time.Time) (log
 	return result, nil
 }
 
-func TestTheOldPasswordNeverComesBackWhileItIsBeingChanged(t *testing.T) {
-	pool := setupDB(t)
-	tenant := seedTenant(t, pool, "acme")
-	adm := newAdmission(t, pool)
+func TestTheOldPasswordNeverComesBackWhileItIsBeingChangedAmongRightAndWrongOnes(t *testing.T) {
+	db := setupDB(t)
+	tenant := seedTenant(t, db, "acme")
+	a := newAdmission(t, db)
+	const loops, wrongPerRound = 6, 6
 	for round := 0; round < 10; round++ {
 		email := "round" + string(rune('a'+round)) + "@example.com"
-		member := seedUser(t, pool, tenant.ID(), email)
-		authenticationtest.Credential(t, adm.credentials, adm.hasher, member.ID(), "old-password", false, testTime)
-		var changed atomic.Bool
+		member := seedUser(t, db, tenant.ID(), email)
+		authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "old-password", false, testTime)
 		var stop atomic.Bool
-		var violations atomic.Int32
+		var wrongSent atomic.Int32
+		var mu sync.Mutex
+		var opened []string
 		var group sync.WaitGroup
-		for worker := 0; worker < 4; worker++ {
+		for worker := 0; worker < loops; worker++ {
 			group.Add(1)
 			go func() {
 				defer group.Done()
-				for !stop.Load() {
-					afterTheChange := changed.Load()
-					_, err := adm.logIn(t, email, "old-password", testTime.Add(time.Hour))
-					if err == nil && afterTheChange {
-						violations.Add(1)
+				for turn := 0; !stop.Load(); turn++ {
+					plain := "old-password"
+					if turn%2 == 1 && wrongSent.Add(1) <= wrongPerRound {
+						plain = "not-the-password"
+					}
+					result, err := a.logIn(t, email, plain, time.Now().UTC())
+					if err == nil {
+						mu.Lock()
+						opened = append(opened, result.SessionToken)
+						mu.Unlock()
 					}
 				}
 			}()
 		}
-		time.Sleep(5 * time.Millisecond)
-		cmd, err := changepassword.NewCommand(member.ID().String(), "old-password", "brand-new-password", testTime.Add(2*time.Hour))
+		time.Sleep(10 * time.Millisecond)
+		cmd, err := changepassword.NewCommand(member.ID().String(), "old-password", "brand-new-password", time.Now().UTC())
 		require.NoError(t, err)
-		_, err = adm.change.Execute(context.Background(), cmd)
-		for tries := 0; err != nil && tries < 20; tries++ {
-			_, err = adm.change.Execute(context.Background(), cmd)
-		}
-		require.NoError(t, err)
-		changed.Store(true)
-		time.Sleep(20 * time.Millisecond)
+		_, err = a.change.Execute(context.Background(), cmd)
+		require.NoError(t, err, "round %d: the change must go through", round)
+		time.Sleep(30 * time.Millisecond)
 		stop.Store(true)
 		group.Wait()
 
-		assert.Zero(t, violations.Load(), "round %d: the old password opened a session after the change", round)
-		_, err = adm.logIn(t, email, "old-password", testTime.Add(3*time.Hour))
+		_, err = a.logIn(t, email, "old-password", time.Now().UTC())
 		require.ErrorIs(t, err, login.ErrInvalidCredentials, "round %d", round)
+		for _, token := range opened {
+			query, qErr := resolveprincipal.NewQuery(token, "", time.Now().UTC().Add(time.Minute))
+			require.NoError(t, qErr)
+			_, err = a.resolve.Execute(context.Background(), query)
+			assert.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated, "round %d: a session opened with the old password lives", round)
+		}
 	}
+}
+
+func TestASessionIsAdmittedWhenThePasswordWasSetAtATimeWithNanoseconds(t *testing.T) {
+	db := setupDB(t)
+	tenant := seedTenant(t, db, "acme")
+	member := seedUser(t, db, tenant.ID(), "alice@example.com")
+	a := newAdmission(t, db)
+	setAt := testTime.Add(123456789 * time.Nanosecond)
+	authenticationtest.Credential(t, a.credentials, a.hasher, member.ID(), "hunter22", false, setAt)
+	opened, err := a.logIn(t, "alice@example.com", "hunter22", setAt.Add(time.Minute))
+	require.NoError(t, err)
+
+	query, err := resolveprincipal.NewQuery(opened.SessionToken, "", setAt.Add(2*time.Minute))
+	require.NoError(t, err)
+	_, err = a.resolve.Execute(context.Background(), query)
+
+	require.NoError(t, err)
 }
 
 func TestASuspendedTenantLosesItsLiveSessionAndTokenOnPostgres(t *testing.T) {

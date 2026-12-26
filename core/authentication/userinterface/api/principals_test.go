@@ -51,7 +51,7 @@ func TestPrincipalResolverTurnsASessionIntoAPrincipalOfThePerson(t *testing.T) {
 	setup := newPrincipalSetup(t, true)
 	token, err := sessionvo.NewToken(principalSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(token, setup.alice.ID(), setup.at, setup.at.Add(time.Hour))
+	sess, err := session.NewSession(token, setup.alice.ID(), setup.at, setup.at.Add(time.Hour), setup.at)
 	require.NoError(t, err)
 	require.NoError(t, setup.sessions.Save(context.Background(), sess))
 

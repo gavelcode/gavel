@@ -30,7 +30,7 @@ func TestNewSession(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(24 * time.Hour)
 
-	sess, err := session.NewSession(tok, uid, createdAt, expiresAt)
+	sess, err := session.NewSession(tok, uid, createdAt, expiresAt, createdAt)
 	require.NoError(t, err)
 
 	expectedHash := sessionvo.HashToken(tok)
@@ -61,7 +61,7 @@ func TestNewSessionRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := session.NewSession(tc.tok, tc.uid, tc.createdAt, tc.expiresAt)
+			_, err := session.NewSession(tc.tok, tc.uid, tc.createdAt, tc.expiresAt, tc.createdAt)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, sessionvo.ErrInvalid)
 		})
@@ -74,7 +74,7 @@ func TestNewSessionRecordsSessionCreatedEvent(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(24 * time.Hour)
 
-	sess, err := session.NewSession(tok, uid, createdAt, expiresAt)
+	sess, err := session.NewSession(tok, uid, createdAt, expiresAt, createdAt)
 	require.NoError(t, err)
 	events := sess.Events()
 	require.Len(t, events, 1)
@@ -94,7 +94,7 @@ func TestReconstituteSession(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(24 * time.Hour)
 
-	sess, err := session.ReconstituteSession(sessionID, tokHash, uid, createdAt, expiresAt, false)
+	sess, err := session.ReconstituteSession(sessionID, tokHash, uid, createdAt, expiresAt, createdAt, false)
 	require.NoError(t, err)
 	assert.True(t, sessionID.Equal(sess.ID()))
 	assert.True(t, tokHash.Equal(sess.TokenHash()))
@@ -107,7 +107,7 @@ func TestSessionIsExpired(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(time.Hour)
 
-	sess, err := session.NewSession(tok, uid, createdAt, expiresAt)
+	sess, err := session.NewSession(tok, uid, createdAt, expiresAt, createdAt)
 	require.NoError(t, err)
 	assert.False(t, sess.IsExpired(createdAt))
 	assert.False(t, sess.IsExpired(expiresAt.Add(-time.Minute)))
@@ -121,7 +121,7 @@ func TestSessionRevoke(t *testing.T) {
 	createdAt := testTime
 	expiresAt := testTime.Add(time.Hour)
 
-	sess, err := session.NewSession(tok, uid, createdAt, expiresAt)
+	sess, err := session.NewSession(tok, uid, createdAt, expiresAt, createdAt)
 	require.NoError(t, err)
 	sess.ClearEvents()
 
@@ -158,7 +158,7 @@ func TestReconstituteSessionRejectsInvalidInputs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := session.ReconstituteSession(sessionID, tokHash, uid, tc.createdAt, tc.expiresAt, false)
+			_, err := session.ReconstituteSession(sessionID, tokHash, uid, tc.createdAt, tc.expiresAt, tc.createdAt, false)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, sessionvo.ErrInvalid)
 		})
@@ -168,7 +168,7 @@ func TestReconstituteSessionRejectsInvalidInputs(t *testing.T) {
 func TestSessionRevokeRejectsZeroTimestamp(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 
 	err = sess.Revoke(time.Time{})
@@ -179,7 +179,7 @@ func TestSessionRevokeRejectsZeroTimestamp(t *testing.T) {
 func TestSessionCreatedEventSessionID(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 
 	events := sess.Events()
@@ -191,7 +191,7 @@ func TestSessionCreatedEventSessionID(t *testing.T) {
 func TestSessionRevokedEventSessionID(t *testing.T) {
 	tok := mustSessionToken(t)
 	uid := mustUserID(t)
-	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uid, testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 

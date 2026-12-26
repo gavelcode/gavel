@@ -377,8 +377,8 @@ func TestServeCleansTheSessionsThatExpired(t *testing.T) {
 	t.Cleanup(func() { cleanupInterval = previous })
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
-	_, err := env.database.ExecContext(context.Background(), `INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at)
-		SELECT gen_random_uuid(), 'expired-token', id, now() - interval '2 days', now() - interval '1 day' FROM iam_users LIMIT 1`)
+	_, err := env.database.ExecContext(context.Background(), `INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, password_set_at)
+		SELECT gen_random_uuid(), 'expired-token', id, now() - interval '2 days', now() - interval '1 day', now() - interval '2 days' FROM iam_users LIMIT 1`)
 	require.NoError(t, err)
 
 	require.Eventually(t, func() bool {

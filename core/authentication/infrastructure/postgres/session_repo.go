@@ -28,14 +28,14 @@ func NewSessionRepo(db *database.DB) *SessionRepo {
 
 func (r *SessionRepo) Save(ctx context.Context, sess session.Session) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, is_revoked)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO iam_sessions (id, token_hash, user_id, created_at, expires_at, password_set_at, is_revoked)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			is_revoked = EXCLUDED.is_revoked,
 			expires_at = EXCLUDED.expires_at
 	`,
 		sess.ID().UUID(), sess.TokenHash().String(), sess.UserID().UUID(),
-		sess.CreatedAt(), sess.ExpiresAt(), sess.IsRevoked(),
+		sess.CreatedAt(), sess.ExpiresAt(), sess.PasswordSetAt(), sess.IsRevoked(),
 	)
 	if err != nil {
 		return fmt.Errorf("save session: %w", err)
@@ -45,16 +45,16 @@ func (r *SessionRepo) Save(ctx context.Context, sess session.Session) error {
 
 func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash) (session.Session, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, token_hash, user_id, created_at, expires_at, is_revoked
+		SELECT id, token_hash, user_id, created_at, expires_at, password_set_at, is_revoked
 		FROM iam_sessions
 		WHERE token_hash = ?
 	`, hash.String())
 
 	var idVal, userIDVal uuid.UUID
 	var tokenHashRaw string
-	var createdAt, expiresAt sql.NullTime
+	var createdAt, expiresAt, passwordSetAt sql.NullTime
 	var isRevoked bool
-	if err := row.Scan(&idVal, &tokenHashRaw, &userIDVal, &createdAt, &expiresAt, &isRevoked); err != nil {
+	if err := row.Scan(&idVal, &tokenHashRaw, &userIDVal, &createdAt, &expiresAt, &passwordSetAt, &isRevoked); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return session.Session{}, fmt.Errorf("%w", session.ErrNotFound)
 		}
@@ -67,7 +67,7 @@ func (r *SessionRepo) ByTokenHash(ctx context.Context, hash sessionvo.TokenHash)
 	}
 	id := sessionvo.NewSessionID(idVal)
 	userID := user.NewUserID(userIDVal)
-	sess, err := session.ReconstituteSession(id, tokenHash, userID, createdAt.Time, expiresAt.Time, isRevoked)
+	sess, err := session.ReconstituteSession(id, tokenHash, userID, createdAt.Time, expiresAt.Time, passwordSetAt.Time, isRevoked)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("reconstitute session: %w", err)
 	}

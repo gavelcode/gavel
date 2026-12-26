@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
@@ -101,6 +102,8 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 	liveSession, err := pgauth.NewSessionRepo(migrated).ByTokenHash(ctx, sessionvo.HashToken(sessionToken))
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveSession.UserID().String())
+	assert.True(t, settled.ChangedAt().Equal(liveSession.PasswordSetAt()), "the session belongs to the password the person had")
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, settled, liveSession, createdAt.AddDate(1, 0, 0)), "nobody is thrown out by the upgrade")
 	liveToken, err := pgauth.NewAPITokenRepo(migrated).ByTokenHash(ctx, apitoken.HashSecret(secret))
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveToken.UserID().String())

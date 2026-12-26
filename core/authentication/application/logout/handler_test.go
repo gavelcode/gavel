@@ -27,7 +27,7 @@ func seedSession(t *testing.T, sessions *memauth.SessionRepository) (session.Ses
 	token, err := secrets.NewSessionToken()
 	require.NoError(t, err)
 
-	sess, err := session.NewSession(token, testUser, testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(token, testUser, testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, sessions.Save(context.Background(), sess))

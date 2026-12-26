@@ -68,7 +68,7 @@ func TestSessionRepoRoundTrip(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -93,7 +93,7 @@ func TestSessionRepoDeleteAllForUser(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -111,7 +111,7 @@ func TestSessionRepoDeleteExpired(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -245,7 +245,7 @@ func TestSessionRepoRevokedSessionRoundTrip(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -267,7 +267,7 @@ func TestSessionRepoDeleteExpiredIncludesRevoked(t *testing.T) {
 
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour))
+	sess, err := session.NewSession(tok, user.ID(), testTime, testTime.Add(24*time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess))
@@ -290,21 +290,21 @@ func TestSessionRepoDeleteAllForUserMultipleSessions(t *testing.T) {
 
 	tok1, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
-	sess1, err := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour))
+	sess1, err := session.NewSession(tok1, user.ID(), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess1.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess1))
 
 	tok2, err := sessionvo.NewToken("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
 	require.NoError(t, err)
-	sess2, err := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour))
+	sess2, err := session.NewSession(tok2, user.ID(), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess2.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess2))
 
 	tok3, err := sessionvo.NewToken("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
 	require.NoError(t, err)
-	sess3, err := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour))
+	sess3, err := session.NewSession(tok3, other.ID(), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess3.ClearEvents()
 	require.NoError(t, repo.Save(context.Background(), sess3))
@@ -325,7 +325,7 @@ func TestSessionSaveReturnsErrorOnCancelledContext(t *testing.T) {
 	database := setupDB(t)
 	tok, err := sessionvo.NewToken(validSession)
 	require.NoError(t, err)
-	sess, err := session.NewSession(tok, uservo.NewUserID(uuid.New()), testTime, testTime.Add(time.Hour))
+	sess, err := session.NewSession(tok, uservo.NewUserID(uuid.New()), testTime, testTime.Add(time.Hour), testTime)
 	require.NoError(t, err)
 	sess.ClearEvents()
 

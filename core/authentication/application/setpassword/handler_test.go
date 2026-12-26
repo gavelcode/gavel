@@ -89,7 +89,7 @@ func TestExecuteEndsTheSessionsOfThePerson(t *testing.T) {
 	world := newSetup(t)
 	token, err := sessionvo.NewToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.NoError(t, err)
-	open, err := session.NewSession(token, world.userID, testTime, testTime.Add(time.Hour*24))
+	open, err := session.NewSession(token, world.userID, testTime, testTime.Add(time.Hour*24), testTime)
 	require.NoError(t, err)
 	require.NoError(t, world.sessions.Save(context.Background(), open))
 	cmd, err := setpassword.NewCommand("acme", "admin@acme.com", "Temporary-1", testTime.Add(time.Hour))

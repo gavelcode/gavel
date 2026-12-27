@@ -134,6 +134,16 @@ func JudgedByServer(serverURL string) string {
 	return fmt.Sprintf("  %s\n", Dim.Render("judged by the quality gate of "+serverURL))
 }
 
+func JudgedWithGate(project, gateFrom, serverURL string) string {
+	switch {
+	case serverURL == "":
+		return fmt.Sprintf("  %s\n", Dim.Render("judged with the quality gate of gavel.yaml"))
+	case gateFrom == "server":
+		return fmt.Sprintf("  %s\n", Dim.Render("judged with the quality gate of "+serverURL+"; nothing was sent"))
+	}
+	return fmt.Sprintf("  %s\n", Dim.Render("judged with the quality gate of gavel.yaml, not the server's, which has none for "+project+"; nothing was sent"))
+}
+
 func GateAdopted(project string) string {
 	return fmt.Sprintf("  %s\n", Dim.Render(GateAdoptedText(project)))
 }

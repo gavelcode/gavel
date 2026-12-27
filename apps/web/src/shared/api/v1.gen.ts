@@ -709,6 +709,9 @@ export interface components {
         ProjectRuleView: {
             subtype: string;
             strategy_type: string;
+            strategy: components["schemas"]["QualityGateStrategy"];
+            min_resolved?: number;
+            min_delta?: number;
         };
         ProjectList: {
             items: components["schemas"]["Project"][];

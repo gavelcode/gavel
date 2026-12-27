@@ -5,11 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 	"github.com/usegavel/gavel/core/project/domain/aggregates"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 )
 
 type ProjectFinder struct {
@@ -120,11 +123,15 @@ func projectDetailIn(ctx context.Context, transaction *database.Tx, query string
 	}
 	detail.languages = languages
 
-	qgRules, err := loadQGRuleRows(ctx, transaction, detail.id)
+	projectUUID, err := uuid.Parse(detail.id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("project id %q: %w", detail.id, err)
 	}
-	detail.qgRules = qgRules
+	policy, err := reading{transaction: transaction}.loadGatePolicy(ctx, projectUUID)
+	if err != nil {
+		return nil, fmt.Errorf("quality gate of project %s: %w", detail.id, err)
+	}
+	detail.qgRules = policy.Rules()
 
 	return &detail, nil
 }
@@ -148,34 +155,17 @@ func loadLanguageStrings(ctx context.Context, transaction *database.Tx, projectI
 	return langs, rows.Err()
 }
 
-func loadQGRuleRows(ctx context.Context, transaction *database.Tx, projectID string) ([]qgRuleRow, error) {
-	rows, err := transaction.QueryContext(ctx, `
-		SELECT subtype, strategy_type
-		FROM project_quality_gate_rules WHERE project_id = ? ORDER BY sort_order
-	`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	rules := make([]qgRuleRow, 0)
-	for rows.Next() {
-		var rv qgRuleRow
-		if err := rows.Scan(&rv.subtype, &rv.strategyType); err != nil {
-			return nil, err
-		}
-		rules = append(rules, rv)
-	}
-	return rules, rows.Err()
-}
-
-func toQualityGateRules(rows []qgRuleRow) []projectgetbykey.QualityGateRuleView {
-	rules := make([]projectgetbykey.QualityGateRuleView, len(rows))
-	for i, r := range rows {
-		rules[i] = projectgetbykey.QualityGateRuleView{
-			Subtype:      r.subtype,
-			StrategyType: r.strategyType,
+func toQualityGateRules(rules []gatepolicy.Rule) []projectgetbykey.QualityGateRuleView {
+	views := make([]projectgetbykey.QualityGateRuleView, len(rules))
+	for i, rule := range rules {
+		views[i] = projectgetbykey.QualityGateRuleView{
+			Subtype:      rule.Subtype(),
+			StrategyType: rule.Strategy(),
+			Thresholds:   rule.Thresholds(),
+			Forbidden:    rule.Forbidden(),
+			MinResolved:  rule.MinResolved(),
+			MinDelta:     rule.MinDelta(),
 		}
 	}
-	return rules
+	return views
 }

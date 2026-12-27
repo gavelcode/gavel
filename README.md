@@ -99,7 +99,8 @@ exposes `judge`, `lint_file`, `findings`, `coverage`, and `arch` as tools. Point
 Claude Code, Cursor, or Zed at it and the agent checks its own work against the
 same Bazel-aware gate **as it writes** — a quality conscience, inline.
 
-It runs fully local — no server, no network.
+Without a server it runs fully local, with no network; with one, it judges with its
+quality gate and its baseline, as CI does.
 
 ## Gavel vs SonarQube: the case
 

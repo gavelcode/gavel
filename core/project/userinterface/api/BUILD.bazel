@@ -17,6 +17,7 @@ go_library(
         "//core/project/application/gateinput",
         "//core/project/application/getbykey",
         "//core/project/application/getid",
+        "//core/project/application/getpolicy",
         "//core/project/application/list",
         "//core/project/application/updatedefaultbranch",
         "//core/project/application/updatelanguages",

@@ -69,9 +69,9 @@ func TestRunFindings_SeverityFilter(t *testing.T) {
 	assert.NotContains(t, result, "a.go")
 }
 
-func TestRunFindings_NewFindingsSortFirst(t *testing.T) {
-	findingsJSON := `{"projects":[{"name":"core","findings":[
-		{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"aaa.go","line":1,"message":"baselined","fingerprint":"f1"},
+func TestRunFindings_NewFindingsAreListedAndBaselinedOnesOnlyOnRequest(t *testing.T) {
+	findingsJSON := `{"projects":[{"name":"core","delta":{"has_previous":true},"findings":[
+		{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"aaa.go","line":1,"message":"baselined","fingerprint":"f1","status":"existing"},
 		{"tool":"golangci-lint","rule_id":"varnamelen","severity":"warning","file_path":"zzz.go","line":99,"message":"brand new","fingerprint":"f2","status":"new"}
 	]}]}`
 	cli := fakeCLI(t, findingsJSON)
@@ -79,8 +79,13 @@ func TestRunFindings_NewFindingsSortFirst(t *testing.T) {
 	result, err := runFindings(context.Background(), cli, FindingsInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "NEW")
-	assert.Less(t, strings.Index(result, "zzz.go"), strings.Index(result, "aaa.go"))
+	assert.Contains(t, result, "zzz.go:99")
+	assert.NotContains(t, result, "aaa.go")
+
+	withAccepted, err := runFindings(context.Background(), cli, FindingsInput{IncludeAccepted: true})
+
+	require.NoError(t, err)
+	assert.Less(t, strings.Index(withAccepted, "zzz.go"), strings.Index(withAccepted, "aaa.go"))
 }
 
 func TestRunFindings_LimitTruncatesListButNotCounts(t *testing.T) {

@@ -34,6 +34,8 @@ type Result struct {
 	RawLCOV                []byte
 	JudgedBy               string
 	ServerURL              string
+	GateFrom               string
+	TargetFile             string
 	GateAdopted            bool
 	BuildWarning           string
 	CoverageWarning        string

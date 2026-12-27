@@ -13,6 +13,7 @@ go_library(
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
+        "//core/casefile/application/preparegate",
         "//core/casefile/userinterface/cli/judge/output/tree",
         "//core/casefile/userinterface/cli/judge/pipeline",
     ],

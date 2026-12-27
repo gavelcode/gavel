@@ -206,6 +206,23 @@ func TestJudgedByServer(t *testing.T) {
 	assert.Contains(t, got, "judged by the quality gate of https://gavel.example")
 }
 
+func TestJudgedWithGate(t *testing.T) {
+	tests := map[string]struct {
+		gateFrom  string
+		serverURL string
+		want      string
+	}{
+		"no server":             {gateFrom: "gavel.yaml", want: "judged with the quality gate of gavel.yaml"},
+		"gate of the server":    {gateFrom: "server", serverURL: "https://gavel.example", want: "judged with the quality gate of https://gavel.example; nothing was sent"},
+		"server without a gate": {gateFrom: "gavel.yaml", serverURL: "https://gavel.example", want: "judged with the quality gate of gavel.yaml, not the server's, which has none for core; nothing was sent"},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Contains(t, ui.JudgedWithGate("core", testCase.gateFrom, testCase.serverURL), testCase.want)
+		})
+	}
+}
+
 func TestBuildWarning(t *testing.T) {
 	got := ui.BuildWarning()
 	assert.Contains(t, got, "bazel build had failures")

@@ -43,6 +43,7 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 }
 
 type projectsOutput struct {
+	Server   string         `json:"server,omitempty"`
 	Projects []projectEntry `json:"projects"`
 }
 
@@ -114,6 +115,9 @@ func readQualityGate(ctx context.Context, cli *executor.CLI, projectName, uri st
 		}
 		var builder strings.Builder
 		fmt.Fprintf(&builder, "# Quality Gate — %s\n\n", proj.Name)
+		if data.Server != "" {
+			fmt.Fprintf(&builder, "A server is configured (%s): a run judges with the quality gate of that server, the one CI uses. The rules below come from gavel.yaml and are not the ones that judge; gavel_judge says which gate judged.\n\n", data.Server)
+		}
 		if len(proj.Gate.Rules) == 0 {
 			fmt.Fprintln(&builder, "No quality gate rules configured.")
 		}
@@ -140,6 +144,9 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 		}
 		var builder strings.Builder
 		fmt.Fprintf(&builder, "# Baseline — %s\n\n", proj.Name)
+		if data.Server != "" {
+			fmt.Fprintf(&builder, "A server is configured (%s): a run judges against the baseline of that server, the one CI uses. The counts below are those of the local copy in .gavel/baseline, which does not judge.\n\n", data.Server)
+		}
 		if proj.Baseline.FindingsCount == 0 && proj.Baseline.ViolationsCount == 0 {
 			fmt.Fprintln(&builder, "No baseline data found. Run `gavel judge` to establish a baseline.")
 		} else {

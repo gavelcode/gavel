@@ -252,3 +252,38 @@ func TestReadBaseline_SkipsNonMatchingProjects(t *testing.T) {
 	assert.Contains(t, result.Contents[0].Text, "beta")
 	assert.Contains(t, result.Contents[0].Text, "Findings fingerprints: 10")
 }
+
+const serverProjectsJSON = `{"server":"https://gavel.example","projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"findings_count": 42, "violations_count": 5}}]}`
+
+func TestReadQualityGate_WithAServerSaysThatTheServersGateIsTheOneThatJudges(t *testing.T) {
+	result, err := readQualityGate(context.Background(), fakeCLI(t, serverProjectsJSON), "core", "gavel://projects/core/quality-gate")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "https://gavel.example")
+	assert.Contains(t, text, "judges with the quality gate of that server")
+	assert.Contains(t, text, "gavel.yaml")
+	assert.Contains(t, text, "not the ones that judge")
+}
+
+func TestReadBaseline_WithAServerSaysThatTheServersBaselineIsTheOneThatJudges(t *testing.T) {
+	result, err := readBaseline(context.Background(), fakeCLI(t, serverProjectsJSON), "core", "gavel://projects/core/baseline")
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "https://gavel.example")
+	assert.Contains(t, text, "judges against the baseline of that server")
+	assert.Contains(t, text, "local copy")
+}
+
+func TestReadQualityGateAndBaseline_WithoutAServerSayNothingAboutOne(t *testing.T) {
+	projectsJSON := `{"projects": [{"name": "core", "pattern": "//core/...", "languages": [], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"findings_count": 1, "violations_count": 0}}]}`
+
+	gate, err := readQualityGate(context.Background(), fakeCLI(t, projectsJSON), "core", "gavel://projects/core/quality-gate")
+	require.NoError(t, err)
+	baseline, err := readBaseline(context.Background(), fakeCLI(t, projectsJSON), "core", "gavel://projects/core/baseline")
+	require.NoError(t, err)
+
+	assert.NotContains(t, gate.Contents[0].Text, "server")
+	assert.NotContains(t, baseline.Contents[0].Text, "server")
+}

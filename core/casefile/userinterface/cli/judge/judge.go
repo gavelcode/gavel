@@ -18,6 +18,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/application/targetscope"
@@ -58,6 +59,7 @@ func NewRunner(
 	targetResolver TargetResolver,
 	connect ServerConnector,
 	sources sendtoserver.SourceReader,
+	projectGates preparegate.ProjectGates,
 ) Runner {
 	if registrar == nil {
 		panic("judge: Registrar must not be nil")
@@ -73,6 +75,9 @@ func NewRunner(
 	}
 	if sources == nil {
 		panic("judge: SourceReader must not be nil")
+	}
+	if projectGates == nil {
+		panic("judge: ProjectGates must not be nil")
 	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -90,6 +95,7 @@ func NewRunner(
 		targetResolver:   targetResolver,
 		connect:          connect,
 		sources:          sources,
+		projectGates:     projectGates,
 	}}
 }
 
@@ -146,6 +152,12 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	if err != nil {
 		return err
 	}
+	if opts.TargetFile != "" {
+		opts.TargetFile, err = targetFileInWorkspace(workspace, opts.TargetFile)
+		if err != nil {
+			return err
+		}
+	}
 
 	if opts.ServerURL == "" && view.ServerURL != "" {
 		opts.ServerURL = view.ServerURL
@@ -170,6 +182,11 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	deps.log.Debug("resolved git info", "commit", commitSHA, "branch", branch)
 	sent := pipeline.Options{Quick: opts.Quick, NoBaselineUpdate: opts.NoBaselineUpdate}.ServerJudges(deps.server != nil)
 	if err := warnDetachedBranch(cmd.ErrOrStderr(), sent, opts.Branch, branch); err != nil {
+		return err
+	}
+
+	draftGates, err := prepareGates(ctx, deps, view, sent)
+	if err != nil {
 		return err
 	}
 
@@ -200,6 +217,11 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 	results, err := executeProjects(ctx, writer, deps, workspace, view.TenantID, view.Projects, comparedBranches, commitSHA, branch, startedAt, opts)
 	if err != nil {
 		return err
+	}
+
+	markWhereTheGateCameFrom(results, draftGates, opts.ServerURL)
+	for index := range results {
+		results[index].TargetFile = opts.TargetFile
 	}
 
 	declareGavelspace(ctx, deps, view, results)
@@ -299,6 +321,10 @@ func executeProjects(
 				excludedBy = append(excludedBy, project.Name)
 				continue
 			}
+			var unbuilt noTargetBuildsFileError
+			if errors.As(err, &unbuilt) {
+				return nil, unbuilt
+			}
 			return nil, fmt.Errorf("project %s: %w", project.Name, err)
 		}
 		results = append(results, projResult)
@@ -360,10 +386,8 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 				return err
 			}
 		}
-		if projResult.JudgedBy == pipeline.JudgedByServer {
-			if _, err := fmt.Fprint(writer, ui.JudgedByServer(projResult.ServerURL)); err != nil {
-				return err
-			}
+		if _, err := fmt.Fprint(writer, judgedLine(projResult)); err != nil {
+			return err
 		}
 		if projResult.GateAdopted {
 			if _, err := fmt.Fprint(writer, ui.GateAdopted(projResult.Name)); err != nil {
@@ -392,6 +416,13 @@ func emitResults(writer io.Writer, results []pipeline.Result, opts Options, star
 		}
 	}
 	return nil
+}
+
+func judgedLine(result pipeline.Result) string {
+	if result.JudgedBy == pipeline.JudgedByServer {
+		return ui.JudgedByServer(result.ServerURL)
+	}
+	return ui.JudgedWithGate(result.Name, result.GateFrom, result.ServerURL)
 }
 
 func toolsNotYetSaid(unanalyzed []string, failures []evidencedto.ToolFailure) []string {
@@ -477,8 +508,18 @@ func writeLCOV(path string, data []byte) error {
 	return os.WriteFile(path, data, lcovFilePermission)
 }
 
+type noTargetBuildsFileError struct{ file string }
+
+func (e noTargetBuildsFileError) Error() string {
+	return fmt.Sprintf("no Bazel target builds %s: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", e.file)
+}
+
 func narrowToTargetFile(ctx context.Context, deps deps, workspace string, project declaredworkspace.Project, targetFile string) ([]string, error) {
 	ownerTarget, err := deps.targetResolver.FindOwnerTarget(ctx, workspace, targetFile)
+	var buildsNothing interface{ BuildsNothing() bool }
+	if errors.As(err, &buildsNothing) {
+		return nil, noTargetBuildsFileError{file: targetFile}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("find owner target: %w", err)
 	}

@@ -20,6 +20,7 @@ go_test(
         "policy_test.go",
         "rule_test.go",
         "validation_test.go",
+        "vocabulary_test.go",
     ],
     deps = [
         ":gatepolicy",

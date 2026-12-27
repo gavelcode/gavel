@@ -49,6 +49,25 @@ Any MCP-compatible client (Cursor, Windsurf, Zed, etc.) uses the same
 command. Adapt the JSON to the client's settings format — the command and
 args are identical.
 
+## What an agent does with it
+
+The server hands the agent its instructions when it connects (they are in
+`apps/cli/mcp/serve.go`); they are a request, not a guarantee, and the CI
+gate is what stops a change.
+
+| When | Tool |
+|------|------|
+| After changing a file | `gavel_lint_file`: what is new in that file |
+| Before saying the work is finished | `gavel_judge`: the verdict, with what is new |
+| More new findings than `gavel_judge` lists | `gavel_findings` |
+| The coverage of what was changed | `gavel_coverage` |
+
+With or without a server the verdict is the one CI gives: without one, the
+gate of `gavel.yaml` and `.gavel/baseline/`; with one, its quality gate and its
+baseline, and nothing is sent. Every answer says which it was judged against.
+What is already accepted by the baseline is counted and not listed unless
+`include_accepted` is asked for. See [Baseline with server mode](baseline.md#baseline-with-server-mode).
+
 ## Exposed tools
 
 | Tool | Description |

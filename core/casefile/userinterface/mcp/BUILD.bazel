@@ -10,6 +10,7 @@ go_library(
         "incomplete.go",
         "judge.go",
         "lint.go",
+        "newness.go",
         "trends.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/userinterface/mcp",

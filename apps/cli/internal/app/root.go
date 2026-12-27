@@ -12,6 +12,7 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
@@ -51,6 +52,7 @@ type Deps struct {
 
 	JudgeTargetResolver judge.TargetResolver
 	ServerConnector     judge.ServerConnector
+	ProjectGates        preparegate.ProjectGates
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
 	ChecksPublisher     report.PublisherFactory
@@ -86,7 +88,7 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 		deps.WorkspaceRegistrar, deps.Baselines,
 		deps.WorkspaceResolver, deps.SourceContext, deps.Verifier,
 		deps.Logger, deps.JudgeTargetResolver,
-		deps.ServerConnector, deps.SourceReader,
+		deps.ServerConnector, deps.SourceReader, deps.ProjectGates,
 	)
 	root.AddCommand(judge.NewCommand(runner))
 	root.AddCommand(lint.NewCommand(runner))

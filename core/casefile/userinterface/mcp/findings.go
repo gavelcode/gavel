@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,13 +21,15 @@ type FindingsInput struct {
 	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
 	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity, e.g. error or warning (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
+
+	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
 }
 
 func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_findings",
-		Description: "Discover every lint finding across a project in one call. Runs gavel lint (findings only, no coverage), returns a by-rule summary plus a flat file:line list with gate-blocking NEW findings sorted first. Filter by project, rule, or severity.",
+		Description: "List the findings that are new for the quality gate that CI uses, across a project, in one call: a by-rule summary plus a flat file:line list, and how many findings are already accepted by the baseline (include_accepted: true lists those too). Without a baseline to compare with, everything counts as new and the answer says so. Runs gavel lint (findings only, no coverage). Filter by project, rule, or severity. Use it for what gavel_judge cuts off after 50.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input FindingsInput) (*mcp.CallToolResult, any, error) {
 		result, err := runFindings(ctx, cli, input)
 		if err != nil {
@@ -53,31 +56,41 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	}
 
 	notice := incompleteAnalysisNotice(lintToolFailures(resp))
-	filtered := filterFindings(resp, input.Rule, input.Severity)
-	if len(filtered) == 0 {
+	found := filterFindings(resp, input.Rule, input.Severity)
+	if len(found.all()) == 0 {
 		if notice != "" {
 			return notice + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
 		return "No findings.", nil
 	}
+	if len(found.fresh) == 0 && !input.IncludeAccepted {
+		return notice + fmt.Sprintf("No new findings (%d already accepted).\n", len(found.accepted)), nil
+	}
 
-	sortFindings(filtered)
+	sortFindingsByPlace(found.fresh)
+	sortFindingsByPlace(found.accepted)
 
 	limit := input.Limit
 	if limit <= 0 {
 		limit = defaultFindingsLimit
 	}
-	shown := filtered
-	if len(shown) > limit {
-		shown = shown[:limit]
-	}
-
-	return notice + renderFindings(filtered, shown, limit), nil
+	return notice + renderFindings(found, input.IncludeAccepted, limit), nil
 }
 
-func filterFindings(resp lintResponse, rule, severity string) []lintFinding {
-	var filtered []lintFinding
+type sortedFindings struct {
+	fresh      []lintFinding
+	accepted   []lintFinding
+	uncompared []string
+}
+
+func (found sortedFindings) all() []lintFinding {
+	return append(append([]lintFinding(nil), found.fresh...), found.accepted...)
+}
+
+func filterFindings(resp lintResponse, rule, severity string) sortedFindings {
+	var found sortedFindings
 	for _, project := range resp.Projects {
+		uncompared := !project.compared()
 		for _, finding := range project.Findings {
 			if rule != "" && finding.RuleID != rule {
 				continue
@@ -85,49 +98,60 @@ func filterFindings(resp lintResponse, rule, severity string) []lintFinding {
 			if severity != "" && finding.Severity != severity {
 				continue
 			}
-			filtered = append(filtered, finding)
+			if uncompared && !slices.Contains(found.uncompared, project.Name) {
+				found.uncompared = append(found.uncompared, project.Name)
+			}
+			if finding.accepted() {
+				found.accepted = append(found.accepted, finding)
+				continue
+			}
+			found.fresh = append(found.fresh, finding)
 		}
 	}
-	return filtered
+	return found
 }
 
-func sortFindings(findings []lintFinding) {
-	sort.SliceStable(findings, func(i, j int) bool {
-		left, right := findings[i], findings[j]
-		if isNew(left) != isNew(right) {
-			return isNew(left)
-		}
-		if left.FilePath != right.FilePath {
-			return left.FilePath < right.FilePath
-		}
-		return left.Line < right.Line
-	})
+func noBaselineNote(projects []string) string {
+	return fmt.Sprintf("No baseline to compare with for %s: every finding there counts as new.\n", strings.Join(projects, ", "))
 }
 
-func isNew(f lintFinding) bool {
-	return f.Status == statusNew
-}
-
-func renderFindings(filtered, shown []lintFinding, limit int) string {
+func renderFindings(found sortedFindings, includeAccepted bool, limit int) string {
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "# Findings (%d)\n\n", len(filtered))
-	fmt.Fprintf(&builder, "By rule: %s\n\n", summarizeByRule(filtered))
-
-	for _, f := range shown {
-		fmt.Fprintf(&builder, "%s:%d [%s] %s (%s:%s)", f.FilePath, f.Line, f.Severity, f.Message, f.Tool, f.RuleID)
-		if isBridge(f.Provenance) {
-			builder.WriteString(" " + bridgeLabel)
-		}
-		if isNew(f) {
-			builder.WriteString(" " + statusNewLabel)
-		}
-		builder.WriteString("\n")
+	if len(found.uncompared) > 0 {
+		builder.WriteString(noBaselineNote(found.uncompared) + "\n")
 	}
-
-	if len(filtered) > limit {
-		fmt.Fprintf(&builder, "\nShowing %d of %d — the counts above are complete; the list is a sample. Filter with rule=/severity=, raise limit=, or use gavel_judge for a per-directory breakdown.\n", limit, len(filtered))
+	title := "New findings"
+	if len(found.uncompared) > 0 && len(found.accepted) == 0 {
+		title = "Findings"
+	}
+	fmt.Fprintf(&builder, "# %s (%d)\n\n", title, len(found.fresh))
+	if len(found.fresh) > 0 {
+		fmt.Fprintf(&builder, "By rule: %s\n\n", summarizeByRule(found.fresh))
+	}
+	shown := found.fresh
+	if len(shown) > limit {
+		shown = shown[:limit]
+	}
+	for _, finding := range shown {
+		writeFindingLine(&builder, finding)
+	}
+	if len(found.fresh) > limit {
+		fmt.Fprintf(&builder, "\nShowing %d of %d — the counts above are complete; the list is a sample. Filter with rule=/severity=, raise limit=, or use gavel_judge for the verdict.\n", limit, len(found.fresh))
+	}
+	switch {
+	case len(found.accepted) > 0 && includeAccepted:
+		fmt.Fprintf(&builder, "\nAlready accepted (%d):\n", len(found.accepted))
+		for _, finding := range found.accepted {
+			writeAcceptedLine(&builder, finding)
+		}
+	case len(found.accepted) > 0:
+		fmt.Fprintf(&builder, "\n%d already accepted; include_accepted: true lists them.\n", len(found.accepted))
 	}
 	return builder.String()
+}
+
+func writeAcceptedLine(builder *strings.Builder, found lintFinding) {
+	fmt.Fprintf(builder, "  %s:%d [%s] %s (%s:%s) [already accepted]\n", found.FilePath, found.Line, found.Severity, found.Message, found.Tool, found.RuleID)
 }
 
 func summarizeByRule(findings []lintFinding) string {

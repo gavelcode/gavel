@@ -7,6 +7,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
 )
@@ -33,6 +34,7 @@ type GavelspaceDeclarer interface {
 type RemoteServer interface {
 	sendtoserver.Server
 	preparebaseline.BaselineFetcher
+	preparegate.GateSource
 	GavelspaceDeclarer
 }
 
@@ -49,6 +51,7 @@ type deps struct {
 	log              *slog.Logger
 	connect          ServerConnector
 	sources          sendtoserver.SourceReader
+	projectGates     preparegate.ProjectGates
 	server           RemoteServer
 	sendToServer     *sendtoserver.Handler
 	targetResolver   TargetResolver

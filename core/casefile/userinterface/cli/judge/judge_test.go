@@ -27,6 +27,7 @@ import (
 	parsecov "github.com/usegavel/gavel/core/casefile/application/parsecoverage"
 	parsefind "github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/application/submit"
@@ -36,6 +37,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefile"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceworkspace"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectgate"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -50,6 +52,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	projectrepo "github.com/usegavel/gavel/core/project/domain/repositories"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
@@ -159,13 +162,13 @@ var _ StructureVerifier = stubStructureVerifier{}
 func TestNewCommand_PanicsOnNilVerifier(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, stubServerConnector, stubSourceReader))
+		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, nil, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 	})
 }
 
 func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	assert.Equal(t, "judge", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -173,7 +176,7 @@ func TestNewCommand_ReturnsCobraCommand(t *testing.T) {
 
 func TestNewCommand_HasNoGavelspaceFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	assert.Nil(t, cmd.Flags().Lookup("gavelspace"))
 }
@@ -182,7 +185,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 	for _, flagName := range []string{"quick", "affected", "target-file", "base-ref"} {
 		t.Run(flagName, func(t *testing.T) {
 			dependencies := newTestDeps()
-			cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+			cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 			assert.Nil(t, cmd.Flags().Lookup(flagName))
 			assert.Nil(t, cmd.Flags().ShorthandLookup("q"))
@@ -192,7 +195,7 @@ func TestNewCommand_RejectsLintOnlyFlags(t *testing.T) {
 
 func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--quick"})
@@ -205,7 +208,7 @@ func TestNewCommand_UnknownQuickFlagIsRejected(t *testing.T) {
 
 func TestNewCommand_HasProjectFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	flag := cmd.Flags().Lookup("project")
 	require.NotNil(t, flag)
@@ -214,7 +217,7 @@ func TestNewCommand_HasProjectFlag(t *testing.T) {
 
 func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	flag := cmd.Flags().Lookup("absolute")
 	require.NotNil(t, flag)
@@ -223,7 +226,7 @@ func TestNewCommand_HasAbsoluteFlag(t *testing.T) {
 
 func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	flag := cmd.Flags().Lookup("require-submit")
 	require.NotNil(t, flag)
@@ -232,7 +235,7 @@ func TestNewCommand_HasRequireSubmitFlag(t *testing.T) {
 
 func TestNewCommand_HasOutputSARIFFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	flag := cmd.Flags().Lookup("output-sarif")
 	require.NotNil(t, flag)
@@ -256,14 +259,14 @@ func (stubRegistrar) Register(context.Context, string, string, string) (declared
 func TestNewRunner_PanicsOnNilRegistrar(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.PanicsWithValue(t, "judge: Registrar must not be nil", func() {
-		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader)
+		NewRunner(dependencies.submitH, nil, nil, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates)
 	})
 }
 
 func TestNewCommand_PanicsOnNilWorkspaceResolver(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+		NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, nil, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 	})
 }
 
@@ -416,6 +419,14 @@ func (stubSourceReaderImpl) ReadSource(_, _ string) ([]byte, error) { return nil
 
 var stubSourceReader sendtoserver.SourceReader = stubSourceReaderImpl{}
 
+type stubProjectGatesImpl struct{}
+
+func (stubProjectGatesImpl) Enforce(context.Context, tenant.TenantID, projectvo.ProjectID, sendtoserver.Gate) error {
+	return nil
+}
+
+var stubProjectGates preparegate.ProjectGates = stubProjectGatesImpl{}
+
 func newRunDeps(t *testing.T, finder fakeFinder) deps {
 	t.Helper()
 	projectRepo := projectmemory.NewProjectRepository()
@@ -457,6 +468,7 @@ func newRunDeps(t *testing.T, finder fakeFinder) deps {
 		log:              slog.New(slog.NewTextHandler(io.Discard, nil)),
 		connect:          stubServerConnector,
 		sources:          stubSourceReader,
+		projectGates:     projectgate.New(updatequalitygate.NewHandler(projectRepo)),
 	}
 }
 
@@ -507,11 +519,20 @@ func TestRun_ABrokenConfigIsReportedAfterLoadConfigInTheWordsOfTheFile(t *testin
 	assert.Equal(t, `load config: load workspace: parse gavel config: projects[0] "web": pattern: invalid`, err.Error())
 }
 
+var sourcesTheTargetFileTestsAnalyse = []string{
+	"main.go", "core/foo.go", "core/gen/api.go", "apps/web/main.ts", "packages/@acme/ui/button.tsx", "docs/site.md",
+}
+
 func writeGavelConfig(t *testing.T, workspace string) {
 	t.Helper()
 	gavelDir := filepath.Join(workspace, ".gavel")
 	require.NoError(t, os.MkdirAll(gavelDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(gavelDir, "gavel.yaml"), []byte("name: test\n"), 0o644))
+	for _, source := range sourcesTheTargetFileTestsAnalyse {
+		path := filepath.Join(workspace, filepath.FromSlash(source))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte("x\n"), 0o644))
+	}
 }
 
 func newJudgeCommand(t *testing.T, finder fakeFinder, args ...string) (*bytes.Buffer, error) {
@@ -1196,10 +1217,10 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 func TestNewRunner_PanicsWithoutConnectorOrSources(t *testing.T) {
 	dependencies := newTestDeps()
 	assert.Panics(t, func() {
-		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubSourceReader)
+		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, nil, stubSourceReader, stubProjectGates)
 	})
 	assert.Panics(t, func() {
-		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, nil)
+		NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, nil, stubProjectGates)
 	})
 }
 
@@ -1374,7 +1395,7 @@ func TestRun_WriteCacheError(t *testing.T) {
 	dependencies.resolveWorkspace = func() (string, error) { return "/dev/null/bad", nil }
 
 	writeCmd := NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader))
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	var buf bytes.Buffer
 	writeCmd.SetOut(&buf)
@@ -1650,7 +1671,7 @@ func commandFor(dependencies deps, args []string) (*cobra.Command, []string) {
 		return newQuickCommand(dependencies), args[1:]
 	}
 	return NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar,
-		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader)), args
+		dependencies.baselines, dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, stubServerConnector, stubSourceReader, stubProjectGates)), args
 }
 
 func TestEmitLCOV_MergesProjectsInOrder(t *testing.T) {
@@ -1726,7 +1747,7 @@ func TestEmitLCOV_WriteError(t *testing.T) {
 
 func TestNewCommand_HasOutputLCOVFlag(t *testing.T) {
 	dependencies := newTestDeps()
-	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader))
+	cmd := NewCommand(NewRunner(dependencies.submitH, nil, stubRegistrar{}, dependencies.baselines, stubWorkspaceResolver, dependencies.source, stubStructureVerifier{}, nil, nil, stubServerConnector, stubSourceReader, stubProjectGates))
 
 	flag := cmd.Flags().Lookup("output-lcov")
 	require.NotNil(t, flag)
@@ -1769,6 +1790,15 @@ type judgingServer struct {
 	asked     []string
 	declared  []declaration
 	declareAs error
+
+	publishedGate sendtoserver.Gate
+	publishedErr  error
+	gateReads     []string
+}
+
+func (s *judgingServer) PublishedGate(_ context.Context, key string) (sendtoserver.Gate, error) {
+	s.gateReads = append(s.gateReads, key)
+	return s.publishedGate, s.publishedErr
 }
 
 type declaration struct {
@@ -2275,4 +2305,381 @@ func TestRun_APullRequestNumberWithAServerDoesNotWarnAboutIt(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotContains(t, logged.String(), "--pr-number")
+}
+
+const gateServerURL = "http://gavel.example.com"
+
+func projectAllowingErrors(t *testing.T, key string, maxErrors int) projectagg.Project {
+	t.Helper()
+	rule, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, float64(maxErrors)),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 100),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 100))
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	project, err := projectagg.NewProject(tenant.LocalTenantID, projecttest.Key(t, key), projecttest.Name(t, key), projecttest.TargetPattern(t, "//core/..."), projecttest.Moment)
+	require.NoError(t, err)
+	project.EnforceGate(gate, time.Now())
+	return project
+}
+
+func errorsAllowed(count int) sendtoserver.Gate {
+	return sendtoserver.Gate{Rules: []sendtoserver.GateRule{{
+		Subtype: "code_quality", Strategy: gatepolicy.StrategyCountBySeverity,
+		Thresholds: map[string]float64{"maxError": float64(count), "maxWarning": 100, "maxNote": 100},
+	}}}
+}
+
+type gateRun struct {
+	out    string
+	errOut string
+	err    error
+}
+
+func (r gateRun) projectJSON(t *testing.T) map[string]any {
+	t.Helper()
+	var parsed struct {
+		Projects []map[string]any `json:"projects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(r.out), &parsed), r.out)
+	require.Len(t, parsed.Projects, 1)
+	return parsed.Projects[0]
+}
+
+func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject projectagg.Project, quick bool, args ...string) gateRun {
+	t.Helper()
+	finder := fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{yamlProject}}
+	if server != nil {
+		finder.server = gavelspacevo.NewServerConfig(gateServerURL, "tok")
+	}
+	dependencies := newRunDeps(t, finder)
+	if server != nil {
+		dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	parsed := stubFindingsParser{results: []parsefind.Parsed{
+		{RuleID: "R1", Severity: finding.SeverityError, FilePath: "a.go", Line: 1, Message: "m", FingerprintID: mustFP(t, "fp-err-001")},
+	}}
+	handler := parsefind.NewHandler(map[string]parsefind.Parser{"sarif": parsed})
+	dependencies.collectEvH = collectevidence.NewHandler(
+		&findingsCollectorWithData{findings: parsed.results, parser: handler},
+		nil, nil, handler, testCoverageHandler(), nil,
+	)
+	var cmd = NewCommand(NewRunner(dependencies.submitH, dependencies.collectEvH, dependencies.registrar, dependencies.baselines,
+		dependencies.resolveWorkspace, dependencies.source, dependencies.validate, dependencies.log, nil, dependencies.connect, stubSourceReader,
+		dependencies.projectGates))
+	if quick {
+		cmd = newQuickCommand(dependencies)
+	}
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs(append([]string{"--absolute"}, args...))
+	err := cmd.Execute()
+	return gateRun{out: out.String(), errOut: errOut.String(), err: err}
+}
+
+func TestRun_ADraftWithAServerPassesWithTheLenientGateOfTheServerWhereGavelYamlWouldFail(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(5)}
+
+	run := runOneErrorFinding(t, server, newProjectWithGate(t, "core", "//core/..."), false, "--no-baseline-update", "--json")
+
+	require.NoError(t, run.err)
+	project := run.projectJSON(t)
+	assert.Equal(t, "pass", project["verdict"])
+	assert.Equal(t, "server", project["gate_from"])
+	assert.Equal(t, "local", project["judged_by"])
+	assert.Equal(t, gateServerURL, project["server_url"])
+	assert.Empty(t, server.opened, "a draft sends nothing")
+}
+
+func TestRun_ADraftWithAServerFailsWithTheStrictGateOfTheServerWhereGavelYamlWouldPass(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0)}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--no-baseline-update", "--json")
+
+	require.ErrorIs(t, run.err, ErrVerdictFail)
+	assert.Equal(t, "fail", run.projectJSON(t)["verdict"])
+	assert.Equal(t, "server", run.projectJSON(t)["gate_from"])
+}
+
+func TestRun_AQuickRunWithAServerIsAlsoJudgedWithTheGateOfTheServer(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(5)}
+
+	run := runOneErrorFinding(t, server, newProjectWithGate(t, "core", "//core/..."), true, "--json")
+
+	require.NoError(t, run.err)
+	assert.Equal(t, "server", run.projectJSON(t)["gate_from"])
+}
+
+func TestRun_ADraftKeepsTheGateOfGavelYamlWhenTheServerHasNoneForTheProject(t *testing.T) {
+	for name, server := range map[string]*judgingServer{
+		"no gate":    {publishedGate: sendtoserver.Gate{}},
+		"no project": {publishedErr: preparegate.ErrProjectNotOnServer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := runOneErrorFinding(t, server, newProjectWithGate(t, "core", "//core/..."), false, "--no-baseline-update", "--json")
+
+			require.ErrorIs(t, run.err, ErrVerdictFail)
+			project := run.projectJSON(t)
+			assert.Equal(t, "gavel.yaml", project["gate_from"])
+			assert.Equal(t, gateServerURL, project["server_url"])
+		})
+	}
+}
+
+func TestRun_ADraftFailsWhenTheServerCannotSayWhatItsGateIs(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedErr: errors.New("status 502")}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--no-baseline-update", "--json")
+
+	require.Error(t, run.err)
+	require.NotErrorIs(t, run.err, ErrVerdictFail)
+	assert.Contains(t, run.err.Error(), "the quality gate on the server could not be read")
+	assert.Contains(t, run.err.Error(), "status 502")
+	assert.Equal(t, 1, strings.Count(run.err.Error(), "quality gate"), "the failure is said once: %s", run.err)
+	assert.Empty(t, run.out, "no verdict is given with a gate that is not the one of the server")
+}
+
+func TestRun_AWholeRunDoesNotAskForTheGateBecauseTheServerJudges(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(0), judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
+
+	require.NoError(t, run.err)
+	assert.Empty(t, server.gateReads)
+	project := run.projectJSON(t)
+	assert.Equal(t, "server", project["judged_by"])
+	assert.Equal(t, "server", project["gate_from"])
+}
+
+func TestRun_ARunThatSetTheGateOfTheServerSaysTheGateCameFromGavelYaml(t *testing.T) {
+	server := &judgingServer{judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "pass"}}}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--json")
+
+	require.NoError(t, run.err)
+	assert.Equal(t, "gavel.yaml", run.projectJSON(t)["gate_from"])
+}
+
+func TestRun_WithoutAServerTheGateComesFromGavelYamlAndThereIsNoServerUrl(t *testing.T) {
+	run := runOneErrorFinding(t, nil, projectAllowingErrors(t, "core", 5), false, "--json")
+
+	require.NoError(t, run.err)
+	project := run.projectJSON(t)
+	assert.Equal(t, "gavel.yaml", project["gate_from"])
+	assert.Equal(t, "local", project["judged_by"])
+	assert.NotContains(t, project, "server_url")
+}
+
+func TestRun_ADraftSaysInTextThatItWasJudgedWithTheGateOfTheServerAndNothingWasSent(t *testing.T) {
+	server := &judgingServer{hasGate: true, publishedGate: errorsAllowed(5)}
+
+	run := runOneErrorFinding(t, server, newProjectWithGate(t, "core", "//core/..."), false, "--no-baseline-update")
+
+	require.NoError(t, run.err)
+	assert.Contains(t, run.out, "judged with the quality gate of "+gateServerURL+"; nothing was sent")
+}
+
+func TestRun_ADraftWhoseGateIsTheOneOfGavelYamlSaysSoInText(t *testing.T) {
+	server := &judgingServer{publishedErr: preparegate.ErrProjectNotOnServer}
+
+	run := runOneErrorFinding(t, server, projectAllowingErrors(t, "core", 5), false, "--no-baseline-update")
+
+	require.NoError(t, run.err)
+	assert.Contains(t, run.out, "judged with the quality gate of gavel.yaml, not the server's, which has none for core; nothing was sent")
+}
+
+func TestRun_ARunWithoutAServerSaysInTextThatItWasJudgedWithGavelYaml(t *testing.T) {
+	run := runOneErrorFinding(t, nil, projectAllowingErrors(t, "core", 5), false)
+
+	require.NoError(t, run.err)
+	assert.Contains(t, run.out, "judged with the quality gate of gavel.yaml")
+	assert.NotContains(t, run.out, "nothing was sent")
+}
+
+func workspaceWithFile(t *testing.T) (workspace string) {
+	t.Helper()
+	workspace = t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "pkg"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "pkg", "a.go"), []byte("package pkg\n"), 0o644))
+	return workspace
+}
+
+func TestTargetFileInWorkspace_EveryWayOfWritingTheSamePathIsTheSamePath(t *testing.T) {
+	workspace := workspaceWithFile(t)
+
+	for name, written := range map[string]string{
+		"relative":           "pkg/a.go",
+		"dot slash":          "./pkg/a.go",
+		"redundant":          "pkg/../pkg//a.go",
+		"absolute":           filepath.Join(workspace, "pkg", "a.go"),
+		"absolute redundant": filepath.Join(workspace, "pkg", "..", "pkg", "a.go"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := targetFileInWorkspace(workspace, written)
+
+			require.NoError(t, err)
+			assert.Equal(t, "pkg/a.go", got)
+		})
+	}
+}
+
+func TestTargetFileInWorkspace_AnAbsolutePathThroughASymlinkOfTheWorkspaceIsInsideIt(t *testing.T) {
+	workspace := workspaceWithFile(t)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(workspace, link))
+
+	got, err := targetFileInWorkspace(workspace, filepath.Join(link, "pkg", "a.go"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "pkg/a.go", got)
+}
+
+func TestTargetFileInWorkspace_AFileOutsideTheWorkspaceIsRefused(t *testing.T) {
+	workspace := workspaceWithFile(t)
+	outside := filepath.Join(t.TempDir(), "b.go")
+	require.NoError(t, os.WriteFile(outside, []byte("package b\n"), 0o644))
+
+	for name, written := range map[string]string{"absolute": outside, "relative": "../b.go", "climbing and coming back": "pkg/../../b.go"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := targetFileInWorkspace(workspace, written)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "outside the workspace")
+		})
+	}
+}
+
+func TestTargetFileInWorkspace_AFileThatDoesNotExistIsRefused(t *testing.T) {
+	workspace := workspaceWithFile(t)
+
+	_, err := targetFileInWorkspace(workspace, "pkg/missing.go")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "does not exist")
+	assert.Contains(t, err.Error(), "pkg/missing.go")
+}
+
+func TestTargetFileInWorkspace_ADirectoryIsNotAFile(t *testing.T) {
+	workspace := workspaceWithFile(t)
+
+	_, err := targetFileInWorkspace(workspace, "pkg")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "directory")
+}
+
+func TestTargetFileInWorkspace_AnEmptyPathIsRefused(t *testing.T) {
+	_, err := targetFileInWorkspace(workspaceWithFile(t), "  ")
+
+	require.Error(t, err)
+}
+
+type recordingResolver struct {
+	asked []string
+}
+
+func (r *recordingResolver) FindOwnerTarget(_ context.Context, _, file string) (string, error) {
+	r.asked = append(r.asked, file)
+	return "//core/lib:lib", nil
+}
+
+func runTargetFile(t *testing.T, written string, resolver *recordingResolver, relative func(workspace string) string) (string, error) {
+	t.Helper()
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "core"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "core", "a.go"), []byte("package core\n"), 0o644))
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	dependencies.targetResolver = resolver
+	if relative != nil {
+		written = relative(workspace)
+	}
+	cmd := newQuickCommand(dependencies)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--json", "--target-file=" + written})
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestRun_ATargetFileIsAskedAndReportedAsThePathInsideTheWorkspace(t *testing.T) {
+	for name, written := range map[string]func(string) string{
+		"relative":  func(string) string { return "core/a.go" },
+		"dot slash": func(string) string { return "./core/a.go" },
+		"absolute":  func(workspace string) string { return filepath.Join(workspace, "core", "a.go") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := &recordingResolver{}
+
+			out, err := runTargetFile(t, "", resolver, written)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"core/a.go"}, resolver.asked)
+			var parsed struct {
+				Projects []struct {
+					TargetFile string `json:"target_file"`
+				} `json:"projects"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &parsed), out)
+			require.Len(t, parsed.Projects, 1)
+			assert.Equal(t, "core/a.go", parsed.Projects[0].TargetFile)
+		})
+	}
+}
+
+func TestRun_ATargetFileOutsideTheWorkspaceOrMissingFailsBeforeAnyAnalysis(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		written string
+		message string
+	}{
+		"outside": {written: "../elsewhere.go", message: "outside the workspace"},
+		"missing": {written: "core/missing.go", message: "does not exist"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := &recordingResolver{}
+
+			_, err := runTargetFile(t, testCase.written, resolver, nil)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), testCase.message)
+			assert.Empty(t, resolver.asked)
+		})
+	}
+}
+
+type noTargetBuildsItError struct{}
+
+func (noTargetBuildsItError) Error() string {
+	return "bazel query owner: exit status 7: not declared in package"
+}
+func (noTargetBuildsItError) BuildsNothing() bool { return true }
+
+func TestRun_AFileNoBazelTargetBuildsSaysSoAndWhatToDo(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), projects: []projectagg.Project{proj}})
+	dependencies.targetResolver = &stubTargetResolver{ownerErr: noTargetBuildsItError{}}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--target-file=main.go"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Equal(t, "no Bazel target builds main.go: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again", err.Error())
 }

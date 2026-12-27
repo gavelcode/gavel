@@ -34,6 +34,10 @@ var strategies = []string{
 	StrategyForbiddenList, StrategyMaxViolations, StrategyMinNewCodeCoverage,
 }
 
+type Vocabulary struct{}
+
+func (Vocabulary) Strategies() []string { return slices.Clone(strategies) }
+
 var findingSubjects = []string{"code_quality", "complexity", "sast", "secrets", "malware", "dast", "sca"}
 
 var strategySubjects = map[string]string{

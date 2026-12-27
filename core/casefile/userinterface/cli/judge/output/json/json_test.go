@@ -665,3 +665,23 @@ func TestWrite_SaysWhoJudgedEachProject(t *testing.T) {
 	assert.Equal(t, "local", projects[1].(map[string]any)["judged_by"])
 	assert.Equal(t, "local", projects[2].(map[string]any)["judged_by"])
 }
+
+func TestWrite_SaysWhereTheGateCameFromAndTheServerWhenThereIsOne(t *testing.T) {
+	var buf bytes.Buffer
+	results := []pipeline.Result{
+		{Name: "backend", Verdict: "pass", GateFrom: "server", ServerURL: "https://gavel.example"},
+		{Name: "frontend", Verdict: "pass", GateFrom: "gavel.yaml"},
+		{Name: "tools", Verdict: "pass"},
+	}
+
+	require.NoError(t, json.Write(&buf, results))
+
+	var got map[string]any
+	require.NoError(t, encjson.Unmarshal(buf.Bytes(), &got))
+	projects := got["projects"].([]any)
+	assert.Equal(t, "server", projects[0].(map[string]any)["gate_from"])
+	assert.Equal(t, "https://gavel.example", projects[0].(map[string]any)["server_url"])
+	assert.Equal(t, "gavel.yaml", projects[1].(map[string]any)["gate_from"])
+	assert.NotContains(t, projects[1].(map[string]any), "server_url")
+	assert.Equal(t, "gavel.yaml", projects[2].(map[string]any)["gate_from"], "a result from before the field existed was judged with gavel.yaml")
+}

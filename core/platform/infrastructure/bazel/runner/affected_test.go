@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -96,4 +97,44 @@ func TestFindOwnerTarget_RunnerError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bazel query owner")
+}
+
+func TestFindOwnerTarget_AFileNoTargetBuildsIsToldApartFromAnyOtherFailure(t *testing.T) {
+	tests := map[string]struct {
+		stderr    string
+		wantNoOne bool
+	}{
+		"in a package that does not declare it": {
+			stderr:    "ERROR: no such target '//:README.md': target 'README.md' not declared in package '' defined by /w/BUILD.bazel; however, a source file of this name exists.  (Perhaps add 'exports_files([\"README.md\"])' to BUILD.bazel?)",
+			wantNoOne: true,
+		},
+		"in no package at all": {
+			stderr:    "ERROR: couldn't determine target from filename 'a.go'",
+			wantNoOne: true,
+		},
+		"in a package that does not exist": {
+			stderr:    "ERROR: no such package 'docs': BUILD file not found in any of the following directories. Add a BUILD file to a directory to mark it as a package.",
+			wantNoOne: true,
+		},
+		"in a BUILD file with a syntax error, which Bazel also reports as not declaring the file": {
+			stderr:    "ERROR: /w/bad/BUILD.bazel:2:1: syntax error at 'newline': expected expression\nERROR: no such target '//bad:b.go': target 'b.go' not declared in package 'bad' defined by /w/bad/BUILD.bazel; however, a source file of this name exists.",
+			wantNoOne: false,
+		},
+		"in a BUILD file that does not load": {
+			stderr:    "ERROR: /w/pkg/BUILD.bazel:3:1: syntax error at 'x': expected expression\nERROR: error loading package 'pkg': Package 'pkg' contains errors",
+			wantNoOne: false,
+		},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeRunner{results: []fakeResult{{Stderr: []byte(testCase.stderr), Err: errors.New("exit status 7")}}}
+
+			_, err := NewBazelTargetResolver(fake).FindOwnerTarget(t.Context(), "/ws", "x/file.go")
+
+			require.Error(t, err)
+			var noOne interface{ BuildsNothing() bool }
+			assert.Equal(t, testCase.wantNoOne, errors.As(err, &noOne))
+			assert.Contains(t, err.Error(), "bazel query owner")
+		})
+	}
 }

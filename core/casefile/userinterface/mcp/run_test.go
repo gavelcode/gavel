@@ -122,14 +122,14 @@ func TestRunLintFile_NoFindings(t *testing.T) {
 	assert.Contains(t, result, "No findings in clean.go")
 }
 
-func TestRunLintFile_NewFindingsMarked(t *testing.T) {
-	lintJSON := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"govet","severity":"warning","file_path":"main.go","line":20,"message":"shadow","fingerprint":"fp3","status":"new"}]}]}`
+func TestRunLintFile_NewFindingsAreListed(t *testing.T) {
+	lintJSON := `{"projects":[{"name":"core","delta":{"has_previous":true},"findings":[{"tool":"golangci-lint","rule_id":"govet","severity":"warning","file_path":"main.go","line":20,"message":"shadow","fingerprint":"fp3","status":"new"}]}]}`
 	cli := fakeCLI(t, lintJSON)
 
 	result, err := runLintFile(context.Background(), cli, LintFileInput{File: "main.go"})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "NEW")
+	assert.Contains(t, result, "Line 20: [warning] shadow")
 }
 
 func TestRunTrends_WithData(t *testing.T) {
@@ -213,21 +213,6 @@ func TestCompressRanges_ConsecutiveRange(t *testing.T) {
 
 func TestCompressRanges_MixedRangesAndSingles(t *testing.T) {
 	assert.Equal(t, "1-3, 7, 10-12", compressRanges([]int{1, 2, 3, 7, 10, 11, 12}))
-}
-
-func TestFormatSeverities_AllPresent(t *testing.T) {
-	result := formatSeverities(map[string]int{"error": 2, "warning": 3, "note": 1})
-	assert.Equal(t, "2 error, 3 warning, 1 note", result)
-}
-
-func TestFormatSeverities_OnlyError(t *testing.T) {
-	result := formatSeverities(map[string]int{"error": 5})
-	assert.Equal(t, "5 error", result)
-}
-
-func TestFormatSeverities_Empty(t *testing.T) {
-	result := formatSeverities(map[string]int{})
-	assert.Equal(t, "", result)
 }
 
 func TestFormatTrendsOutput_WithMultipleEntries(t *testing.T) {
@@ -345,7 +330,7 @@ func TestRunJudge_ShowsNewViolationMarker(t *testing.T) {
 	result, err := runJudge(context.Background(), cli, JudgeInput{})
 
 	require.NoError(t, err)
-	assert.Contains(t, result, "NEW")
+	assert.Contains(t, result, "New architecture violations (1)")
 	assert.Contains(t, result, "no_infra_in_domain: domain/x → infra/y")
 }
 
@@ -369,7 +354,7 @@ func TestRunArch_WithViolations(t *testing.T) {
 	assert.Contains(t, result, "core")
 	assert.Contains(t, result, "no_infra_in_domain: domain/foo → infra/bar")
 	assert.Contains(t, result, "no_ui_in_app: application/baz → userinterface/qux")
-	assert.Contains(t, result, "NEW")
+	assert.Contains(t, result, "No baseline to compare with")
 	assert.Contains(t, result, "forbidden import")
 	assert.Contains(t, result, "layer violation")
 }
@@ -468,4 +453,237 @@ func TestRunArch_PassesNoBaselineUpdate(t *testing.T) {
 	_, err := runArch(context.Background(), cli, ArchInput{})
 	require.NoError(t, err)
 	assert.Contains(t, args(), "--no-baseline-update")
+}
+
+func lineWith(text, part string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, part) {
+			return line
+		}
+	}
+	return ""
+}
+
+func fakeCLIFailing(t *testing.T, message string) *executor.CLI {
+	t.Helper()
+	tmpDir := t.TempDir()
+	script := filepath.Join(tmpDir, "failing-gavel")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\necho '"+message+"' >&2\nexit 1\n"), 0o755))
+	return executor.NewWithBinary(script, tmpDir)
+}
+
+const comparedProject = `{"name":"core","delta":{"has_previous":true,"new_count":2,"existing_count":3},"target_file":"core/a.go","findings":[
+	{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":5,"message":"fresh one","fingerprint":"f1","status":"new"},
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/a.go","line":9,"message":"old one","fingerprint":"f2","status":"existing"},
+	{"tool":"golangci-lint","rule_id":"govet","severity":"warning","file_path":"core/b.go","line":3,"message":"fresh elsewhere","fingerprint":"f3","status":"new"},
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/b.go","line":7,"message":"old elsewhere","fingerprint":"f4","status":"existing"},
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/c.go","line":1,"message":"old third","fingerprint":"f5","status":"existing"}
+]}`
+
+const allAcceptedProject = `{"name":"core","delta":{"has_previous":true,"new_count":0,"existing_count":2},"findings":[
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/a.go","line":9,"message":"old one","fingerprint":"f2","status":"existing"},
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/b.go","line":7,"message":"old elsewhere","fingerprint":"f4","status":"existing"}
+]}`
+
+const uncomparedProject = `{"name":"core","findings":[
+	{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":5,"message":"first","fingerprint":"f1"},
+	{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/a.go","line":9,"message":"second","fingerprint":"f2"}
+]}`
+
+func lintJSON(projects ...string) string {
+	joined := ""
+	for index, project := range projects {
+		if index > 0 {
+			joined += ","
+		}
+		joined += project
+	}
+	return `{"projects":[` + joined + `]}`
+}
+
+func TestRunFindings_ListsOnlyWhatIsNewAndCountsWhatIsAccepted(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(comparedProject)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# New findings (2)")
+	assert.Contains(t, result, "fresh one")
+	assert.Contains(t, result, "fresh elsewhere")
+	assert.NotContains(t, result, "old one")
+	assert.Contains(t, result, "3 already accepted")
+	assert.Contains(t, result, "include_accepted")
+}
+
+func TestRunFindings_IncludeAcceptedListsThemAfterTheNewOnes(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(comparedProject)), FindingsInput{IncludeAccepted: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "old one")
+	assert.Contains(t, result, "old third")
+	assert.Less(t, indexOf(result, "fresh elsewhere"), indexOf(result, "old one"))
+	assert.Contains(t, result, "[already accepted]")
+	assert.NotContains(t, lineWith(result, "fresh one"), "already accepted")
+}
+
+func TestRunFindings_WhenEverythingIsAcceptedItSaysThereIsNothingNew(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(allAcceptedProject)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (2 already accepted)")
+	assert.NotContains(t, result, "No findings")
+}
+
+func TestRunFindings_NoFindingsAtAllIsNotTheSameAsNothingNew(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(`{"name":"core","findings":[]}`)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No findings.", result)
+}
+
+func TestRunFindings_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(uncomparedProject)), FindingsInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Findings (2)")
+	assert.Contains(t, result, "No baseline to compare with")
+	assert.Contains(t, result, "core")
+	assert.Contains(t, result, "counts as new")
+}
+
+func TestRunFindings_FiltersApplyToTheAcceptedOnesToo(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, lintJSON(comparedProject)), FindingsInput{Rule: "unused"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new findings (3 already accepted)")
+}
+
+func TestRunLintFile_ReportsOnlyWhatIsNewInTheFileAndCountsTheAcceptedOnes(t *testing.T) {
+	result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(comparedProject)), LintFileInput{File: "core/a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "fresh one")
+	assert.NotContains(t, result, "old one")
+	assert.NotContains(t, result, "fresh elsewhere")
+	assert.Contains(t, result, "1 already accepted")
+}
+
+func TestRunLintFile_IncludeAcceptedListsTheAcceptedOnesOfTheFile(t *testing.T) {
+	result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(comparedProject)), LintFileInput{File: "core/a.go", IncludeAccepted: true})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "old one")
+	assert.Contains(t, result, "[already accepted]")
+	assert.NotContains(t, result, "old elsewhere")
+}
+
+func TestRunLintFile_NothingNewIsNotTheSameAsNoFindings(t *testing.T) {
+	accepted, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(allAcceptedProject)), LintFileInput{File: "core/a.go"})
+	require.NoError(t, err)
+	none, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(`{"name":"core","findings":[]}`)), LintFileInput{File: "core/a.go"})
+	require.NoError(t, err)
+
+	assert.Contains(t, accepted, "No new findings in core/a.go (1 already accepted)")
+	assert.Equal(t, "No findings in core/a.go", none)
+}
+
+func TestRunLintFile_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing.T) {
+	result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(uncomparedProject)), LintFileInput{File: "core/a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No baseline to compare with")
+	assert.Contains(t, result, "first")
+	assert.Contains(t, result, "second")
+}
+
+func TestRunLintFile_ThePathIsTheOneTheCLIResolvedNotTheOneTheAgentTyped(t *testing.T) {
+	for _, written := range []string{"core/a.go", "./core/a.go", "/work/space/core/a.go", "core//a.go", "core/../core/a.go"} {
+		t.Run(written, func(t *testing.T) {
+			result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(comparedProject)), LintFileInput{File: written})
+
+			require.NoError(t, err)
+			assert.Contains(t, result, "fresh one")
+			assert.NotContains(t, result, "No findings")
+		})
+	}
+}
+
+func TestRunLintFile_ACLIThatDoesNotSayThePathGetsTheAgentsPathCleaned(t *testing.T) {
+	withoutPath := `{"name":"core","findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":5,"message":"fresh one","status":"new"}]}`
+
+	result, err := runLintFile(context.Background(), fakeCLI(t, lintJSON(withoutPath)), LintFileInput{File: "./core//a.go"})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "fresh one")
+}
+
+func TestRunLintFile_APathTheCLIRefusesIsAnError(t *testing.T) {
+	cli := fakeCLIFailing(t, "target file ../x.go is outside the workspace /w")
+
+	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "../x.go"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "outside the workspace")
+}
+
+func TestRunLintFile_AskTheCLIWithoutTouchingThePath(t *testing.T) {
+	assert.Equal(t, []string{"lint", "--no-baseline-update", "--target-file", "./core/a.go"}, lintFileArgs(LintFileInput{File: "./core/a.go"}))
+	assert.Equal(t, []string{"lint", "--no-baseline-update", "--target-file", "core/a.go", "--project", "core"}, lintFileArgs(LintFileInput{File: "core/a.go", Project: "core"}))
+}
+
+func TestRunLintFile_AFileNoProjectCoversIsSaidAsTheCLISaysIt(t *testing.T) {
+	cli := fakeCLIFailing(t, "no project covers the target file: docs/site.md")
+
+	_, err := runLintFile(context.Background(), cli, LintFileInput{File: "docs/site.md"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no project covers the target file")
+}
+
+func TestRunLintFile_AFileNoBazelTargetBuildsIsAnAnswerNotAnError(t *testing.T) {
+	message := "no Bazel target builds README.md: Gavel does not analyse it, and neither does CI. If it is code, add it to a target of its BUILD file and try again"
+
+	result, err := runLintFile(context.Background(), fakeCLIFailing(t, message), LintFileInput{File: "README.md"})
+
+	require.NoError(t, err)
+	assert.Equal(t, message, result)
+}
+
+func TestRunLintFile_AnyOtherFailureOfTheCLIStaysAnError(t *testing.T) {
+	_, err := runLintFile(context.Background(), fakeCLIFailing(t, "error loading package 'pkg'"), LintFileInput{File: "pkg/a.go"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "error loading package")
+}
+
+func TestRunArch_AcceptedViolationsAreCountedAndNotListedBecauseTheRunOnlyListsTheNewOnes(t *testing.T) {
+	onlyAccepted := `{"projects":[{"name":"core","verdict":"pass","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":true,"detail":"0 new"}],
+		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
+
+	result, err := runArch(context.Background(), fakeCLI(t, onlyAccepted), ArchInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new architecture violations (2 already accepted)")
+	assert.NotContains(t, result, "No architecture violations found")
+}
+
+func TestRunArch_TheTitleAndTheListSayThatTheyAreTheNewOnes(t *testing.T) {
+	someNew := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"3 violations (max 0)"}],
+		"delta":{"has_previous":true,"new_violations_count":1,"existing_violations_count":2},
+		"violations":[{"rule":"layers","source_pkg":"api","target_pkg":"domain","message":"forbidden","status":"new"}]}]}`
+
+	result, err := runArch(context.Background(), fakeCLIWithExitCode(t, someNew, 1), ArchInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core — 1 new violation (2 already accepted)")
+	assert.Contains(t, result, "layers: api → domain")
+}
+
+func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatWasNotEvaluated(t *testing.T) {
+	onlyAccepted := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":0,"rulings":[{"subtype":"architecture","passed":false,"detail":"2 violations (max 0)"}],
+		"delta":{"has_previous":true,"existing_violations_count":2}}]}`
+
+	result, err := runArch(context.Background(), fakeCLIWithExitCode(t, onlyAccepted, 1), ArchInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No new architecture violations (2 already accepted)")
+	assert.NotContains(t, result, "not evaluated")
 }

@@ -283,13 +283,26 @@ components:
             format: int32
 
     ProjectRuleView:
+      description: |
+        A rule of the quality gate, as the server judges with it. `strategy`
+        carries the same thresholds that `PUT /projects/{key}/quality-gate`
+        accepts, so a client can judge a run that is not sent with the gate
+        that CI will use.
       type: object
-      required: [subtype, strategy_type]
+      required: [subtype, strategy_type, strategy]
       properties:
         subtype:
           type: string
         strategy_type:
           type: string
+        strategy:
+          $ref: '#/components/schemas/QualityGateStrategy'
+        min_resolved:
+          type: integer
+          format: int32
+        min_delta:
+          type: number
+          format: double
 
     ProjectList:
       type: object

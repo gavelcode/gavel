@@ -33,6 +33,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/github"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/lcov"
 	casefilememory "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/projectgate"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
@@ -49,6 +50,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/infrastructure/git"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
+	"github.com/usegavel/gavel/core/project/application/updatequalitygate"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -163,6 +165,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		ToolCatalog:         inst,
 		JudgeTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
+		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),
 		SourceReader:        sourcefiles.NewReader(),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),
 		ChecksPublisher:     github.NewChecksPublisher,

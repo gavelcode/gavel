@@ -12,6 +12,13 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
+const instructions = "Gavel judges this Bazel workspace with the quality gate that CI uses. " +
+	"After changing a file, call gavel_lint_file on it. " +
+	"Before saying that the work is finished, call gavel_judge and fix everything it lists as new. " +
+	"Leave findings that are already accepted alone unless you are asked to fix them. " +
+	"An incomplete analysis is not a pass. " +
+	"Do not edit .gavel/ and do not silence a rule to make the gate pass."
+
 func NewCommand(version string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
@@ -45,7 +52,7 @@ func implementation(version string) *mcpsdk.Implementation {
 }
 
 func NewServer(cli *executor.CLI, version string) *mcpsdk.Server {
-	server := mcpsdk.NewServer(implementation(version), nil)
+	server := mcpsdk.NewServer(implementation(version), &mcpsdk.ServerOptions{Instructions: instructions})
 
 	gavelspacemcp.RegisterConfig(server, cli)
 	gavelspacemcp.RegisterProjects(server, cli)

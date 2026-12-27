@@ -344,6 +344,51 @@ func TestServer_JudgeLeavesTheGavelspaceOfGavelYamlWithItsProjectsOnTheServer(t 
 	assert.Equal(t, []string{"api-gateway"}, keys)
 }
 
+type filedPleading struct {
+	ID         string  `json:"id"`
+	Number     int     `json:"number"`
+	Title      string  `json:"title"`
+	ProjectKey string  `json:"project_key"`
+	CommitSHA  string  `json:"commit_sha"`
+	CaseFileID *string `json:"case_file_id"`
+}
+
+func listedPleadings(t *testing.T, serverURL, readToken string) []filedPleading {
+	t.Helper()
+	status, body := sendJSON(t, http.MethodGet, serverURL+"/api/v1/pleadings", "", nil, readToken)
+	require.Equal(t, http.StatusOK, status, string(body))
+	var page struct {
+		Items []filedPleading `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(body, &page))
+	return page.Items
+}
+
+func TestServer_APullRequestJudgedInTwoRunsOfTwoCommitsIsOneRecordWithTheLastRun(t *testing.T) {
+	srv := startRealServer(t)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+	judgeCommit := func(commit, title string) {
+		stdout, stderr, exitCode := runGavel(t, workspace,
+			"judge", "--project=api-gateway", "--branch=feature", "--commit="+commit,
+			"--server="+srv.URL, "--token="+token,
+			"--pr-number=5", "--pr-title="+title, "--pr-author=ana", "--pr-target=main")
+		require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+		require.NotContains(t, stderr, "failed to file pleading")
+	}
+
+	judgeCommit("1111111111111111111111111111111111111111", "First push")
+	judgeCommit("2222222222222222222222222222222222222222", "Second push")
+
+	items := listedPleadings(t, srv.URL, readToken)
+	require.Len(t, items, 1, "the same number is one pull request")
+	assert.Equal(t, 5, items[0].Number)
+	assert.Equal(t, "Second push", items[0].Title)
+	assert.Equal(t, "2222222222222222222222222222222222222222", items[0].CommitSHA)
+	assert.Equal(t, "api-gateway", items[0].ProjectKey)
+	require.NotNil(t, items[0].CaseFileID, "the pull request points at the run it was judged on")
+}
+
 func TestServer_JudgeWithATokenThatMayNotDeclareStillJudges(t *testing.T) {
 	srv := startRealServer(t)
 	session := adminSession(t, srv.URL)

@@ -74,7 +74,8 @@ export function wirePleadings(count: number) {
     source_branch: "feat/x",
     target_branch: "main",
     commit_sha: "e8c1d2f",
-    status: "open",
+    project_key: "posting",
+    case_file_id: null,
     created_at: "2025-03-01T10:00:00Z",
     updated_at: "2025-03-01T10:00:00Z",
   }));

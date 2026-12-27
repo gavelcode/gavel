@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
+import { http, HttpResponse } from "msw";
 import { renderApp } from "@/test/render";
 import { server } from "@/test/msw-server";
 import { pagedHandler, wirePleadings } from "@/test/paged-handler";
@@ -37,6 +38,52 @@ describe("PRChecksTab (Phase 12)", () => {
     const prTitle = await screen.findByText(/posting pipeline/i);
     await user.click(prTitle.closest("[role='link']")!);
     expect(screen.getByTestId("pr-detail-stub")).toBeInTheDocument();
+  });
+});
+
+describe("PRChecksTab — what each pull request shows", () => {
+  it("shows the verdict, number, project key, author, branches and when it was last amended, without the conditions", async () => {
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    const card = (await screen.findByText(/posting pipeline/i)).closest("[role='link']") as HTMLElement;
+
+    expect(card).toHaveTextContent("Passed");
+    expect(card).toHaveTextContent("#482");
+    expect(card).toHaveTextContent("posting");
+    expect(card).toHaveTextContent("Marek Novák");
+    expect(card).toHaveTextContent("fix/posting-sql");
+    expect(card).toHaveTextContent("main");
+    expect(card).toHaveTextContent(/last amended .* ago/i);
+    expect(card).not.toHaveTextContent("No new blocker issues");
+  });
+
+  it("leaves the author out when none is known", async () => {
+    server.use(
+      http.get("/api/v1/pleadings", () =>
+        HttpResponse.json({
+          items: [{
+            id: "pr-1", project_id: "p", project_key: "posting", number: 3, title: "Anonymous work",
+            petitioner: "", source_branch: "feat/x", target_branch: "main", commit_sha: "abc1234",
+            case_file_id: null, created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
+          }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    const card = (await screen.findByText("Anonymous work")).closest("[role='link']") as HTMLElement;
+
+    expect(card).toHaveTextContent("Pending");
+    expect(card).toHaveTextContent("feat/x");
+  });
+
+  it("explains how a pull request gets here when there is none", async () => {
+    server.use(http.get("/api/v1/pleadings", () => HttpResponse.json({ items: [], next_cursor: null })));
+    renderPRChecksTab("/gavelspaces/alpha/pr-checks");
+
+    expect(await screen.findByText(/gavel judge --server/)).toBeInTheDocument();
+    expect(screen.getByText(/--pr-number/)).toBeInTheDocument();
   });
 });
 

@@ -201,7 +201,6 @@ export const handlers = [
   http.get("/api/v1/pleadings", ({ request }) => {
     const url = new URL(request.url);
     const projectId = url.searchParams.get("project_id");
-    const status = url.searchParams.get("status");
     const gavelspace = url.searchParams.get("gavelspace");
     const all = [
       {
@@ -209,13 +208,13 @@ export const handlers = [
         id: "pr-aaa-111", project_id: "proj-aaa-111", number: 482,
         title: "Use parameterized queries in posting pipeline",
         petitioner: "Marek Novák", source_branch: "fix/posting-sql", target_branch: "main",
-        commit_sha: "e8c1d2f", status: "open", created_at: "2025-03-01T10:00:00Z",
+        commit_sha: "e8c1d2f", project_key: "posting", case_file_id: "11111111-1111-1111-1111-111111111111", created_at: "2025-03-01T10:00:00Z",
         updated_at: "2025-03-01T10:00:00Z",
         gate_result: {
           passed: true,
           conditions: [
-            { label: "No new blocker issues", operator: "<=", value: "0", threshold: "0", passed: true },
-            { label: "Coverage on new code", operator: ">=", value: "84.6%", threshold: "80%", passed: true },
+            { label: "No new blocker issues", operator: "<=", value: "0", threshold: "0", state: "passed" },
+            { label: "Coverage on new code", operator: ">=", value: "84.6%", threshold: "80%", state: "passed" },
           ],
         },
       },
@@ -224,13 +223,13 @@ export const handlers = [
         id: "pr-bbb-222", project_id: "proj-bbb-222", number: 481,
         title: "Add retry logic to payment webhook",
         petitioner: "Ana García", source_branch: "feat/webhook-retry", target_branch: "main",
-        commit_sha: "a1b2c3d", status: "open", created_at: "2025-02-28T10:00:00Z",
+        commit_sha: "a1b2c3d", project_key: "payments", case_file_id: null, created_at: "2025-02-28T10:00:00Z",
         updated_at: "2025-02-28T10:00:00Z",
         gate_result: {
           passed: false,
           conditions: [
-            { label: "No new blocker issues", operator: "<=", value: "1", threshold: "0", passed: false },
-            { label: "Coverage on new code", operator: ">=", value: "72%", threshold: "80%", passed: false },
+            { label: "No new blocker issues", operator: "<=", value: "1", threshold: "0", state: "failed" },
+            { label: "Coverage on new code", operator: ">=", value: "72%", threshold: "80%", state: "failed" },
           ],
         },
       },
@@ -240,7 +239,6 @@ export const handlers = [
       items = all.filter((i) => i.gavelspace === gavelspace).map(({ gavelspace: _gs, ...rest }) => rest);
     }
     if (projectId) items = items.filter((i) => i.project_id === projectId);
-    if (status) items = items.filter((i) => i.status === status);
     return HttpResponse.json({ items, total: items.length });
   }),
 
@@ -249,13 +247,13 @@ export const handlers = [
       id: params.id, project_id: "proj-aaa-111", number: 482,
       title: "Use parameterized queries in posting pipeline",
       petitioner: "Marek Novák", source_branch: "fix/posting-sql", target_branch: "main",
-      commit_sha: "e8c1d2f4a3b", status: "open",
+      commit_sha: "e8c1d2f4a3b", project_key: "posting", case_file_id: "11111111-1111-1111-1111-111111111111",
       created_at: "2025-03-01T10:00:00Z", updated_at: "2025-03-01T10:00:00Z",
       gate_result: {
         passed: true,
         conditions: [
-          { label: "No new blocker issues", operator: "<=", value: "0", threshold: "0", passed: true },
-          { label: "Coverage on new code", operator: ">=", value: "84.6%", threshold: "80%", passed: true },
+          { label: "No new blocker issues", operator: "<=", value: "0", threshold: "0", state: "passed" },
+          { label: "Coverage on new code", operator: ">=", value: "84.6%", threshold: "80%", state: "passed" },
         ],
       },
     }),

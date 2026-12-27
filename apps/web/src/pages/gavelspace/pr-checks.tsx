@@ -6,7 +6,7 @@ import { Card } from "@/shared/ui/card";
 import { SkeletonCard } from "@/shared/ui/skeleton";
 import { LoadMore } from "@/shared/ui/load-more";
 import { LoadError } from "@/shared/ui/load-error";
-import { conditionValue } from "@/shared/lib/format";
+import { timeAgo } from "@/shared/lib/format";
 import { usePagedList } from "@/shared/lib/use-paged-list";
 
 function gateStatus(pr: Pleading): "pass" | "fail" | "none" {
@@ -44,7 +44,10 @@ export function PRChecksTab() {
       )}
       {failed && <LoadError what="pull requests" onRetry={reload} />}
       {!isLoading && !failed && items.length === 0 && (
-        <p className="text-sm text-muted-foreground">No pull requests found.</p>
+        <p className="text-sm text-muted-foreground">
+          No pull requests found. A pull request appears here once a run is sent with{" "}
+          <code className="font-mono">gavel judge --server … --pr-number</code>.
+        </p>
       )}
       <div className="space-y-3">
         {items.map((pr) => (
@@ -61,9 +64,10 @@ export function PRChecksTab() {
                   #{pr.number}
                 </span>
                 <span className="text-sm font-medium">{pr.title}</span>
+                <span className="text-xs text-muted-foreground">{pr.projectKey}</span>
               </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                <span>{pr.petitioner}</span>
+                {pr.petitioner !== "" && <span>{pr.petitioner}</span>}
                 <span className="rounded bg-muted px-2 py-0.5 font-mono text-foreground">
                   {pr.sourceBranch}
                 </span>
@@ -73,19 +77,9 @@ export function PRChecksTab() {
                 </span>
               </div>
             </div>
-            {pr.gateResult && (
-              <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
-                {pr.gateResult.conditions.map((c) => (
-                  <span
-                    key={c.label}
-                    className={c.passed ? "text-success" : "text-danger"}
-                  >
-                    {c.label}
-                    {conditionValue(c) !== "" && `: ${conditionValue(c)}`}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="mt-2 text-xs text-muted-foreground">
+              Last amended {timeAgo(pr.amendedAt)}
+            </div>
           </Card>
         ))}
       </div>

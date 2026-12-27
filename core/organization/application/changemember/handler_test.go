@@ -246,3 +246,34 @@ func TestNewCommandRefusesWhatCannotBeDone(t *testing.T) {
 func TestNewHandlerPanicsOnNilUsers(t *testing.T) {
 	assert.Panics(t, func() { changemember.NewHandler(nil) })
 }
+
+func (o office) pendingAdministrator(t *testing.T, email string) user.User {
+	t.Helper()
+	created, err := user.NewPendingUser(o.tenantID, organizationtest.UserEmail(t, email), organizationtest.UserDisplayName(t, "Person"), uservo.RoleAdmin, testTime)
+	require.NoError(t, err)
+	created.ClearEvents()
+	require.NoError(t, o.users.Save(context.Background(), created))
+	return created
+}
+
+func TestExecuteDoesNotCountAnAdministratorWhoCannotEnterYetAsAnotherOne(t *testing.T) {
+	office := newOffice(t)
+	last := office.member(t, "a@example.com", uservo.RoleAdmin)
+	office.pendingAdministrator(t, "half@example.com")
+
+	_, err := office.change(t, last, text("viewer"), nil, testTime.Add(time.Hour))
+
+	require.ErrorIs(t, err, user.ErrLastAdministrator)
+	assert.Equal(t, uservo.RoleAdmin, office.stored(t, last).Role())
+}
+
+func TestExecuteDoesNotActivateWhoHasNoPasswordYet(t *testing.T) {
+	office := newOffice(t)
+	office.member(t, "keeps@example.com", uservo.RoleAdmin)
+	pending := office.pendingAdministrator(t, "half@example.com")
+
+	_, err := office.change(t, pending, nil, flag(true), testTime.Add(time.Hour))
+
+	require.ErrorIs(t, err, user.ErrNoPasswordYet)
+	assert.False(t, office.stored(t, pending).IsActive())
+}

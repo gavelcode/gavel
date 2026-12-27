@@ -73,7 +73,7 @@ func administrator(t *testing.T) (*auth.Middleware, *http.Cookie) {
 	require.NoError(t, err)
 
 	cookie := auth.SessionCookie{Name: guardCookie, TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens)), cookie, func() time.Time { return guardNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler))), cookie, func() time.Time { return guardNow }, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 	return middleware, &http.Cookie{Name: guardCookie, Value: session.SessionToken}
 }
 

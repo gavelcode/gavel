@@ -8,5 +8,6 @@ type Member struct {
 	DisplayName string
 	Role        string
 	IsActive    bool
+	Pending     bool
 	CreatedAt   time.Time
 }

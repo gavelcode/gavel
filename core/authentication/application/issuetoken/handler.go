@@ -61,8 +61,12 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	for _, scope := range scopes {
 		if !scope.GrantableTo(member.Role) {
-			return Result{}, fmt.Errorf("%w: scope %s, role %s", apitokenvo.ErrScopeNotGrantable, scope.String(), member.Role.String())
+			return Result{}, apitokenvo.NewScopeNotForRoleError(member.Role.String(), scope.String())
 		}
+	}
+
+	if err := cmd.Asker().authority().Admits(scopes, cmd.ExpiresAt()); err != nil {
+		return Result{}, fmt.Errorf("issue the token within what the asker has: %w", err)
 	}
 
 	secret, err := h.secrets.NewAPITokenSecret()

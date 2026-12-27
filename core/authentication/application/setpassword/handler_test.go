@@ -11,11 +11,13 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/setpassword"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
+	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
@@ -115,6 +117,9 @@ func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 	credential, err := world.credentials.ByUserID(context.Background(), other)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
+	require.Len(t, result.Events, 2)
+	assert.Equal(t, passwordcredential.EventNamePasswordSet, result.Events[0].Name)
+	assert.Equal(t, user.EventNameUserActivated, result.Events[1].Name)
 }
 
 func (s *setup) memberWithoutCredential(t *testing.T) uservo.UserID {
@@ -127,7 +132,7 @@ func (s *setup) memberWithoutCredential(t *testing.T) uservo.UserID {
 		TenantID: s.tenantID, Email: email, DisplayName: name, Role: uservo.RoleViewer, OccurredAt: testTime,
 	})
 	require.NoError(t, err)
-	return added.UserID
+	return added.Member.UserID
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {

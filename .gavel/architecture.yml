@@ -104,6 +104,12 @@ ddd:
       path: core/authentication/application/resolveprincipal
       reason: who may enter is decided by the rules of the user, the session and the token, and a view would copy them
     - rule: D11-query-loads-aggregates
+      path: core/authentication/application/tokenstanding
+      reason: whether a token works is what AdmitToken says of the token, the person and the password, and a view would copy it
+    - rule: D11-query-loads-aggregates
+      path: core/organization/application/population
+      reason: whoever is counted is the people the repository holds for the organization, and a view would count them a second way
+    - rule: D11-query-loads-aggregates
       path: core/organization/application/memberbyemail
       reason: a member is read through the rules of the user, and a view would copy them
     - rule: D11-query-loads-aggregates

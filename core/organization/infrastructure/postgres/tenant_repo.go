@@ -26,18 +26,20 @@ func NewTenantRepo(db database.Querier) *TenantRepo {
 
 func (r *TenantRepo) Save(ctx context.Context, tenant tenantagg.Tenant) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO iam_tenants (id, slug, display_name, status, created_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO iam_tenants (id, slug, display_name, status, created_at, active_since)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 		    slug = EXCLUDED.slug,
 		    display_name = EXCLUDED.display_name,
-		    status = EXCLUDED.status
+		    status = EXCLUDED.status,
+		    active_since = EXCLUDED.active_since
 	`,
 		tenant.ID().UUID(),
 		tenant.Slug().String(),
 		tenant.DisplayName(),
 		tenant.Status().String(),
 		tenant.CreatedAt(),
+		tenant.ActiveSince(),
 	)
 	if err != nil {
 		if database.IsUniqueViolation(err, "iam_tenants_slug_key") {
@@ -58,14 +60,14 @@ func (r *TenantRepo) BySlug(ctx context.Context, slug tenantvo.Slug) (tenantagg.
 
 func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (tenantagg.Tenant, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, slug, display_name, status, created_at
+		SELECT id, slug, display_name, status, created_at, active_since
 		FROM iam_tenants
 	`+where, args...)
 
 	var idVal uuid.UUID
 	var slugRaw, displayName, statusRaw string
-	var createdAt sql.NullTime
-	if err := row.Scan(&idVal, &slugRaw, &displayName, &statusRaw, &createdAt); err != nil {
+	var createdAt, activeSince sql.NullTime
+	if err := row.Scan(&idVal, &slugRaw, &displayName, &statusRaw, &createdAt, &activeSince); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return tenantagg.Tenant{}, fmt.Errorf("%w", tenantagg.ErrTenantNotFound)
 		}
@@ -81,7 +83,7 @@ func (r *TenantRepo) scanOne(ctx context.Context, where string, args ...any) (te
 	if err != nil {
 		return tenantagg.Tenant{}, fmt.Errorf("hydrate tenant status: %w", err)
 	}
-	reconstituted, err := tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time)
+	reconstituted, err := tenantagg.ReconstituteTenant(tenantID, slug, displayName, status, createdAt.Time, activeSince.Time)
 	if err != nil {
 		return tenantagg.Tenant{}, fmt.Errorf("reconstitute tenant: %w", err)
 	}

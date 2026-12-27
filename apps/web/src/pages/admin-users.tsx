@@ -298,12 +298,16 @@ function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: Pers
           </select>
         </td>
         <td className="px-4 py-3">
-          <Badge tone={person.isActive ? "success" : "neutral"}>{person.isActive ? "Active" : "Inactive"}</Badge>
+          {person.pending ? (
+            <Badge tone="warning">No password yet</Badge>
+          ) : (
+            <Badge tone={person.isActive ? "success" : "neutral"}>{person.isActive ? "Active" : "Inactive"}</Badge>
+          )}
         </td>
         <td className="px-4 py-3">{formatDate(person.createdAt)}</td>
         <td className="px-4 py-3">
           <div className="flex flex-wrap justify-end gap-2">
-            {person.isActive ? (
+            {person.isActive && (
               <Button
                 size="sm"
                 variant="outline"
@@ -312,7 +316,8 @@ function PersonRows({ person, oneself, action, onBegin, onDone, onCancel }: Pers
               >
                 Deactivate
               </Button>
-            ) : (
+            )}
+            {!person.isActive && !person.pending && (
               <Button
                 size="sm"
                 variant="outline"

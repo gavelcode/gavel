@@ -39,6 +39,13 @@ func newWorld(t *testing.T) world {
 	return world{tenants: tenants, users: users, result: result, handler: memberbyid.NewHandler(tenants, users)}
 }
 
+func newAdmittedWorld(t *testing.T) world {
+	t.Helper()
+	scene := newWorld(t)
+	organizationtest.Admit(t, scene.users, scene.result.AdminUserID, testTime)
+	return scene
+}
+
 func (w world) ask(t *testing.T) (memberbyid.Result, error) {
 	t.Helper()
 	query, err := memberbyid.NewQuery(w.result.AdminUserID)
@@ -51,7 +58,7 @@ func (w world) ask(t *testing.T) (memberbyid.Result, error) {
 }
 
 func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
-	scene := newWorld(t)
+	scene := newAdmittedWorld(t)
 
 	found, err := scene.ask(t)
 
@@ -63,7 +70,7 @@ func TestExecuteAdmitsAnActiveMemberOfAnActiveTenant(t *testing.T) {
 }
 
 func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
-	scene := newWorld(t)
+	scene := newAdmittedWorld(t)
 	id, err := tenantvo.ParseTenantID(scene.result.TenantID)
 	require.NoError(t, err)
 	home, err := scene.tenants.ByID(context.Background(), id)
@@ -79,7 +86,7 @@ func TestExecuteDoesNotAdmitAMemberOfASuspendedTenant(t *testing.T) {
 }
 
 func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
-	scene := newWorld(t)
+	scene := newAdmittedWorld(t)
 	id, err := uservo.ParseUserID(scene.result.AdminUserID)
 	require.NoError(t, err)
 	member, err := scene.users.ByID(context.Background(), id)
@@ -95,7 +102,7 @@ func TestExecuteDoesNotAdmitADeactivatedMember(t *testing.T) {
 }
 
 func TestExecuteSaysWhenThereIsNoSuchMember(t *testing.T) {
-	scene := newWorld(t)
+	scene := newAdmittedWorld(t)
 	query, err := memberbyid.NewQuery(uuid.NewString())
 	require.NoError(t, err)
 
@@ -112,4 +119,33 @@ func TestNewQueryRefusesWhatIsNotAnID(t *testing.T) {
 func TestNewHandlerPanicsOnNilRepositories(t *testing.T) {
 	assert.Panics(t, func() { memberbyid.NewHandler(nil, memorg.NewUserRepository()) })
 	assert.Panics(t, func() { memberbyid.NewHandler(memorg.NewTenantRepository(), nil) })
+}
+
+func TestExecuteGivesTheMomentTheTenantCameBackWhenItIsLaterThanTheOneOfTheMember(t *testing.T) {
+	scene := newAdmittedWorld(t)
+	id, err := tenantvo.ParseTenantID(scene.result.TenantID)
+	require.NoError(t, err)
+	home, err := scene.tenants.ByID(context.Background(), id)
+	require.NoError(t, err)
+	require.NoError(t, home.Suspend(testTime.Add(time.Hour)))
+	reactivatedAt := testTime.Add(2 * time.Hour)
+	require.NoError(t, home.Activate(reactivatedAt))
+	home.ClearEvents()
+	require.NoError(t, scene.tenants.Save(context.Background(), home))
+
+	found, err := scene.ask(t)
+
+	require.NoError(t, err)
+	assert.True(t, found.Admitted)
+	assert.Equal(t, reactivatedAt, found.ActiveSince)
+}
+
+func TestExecuteDoesNotAdmitAMemberWhoHasNoPasswordYetAndSaysSo(t *testing.T) {
+	scene := newWorld(t)
+
+	found, err := scene.ask(t)
+
+	require.NoError(t, err)
+	assert.False(t, found.Admitted)
+	assert.True(t, found.Pending)
 }

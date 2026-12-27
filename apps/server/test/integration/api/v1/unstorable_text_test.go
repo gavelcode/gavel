@@ -25,6 +25,8 @@ import (
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
@@ -56,12 +58,15 @@ import (
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/changemember"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/population"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -113,7 +118,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	require.NoError(t, err)
 	session := signIn("settled-password-1")
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens)), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
+	middleware := auth.NewMiddleware(authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(newMembersFor(dbConn, tenants, users), pgauth.NewPasswordCredentialRepo(dbConn), sessions, tokens, slog.New(slog.DiscardHandler))), cookie, now, slog.New(slog.NewTextHandler(io.Discard, nil)), authenticationv1.PasswordChangeGate{})
 
 	projects := projectpostgres.NewRepository(dbConn)
 	caseFiles := casefilepostgres.NewRepository(dbConn)
@@ -237,6 +242,7 @@ func newMembersFor(dbConn *database.DB, tenants *pgorg.TenantRepo, users *pgorg.
 		memberbyid.NewHandler(tenants, users),
 		memberbyslug.NewHandler(tenants, users),
 		provision.NewHandler(pgorg.NewTenantProvisioner(dbConn)),
+		admituser.NewHandler(users), population.NewHandler(tenants, users),
 	)
 }
 
@@ -261,12 +267,12 @@ func newAuthenticationOverPostgres(t *testing.T) authenticationOverPostgres {
 	hasher, secrets := argon2.New(rand.Reader), crypto.NewSecretGenerator(rand.Reader)
 	members := newMembersFor(store, tenants, users)
 	cookie := auth.SessionCookie{Name: "gavel_session", TTL: time.Hour}
-	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens))
+	resolver := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	middleware := auth.NewMiddleware(resolver, cookie, now, logger, authenticationv1.PasswordChangeGate{})
 	home, err := tenants.BySlug(context.Background(), tenantSlugOf(t, bootstrap.DefaultTenantSlug))
 	require.NoError(t, err)
-	createUser := authcreateuser.NewHandler(members, credentials, hasher)
+	createUser := authcreateuser.NewHandler(members, unfinishedmember.NewFinder(members), temporarypassword.NewGiver(members, credentials, sessions, hasher))
 	server := &apiv1.Server{AuthenticationHandler: authenticationv1.New(authenticationv1.Deps{
 		Login:          authlogin.NewHandler(context.Background(), members, credentials, sessions, hasher, secrets, now),
 		Logout:         authlogout.NewHandler(sessions),
@@ -386,7 +392,7 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	server := newAuthenticationOverPostgres(t)
 	userID := server.addPerson(t, "person@example.com", "viewer", "person-password-1")
 	cookie := sessionCookieOf(t, server.signIn(t, "person@example.com", "person-password-1"))
-	issue, err := authissuetoken.NewCommand(userID, "ci", []string{"read"}, time.Now().UTC(), authissuetoken.NoDuration())
+	issue, err := authissuetoken.NewCommand(userID, "ci", []string{"read"}, time.Now().UTC(), authissuetoken.NoDuration(), everyPermission())
 	require.NoError(t, err)
 	issued, err := server.issueTokens.Execute(context.Background(), issue)
 	require.NoError(t, err)
@@ -439,4 +445,12 @@ func (s storedServer) openRun(t *testing.T, commit string) string {
 	}
 	require.NoError(t, json.Unmarshal(caseFile.Body.Bytes(), &caseFileBody))
 	return caseFileBody.CaseFileID
+}
+
+func everyPermission() authissuetoken.Asker {
+	asker, err := authissuetoken.NewAsker(uservo.RoleAdmin.Permissions().Strings(), time.Time{})
+	if err != nil {
+		panic(err)
+	}
+	return asker
 }

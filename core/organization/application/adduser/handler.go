@@ -45,7 +45,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !foundTenant.Status().IsActive() {
 		return Result{}, fmt.Errorf("%w: cannot create user under a suspended tenant", uservo.ErrInvalidUser)
 	}
-	newUser, err := user.NewUser(foundTenant.ID(), email, displayName, role, cmd.OccurredAt())
+	newUser, err := user.NewPendingUser(foundTenant.ID(), email, displayName, role, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new user: %w", err)
 	}

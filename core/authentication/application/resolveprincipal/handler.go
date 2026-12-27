@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/apitoken"
@@ -21,11 +22,12 @@ type Handler struct {
 	credentials authrepos.PasswordCredentialRepository
 	sessions    authrepos.SessionRepository
 	tokens      authrepos.APITokenRepository
+	logger      *slog.Logger
 }
 
 func NewHandler(
 	organization members.Members, credentials authrepos.PasswordCredentialRepository,
-	sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository,
+	sessions authrepos.SessionRepository, tokens authrepos.APITokenRepository, logger *slog.Logger,
 ) *Handler {
 	if organization == nil {
 		panic("authentication/resolveprincipal: members must not be nil")
@@ -39,7 +41,10 @@ func NewHandler(
 	if tokens == nil {
 		panic("authentication/resolveprincipal: tokens repository must not be nil")
 	}
-	return &Handler{members: organization, credentials: credentials, sessions: sessions, tokens: tokens}
+	if logger == nil {
+		panic("authentication/resolveprincipal: logger must not be nil")
+	}
+	return &Handler{members: organization, credentials: credentials, sessions: sessions, tokens: tokens, logger: logger}
 }
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Principal, error) {
@@ -81,12 +86,14 @@ func (h *Handler) resolveBearer(ctx context.Context, query Query) (Principal, er
 	}
 	if recorded {
 		if err := h.tokens.Save(ctx, token); err != nil && !errors.Is(err, apitoken.ErrConcurrentUpdate) {
-			return Principal{}, fmt.Errorf("save the use of the token: %w", err)
+			h.logger.WarnContext(ctx, "could not note the last use of an admitted token",
+				"token_id", token.ID().String(), "error", err)
 		}
 	}
 	principal := principalOf(member, verdict)
 	principal.ViaAPIToken = true
 	principal.APITokenID = token.ID().String()
+	principal.APITokenEndsAt = token.ExpiresAt()
 	permitted := token.Scopes().Permit(member.Role)
 	principal.Permissions = permitted.Strings()
 	principal.WhyNot = map[string]string{}

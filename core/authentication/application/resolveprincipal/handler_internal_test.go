@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -29,25 +30,25 @@ var internalTestTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
 func TestNewHandlerPanicsOnNilMembers(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(nil, &stubCredentials{}, &stubSessionRepo{}, &stubTokenRepo{})
+		NewHandler(nil, &stubCredentials{}, &stubSessionRepo{}, &stubTokenRepo{}, quiet())
 	})
 }
 
 func TestNewHandlerPanicsOnNilCredentials(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubMembers{}, nil, &stubSessionRepo{}, &stubTokenRepo{})
+		NewHandler(&stubMembers{}, nil, &stubSessionRepo{}, &stubTokenRepo{}, quiet())
 	})
 }
 
 func TestNewHandlerPanicsOnNilSessions(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubMembers{}, &stubCredentials{}, nil, &stubTokenRepo{})
+		NewHandler(&stubMembers{}, &stubCredentials{}, nil, &stubTokenRepo{}, quiet())
 	})
 }
 
 func TestNewHandlerPanicsOnNilTokens(t *testing.T) {
 	assert.Panics(t, func() {
-		NewHandler(&stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil)
+		NewHandler(&stubMembers{}, &stubCredentials{}, &stubSessionRepo{}, nil, quiet())
 	})
 }
 
@@ -57,6 +58,7 @@ func TestResolveBearerReturnsErrorOnTokenRepoInfraFailure(t *testing.T) {
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{byHashErr: errors.New("db broken")},
+		quiet(),
 	)
 	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), q)
@@ -81,6 +83,7 @@ func TestResolveBearerReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
+		quiet(),
 	)
 	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
@@ -109,6 +112,7 @@ func TestResolveBearerRejectsInactiveUser(t *testing.T) {
 		&stubCredentials{},
 		&stubSessionRepo{},
 		&stubTokenRepo{token: tok},
+		quiet(),
 	)
 	q := Query{bearerToken: "gav_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(2 * time.Minute)}
 	_, err = handler.Execute(context.Background(), q)
@@ -122,6 +126,7 @@ func TestResolveCookieReturnsErrorOnSessionRepoInfraFailure(t *testing.T) {
 		&stubCredentials{},
 		&stubSessionRepo{byHashErr: errors.New("db broken")},
 		&stubTokenRepo{},
+		quiet(),
 	)
 	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime}
 	_, err := handler.Execute(context.Background(), q)
@@ -139,6 +144,7 @@ func TestResolveCookieReturnsErrorOnUserRepoInfraFailure(t *testing.T) {
 		&stubCredentials{},
 		&stubSessionRepo{session: sess},
 		&stubTokenRepo{},
+		quiet(),
 	)
 	q := Query{sessionCookie: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", occurredAt: internalTestTime.Add(time.Minute)}
 	_, err := handler.Execute(context.Background(), q)
@@ -225,3 +231,5 @@ func (r *stubCredentials) ByUserID(_ context.Context, userID uservo.UserID) (pas
 	}
 	return credential, nil
 }
+
+func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }

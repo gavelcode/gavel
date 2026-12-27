@@ -121,7 +121,10 @@ export function PersonActionPanel({ action, onDone, onCancel }: PersonActionPane
       )}
       {action.kind === "password" && (
         <>
-          <p>Give {name} a temporary password? Their sessions end now and they must change it when they sign in.</p>
+          <p>
+            Give {name} a temporary password? Their sessions end now and they must change it when they sign in. Their tokens do not
+            work until they have.
+          </p>
           <div className="flex max-w-md flex-col gap-2">
             <Label htmlFor={`temporary-password-${action.person.id}`}>Temporary password</Label>
             <div className="flex gap-2">

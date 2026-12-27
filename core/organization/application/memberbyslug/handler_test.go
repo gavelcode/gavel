@@ -13,11 +13,12 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
+	"github.com/usegavel/gavel/core/organization/organizationtest"
 )
 
 var testTime = time.Date(2026, time.June, 4, 12, 0, 0, 0, time.UTC)
 
-func provisioned(t *testing.T) (*memberbyslug.Handler, provision.Result) {
+func provisioned(t *testing.T) (*memberbyslug.Handler, provision.Result, *memorg.UserRepository) {
 	t.Helper()
 	tenants := memorg.NewTenantRepository()
 	users := memorg.NewUserRepository()
@@ -25,11 +26,12 @@ func provisioned(t *testing.T) (*memberbyslug.Handler, provision.Result) {
 	require.NoError(t, err)
 	result, err := provision.NewHandler(memorg.NewProvisioner(tenants, users)).Execute(context.Background(), cmd)
 	require.NoError(t, err)
-	return memberbyslug.NewHandler(tenants, users), result
+	return memberbyslug.NewHandler(tenants, users), result, users
 }
 
 func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
-	handler, created := provisioned(t)
+	handler, created, users := provisioned(t)
+	organizationtest.Admit(t, users, created.AdminUserID, testTime)
 	query, err := memberbyslug.NewQuery("acme", "ADMIN@acme.com")
 	require.NoError(t, err)
 
@@ -45,7 +47,7 @@ func TestExecuteFindsTheMemberOfTheOrganizationByEmail(t *testing.T) {
 }
 
 func TestExecuteSaysWhichPartIsMissing(t *testing.T) {
-	handler, _ := provisioned(t)
+	handler, _, _ := provisioned(t)
 
 	noTenant, err := memberbyslug.NewQuery("other", "admin@acme.com")
 	require.NoError(t, err)
@@ -63,4 +65,16 @@ func TestNewQueryRefusesEmptyParts(t *testing.T) {
 	require.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
 	_, err = memberbyslug.NewQuery("acme", "")
 	require.ErrorIs(t, err, memberbyslug.ErrInvalidQuery)
+}
+
+func TestExecuteDoesNotAdmitAMemberWhoHasNoPasswordYetAndSaysSo(t *testing.T) {
+	handler, _, _ := provisioned(t)
+	query, err := memberbyslug.NewQuery("acme", "admin@acme.com")
+	require.NoError(t, err)
+
+	found, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.False(t, found.Admitted)
+	assert.True(t, found.Pending)
 }

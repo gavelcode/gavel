@@ -171,3 +171,21 @@ func TestExecuteSaysWhatItWasDoingWhenTheStoreIsDown(t *testing.T) {
 func TestNewHandlerPanicsOnNilFinder(t *testing.T) {
 	assert.Panics(t, func() { listmembers.NewHandler(nil) })
 }
+
+func TestExecuteSaysWhoHasNoPasswordYet(t *testing.T) {
+	dir := newDirectory(t)
+	dir.add(t, dir.tenantID, "settled@example.com", "Settled", uservo.RoleViewer, testTime)
+	pending, err := user.NewPendingUser(dir.tenantID, organizationtest.UserEmail(t, "waiting@example.com"), organizationtest.UserDisplayName(t, "Waiting"), uservo.RoleViewer, testTime)
+	require.NoError(t, err)
+	pending.ClearEvents()
+	require.NoError(t, dir.users.Save(context.Background(), pending))
+
+	result := dir.list(t, "", 10, 0)
+
+	require.Len(t, result.Members, 2)
+	assert.Equal(t, "settled@example.com", result.Members[0].Email)
+	assert.False(t, result.Members[0].Pending)
+	assert.Equal(t, "waiting@example.com", result.Members[1].Email)
+	assert.True(t, result.Members[1].Pending)
+	assert.False(t, result.Members[1].IsActive)
+}

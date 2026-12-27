@@ -2,9 +2,12 @@ package user
 
 import (
 	"fmt"
+	"net/mail"
 	"strings"
 	"unicode"
 )
+
+const MaxEmailLength = 254
 
 type Email struct {
 	value string
@@ -32,6 +35,21 @@ func NewEmail(raw string) (Email, error) {
 	}
 	if !strings.Contains(domain, ".") {
 		return Email{}, fmt.Errorf("%w: domain must contain a dot", ErrInvalidEmail)
+	}
+	if len(normalised) > MaxEmailLength {
+		return Email{}, fmt.Errorf("%w: must have at most %d characters", ErrInvalidEmail, MaxEmailLength)
+	}
+	parsed, err := mail.ParseAddress(normalised)
+	if err != nil || parsed.Address != normalised {
+		return Email{}, fmt.Errorf("%w: %q is not an address that the API accepts", ErrInvalidEmail, normalised)
+	}
+	return Email{value: normalised}, nil
+}
+
+func ReconstituteEmail(stored string) (Email, error) {
+	normalised := strings.ToLower(strings.TrimSpace(stored))
+	if normalised == "" {
+		return Email{}, fmt.Errorf("%w: a stored email must not be empty", ErrInvalidEmail)
 	}
 	return Email{value: normalised}, nil
 }

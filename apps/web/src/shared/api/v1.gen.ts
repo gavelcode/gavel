@@ -1045,6 +1045,7 @@ export interface components {
             display_name: string;
             role: "admin" | "maintainer" | "viewer";
             is_active: boolean;
+            pending: boolean;
             created_at: string;
         };
         UserList: {

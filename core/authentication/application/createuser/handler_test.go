@@ -13,8 +13,12 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/createuser"
 	"github.com/usegavel/gavel/core/authentication/application/members"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
+	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	"github.com/usegavel/gavel/core/authentication/domain/services"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
@@ -23,6 +27,7 @@ import (
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/organizationtest"
+	"github.com/usegavel/gavel/core/shared/application/event"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -51,6 +56,11 @@ func (h *countingHasher) Hash(ctx context.Context, plain password.Password) (pas
 	return hash, nil
 }
 
+func handlerOver(organization members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *createuser.Handler {
+	giver := temporarypassword.NewGiver(organization, credentials, memauth.NewSessionRepository(), hasher)
+	return createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), giver)
+}
+
 func newSetup(t *testing.T) *setup {
 	t.Helper()
 	tenants := memorg.NewTenantRepository()
@@ -68,7 +78,7 @@ func newSetup(t *testing.T) *setup {
 	organization := authenticationtest.Members(tenants, users)
 	return &setup{
 		tenants: tenants, users: users, credentials: credentials, hasher: hasher, tenant: foundTenant,
-		handler: createuser.NewHandler(organization, credentials, hasher),
+		handler: handlerOver(organization, credentials, hasher),
 	}
 }
 
@@ -99,6 +109,23 @@ func TestExecuteCreatesTheMemberAndItsCredential(t *testing.T) {
 	ok, err := world.hasher.Verify(context.Background(), "hunter22", credential.Hash())
 	require.NoError(t, err)
 	assert.True(t, ok)
+}
+
+func TestExecuteSaysThatThePersonWasCreatedAndGotAPassword(t *testing.T) {
+	world := newSetup(t)
+
+	result, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{user.EventNameUserCreated, passwordcredential.EventNamePasswordSet, user.EventNameUserActivated}, eventNames(result.Events))
+}
+
+func eventNames(events []event.Event) []string {
+	names := make([]string, 0, len(events))
+	for _, each := range events {
+		names = append(names, each.Name)
+	}
+	return names
 }
 
 func TestExecuteRefusesAPasswordThatBreaksTheRuleBeforeWritingAnything(t *testing.T) {
@@ -150,7 +177,7 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 	world := newSetup(t)
 	failing := &failingCredentials{PasswordCredentialRepository: world.credentials, failures: 1}
 	organization := authenticationtest.Members(world.tenants, world.users)
-	handler := createuser.NewHandler(organization, failing, world.hasher)
+	handler := handlerOver(organization, failing, world.hasher)
 	cmd := world.command(t, "alice@example.com", "hunter22", true)
 
 	_, err := handler.Execute(context.Background(), cmd)
@@ -175,7 +202,7 @@ func TestExecuteGivesACredentialToAMemberThatWasLeftWithoutOne(t *testing.T) {
 func (s *setup) handlerLosingTheCredential(failures int) *createuser.Handler {
 	failing := &failingCredentials{PasswordCredentialRepository: s.credentials, failures: failures}
 	organization := authenticationtest.Members(s.tenants, s.users)
-	return createuser.NewHandler(organization, failing, s.hasher)
+	return handlerOver(organization, failing, s.hasher)
 }
 
 func (s *setup) commandAs(t *testing.T, email, name, role string) createuser.Command {
@@ -277,9 +304,11 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup(t)
 	organization := authenticationtest.Members(world.tenants, world.users)
-	assert.Panics(t, func() { createuser.NewHandler(nil, world.credentials, world.hasher) })
-	assert.Panics(t, func() { createuser.NewHandler(organization, nil, world.hasher) })
-	assert.Panics(t, func() { createuser.NewHandler(organization, world.credentials, nil) })
+	finder := unfinishedmember.NewFinder(organization)
+	giver := temporarypassword.NewGiver(organization, world.credentials, memauth.NewSessionRepository(), world.hasher)
+	assert.Panics(t, func() { createuser.NewHandler(nil, finder, giver) })
+	assert.Panics(t, func() { createuser.NewHandler(organization, nil, giver) })
+	assert.Panics(t, func() { createuser.NewHandler(organization, finder, nil) })
 }
 
 type failingCredentials struct {
@@ -296,4 +325,49 @@ func (f *failingCredentials) Save(ctx context.Context, credential passwordcreden
 		return fmt.Errorf("save the credential: %w", err)
 	}
 	return nil
+}
+
+func (s *setup) pendingWithCredential(t *testing.T) user.User {
+	t.Helper()
+	email := organizationtest.UserEmail(t, "alice@example.com")
+	pending, err := user.NewPendingUser(s.tenant.ID(), email, organizationtest.UserDisplayName(t, "Alice"), uservo.RoleAdmin, testTime)
+	require.NoError(t, err)
+	pending.ClearEvents()
+	require.NoError(t, s.users.Save(context.Background(), pending))
+	authenticationtest.Credential(t, s.credentials, s.hasher, pending.ID(), "stored-before-the-crash", true, testTime)
+	return pending
+}
+
+func TestExecuteTellsThePersonExistsAndFinishesAdmittingWhoAlreadyHasTheCredentialOfAnotherRequest(t *testing.T) {
+	world := newSetup(t)
+	pending := world.pendingWithCredential(t)
+
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true))
+
+	require.ErrorIs(t, err, members.ErrEmailTaken, "the credential is another request's: only one password is the good one")
+	admitted, err := world.users.ByID(context.Background(), pending.ID())
+	require.NoError(t, err)
+	assert.True(t, admitted.IsActive(), "the half done work is finished, so the person can enter")
+	stored, err := world.credentials.ByUserID(context.Background(), pending.ID())
+	require.NoError(t, err)
+	matches, verifyErr := world.hasher.Verify(context.Background(), "stored-before-the-crash", stored.Hash())
+	require.NoError(t, verifyErr)
+	assert.True(t, matches)
+}
+
+func TestExecuteToCompleteReplacesTheCredentialThatWasLeftBehind(t *testing.T) {
+	world := newSetup(t)
+	pending := world.pendingWithCredential(t)
+
+	_, err := world.handler.Execute(context.Background(), world.command(t, "alice@example.com", "hunter22", true).ToComplete())
+
+	require.NoError(t, err, "who completes an administrator at start chooses the password")
+	admitted, err := world.users.ByID(context.Background(), pending.ID())
+	require.NoError(t, err)
+	assert.True(t, admitted.IsActive())
+	stored, err := world.credentials.ByUserID(context.Background(), pending.ID())
+	require.NoError(t, err)
+	matches, verifyErr := world.hasher.Verify(context.Background(), "hunter22", stored.Hash())
+	require.NoError(t, verifyErr)
+	assert.True(t, matches)
 }

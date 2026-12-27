@@ -4,6 +4,7 @@ go_library(
     name = "apitoken",
     srcs = [
         "apitoken_id.go",
+        "authority.go",
         "duration.go",
         "errors.go",
         "name.go",
@@ -27,6 +28,7 @@ go_test(
     name = "apitoken_test",
     srcs = [
         "apitoken_id_test.go",
+        "authority_test.go",
         "duration_test.go",
         "name_test.go",
         "scope_test.go",
@@ -37,6 +39,7 @@ go_test(
     deps = [
         ":apitoken",
         "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
         "//core/shared/domain/redaction",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",

@@ -44,7 +44,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("new admin user: %w", err)
 	}
-	adminUser, err := user.NewUser(newTenant.ID(), email, adminName, uservo.RoleAdmin, cmd.OccurredAt())
+	adminUser, err := user.NewPendingUser(newTenant.ID(), email, adminName, uservo.RoleAdmin, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("new admin user: %w", err)
 	}

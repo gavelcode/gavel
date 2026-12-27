@@ -1,5 +1,7 @@
 package resolveprincipal
 
+import "time"
+
 type Principal struct {
 	UserID             string
 	TenantID           string
@@ -9,6 +11,7 @@ type Principal struct {
 	MustChangePassword bool
 	ViaAPIToken        bool
 	APITokenID         string
+	APITokenEndsAt     time.Time
 	Permissions        []string
 	WhyNot             map[string]string
 }

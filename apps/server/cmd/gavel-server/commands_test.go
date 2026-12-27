@@ -345,7 +345,7 @@ func TestServeFailsWhenItCannotCheckTheDefaultAdministrator(t *testing.T) {
 
 	_, runErr := execute("serve")
 
-	require.ErrorContains(t, runErr, "check default admin")
+	require.ErrorContains(t, runErr, "seed the first administrator")
 }
 
 func TestServeFailsWhenTheDefaultTenantCannotBeProvisioned(t *testing.T) {
@@ -595,7 +595,7 @@ func personWithAToken(t *testing.T, env serverEnv) {
 	require.Equal(t, http.StatusCreated, created.status, created.body)
 }
 
-func TestSettingAPasswordListsTheTokensThatStayValid(t *testing.T) {
+func TestSettingAPasswordSaysThatTheTokensAreOnHoldUntilItIsChanged(t *testing.T) {
 	env := configured(t)
 	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
 	started := startServer(t, env)
@@ -608,7 +608,9 @@ func TestSettingAPasswordListsTheTokensThatStayValid(t *testing.T) {
 	assert.Contains(t, output, "ci-bot")
 	assert.Contains(t, output, "read")
 	assert.Contains(t, output, "ends ")
-	assert.Contains(t, output, "1 token still works")
+	assert.Contains(t, output, "1 token is on hold")
+	assert.Contains(t, output, "work again once the password is changed")
+	assert.NotContains(t, output, "still works")
 	assert.Contains(t, output, "--revoke-tokens")
 }
 
@@ -626,7 +628,7 @@ func TestSettingAPasswordWithRevokeTokensRevokesThemAndSaysHowMany(t *testing.T)
 	assert.Contains(t, output, "revoked 1 token")
 	again, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-8")
 	require.NoError(t, err)
-	assert.Contains(t, again, "no token still works")
+	assert.Contains(t, again, "no token on hold or working")
 }
 
 func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
@@ -636,7 +638,7 @@ func TestSettingAPasswordForSomeoneWithoutTokensSaysSo(t *testing.T) {
 	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
 
 	require.NoError(t, err)
-	assert.Contains(t, output, "no token still works")
+	assert.Contains(t, output, "no token on hold or working")
 }
 
 func TestSettingAPasswordPrintsTheNameOfATokenQuotedSoItCannotMoveTheCursor(t *testing.T) {
@@ -645,14 +647,14 @@ func TestSettingAPasswordPrintsTheNameOfATokenQuotedSoItCannotMoveTheCursor(t *t
 	started := startServer(t, env)
 	defer func() { require.NoError(t, started.shutDown(t)) }()
 	personWithAToken(t, env)
-	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_api_tokens SET name = $1`, "ci\x1b[2Jbot")
+	_, err := env.database.ExecContext(context.Background(), `UPDATE iam_api_tokens SET name = $1`, "ci\u202ebot")
 	require.NoError(t, err)
 
 	output, err := execute("user", "set-password", "--tenant", "acme", "--email", "owner@acme.test", "--password", "temporary-pass-9")
 
 	require.NoError(t, err)
-	assert.NotContains(t, output, "\x1b")
-	assert.Contains(t, output, `"ci\x1b[2Jbot"`)
+	assert.NotContains(t, output, "\u202e")
+	assert.Contains(t, output, `"ci\u202ebot"`)
 }
 
 func TestServeDoesNotAddAnAdministratorToATenantThatAlreadyHasPeople(t *testing.T) {
@@ -683,7 +685,7 @@ func defaultAdminWithoutCredential(t *testing.T, env serverEnv, role string) {
 	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "original-secret-1"))
 	_, err := env.database.ExecContext(context.Background(), "DELETE FROM authentication_password_credentials")
 	require.NoError(t, err)
-	_, err = env.database.ExecContext(context.Background(), "UPDATE iam_users SET role = '"+role+"'")
+	_, err = env.database.ExecContext(context.Background(), "UPDATE iam_users SET is_active = false, pending = true, role = '"+role+"'")
 	require.NoError(t, err)
 }
 
@@ -727,4 +729,119 @@ func TestServeDoesNotMakeAnAdministratorOfADefaultMemberWhoIsNotOne(t *testing.T
 	var credentials int
 	require.NoError(t, env.database.QueryRowContext(context.Background(), "SELECT count(*) FROM authentication_password_credentials").Scan(&credentials))
 	assert.Zero(t, credentials)
+}
+
+func withStoredEmail(t *testing.T, env serverEnv, from, stored string) {
+	t.Helper()
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_users SET email = $1 WHERE email = $2", stored, from)
+	require.NoError(t, err)
+}
+
+func TestChangingAnEmailLetsThePersonInWithTheNewOneAndKeepsTheirSessions(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	opened := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	require.Equal(t, http.StatusOK, opened.status, opened.body)
+
+	_, err := execute("user", "change-email", "--tenant", "acme", "--email", "owner@acme.test", "--new-email", "boss@acme.test")
+
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, login(t, env, "acme", "owner@acme.test", "acme-secret-1").status)
+	fresh := login(t, env, "acme", "boss@acme.test", "acme-secret-1")
+	assert.Equal(t, http.StatusOK, fresh.status, fresh.body)
+	kept := get(t, env, "/api/v1/me", sessionOf(t, opened))
+	assert.Equal(t, http.StatusOK, kept.status, kept.body)
+	assert.Contains(t, kept.body, "boss@acme.test")
+}
+
+func TestChangingAnEmailWorksOnOneStoredBeforeTheRuleOfTheContract(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	withStoredEmail(t, env, "owner@acme.test", "owner@acme.test,")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	assert.Equal(t, http.StatusBadRequest, login(t, env, "acme", "owner@acme.test,", "acme-secret-1").status, "it could never enter as it was")
+
+	_, err := execute("user", "change-email", "--tenant", "acme", "--email", "owner@acme.test,", "--new-email", "owner@acme.test")
+
+	require.NoError(t, err)
+	entered := login(t, env, "acme", "owner@acme.test", "acme-secret-1")
+	assert.Equal(t, http.StatusOK, entered.status, entered.body)
+}
+
+func TestChangingAnEmailRefusesWhatCannotBeDone(t *testing.T) {
+	env := configured(t)
+	require.NoError(t, provision(t, "acme", "owner@acme.test", "acme-secret-1"))
+	_, err := env.database.ExecContext(context.Background(),
+		`INSERT INTO iam_users (id, tenant_id, email, display_name, role, is_active, created_at, active_since)
+		 SELECT gen_random_uuid(), tenant_id, 'other@acme.test', 'Other', 'viewer', true, now(), now() FROM iam_users WHERE email = 'owner@acme.test'`)
+	require.NoError(t, err)
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"an address that is taken", []string{"--email", "owner@acme.test", "--new-email", "other@acme.test"}},
+		{"an address the server would refuse", []string{"--email", "owner@acme.test", "--new-email", "boss@acme..test"}},
+		{"nobody with that email", []string{"--email", "nobody@acme.test", "--new-email", "boss@acme.test"}},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {
+			_, err := execute(append([]string{"user", "change-email", "--tenant", "acme"}, each.args...)...)
+
+			require.Error(t, err)
+		})
+	}
+	_, err = execute("user", "change-email", "--tenant", "elsewhere", "--email", "owner@acme.test", "--new-email", "boss@acme.test")
+	require.Error(t, err)
+}
+
+func TestChangingAnEmailNeedsItsRequiredFlags(t *testing.T) {
+	configured(t)
+
+	_, err := execute("user", "change-email", "--tenant", "acme", "--email", "owner@acme.test")
+
+	require.Error(t, err)
+}
+
+func TestProvisioningOverAnAdministratorWithOtherNamesSaysSoInsteadOfProvisioning(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_users SET display_name = 'Somebody Else'")
+	require.NoError(t, err)
+
+	provisionErr := provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	require.Error(t, provisionErr)
+	assert.Contains(t, provisionErr.Error(), "exists without a password")
+	assert.Contains(t, provisionErr.Error(), "Somebody Else")
+}
+
+func TestProvisioningOverAnAdministratorWithTheSameNamesCompletesIt(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_tenants SET display_name = 'Display "+bootstrap.DefaultTenantSlug+"'")
+	require.NoError(t, err)
+
+	require.NoError(t, provision(t, bootstrap.DefaultTenantSlug, bootstrap.DefaultAdminEmail, "completed-secret-1"))
+
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "completed-secret-1")
+	assert.Equal(t, http.StatusOK, answer.status, answer.body)
+}
+
+func TestServeCompletesTheDefaultAdministratorWhoHasOtherNamesInsteadOfRefusingToStart(t *testing.T) {
+	env := configured(t)
+	defaultAdminWithoutCredential(t, env, "admin")
+	_, err := env.database.ExecContext(context.Background(), "UPDATE iam_users SET display_name = 'Somebody Else'")
+	require.NoError(t, err)
+	t.Setenv("GAVEL_ADMIN_PASSWORD", "completed-secret-1")
+	started := startServer(t, env)
+	defer func() { require.NoError(t, started.shutDown(t)) }()
+
+	answer := login(t, env, "", bootstrap.DefaultAdminEmail, "completed-secret-1")
+
+	assert.Equal(t, http.StatusOK, answer.status, answer.body)
 }

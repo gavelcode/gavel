@@ -302,3 +302,57 @@ func TestUserByIDReturnsErrorOnCorruptedEmail(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "email")
 }
+
+func TestTenantRepoKeepsSinceWhenTheTenantIsActive(t *testing.T) {
+	database := setupDB(t)
+	repo := pgorg.NewTenantRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	require.NoError(t, tenant.Suspend(testTime.Add(time.Hour)))
+	reactivatedAt := testTime.Add(2 * time.Hour)
+	require.NoError(t, tenant.Activate(reactivatedAt))
+	tenant.ClearEvents()
+	require.NoError(t, repo.Save(context.Background(), tenant))
+
+	got, err := repo.ByID(context.Background(), tenant.ID())
+
+	require.NoError(t, err)
+	assert.True(t, reactivatedAt.Equal(got.ActiveSince()), "active since %s", got.ActiveSince())
+	assert.True(t, testTime.Equal(got.CreatedAt()))
+}
+
+func TestUserRepoStillReadsAndChangesAnEmailStoredBeforeTheRuleOfTheContract(t *testing.T) {
+	database := setupDB(t)
+	repo := pgorg.NewUserRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	user := seedUser(t, database, tenant.ID(), "alice@example.com")
+	ctx := context.Background()
+	_, err := database.ExecContext(ctx, "UPDATE iam_users SET email = 'ops@corp.com,' WHERE id = ?", user.ID().UUID())
+	require.NoError(t, err)
+	stored, err := uservo.ReconstituteEmail("ops@corp.com,")
+	require.NoError(t, err)
+
+	found, err := repo.ByEmail(ctx, tenant.ID(), stored)
+	require.NoError(t, err)
+	assert.Equal(t, "ops@corp.com,", found.Email().String())
+	require.NoError(t, found.ChangeEmail(organizationtest.UserEmail(t, "ops@corp.com"), testTime.Add(time.Hour)))
+	require.NoError(t, repo.Save(ctx, found))
+
+	changed, err := repo.ByID(ctx, user.ID())
+	require.NoError(t, err)
+	assert.Equal(t, "ops@corp.com", changed.Email().String())
+}
+
+func TestUserRepoRefusesAnEmailChangeToAnAddressOfAnotherPersonOfTheOrganization(t *testing.T) {
+	database := setupDB(t)
+	repo := pgorg.NewUserRepo(database)
+	tenant := seedTenant(t, database, "acme")
+	first := seedUser(t, database, tenant.ID(), "alice@example.com")
+	seedUser(t, database, tenant.ID(), "bob@example.com")
+	found, err := repo.ByID(context.Background(), first.ID())
+	require.NoError(t, err)
+	require.NoError(t, found.ChangeEmail(organizationtest.UserEmail(t, "bob@example.com"), testTime.Add(time.Hour)))
+
+	err = repo.Save(context.Background(), found)
+
+	require.ErrorIs(t, err, useragg.ErrEmailAlreadyInUse)
+}

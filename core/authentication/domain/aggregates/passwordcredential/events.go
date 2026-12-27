@@ -7,9 +7,23 @@ import (
 )
 
 const (
+	EventNamePasswordSet      = "authentication.password_set"
 	EventNamePasswordChanged  = "authentication.password_changed"
 	EventNamePasswordReplaced = "authentication.password_replaced"
 )
+
+type PasswordSet struct {
+	userID     uservo.UserID
+	occurredAt time.Time
+}
+
+func NewPasswordSet(userID uservo.UserID, occurredAt time.Time) PasswordSet {
+	return PasswordSet{userID: userID, occurredAt: occurredAt}
+}
+
+func (e PasswordSet) EventName() string     { return EventNamePasswordSet }
+func (e PasswordSet) OccurredAt() time.Time { return e.occurredAt }
+func (e PasswordSet) UserID() uservo.UserID { return e.userID }
 
 type PasswordChanged struct {
 	userID     uservo.UserID

@@ -20,7 +20,6 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 )
 
 const (
@@ -95,15 +94,16 @@ func TestPeopleOfBeforeKeepTheirPasswordsSessionsAndTokensWhenPasswordsLeaveTheU
 	require.NoError(t, err)
 	assert.False(t, settled.MustChange())
 
-	member, err := pgorg.NewUserRepo(migrated).ByID(ctx, uservo.NewUserID(settledID))
-	require.NoError(t, err)
-	assert.Equal(t, 1, member.Version())
+	var memberVersion int
+	var memberActiveSince time.Time
+	require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT version, active_since FROM iam_users WHERE id = $1`, settledID).Scan(&memberVersion, &memberActiveSince))
+	assert.Equal(t, 1, memberVersion)
 
 	liveSession, err := pgauth.NewSessionRepo(migrated).ByTokenHash(ctx, sessionvo.HashToken(sessionToken))
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveSession.UserID().String())
 	assert.True(t, settled.ChangedAt().Equal(liveSession.PasswordSetAt()), "the session belongs to the password the person had")
-	assert.Equal(t, services.Admitted, services.AdmitSession(true, member.ActiveSince(), settled, liveSession, createdAt.AddDate(1, 0, 0)), "nobody is thrown out by the upgrade")
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, memberActiveSince, settled, liveSession, createdAt.AddDate(1, 0, 0)), "nobody is thrown out by the upgrade")
 	liveToken, err := pgauth.NewAPITokenRepo(migrated).ByTokenHash(ctx, apitoken.HashSecret(secret))
 	require.NoError(t, err)
 	assert.Equal(t, settledID.String(), liveToken.UserID().String())
@@ -225,17 +225,16 @@ func TestPeopleOfBeforeAreActiveSinceTheyWereCreatedAndKeepTheirSessions(t *test
 	_, err = provider.UpTo(ctx, 26)
 	require.NoError(t, err)
 
-	users := pgorg.NewUserRepo(migrated)
 	for _, id := range []uuid.UUID{activeID, inactiveID} {
-		person, err := users.ByID(ctx, uservo.NewUserID(id))
-		require.NoError(t, err)
-		assert.True(t, createdAt.Equal(person.ActiveSince()), "nobody is thrown out by the upgrade: they are active since they were created")
+		var activeSince time.Time
+		require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT active_since FROM iam_users WHERE id = $1`, id).Scan(&activeSince))
+		assert.True(t, createdAt.Equal(activeSince), "nobody is thrown out by the upgrade: they are active since they were created")
 	}
 	credential, err := pgauth.NewPasswordCredentialRepo(migrated).ByUserID(ctx, uservo.NewUserID(activeID))
 	require.NoError(t, err)
 	liveSession, err := pgauth.NewSessionRepo(migrated).ByTokenHash(ctx, sessionvo.HashToken(sessionToken))
 	require.NoError(t, err)
-	person, err := users.ByID(ctx, uservo.NewUserID(activeID))
-	require.NoError(t, err)
-	assert.Equal(t, services.Admitted, services.AdmitSession(true, person.ActiveSince(), credential, liveSession, createdAt.AddDate(1, 0, 0)))
+	var activeSince time.Time
+	require.NoError(t, migrated.DB.QueryRowContext(ctx, `SELECT active_since FROM iam_users WHERE id = $1`, activeID).Scan(&activeSince))
+	assert.Equal(t, services.Admitted, services.AdmitSession(true, activeSince, credential, liveSession, createdAt.AddDate(1, 0, 0)))
 }

@@ -36,6 +36,7 @@ func (f *MemberFinder) Find(_ context.Context, tenantID tenantvo.TenantID, text 
 			DisplayName: member.DisplayName(),
 			Role:        member.Role().String(),
 			IsActive:    member.IsActive(),
+			Pending:     member.IsPending(),
 			CreatedAt:   member.CreatedAt(),
 		})
 	}

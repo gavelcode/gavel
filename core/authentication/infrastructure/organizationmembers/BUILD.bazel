@@ -8,11 +8,14 @@ go_library(
     deps = [
         "//core/authentication/application/members",
         "//core/organization/application/adduser",
+        "//core/organization/application/admituser",
         "//core/organization/application/memberbyemail",
         "//core/organization/application/memberbyid",
         "//core/organization/application/memberbyslug",
+        "//core/organization/application/population",
         "//core/organization/application/tenant/provision",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
+        "//core/shared/application/event",
     ],
 )

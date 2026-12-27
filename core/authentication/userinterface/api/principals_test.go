@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func newPrincipalSetup(t *testing.T, mustChangePassword bool) principalSetup {
 	alice := world.Member(t, "alice@example.com", uservo.RoleMaintainer, mustChangePassword)
 	return principalSetup{
 		at: occurredAt, alice: alice, sessions: sessions, tokens: tokens,
-		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens)),
+		resolver: authapi.NewPrincipalResolver(resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens, slog.New(slog.DiscardHandler))),
 	}
 }
 
@@ -81,14 +82,15 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, auth.Principal{
-		UserID:      setup.alice.ID().String(),
-		TenantID:    setup.alice.TenantID().String(),
-		Email:       "alice@example.com",
-		DisplayName: "Alice",
-		Role:        "maintainer",
-		ViaAPIToken: true,
-		APITokenID:  token.ID().String(),
-		Permissions: []string{"view_results", "read_for_judging"},
+		UserID:         setup.alice.ID().String(),
+		TenantID:       setup.alice.TenantID().String(),
+		Email:          "alice@example.com",
+		DisplayName:    "Alice",
+		Role:           "maintainer",
+		ViaAPIToken:    true,
+		APITokenEndsAt: setup.at.Add(time.Hour),
+		APITokenID:     token.ID().String(),
+		Permissions:    []string{"view_results", "read_for_judging"},
 		WhyNot: map[string]string{
 			"submit_results":         "it needs the ingest scope",
 			"sync_projects":          "it needs the project_sync scope",
@@ -100,7 +102,7 @@ func TestPrincipalResolverKeepsWhatLimitsAnAPIToken(t *testing.T) {
 }
 
 func TestPrincipalResolverRefusesUnknownCredentials(t *testing.T) {
-	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository()))
+	resolver := authapi.NewPrincipalResolver(resolveprincipal.NewHandler(authenticationtest.Members(memorg.NewTenantRepository(), memorg.NewUserRepository()), memauth.NewPasswordCredentialRepository(), memauth.NewSessionRepository(), memauth.NewAPITokenRepository(), slog.New(slog.DiscardHandler)))
 
 	_, err := resolver.Resolve(context.Background(), principalSession, "", time.Now())
 

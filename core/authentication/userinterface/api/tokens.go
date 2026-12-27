@@ -65,7 +65,11 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 		duration = asked
 	}
 
-	cmd, err := issuetoken.NewCommand(principal.UserID, req.Body.Name, scopes, now, duration)
+	asker, err := issuetoken.NewAsker(principal.Permissions, principal.APITokenEndsAt)
+	if err != nil {
+		return nil, fmt.Errorf("what the principal may give: %w", err)
+	}
+	cmd, err := issuetoken.NewCommand(principal.UserID, req.Body.Name, scopes, now, duration, asker)
 	if err != nil {
 		return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
@@ -75,7 +79,8 @@ func (h *Handler) CreateMyToken(ctx context.Context, req gen.CreateMyTokenReques
 		case apperr.Validation:
 			return gen.CreateMyToken400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 		case apperr.Forbidden:
-			return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, err.Error())), nil
+			_, reason, _ := apperr.ReasonOf(err)
+			return gen.CreateMyToken403JSONResponse(httpx.NewProblem(http.StatusForbidden, reason)), nil
 		default:
 			return nil, fmt.Errorf("issue token: %w", err)
 		}

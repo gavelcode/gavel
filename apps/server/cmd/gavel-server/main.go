@@ -20,15 +20,13 @@ import (
 	"github.com/usegavel/gavel/apps/server/internal/platform/frontend"
 	"github.com/usegavel/gavel/apps/server/internal/platform/spa"
 	authchangepw "github.com/usegavel/gavel/core/authentication/application/changepassword"
-	authcreateuser "github.com/usegavel/gavel/core/authentication/application/createuser"
+	"github.com/usegavel/gavel/core/authentication/application/firstadministrator"
 	authissuetoken "github.com/usegavel/gavel/core/authentication/application/issuetoken"
 	authlistmytokens "github.com/usegavel/gavel/core/authentication/application/listmytokens"
 	authlogin "github.com/usegavel/gavel/core/authentication/application/login"
 	authlogout "github.com/usegavel/gavel/core/authentication/application/logout"
-	tenantprovision "github.com/usegavel/gavel/core/authentication/application/provisiontenant"
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
@@ -69,12 +67,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectrefs"
 	gavelspacev1 "github.com/usegavel/gavel/core/gavelspace/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
-	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
-	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
-	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
-	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 	auth "github.com/usegavel/gavel/core/platform/userinterface/api/httpx/auth"
 	opsv1 "github.com/usegavel/gavel/core/platform/userinterface/api/ops"
@@ -207,57 +200,24 @@ func seedFirstAdmin(ctx context.Context, dbConn *database.DB, cfg *config.Config
 	}
 	defer release()
 
-	tenants := pgorg.NewTenantRepo(dbConn)
-	users := pgorg.NewUserRepo(dbConn)
-
-	slug, err := tenantvo.NewSlug(bootstrap.DefaultTenantSlug)
+	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
 	if err != nil {
 		return err
 	}
-	foundTenant, err := tenants.BySlug(ctx, slug)
-	switch {
-	case err == nil:
-		people, countErr := users.CountByTenant(ctx, foundTenant.ID())
-		if countErr != nil {
-			return fmt.Errorf("check default admin: %w", countErr)
-		}
-		if people > 0 {
-			return completeDefaultAdmin(ctx, dbConn, users, foundTenant.ID(), cfg, logger)
-		}
-		return seedDefaultAdmin(ctx, dbConn, foundTenant.ID(), cfg, logger)
-	case errors.Is(err, tenant.ErrTenantNotFound):
-		return provisionDefaultTenant(ctx, dbConn, cfg, logger)
-	default:
-		return fmt.Errorf("check default tenant: %w", err)
-	}
-}
-
-func completeDefaultAdmin(
-	ctx context.Context, dbConn *database.DB, users *pgorg.UserRepo,
-	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
-) error {
-	email, err := uservo.NewEmail(bootstrap.DefaultAdminEmail)
+	cmd, err := firstadministrator.NewCommand(
+		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
+		bootstrap.DefaultAdminDisplayName, password, time.Now().UTC())
 	if err != nil {
-		return fmt.Errorf("default admin email: %w", err)
+		return fmt.Errorf("seed the first administrator: %w", err)
 	}
-	found, err := users.ByEmail(ctx, tenantID, email)
-	if errors.Is(err, user.ErrUserNotFound) {
-		return nil
-	}
+	result, err := newFirstAdministrator(dbConn).Execute(ctx, cmd)
 	if err != nil {
-		return fmt.Errorf("check default admin: %w", err)
+		return fmt.Errorf("seed the first administrator: %w", err)
 	}
-	if found.Role() != uservo.RoleAdmin {
-		return nil
+	if result.Seeded {
+		logGeneratedPassword(logger, generated, password)
 	}
-	_, err = pgauth.NewPasswordCredentialRepo(dbConn).ByUserID(ctx, found.ID())
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, passwordcredential.ErrNotFound) {
-		return fmt.Errorf("check the credential of the default admin: %w", err)
-	}
-	return seedDefaultAdmin(ctx, dbConn, tenantID, cfg, logger)
+	return nil
 }
 
 func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {
@@ -273,47 +233,6 @@ func acquireSeedLock(ctx context.Context, dbConn *database.DB) (func(), error) {
 		_, _ = seedConn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", seedAdvisoryLock)
 		_ = seedConn.Close()
 	}, nil
-}
-
-func provisionDefaultTenant(ctx context.Context, dbConn *database.DB, cfg *config.Config, logger *slog.Logger) error {
-	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
-	if err != nil {
-		return err
-	}
-	handler := tenantprovision.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
-	cmd, err := tenantprovision.NewCommand(
-		bootstrap.DefaultTenantSlug, bootstrap.DefaultTenantDisplayName, bootstrap.DefaultAdminEmail,
-		bootstrap.DefaultAdminDisplayName, password, time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	if _, err := handler.Execute(ctx, cmd); err != nil {
-		return err
-	}
-	logGeneratedPassword(logger, generated, password)
-	return nil
-}
-
-func seedDefaultAdmin(
-	ctx context.Context, dbConn *database.DB,
-	tenantID tenantvo.TenantID, cfg *config.Config, logger *slog.Logger,
-) error {
-	password, generated, err := firstadmin.ResolvePassword(cfg.AdminPassword, rand.Reader)
-	if err != nil {
-		return err
-	}
-	handler := authcreateuser.NewHandler(newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), argon2.New(rand.Reader))
-	cmd, err := authcreateuser.NewCommand(
-		tenantID.String(), bootstrap.DefaultAdminEmail, bootstrap.DefaultAdminDisplayName,
-		uservo.RoleAdmin.String(), password, true, time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	if _, err := handler.Execute(ctx, cmd); err != nil {
-		return err
-	}
-	logGeneratedPassword(logger, generated, password)
-	return nil
 }
 
 func logGeneratedPassword(logger *slog.Logger, generated bool, password string) {
@@ -334,11 +253,11 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 	loginH := authlogin.NewHandler(context.Background(), members, credentialRepo, sessionRepo, hasher, secrets, time.Now)
 	logoutH := authlogout.NewHandler(sessionRepo)
 	changePwH := authchangepw.NewHandler(credentialRepo, sessionRepo, hasher, time.Now)
-	createUserH := authcreateuser.NewHandler(members, credentialRepo, hasher)
+	createUserH := newCreateUser(dbConn)
 	issueTokenH := authissuetoken.NewHandler(members, credentialRepo, tokenRepo, secrets)
 	revokeTokenH := authrevoketoken.NewHandler(tokenRepo)
 	listTokensH := authlistmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(members, credentialRepo, sessionRepo, tokenRepo, logger))
 	people := newPeopleUseCases(dbConn, members, credentialRepo, sessionRepo, tokenRepo, hasher, listTokensH)
 
 	cookie := auth.SessionCookie{Name: cfg.SessionCookie, Secure: cfg.SecureCookies, TTL: cfg.SessionTTL}

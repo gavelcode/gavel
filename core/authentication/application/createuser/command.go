@@ -19,6 +19,7 @@ type Command struct {
 	password           password.Password
 	mustChangePassword bool
 	occurredAt         time.Time
+	completing         bool
 }
 
 func NewCommand(tenantID, email, displayName, role, plainPassword string, mustChangePassword bool, occurredAt time.Time) (Command, error) {
@@ -52,6 +53,13 @@ func NewCommand(tenantID, email, displayName, role, plainPassword string, mustCh
 		occurredAt:         occurredAt,
 	}, nil
 }
+
+func (c Command) ToComplete() Command {
+	c.completing = true
+	return c
+}
+
+func (c Command) Completing() bool { return c.completing }
 
 func (c Command) TenantID() tenant.TenantID   { return c.tenantID }
 func (c Command) Email() string               { return c.email }

@@ -48,6 +48,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 		DisplayName: found.DisplayName(),
 		Role:        found.Role().String(),
 		Admitted:    foundTenant.Admits(found),
-		ActiveSince: found.ActiveSince(),
+		Pending:     found.IsPending(),
+		ActiveSince: foundTenant.AdmittingSince(found),
 	}, nil
 }

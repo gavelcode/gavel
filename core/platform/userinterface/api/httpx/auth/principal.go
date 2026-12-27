@@ -1,6 +1,9 @@
 package auth
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Principal struct {
 	UserID             string
@@ -11,6 +14,7 @@ type Principal struct {
 	MustChangePassword bool
 	ViaAPIToken        bool
 	APITokenID         string
+	APITokenEndsAt     time.Time
 	Permissions        []string
 	WhyNot             map[string]string
 }

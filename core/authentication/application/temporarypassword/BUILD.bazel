@@ -6,6 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/authentication/application/temporarypassword",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/authentication/application/members",
         "//core/authentication/domain/aggregates/passwordcredential",
         "//core/authentication/domain/repositories",
         "//core/authentication/domain/services",

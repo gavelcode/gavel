@@ -21,7 +21,7 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		build func(bad string) error
 	}{
 		{name: "user id", field: "user id", build: func(bad string) error {
-			_, err := issuetoken.NewCommand(bad, "n", []string{"read"}, occurredAt, apitokenvo.NoDuration())
+			_, err := issuetoken.NewCommand(bad, "n", []string{"read"}, occurredAt, apitokenvo.NoDuration(), adminAsker())
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

@@ -223,3 +223,26 @@ func TestAnAttemptAfterTheLockEndedStartsTheCountOver(t *testing.T) {
 	assert.False(t, credential.RefusesAttemptsAt(after))
 	assert.Equal(t, after, credential.LastFailureAt())
 }
+
+func TestNewPasswordCredentialRecordsThatAPasswordWasSet(t *testing.T) {
+	userID := uservo.NewUserID(uuid.New())
+
+	credential, err := passwordcredential.NewPasswordCredential(userID, hash(t, firstHash), true, testTime)
+
+	require.NoError(t, err)
+	events := credential.Events()
+	require.Len(t, events, 1)
+	set, ok := events[0].(passwordcredential.PasswordSet)
+	require.True(t, ok, "got %T", events[0])
+	assert.True(t, userID.Equal(set.UserID()))
+	assert.Equal(t, testTime, set.OccurredAt())
+	assert.Equal(t, passwordcredential.EventNamePasswordSet, set.EventName())
+}
+
+func TestReconstitutePasswordCredentialRecordsNothing(t *testing.T) {
+	credential, err := passwordcredential.ReconstitutePasswordCredential(
+		uservo.NewUserID(uuid.New()), hash(t, firstHash), false, testTime, 0, time.Time{}, 1)
+
+	require.NoError(t, err)
+	assert.Empty(t, credential.Events())
+}

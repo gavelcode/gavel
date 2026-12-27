@@ -22,7 +22,7 @@ func NewHandler(
 	if organization == nil {
 		panic("authentication/resetpassword: members must not be nil")
 	}
-	return &Handler{members: organization, giver: temporarypassword.NewGiver(credentials, sessions, hasher)}
+	return &Handler{members: organization, giver: temporarypassword.NewGiver(organization, credentials, sessions, hasher)}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -36,7 +36,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if !member.TenantID.Equal(cmd.TenantID()) {
 		return Result{}, fmt.Errorf("%w: %s is not of this organization", members.ErrMemberNotFound, cmd.UserID())
 	}
-	events, err := h.giver.Give(ctx, member.UserID, cmd.Temporary(), cmd.OccurredAt())
+	events, err := h.giver.Give(ctx, member, cmd.Temporary(), true, cmd.OccurredAt())
 	if err != nil {
 		return Result{}, fmt.Errorf("give the temporary password: %w", err)
 	}

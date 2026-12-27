@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "unfinishedmember",
+    srcs = [
+        "errors.go",
+        "finder.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/authentication/application/unfinishedmember",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/authentication/application/members",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "unfinishedmember_test",
+    srcs = ["finder_test.go"],
+    deps = [
+        ":unfinishedmember",
+        "//core/authentication/application/members",
+        "//core/authentication/authenticationtest",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/organizationtest",
+        "//core/shared/domain/failure",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -15,9 +15,11 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/population"
 	provision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 )
@@ -37,6 +39,7 @@ func loginAgainstPostgres(t *testing.T) (*login.Handler, func(plain string) (log
 		organizationmembers.New(
 			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
 			memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(database)),
+			admituser.NewHandler(users), population.NewHandler(tenants, users),
 		),
 		credentials, pgauth.NewSessionRepo(database), hasher, memauth.NewFakeSecretGenerator(), time.Now,
 	)

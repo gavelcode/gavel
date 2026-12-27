@@ -6,6 +6,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/organization/organizationtest",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/organization/domain/repositories",
         "//core/organization/domain/valueobjects/tenant",
         "//core/organization/domain/valueobjects/user",
         "@com_github_stretchr_testify//require",

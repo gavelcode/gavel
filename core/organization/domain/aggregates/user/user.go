@@ -18,6 +18,7 @@ type User struct {
 	displayName uservo.DisplayName
 	role        uservo.Role
 	isActive    bool
+	pending     bool
 	createdAt   time.Time
 	activeSince time.Time
 	version     int
@@ -57,6 +58,22 @@ func NewUser(
 	}, nil
 }
 
+func NewPendingUser(
+	tenantID tenant.TenantID,
+	email uservo.Email,
+	displayName uservo.DisplayName,
+	role uservo.Role,
+	createdAt time.Time,
+) (User, error) {
+	created, err := NewUser(tenantID, email, displayName, role, createdAt)
+	if err != nil {
+		return User{}, err
+	}
+	created.isActive = false
+	created.pending = true
+	return created, nil
+}
+
 func ReconstituteUser(
 	userID uservo.UserID,
 	tenantID tenant.TenantID,
@@ -64,6 +81,7 @@ func ReconstituteUser(
 	displayName string,
 	role uservo.Role,
 	isActive bool,
+	pending bool,
 	createdAt time.Time,
 	activeSince time.Time,
 	version int,
@@ -78,6 +96,9 @@ func ReconstituteUser(
 	if activeSince.IsZero() {
 		return User{}, fmt.Errorf("%w: activeSince must not be zero", uservo.ErrInvalidUser)
 	}
+	if pending && isActive {
+		return User{}, fmt.Errorf("%w: a pending user cannot be active", uservo.ErrInvalidUser)
+	}
 	if version < 1 {
 		return User{}, fmt.Errorf("%w: a stored user has a version of at least 1, got %d", uservo.ErrInvalidUser, version)
 	}
@@ -88,6 +109,7 @@ func ReconstituteUser(
 		displayName: displayNameVO,
 		role:        role,
 		isActive:    isActive,
+		pending:     pending,
 		createdAt:   createdAt,
 		activeSince: activeSince,
 		version:     version,
@@ -110,6 +132,7 @@ func (u *User) Email() uservo.Email       { return u.email }
 func (u *User) DisplayName() string       { return u.displayName.String() }
 func (u *User) Role() uservo.Role         { return u.role }
 func (u *User) IsActive() bool            { return u.isActive }
+func (u *User) IsPending() bool           { return u.pending }
 func (u *User) CreatedAt() time.Time      { return u.createdAt }
 func (u *User) ActiveSince() time.Time    { return u.activeSince }
 func (u *User) Version() int              { return u.version }
@@ -133,6 +156,22 @@ func (u *User) ChangeRole(role uservo.Role, others uservo.OtherAdministrators, o
 	return nil
 }
 
+func (u *User) ChangeEmail(email uservo.Email, occurredAt time.Time) error {
+	if email.IsZero() {
+		return fmt.Errorf("%w: email must not be empty", uservo.ErrInvalidUser)
+	}
+	if occurredAt.IsZero() {
+		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
+	}
+	if email.Equal(u.email) {
+		return nil
+	}
+	previous := u.email
+	u.email = email
+	u.events = append(u.events, NewUserEmailChanged(u.id, previous, email, occurredAt))
+	return nil
+}
+
 func (u *User) Deactivate(others uservo.OtherAdministrators, occurredAt time.Time) error {
 	if !u.isActive {
 		return fmt.Errorf("%w: user is already inactive", uservo.ErrInvalidUser)
@@ -148,7 +187,24 @@ func (u *User) Deactivate(others uservo.OtherAdministrators, occurredAt time.Tim
 	return nil
 }
 
+func (u *User) Admit(occurredAt time.Time) error {
+	if !u.pending {
+		return nil
+	}
+	if occurredAt.IsZero() {
+		return fmt.Errorf("%w: occurredAt must not be zero", uservo.ErrInvalidUser)
+	}
+	u.pending = false
+	u.isActive = true
+	u.activeSince = occurredAt
+	u.events = append(u.events, NewUserActivated(u.id, occurredAt))
+	return nil
+}
+
 func (u *User) Reactivate(occurredAt time.Time) error {
+	if u.pending {
+		return ErrNoPasswordYet
+	}
 	if u.isActive {
 		return fmt.Errorf("%w: user is already active", uservo.ErrInvalidUser)
 	}

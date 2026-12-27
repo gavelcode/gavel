@@ -19,6 +19,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/organization/application/admituser"
 	tenantprovision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	useragg "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	"github.com/usegavel/gavel/core/organization/infrastructure/bootstrap"
@@ -95,6 +96,10 @@ func TestDB(t *testing.T) *database.DB {
 	credential, err := passwordcredential.NewPasswordCredential(adminID, seedAdminHash, true, seedTime)
 	require.NoError(t, err)
 	require.NoError(t, pgauth.NewPasswordCredentialRepo(sharedDB).Save(ctx, credential))
+	admit, err := admituser.NewCommand(provisioned.TenantID, provisioned.AdminUserID, seedTime)
+	require.NoError(t, err)
+	_, err = admituser.NewHandler(pgorg.NewUserRepo(sharedDB)).Execute(ctx, admit)
+	require.NoError(t, err)
 	return sharedDB
 }
 

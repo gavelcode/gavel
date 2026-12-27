@@ -16,14 +16,15 @@ import (
 
 func TestPleadingRepositoryKeepsTheContractOfEveryRepository(t *testing.T) {
 	pleadingtest.RunRepositoryContract(t, func(t *testing.T) pleadingtest.RepositorySubject {
-		db := setupDB(t)
+		t.Helper()
+		database := setupDB(t)
 		projects := 0
 		return pleadingtest.RepositorySubject{
-			Repository: pleadingpostgres.NewRepository(db),
+			Repository: pleadingpostgres.NewRepository(database),
 			TenantID:   testTenantID,
 			NewProjectID: func() projectvo.ProjectID {
 				projects++
-				return insertProjectWithKey(t, db, fmt.Sprintf("project-%d", projects), "Project").ID()
+				return insertProjectWithKey(t, database, fmt.Sprintf("project-%d", projects), "Project").ID()
 			},
 		}
 	})
@@ -57,7 +58,7 @@ func TestPleadingRepoReportsAStoreThatIsDownInsteadOfSayingItIsMissing(t *testin
 
 	_, err := repo.FindByNumber(ctx, testTenantID, project.ID(), pleadingtest.Number(t, 1))
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
+	require.NotErrorIs(t, err, pleadingagg.ErrPleadingNotFound)
 
 	err = repo.Save(ctx, pleadingtest.Filed(t, testTenantID, project.ID(), 1, "t"))
 	require.Error(t, err)

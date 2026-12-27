@@ -36,6 +36,7 @@ func saveJudged(t *testing.T, testDB *dbpkg.DB, project projectagg.Project, sha 
 }
 
 func commitOf(t *testing.T, project projectagg.Project, sha string) latestverdicts.ProjectCommit {
+	t.Helper()
 	return commitOnBranch(t, project, sha, "main")
 }
 

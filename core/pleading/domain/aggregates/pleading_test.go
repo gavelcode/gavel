@@ -191,31 +191,31 @@ func TestAmendRefusesWhatIsMissing(t *testing.T) {
 }
 
 func TestReconstitutePleadingKeepsWhatWasStoredAndRecordsNoEvent(t *testing.T) {
-	id := pleadingvo.NewPleadingID(uuid.New())
+	pleadingID := pleadingvo.NewPleadingID(uuid.New())
 	projectID := projectvo.NewProjectID(uuid.New())
 
-	plea, err := pleadingagg.ReconstitutePleading(id, testTenant, projectID, numberOf(t, 3), proposalOf(t, "t"), runOf(t, "abc", testTime), testTime, testTime.Add(time.Hour), 4)
+	plea, err := pleadingagg.ReconstitutePleading(pleadingID, testTenant, projectID, numberOf(t, 3), proposalOf(t, "t"), runOf(t, "abc", testTime), testTime, testTime.Add(time.Hour), 4)
 
 	require.NoError(t, err)
-	assert.True(t, id.Equal(plea.ID()))
+	assert.True(t, pleadingID.Equal(plea.ID()))
 	assert.Equal(t, 4, plea.Version())
 	assert.Equal(t, testTime.Add(time.Hour), plea.AmendedAt())
 	assert.Empty(t, plea.Events())
 }
 
 func TestReconstitutePleadingRefusesWhatCannotHaveBeenStored(t *testing.T) {
-	id := pleadingvo.NewPleadingID(uuid.New())
+	pleadingID := pleadingvo.NewPleadingID(uuid.New())
 	projectID := projectvo.NewProjectID(uuid.New())
 	number, proposal, run := numberOf(t, 3), proposalOf(t, "t"), runOf(t, "abc", testTime)
 
-	_, err := pleadingagg.ReconstitutePleading(id, testTenant, projectID, number, proposal, run, testTime, testTime, 0)
+	_, err := pleadingagg.ReconstitutePleading(pleadingID, testTenant, projectID, number, proposal, run, testTime, testTime, 0)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
 	_, err = pleadingagg.ReconstitutePleading(pleadingvo.PleadingID{}, testTenant, projectID, number, proposal, run, testTime, testTime, 1)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
-	_, err = pleadingagg.ReconstitutePleading(id, tenant.TenantID{}, projectID, number, proposal, run, testTime, testTime, 1)
+	_, err = pleadingagg.ReconstitutePleading(pleadingID, tenant.TenantID{}, projectID, number, proposal, run, testTime, testTime, 1)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
-	_, err = pleadingagg.ReconstitutePleading(id, testTenant, projectID, number, proposal, run, testTime, testTime.Add(-time.Second), 1)
+	_, err = pleadingagg.ReconstitutePleading(pleadingID, testTenant, projectID, number, proposal, run, testTime, testTime.Add(-time.Second), 1)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
-	_, err = pleadingagg.ReconstitutePleading(id, testTenant, projectID, number, pleadingvo.Proposal{}, run, testTime, testTime, 1)
+	_, err = pleadingagg.ReconstitutePleading(pleadingID, testTenant, projectID, number, pleadingvo.Proposal{}, run, testTime, testTime, 1)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
 }

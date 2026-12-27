@@ -46,7 +46,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		case errors.Is(err, pleadingagg.ErrPleadingNotFound):
 			pleading, err = pleadingagg.FilePleading(cmd.TenantID(), cmd.ProjectID(), cmd.Number(), cmd.Proposal(), run, now)
 			if err != nil {
-				return Result{}, err
+				return Result{}, refused(err)
 			}
 			created = true
 		case err != nil:
@@ -54,7 +54,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		default:
 			changed, amendErr := pleading.Amend(cmd.Proposal(), run, now)
 			if amendErr != nil {
-				return Result{}, amendErr
+				return Result{}, refused(amendErr)
 			}
 			if !changed {
 				return Result{PleadingID: pleading.ID().String()}, nil

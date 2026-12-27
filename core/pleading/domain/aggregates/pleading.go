@@ -92,7 +92,7 @@ func ReconstitutePleading(
 	}, nil
 }
 
-func requireContent(projectID projectvo.ProjectID, number pleadingvo.Number, proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, at time.Time) error {
+func requireContent(projectID projectvo.ProjectID, number pleadingvo.Number, proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, occurredAt time.Time) error {
 	if projectID.IsZero() {
 		return fmt.Errorf("%w: projectID must not be zero", pleadingvo.ErrInvalidPleading)
 	}
@@ -105,20 +105,20 @@ func requireContent(projectID projectvo.ProjectID, number pleadingvo.Number, pro
 	if run.Commit().IsZero() {
 		return fmt.Errorf("%w: a pleading needs the run that judged it", pleadingvo.ErrInvalidPleading)
 	}
-	if at.IsZero() {
+	if occurredAt.IsZero() {
 		return fmt.Errorf("%w: a pleading needs the time it was filed", pleadingvo.ErrInvalidPleading)
 	}
 	return nil
 }
 
-func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, at time.Time) (bool, error) {
+func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, amendedAt time.Time) (bool, error) {
 	if proposal.Title().IsZero() {
 		return false, fmt.Errorf("%w: an amendment needs a proposal", pleadingvo.ErrInvalidPleading)
 	}
 	if run.Commit().IsZero() {
 		return false, fmt.Errorf("%w: an amendment needs the run that judged it", pleadingvo.ErrInvalidPleading)
 	}
-	if at.IsZero() {
+	if amendedAt.IsZero() {
 		return false, fmt.Errorf("%w: an amendment needs the time it was made", pleadingvo.ErrInvalidPleading)
 	}
 	if run.StartedBefore(p.run) {
@@ -129,8 +129,8 @@ func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun,
 	}
 	p.proposal = proposal
 	p.run = run
-	p.amendedAt = at.UTC()
-	p.events = append(p.events, NewAmended(p.id, at))
+	p.amendedAt = amendedAt.UTC()
+	p.events = append(p.events, NewAmended(p.id, amendedAt))
 	return true, nil
 }
 

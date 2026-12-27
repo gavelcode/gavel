@@ -16,7 +16,13 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-const parallelFilings = 20
+const (
+	parallelFilings = 20
+	numFractional   = 7
+	numShared       = 5
+	numAmended      = 3
+	numRacing       = 9
+)
 
 type RepositorySubject struct {
 	Repository   repositories.PleadingRepository
@@ -31,12 +37,12 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 		subject := newSubject(t)
 		projectID := subject.NewProjectID()
 		filedAt := time.Date(2026, 5, 21, 12, 0, 0, 123456000, time.UTC)
-		plea, err := pleadingagg.FilePleading(subject.TenantID, projectID, Number(t, 7),
+		plea, err := pleadingagg.FilePleading(subject.TenantID, projectID, Number(t, numFractional),
 			Proposal(t, "Add login", "alice", "feature", "main"), Run(t, "abc", "feature", filedAt), filedAt)
 		require.NoError(t, err)
 		require.NoError(t, subject.Repository.Save(t.Context(), plea))
 
-		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 7))
+		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numFractional))
 
 		require.NoError(t, err)
 		assert.True(t, plea.ID().Equal(found.ID()))
@@ -67,12 +73,12 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 	t.Run("the same number in two projects are two pleadings", func(t *testing.T) {
 		subject := newSubject(t)
 		one, other := subject.NewProjectID(), subject.NewProjectID()
-		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, one, 5, "in one")))
-		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, other, 5, "in other")))
+		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, one, numShared, "in one")))
+		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, other, numShared, "in other")))
 
-		foundOne, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, one, Number(t, 5))
+		foundOne, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, one, Number(t, numShared))
 		require.NoError(t, err)
-		foundOther, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, other, Number(t, 5))
+		foundOther, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, other, Number(t, numShared))
 		require.NoError(t, err)
 		assert.Equal(t, "in one", foundOne.Proposal().Title().String())
 		assert.Equal(t, "in other", foundOther.Proposal().Title().String())
@@ -81,8 +87,8 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 	t.Run("an amended pleading keeps its id and moves to the next version", func(t *testing.T) {
 		subject := newSubject(t)
 		projectID := subject.NewProjectID()
-		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, projectID, 3, "first")))
-		loaded, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 3))
+		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, projectID, numAmended, "first")))
+		loaded, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numAmended))
 		require.NoError(t, err)
 		later := Moment.Add(time.Hour + 654321*time.Microsecond)
 
@@ -91,7 +97,7 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 		require.True(t, changed)
 		require.NoError(t, subject.Repository.Save(t.Context(), loaded))
 
-		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 3))
+		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numAmended))
 		require.NoError(t, err)
 		assert.True(t, loaded.ID().Equal(found.ID()))
 		assert.Equal(t, 2, found.Version())
@@ -104,10 +110,10 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 	t.Run("saving from a version that is no longer the stored one is refused", func(t *testing.T) {
 		subject := newSubject(t)
 		projectID := subject.NewProjectID()
-		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, projectID, 3, "first")))
-		slow, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 3))
+		require.NoError(t, subject.Repository.Save(t.Context(), Filed(t, subject.TenantID, projectID, numAmended, "first")))
+		slow, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numAmended))
 		require.NoError(t, err)
-		fast, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 3))
+		fast, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numAmended))
 		require.NoError(t, err)
 		_, err = fast.Amend(Proposal(t, "fast", "alice", "feature", "main"), Run(t, "fast", "feature", Moment.Add(time.Minute)), Moment.Add(time.Hour))
 		require.NoError(t, err)
@@ -118,7 +124,7 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 		err = subject.Repository.Save(t.Context(), slow)
 
 		require.ErrorIs(t, err, pleadingagg.ErrConcurrentUpdate)
-		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, 3))
+		found, err := subject.Repository.FindByNumber(t.Context(), subject.TenantID, projectID, Number(t, numAmended))
 		require.NoError(t, err)
 		assert.Equal(t, "fast", found.Proposal().Title().String())
 	})
@@ -140,7 +146,7 @@ func RunRepositoryContract(t *testing.T, newSubject func(t *testing.T) Repositor
 		var stored, taken atomic.Int32
 		var group sync.WaitGroup
 		for index := 0; index < parallelFilings; index++ {
-			racing := Filed(t, subject.TenantID, projectID, 9, "racing")
+			racing := Filed(t, subject.TenantID, projectID, numRacing, "racing")
 			group.Add(1)
 			go func() {
 				defer group.Done()

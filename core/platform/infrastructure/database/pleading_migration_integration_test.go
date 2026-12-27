@@ -39,7 +39,6 @@ type storedPleadingBefore struct {
 	wantCommit   string
 	wantRun      string
 	wantStarted  string
-	gone         bool
 }
 
 type keysOfProjects struct{ key string }

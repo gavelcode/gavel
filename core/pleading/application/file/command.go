@@ -35,15 +35,15 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	}
 	parsedNumber, err := pleadingvo.NewNumber(number)
 	if err != nil {
-		return Command{}, err
+		return Command{}, refused(err)
 	}
 	proposal, err := proposalOf(title, petitioner, sourceBranch, targetBranch)
 	if err != nil {
-		return Command{}, err
+		return Command{}, refused(err)
 	}
 	commit, err := pleadingvo.NewCommit(commitSHA)
 	if err != nil {
-		return Command{}, err
+		return Command{}, refused(err)
 	}
 	parsedRunBranch, err := projectvo.NewBranch(runBranch)
 	if err != nil {
@@ -62,11 +62,11 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingvo.Proposal, error) {
 	parsedTitle, err := pleadingvo.NewTitle(title)
 	if err != nil {
-		return pleadingvo.Proposal{}, err
+		return pleadingvo.Proposal{}, refused(err)
 	}
 	parsedPetitioner, err := pleadingvo.NewPetitioner(petitioner)
 	if err != nil {
-		return pleadingvo.Proposal{}, err
+		return pleadingvo.Proposal{}, refused(err)
 	}
 	source, err := projectvo.NewBranch(sourceBranch)
 	if err != nil {
@@ -76,7 +76,11 @@ func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingv
 	if err != nil {
 		return pleadingvo.Proposal{}, fmt.Errorf("target branch: %w", err)
 	}
-	return pleadingvo.NewProposal(parsedTitle, parsedPetitioner, source, target)
+	proposal, err := pleadingvo.NewProposal(parsedTitle, parsedPetitioner, source, target)
+	if err != nil {
+		return pleadingvo.Proposal{}, refused(err)
+	}
+	return proposal, nil
 }
 
 func (c Command) TenantID() tenant.TenantID      { return c.tenantID }

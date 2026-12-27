@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
-	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
@@ -64,11 +63,7 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	if err != nil {
 		return nil, fmt.Errorf("project of the verdict: %w", err)
 	}
-	branch, err := casefilevo.NewBranch(branchName)
-	if err != nil {
-		return nil, fmt.Errorf("branch of the verdict: %w", err)
-	}
-	verdict, found := result.Verdicts[latestverdicts.ProjectCommit{ProjectID: parsed, CommitSHA: commitSHA, Branch: branch}]
+	verdict, found := result.Of(parsed, commitSHA, branchName)
 	if !found || verdict.Outcome == "" {
 		return nil, nil
 	}

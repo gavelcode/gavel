@@ -136,3 +136,22 @@ func TestExecuteReportsAFailureOfTheFinder(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "latest verdicts")
 }
+
+func TestResultAnswersTheVerdictOfOneCommitOnOneBranchByPlainText(t *testing.T) {
+	feature, err := casefilevo.NewBranch("feature")
+	require.NoError(t, err)
+	result := latestverdicts.Result{Verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		{ProjectID: projectIDOf(t, projectOne), CommitSHA: "abc", Branch: feature}: {CaseFileID: "cf-1", Outcome: "pass"},
+	}}
+
+	found, ok := result.Of(projectIDOf(t, projectOne), "abc", "feature")
+	_, onOtherBranch := result.Of(projectIDOf(t, projectOne), "abc", "main")
+	_, onOtherProject := result.Of(projectIDOf(t, projectTwo), "abc", "feature")
+	_, unreadable := result.Of(projectIDOf(t, projectOne), "abc", "fea\nture")
+
+	assert.True(t, ok)
+	assert.Equal(t, "cf-1", found.CaseFileID)
+	assert.False(t, onOtherBranch)
+	assert.False(t, onOtherProject)
+	assert.False(t, unreadable)
+}

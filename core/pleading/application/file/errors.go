@@ -18,3 +18,10 @@ func (e noJudgedRunError) Error() string {
 }
 
 func (e noJudgedRunError) Kind() failure.Kind { return failure.Conflict }
+
+type refusal struct{ cause error }
+
+func (r refusal) Error() string { return r.cause.Error() }
+func (r refusal) Unwrap() error { return r.cause }
+
+func refused(err error) error { return refusal{cause: err} }

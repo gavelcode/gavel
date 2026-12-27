@@ -39,3 +39,12 @@ type Verdict struct {
 type Result struct {
 	Verdicts map[ProjectCommit]Verdict
 }
+
+func (r Result) Of(projectID projectvo.ProjectID, commitSHA, branch string) (Verdict, bool) {
+	parsed, err := casefilevo.NewBranch(branch)
+	if err != nil {
+		return Verdict{}, false
+	}
+	verdict, found := r.Verdicts[ProjectCommit{ProjectID: projectID, CommitSHA: commitSHA, Branch: parsed}]
+	return verdict, found
+}

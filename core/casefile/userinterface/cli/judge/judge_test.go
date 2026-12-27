@@ -2246,7 +2246,10 @@ func runLocalLogging(t *testing.T, proj projectagg.Project, sink *bytes.Buffer, 
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs(args)
-	return cmd.Execute()
+	if err := cmd.Execute(); err != nil {
+		return fmt.Errorf("run judge locally: %w", err)
+	}
+	return nil
 }
 
 func TestRun_APullRequestNumberWithoutAServerIsAWarningAndChangesNothingElse(t *testing.T) {

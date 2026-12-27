@@ -31,28 +31,28 @@ func TestPleadingRepositoryKeepsTheContractOfEveryRepository(t *testing.T) {
 }
 
 func TestPleadingRepoSaysWhichPleadingCannotBeReadWhenWhatIsStoredIsNotAcceptable(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := pleadingpostgres.NewRepository(db)
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	repo := pleadingpostgres.NewRepository(database)
 	plea := pleadingtest.Filed(t, testTenantID, project.ID(), 5, "fine")
 	require.NoError(t, repo.Save(context.Background(), plea))
 	for column, value := range map[string]string{"title": " ", "source_branch": "HEAD", "run_branch": "fea\nture", "commit_sha": "a b"} {
-		_, err := db.ExecContext(context.Background(), "UPDATE pleadings SET "+column+" = ? WHERE id = ?", value, plea.ID().UUID())
+		_, err := database.ExecContext(context.Background(), "UPDATE pleadings SET "+column+" = ? WHERE id = ?", value, plea.ID().UUID())
 		require.NoError(t, err)
 
 		_, err = repo.FindByNumber(context.Background(), testTenantID, project.ID(), pleadingtest.Number(t, 5))
 
 		require.Error(t, err, column)
 		assert.Contains(t, err.Error(), "rebuild", column)
-		_, err = db.ExecContext(context.Background(), "UPDATE pleadings SET title = 'fine', source_branch = 'feature', run_branch = 'feature', commit_sha = 'abc123' WHERE id = ?", plea.ID().UUID())
+		_, err = database.ExecContext(context.Background(), "UPDATE pleadings SET title = 'fine', source_branch = 'feature', run_branch = 'feature', commit_sha = 'abc123' WHERE id = ?", plea.ID().UUID())
 		require.NoError(t, err)
 	}
 }
 
 func TestPleadingRepoReportsAStoreThatIsDownInsteadOfSayingItIsMissing(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	repo := pleadingpostgres.NewRepository(db)
+	database := setupDB(t)
+	project := insertTestProject(t, database)
+	repo := pleadingpostgres.NewRepository(database)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -66,8 +66,8 @@ func TestPleadingRepoReportsAStoreThatIsDownInsteadOfSayingItIsMissing(t *testin
 }
 
 func TestPleadingRepoRefusesAProjectThatDoesNotExistInsteadOfFilingIntoNothing(t *testing.T) {
-	db := setupDB(t)
-	repo := pleadingpostgres.NewRepository(db)
+	database := setupDB(t)
+	repo := pleadingpostgres.NewRepository(database)
 
 	err := repo.Save(context.Background(), pleadingtest.Filed(t, testTenantID, projectvo.NewProjectID(testProjectGhost), 1, "t"))
 

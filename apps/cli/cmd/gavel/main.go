@@ -13,8 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
-	"github.com/usegavel/gavel/core/casefile/application/affectedtargets"
-	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -39,7 +37,6 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcecode"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sourcefiles"
-	"github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
@@ -144,8 +141,6 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 	registerDeclaredHandler := registerdeclared.NewHandler(projectRegistry)
 	execRunner := runner.NewExecRunner()
 	targetResolver := runner.NewBazelTargetResolver(execRunner)
-	targetAnalyzer := targetanalyzer.New(runner.NewTargetBuilder(execRunner), sarifParser)
-	analyzeHandler := analyzetarget.NewHandler(targetAnalyzer)
 
 	deps := app.Deps{
 		Version:             version,
@@ -166,10 +161,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Architecture:        archconfig.NewPolicyLoader(),
 		ConfigInstaller:     inst,
 		ToolCatalog:         inst,
-		AnalyzeHandler:      analyzeHandler,
 		JudgeTargetResolver: targetResolver,
-		AffectedHandler:     affectedtargets.NewHandler(targetResolver),
-		BazelVersion:        bazel.Version,
 		ServerConnector:     connectServer,
 		SourceReader:        sourcefiles.NewReader(),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),

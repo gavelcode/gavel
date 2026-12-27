@@ -2,6 +2,9 @@
 
 ### Breaking
 
+- **`gavel watch` is removed.** It analysed along a path of its own that
+  drifted from the gate. An agent asks through `gavel mcp`, and
+  `gavel lint --target-file` answers for one file.
 - **A pull request says what was judged, not what became of it.** `status`,
   `PATCH /pleadings/{id}` and the `status` parameters are gone;
   `run_branch` is required to file one and `GateCondition.passed` is now
@@ -158,8 +161,6 @@
   reported the same finding with different severities, the verdict counted the
   worst while the text, JSON, MCP and `gavel report` lists showed the first;
   they now show the worst.
-- **Fixed: `gavel watch` fails a build whose report it cannot open**, like
-  `gavel judge`; before, it skipped the report and showed the target clean.
 - **Fixed: `gavel report` reads the verdict of every project**, also of one
   whose name has a slash; before, a failing one could leave the check green.
 - **Fixed: new code counts before it is committed.** Changed lines are those
@@ -173,8 +174,6 @@
   branch becomes the default one.
 - **Fixed: a run with a server compares with the default branch of the
   server**, whatever `gavel.yaml` says.
-- **Fixed: `gavel watch` fingerprints like `gavel judge`,** fails when a report
-  cannot be read and emits `tool_failed` for the tools that failed.
 - **Fixed: the server learns when the analysis started.** The run sends
   `started_at`, so a slow run of an older commit no longer moves the baseline
   back over a newer one.
@@ -256,12 +255,7 @@
   a Branch column. The heading always names the branch. For the previous
   output, pass `--all-branches`.
 - **`gavel judge` uploads the source of the run it finalized, in batches,** and
-  says which file it left out and why. **`gavel watch`** emits `incomplete` when
-  it cannot tell the affected targets, resolves `--workspace` once (`.`, symlinks,
-  trailing slash), fails on a missing one, and `stopped` says `signal` only for one.
-  Without `--workspace` it no longer finds the workspace from a subfolder by
-  asking Bazel: like the other commands, it refuses a subfolder, so run it from
-  the workspace root or pass `--workspace`.
+  says which file it left out and why.
 
 ### Server
 

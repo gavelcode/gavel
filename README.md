@@ -99,7 +99,7 @@ exposes `judge`, `lint_file`, `findings`, `coverage`, and `arch` as tools. Point
 Claude Code, Cursor, or Zed at it and the agent checks its own work against the
 same Bazel-aware gate **as it writes** — a quality conscience, inline.
 
-`gavel watch` re-analyzes on every save and emits a JSONL event stream. Both run fully local — no server, no network.
+It runs fully local — no server, no network.
 
 ## Gavel vs SonarQube: the case
 
@@ -109,7 +109,7 @@ same Bazel-aware gate **as it writes** — a quality conscience, inline.
 | Monorepo model | One project, or a branch per project | Hierarchical: per-package, per-project, whole repo |
 | Analysis scope | Full scan or file diff | Bazel-aware: changed files + affected targets |
 | Local workflow | Server round-trip | Fully local, zero network |
-| Coding-agent loop | — | MCP server + `watch` event stream |
+| Coding-agent loop | — | MCP server |
 | Quality gate | Web-UI config | Code (`gavel.yaml`), versioned with the repo |
 | Progress tracking | Server-backed | Local fingerprint snapshots, no infrastructure |
 | Footprint | Java server + database + scanner | One static Go binary, runs inside Bazel |

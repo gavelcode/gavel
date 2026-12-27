@@ -100,28 +100,3 @@ func TestRunAnalysis_AReportOfAnAspectNoSelectedAspectHasTheNameOfFallsBackToIts
 	assert.Len(t, result.SARIFFiles["go_archtest_submission_aspect"], 1)
 	assert.Len(t, result.SARIFFiles["typescript_archtest_submission_aspect"], 1)
 }
-
-func TestReadReported_AReportBelongsToTheAspectThatReportedItAndNotToEveryAspectOfItsSuffix(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, "pkg/pkg.archtest.sarif", `{"go":true}`)
-	reported := []reportedFile{{name: "pkg/pkg.archtest.sarif", path: filepath.Join(dir, "pkg/pkg.archtest.sarif"), aspects: []string{"go_archtest_submission_aspect"}}}
-
-	files, err := readReported(reported, archtestsOfTwoLanguages())
-
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-	assert.Equal(t, "go_archtest_submission_aspect", files[0].Tool)
-}
-
-func TestReadReported_AReportIsNamedByTheToolThatWroteItAsJudgeNamesIt(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, "pkg/pkg.golangci.sarif", `{"runs":[{"tool":{"driver":{"name":"golangci-lint"}}}]}`)
-	reported := []reportedFile{{name: "pkg/pkg.golangci.sarif", path: filepath.Join(dir, "pkg/pkg.golangci.sarif"), aspects: []string{"go_golangci_lint_submission_aspect"}}}
-	aspects := []catalog.Aspect{{Name: "go_golangci_lint_submission_aspect", SARIFSuffix: ".golangci.sarif"}}
-
-	files, err := readReported(reported, aspects)
-
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-	assert.Equal(t, "golangci-lint", files[0].Tool)
-}

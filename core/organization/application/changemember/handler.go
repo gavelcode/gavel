@@ -33,6 +33,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 			DisplayName: member.DisplayName(),
 			Role:        member.Role().String(),
 			IsActive:    member.IsActive(),
+			Pending:     member.IsPending(),
 			CreatedAt:   member.CreatedAt(),
 			Events:      event.EventsFromDomain(member.Events()),
 		}

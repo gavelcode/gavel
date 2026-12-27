@@ -12,15 +12,13 @@ import (
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
 	"github.com/usegavel/gavel/core/authentication/application/provisiontenant"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
+	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
-	"github.com/usegavel/gavel/core/organization/application/adduser"
-	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
-	"github.com/usegavel/gavel/core/organization/application/memberbyid"
-	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
-	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
+	tenantagg "github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	useragg "github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
@@ -42,16 +40,14 @@ func newSetup() *setup {
 	users := memorg.NewUserRepository()
 	return &setup{
 		tenants: tenants, users: users, credentials: memauth.NewPasswordCredentialRepository(),
-		organization: organizationmembers.New(
-			adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users),
-			memberbyid.NewHandler(tenants, users), memberbyslug.NewHandler(tenants, users),
-			provision.NewHandler(memorg.NewProvisioner(tenants, users))),
+		organization: authenticationtest.Members(tenants, users),
 	}
 }
 
 func (s *setup) handler(credentials *failingCredentials) *provisiontenant.Handler {
 	credentials.PasswordCredentialRepository = s.credentials
-	return provisiontenant.NewHandler(s.organization, credentials, memauth.NewFakeHasher())
+	giver := temporarypassword.NewGiver(s.organization, credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	return provisiontenant.NewHandler(s.organization, unfinishedmember.NewFinder(s.organization), giver)
 }
 
 func TestExecuteProvisionsTenantWithAdminAndItsCredential(t *testing.T) {
@@ -75,6 +71,21 @@ func TestExecuteProvisionsTenantWithAdminAndItsCredential(t *testing.T) {
 	credential, err := world.credentials.ByUserID(context.Background(), admin.ID())
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange(), "the provisioned admin must rotate its password on first login")
+}
+
+func TestExecuteSaysThatTheOrganizationAndItsAdministratorWereCreatedAndGotAPassword(t *testing.T) {
+	world := newSetup()
+	cmd, err := provisiontenant.NewCommand("acme", "Acme Corp", "admin@acme.com", "Administrator", "s3cret-pass", testTime)
+	require.NoError(t, err)
+
+	result, err := world.handler(&failingCredentials{}).Execute(context.Background(), cmd)
+
+	require.NoError(t, err)
+	names := make([]string, 0, len(result.Events))
+	for _, each := range result.Events {
+		names = append(names, each.Name)
+	}
+	assert.Equal(t, []string{tenantagg.EventNameTenantCreated, useragg.EventNameUserCreated, passwordcredential.EventNamePasswordSet, useragg.EventNameUserActivated}, names)
 }
 
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {
@@ -181,9 +192,11 @@ func TestNewCommandRejectsInvalidInputs(t *testing.T) {
 
 func TestNewHandlerPanicsOnNilCollaborators(t *testing.T) {
 	world := newSetup()
-	assert.Panics(t, func() { provisiontenant.NewHandler(nil, world.credentials, memauth.NewFakeHasher()) })
-	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, nil, memauth.NewFakeHasher()) })
-	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, world.credentials, nil) })
+	finder := unfinishedmember.NewFinder(world.organization)
+	giver := temporarypassword.NewGiver(world.organization, world.credentials, memauth.NewSessionRepository(), memauth.NewFakeHasher())
+	assert.Panics(t, func() { provisiontenant.NewHandler(nil, finder, giver) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, nil, giver) })
+	assert.Panics(t, func() { provisiontenant.NewHandler(world.organization, finder, nil) })
 }
 
 type failingCredentials struct {

@@ -16,9 +16,11 @@ import (
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/population"
 	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
@@ -59,6 +61,8 @@ func Members(tenants *memorg.TenantRepository, users *memorg.UserRepository) mem
 		memberbyid.NewHandler(tenants, users),
 		memberbyslug.NewHandler(tenants, users),
 		provision.NewHandler(memorg.NewProvisioner(tenants, users)),
+		admituser.NewHandler(users),
+		population.NewHandler(tenants, users),
 	)
 }
 

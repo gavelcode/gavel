@@ -33,7 +33,7 @@ func (h *Handler) ListUsers(ctx context.Context, req gen.ListUsersRequestObject)
 	}
 	items := make([]gen.UserSummary, 0, len(found.Members))
 	for _, member := range found.Members {
-		items = append(items, userSummaryOf(member.UserID, member.Email, member.DisplayName, member.Role, member.IsActive, member.CreatedAt))
+		items = append(items, userSummaryOf(member.UserID, member.Email, member.DisplayName, member.Role, member.IsActive, member.Pending, member.CreatedAt))
 	}
 	return gen.ListUsers200JSONResponse{Items: items, NextCursor: httpx.NextCursor(offset+len(items), found.Total), Total: found.Total}, nil
 }
@@ -59,7 +59,7 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if err != nil {
 		return h.refused(err)
 	}
-	return gen.UpdateUser200JSONResponse(userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.CreatedAt)), nil
+	return gen.UpdateUser200JSONResponse(userSummaryOf(changed.UserID, changed.Email, changed.DisplayName, changed.Role, changed.IsActive, changed.Pending, changed.CreatedAt)), nil
 }
 
 func (h *Handler) refused(err error) (gen.UpdateUserResponseObject, error) {

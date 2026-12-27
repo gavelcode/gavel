@@ -49,7 +49,7 @@ func (r *UserRepository) save(user useragg.User) error {
 		return fmt.Errorf("%w: %s at version %d", useragg.ErrConcurrentUpdate, user.ID(), user.Version())
 	}
 	next, err := useragg.ReconstituteUser(
-		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.CreatedAt(), user.ActiveSince(), user.Version()+1)
+		user.ID(), user.TenantID(), user.Email(), user.DisplayName(), user.Role(), user.IsActive(), user.IsPending(), user.CreatedAt(), user.ActiveSince(), user.Version()+1)
 	if err != nil {
 		return fmt.Errorf("advance user version: %w", err)
 	}

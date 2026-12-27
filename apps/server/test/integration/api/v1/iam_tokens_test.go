@@ -2,6 +2,7 @@ package v1integration
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -126,4 +127,59 @@ func TestCreateMyToken_RefusesANameWithControlCharactersOrTooLong(t *testing.T) 
 			require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
 		})
 	}
+}
+
+func TestCreateMyToken_TheRefusalOfAScopeByRoleNamesTheRoleAndTheScope(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, viewerEmail, viewerPassword)
+
+	res := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": "sync", "scopes": []string{"project_sync"}}, cookie)
+
+	require.Equal(t, http.StatusForbidden, res.Code, res.Body.String())
+	var problem struct {
+		Title string `json:"title"`
+	}
+	mustDecode(t, res.Body.Bytes(), &problem)
+	require.Equal(t, "the role viewer cannot give the scope project_sync", problem.Title)
+}
+
+func TestCreateMyToken_ATokenGivesAtMostWhatItHasAndNeverOutlastsIt(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	adminToken := fixture.issueToken(t, cookie, "admin")
+
+	mint := func(body map[string]any) *httptest.ResponseRecorder {
+		return fixture.doBearer(t, http.MethodPost, "/me/tokens", body, adminToken)
+	}
+
+	for _, scope := range []string{"ingest", "project_sync"} {
+		res := mint(map[string]any{"name": "child", "scopes": []string{scope}})
+		require.Equal(t, http.StatusForbidden, res.Code, scope+": "+res.Body.String())
+	}
+	res := mint(map[string]any{"name": "child", "scopes": []string{"read", "admin"}})
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+
+	sessionRes := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": "from-session", "scopes": []string{"ingest", "project_sync"}}, cookie)
+	require.Equal(t, http.StatusCreated, sessionRes.Code, "a session carries everything the role may do: "+sessionRes.Body.String())
+}
+
+func TestCreateMyToken_ATokenThatEndsCannotMintOneThatNeverEnds(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	res := fixture.do(t, http.MethodPost, "/me/tokens", map[string]any{"name": "short", "scopes": []string{"admin"}, "expires_in_days": 2}, cookie)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	var short struct {
+		Token string `json:"token"`
+	}
+	mustDecode(t, res.Body.Bytes(), &short)
+
+	for name, body := range map[string]map[string]any{
+		"no end":    {"name": "child", "scopes": []string{"read"}},
+		"later end": {"name": "child", "scopes": []string{"read"}, "expires_in_days": 30},
+	} {
+		refused := fixture.doBearer(t, http.MethodPost, "/me/tokens", body, short.Token)
+		require.Equal(t, http.StatusForbidden, refused.Code, name+": "+refused.Body.String())
+	}
+	allowed := fixture.doBearer(t, http.MethodPost, "/me/tokens", map[string]any{"name": "child", "scopes": []string{"read"}, "expires_in_days": 1}, short.Token)
+	require.Equal(t, http.StatusCreated, allowed.Code, allowed.Body.String())
 }

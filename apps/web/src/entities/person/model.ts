@@ -6,6 +6,7 @@ export interface Person {
   displayName: string;
   role: UserRole;
   isActive: boolean;
+  pending: boolean;
   createdAt: string;
 }
 

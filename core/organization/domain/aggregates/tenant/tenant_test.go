@@ -79,15 +79,15 @@ func TestReconstituteTenant(t *testing.T) {
 	tenantID := tenantvo.NewTenantID(uuid.New())
 	slug := mustTenantSlug(t, "acme")
 
-	tnt, err := tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, orgTestTime)
+	tnt, err := tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, orgTestTime, orgTestTime)
 	require.NoError(t, err)
 	assert.True(t, tenantID.Equal(tnt.ID()))
 	assert.Empty(t, tnt.Events(), "Reconstitute must not record events")
 
-	_, err = tenant.ReconstituteTenant(tenantID, slug, "", tenantvo.StatusActive, orgTestTime)
+	_, err = tenant.ReconstituteTenant(tenantID, slug, "", tenantvo.StatusActive, orgTestTime, orgTestTime)
 	require.Error(t, err)
 
-	_, err = tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, time.Time{})
+	_, err = tenant.ReconstituteTenant(tenantID, slug, "Acme Corp", tenantvo.StatusActive, time.Time{}, orgTestTime)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
 }
@@ -160,4 +160,44 @@ func TestTenantActivateRejectsZeroTimestamp(t *testing.T) {
 	err = tnt.Activate(time.Time{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
+}
+
+func TestReconstituteTenantNeedsToKnowSinceWhenItIsActive(t *testing.T) {
+	_, err := tenant.ReconstituteTenant(
+		tenantvo.NewTenantID(uuid.New()), mustTenantSlug(t, "acme"), "Acme Corp", tenantvo.StatusActive, orgTestTime, time.Time{})
+
+	require.ErrorIs(t, err, tenantvo.ErrInvalidTenant)
+}
+
+func TestANewTenantIsActiveSinceItWasCreated(t *testing.T) {
+	acme := newTenantNamed(t, "acme")
+
+	assert.Equal(t, orgTestTime, acme.ActiveSince())
+}
+
+func TestActivatingATenantAgainMovesTheMomentItIsActiveSince(t *testing.T) {
+	acme := newTenantNamed(t, "acme")
+	require.NoError(t, acme.Suspend(orgTestTime.Add(time.Hour)))
+	reactivatedAt := orgTestTime.Add(2 * time.Hour)
+
+	require.NoError(t, acme.Activate(reactivatedAt))
+
+	assert.Equal(t, reactivatedAt, acme.ActiveSince())
+	assert.Equal(t, orgTestTime, acme.CreatedAt())
+}
+
+func TestAMemberIsAdmittedSinceTheLaterOfTheirOwnActivationAndTheOneOfTheTenant(t *testing.T) {
+	acme := newTenantNamed(t, "acme")
+	member := newMember(t, acme)
+	assert.Equal(t, orgTestTime, acme.AdmittingSince(member), "both are active since the same moment")
+
+	require.NoError(t, acme.Suspend(orgTestTime.Add(time.Hour)))
+	reactivatedAt := orgTestTime.Add(2 * time.Hour)
+	require.NoError(t, acme.Activate(reactivatedAt))
+	assert.Equal(t, reactivatedAt, acme.AdmittingSince(member), "the tenant came back after the member")
+
+	require.NoError(t, member.Deactivate(organizationtest.OtherAdministrators(t, 1), orgTestTime.Add(3*time.Hour)))
+	laterStill := orgTestTime.Add(4 * time.Hour)
+	require.NoError(t, member.Reactivate(laterStill))
+	assert.Equal(t, laterStill, acme.AdmittingSince(member), "the member came back after the tenant")
 }

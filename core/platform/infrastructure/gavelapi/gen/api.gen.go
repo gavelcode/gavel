@@ -965,7 +965,9 @@ type UserSummary struct {
 	Email       openapi_types.Email `json:"email"`
 	Id          openapi_types.UUID  `json:"id"`
 	IsActive    bool                `json:"is_active"`
-	Role        UserSummaryRole     `json:"role"`
+
+	Pending bool            `json:"pending"`
+	Role    UserSummaryRole `json:"role"`
 }
 
 type UserSummaryRole string

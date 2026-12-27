@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "population",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "query.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/application/population",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/repositories",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "population_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":population",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/infrastructure/memory",
+        "//core/organization/organizationtest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

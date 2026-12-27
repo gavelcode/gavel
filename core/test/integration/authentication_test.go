@@ -2,6 +2,7 @@ package appintegration_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
@@ -22,6 +25,7 @@ import (
 	tenantsuspend "github.com/usegavel/gavel/core/organization/application/tenant/suspend"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
 	memorg "github.com/usegavel/gavel/core/organization/infrastructure/memory"
 )
 
@@ -50,17 +54,18 @@ func newAuthenticationFixture(t *testing.T) authenticationFixture {
 	credentials := memauth.NewPasswordCredentialRepository()
 	hasher := memauth.NewFakeHasher()
 	secrets := memauth.NewFakeSecretGenerator()
+	organization := authenticationtest.Members(tenants, users)
 
 	return authenticationFixture{
 		tenants:     tenants,
-		createUser:  createuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher),
+		createUser:  createuser.NewHandler(organization, unfinishedmember.NewFinder(organization), temporarypassword.NewGiver(organization, credentials, sessions, hasher)),
 		login:       login.NewHandler(context.Background(), authenticationtest.Members(tenants, users), credentials, sessions, hasher, secrets, time.Now),
 		issueToken:  issuetoken.NewHandler(authenticationtest.Members(tenants, users), credentials, tokens, secrets),
 		revokeToken: revoketoken.NewHandler(tokens),
 		listTokens:  listmytokens.NewHandler(memauth.NewAPITokenFinder(tokens)),
 		changePw:    changepassword.NewHandler(credentials, sessions, hasher, time.Now),
 		deactivate:  changemember.NewHandler(users),
-		resolve:     resolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens),
+		resolve:     resolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 		suspend:     tenantsuspend.NewHandler(tenants),
 	}
 }
@@ -122,7 +127,7 @@ func TestAuthenticationLifecycle_TokenIssueAndRevoke(t *testing.T) {
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "bob@example.com", "password123")
 
-	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, apitoken.NoDuration())
+	issueCmd, err := issuetoken.NewCommand(userID, "ci-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)
 
 	issueResult, err := fixture.issueToken.Execute(ctx, issueCmd)
@@ -261,7 +266,7 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	tenantID := mustCreateTenant(t, fixture)
 	userID := mustCreateUser(t, fixture, tenantID, "grace@example.com", "password123")
 
-	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, apitoken.NoDuration())
+	issueCmd, err := issuetoken.NewCommand(userID, "deploy-token", []string{"ingest"}, testTime, apitoken.NoDuration(), fullAsker())
 	require.NoError(t, err)
 
 	issueResult, err := fixture.issueToken.Execute(ctx, issueCmd)
@@ -280,4 +285,12 @@ func TestAuthenticationLifecycle_ResolvePrincipal_APIToken(t *testing.T) {
 	assert.True(t, principal.ViaAPIToken)
 	assert.Equal(t, issueResult.TokenID, principal.APITokenID)
 	assert.Contains(t, principal.Permissions, "submit_results")
+}
+
+func fullAsker() issuetoken.Asker {
+	asker, err := issuetoken.NewAsker(uservo.RoleAdmin.Permissions().Strings(), time.Time{})
+	if err != nil {
+		panic(err)
+	}
+	return asker
 }

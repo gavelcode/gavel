@@ -26,6 +26,8 @@ import (
 	authresolveprincipal "github.com/usegavel/gavel/core/authentication/application/resolveprincipal"
 	authrevokealltokens "github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	authrevoketoken "github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
@@ -152,12 +154,12 @@ func newTestFixture(t *testing.T) *testFixture {
 	revokeTokenH := authrevoketoken.NewHandler(tokens)
 	limits := &limitRecorder{}
 	listTokensH := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
-	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), credentials, hasher)
+	createUserH := authcreateuser.NewHandler(authenticationtest.Members(tenants, users), unfinishedmember.NewFinder(authenticationtest.Members(tenants, users)), temporarypassword.NewGiver(authenticationtest.Members(tenants, users), credentials, sessions, hasher))
 	tokenLister := authlistmytokens.NewHandler(newLimitedTokenFinder(memauth.NewAPITokenFinder(tokens), limits))
 	listUserTokensH := authlisttokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister)
 	revokeUserTokensH := authrevokealltokens.NewHandler(authenticationtest.Members(tenants, users), tokenLister, revokeTokenH)
 	resetPasswordH := authresetpassword.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, hasher)
-	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens))
+	resolveH := authenticationv1.NewPrincipalResolver(authresolveprincipal.NewHandler(authenticationtest.Members(tenants, users), credentials, sessions, tokens, slog.New(slog.DiscardHandler)))
 
 	ticking := &movingClock{now: testNow}
 	clock := ticking.Now

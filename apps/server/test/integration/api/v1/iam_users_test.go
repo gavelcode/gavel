@@ -527,3 +527,34 @@ func TestARoleAndAStateAskedTogetherAreDoneTogetherOrNotAtAll(t *testing.T) {
 	assert.Equal(t, "viewer", body.Role)
 	assert.False(t, body.IsActive)
 }
+
+func TestActivatingAPersonWhoHasNoPasswordYetSaysWhatToDoAndTheListShowsThem(t *testing.T) {
+	fixture := newTestFixture(t)
+	admin := fixture.asAdmin(t)
+	home, err := fixture.tenants.ByID(context.Background(), fixture.admin.TenantID())
+	require.NoError(t, err)
+	waiting, err := user.NewPendingUser(home.ID(), mustEmail(t, "waiting@example.com"), organizationtest.UserDisplayName(t, "Waiting"), uservo.RoleViewer, fixture.clock.Now())
+	require.NoError(t, err)
+	waiting.ClearEvents()
+	require.NoError(t, fixture.users.Save(context.Background(), waiting))
+
+	refused := fixture.mounted(t, http.MethodPatch, "/admin/users/"+waiting.ID().String(), map[string]any{"is_active": true}, admin)
+
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	assert.Contains(t, refused.Body.String(), "this person has no password yet: give them a temporary one, and they become active")
+	listed := fixture.mounted(t, http.MethodGet, "/admin/users", nil, admin)
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	var page struct {
+		Items []struct {
+			Email   string `json:"email"`
+			Pending bool   `json:"pending"`
+		} `json:"items"`
+	}
+	mustDecode(t, listed.Body.Bytes(), &page)
+	pending := map[string]bool{}
+	for _, item := range page.Items {
+		pending[item.Email] = item.Pending
+	}
+	assert.True(t, pending["waiting@example.com"])
+	assert.False(t, pending[adminEmail])
+}

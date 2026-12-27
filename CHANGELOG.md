@@ -2,6 +2,10 @@
 
 ### Breaking
 
+- **A token gives at most what it has; an email is what the API accepts.**
+  `POST /me/tokens` with a token refuses scopes it lacks and a later end; an
+  email `POST /sessions` would refuse is not an email; names are printable text
+  of at most 100 characters (stored ones are cleaned).
 - **The MCP tools list what is new, not everything.** `gavel_findings` and
   `gavel_lint_file` give the new findings and how many are already accepted
   (`include_accepted: true` lists those); `gavel_judge` lists what is new with
@@ -275,6 +279,10 @@
 
 ### Server
 
+- **An organization keeps an administrator who can enter**; one rule finishes
+  what stopped half way; reactivating it does not bring back old sessions.
+  New `gavel-server user change-email`; a failure to note a token's last use no
+  longer refuses it; `set-password` says tokens wait while the password is temporary.
 - **A pull request is filed once per number and loses nothing.** Filing the
   same number again amends it (`200`; `201` the first time), an older run
   changes nothing, and two at once cannot store two. `409` when no judged run
@@ -492,6 +500,8 @@
 
 ### Web
 
+- **Giving a temporary password says the person's tokens wait** until they
+  change it.
 - **The pull request pages show what was judged.** The list drops the state
   and the conditions and shows the project, the author when known and when it
   was last amended; the page links to the run and its findings and names the

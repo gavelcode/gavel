@@ -42,6 +42,7 @@ func (r *PrincipalResolver) Resolve(ctx context.Context, sessionCookie, bearerTo
 		MustChangePassword: found.MustChangePassword,
 		ViaAPIToken:        found.ViaAPIToken,
 		APITokenID:         found.APITokenID,
+		APITokenEndsAt:     found.APITokenEndsAt,
 		Permissions:        found.Permissions,
 		WhyNot:             found.WhyNot,
 	}, nil

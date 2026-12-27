@@ -6,31 +6,29 @@ import (
 	"fmt"
 
 	"github.com/usegavel/gavel/core/authentication/application/members"
-	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
-	"github.com/usegavel/gavel/core/authentication/domain/repositories"
-	"github.com/usegavel/gavel/core/authentication/domain/services"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	uservo "github.com/usegavel/gavel/core/organization/domain/valueobjects/user"
-	"github.com/usegavel/gavel/core/shared/application/event"
 )
 
 type Handler struct {
-	members     members.Members
-	credentials repositories.PasswordCredentialRepository
-	hasher      services.PasswordHasher
+	members members.Members
+	finder  *unfinishedmember.Finder
+	giver   *temporarypassword.Giver
 }
 
-func NewHandler(organization members.Members, credentials repositories.PasswordCredentialRepository, hasher services.PasswordHasher) *Handler {
+func NewHandler(organization members.Members, finder *unfinishedmember.Finder, giver *temporarypassword.Giver) *Handler {
 	if organization == nil {
 		panic("authentication/provisiontenant: members must not be nil")
 	}
-	if credentials == nil {
-		panic("authentication/provisiontenant: password credentials repository must not be nil")
+	if finder == nil {
+		panic("authentication/provisiontenant: the finder of unfinished members must not be nil")
 	}
-	if hasher == nil {
-		panic("authentication/provisiontenant: password hasher must not be nil")
+	if giver == nil {
+		panic("authentication/provisiontenant: the giver of passwords must not be nil")
 	}
-	return &Handler{members: organization, credentials: credentials, hasher: hasher}
+	return &Handler{members: organization, finder: finder, giver: giver}
 }
 
 func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
@@ -54,50 +52,25 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 	organization, err := h.members.Provision(ctx, members.NewOrganization{
 		Slug: slug, DisplayName: displayName, AdminEmail: email, AdminDisplayName: adminName, OccurredAt: cmd.OccurredAt(),
 	})
-	var admin members.Member
+	admin := organization.Admin
 	if errors.Is(err, members.ErrSlugTaken) {
-		admin, err = h.finishUnfinishedAdmin(ctx, slug, email, err)
-	} else if err == nil {
-		admin = organization.Admin
+		taken := err
+		admin, err = h.finder.InSlug(ctx, slug, unfinishedmember.Asked{Email: email, Role: uservo.RoleAdmin, DisplayName: adminName})
+		if errors.Is(err, unfinishedmember.ErrNotUnfinished) || errors.Is(err, members.ErrMemberNotFound) {
+			err = taken
+		}
 	}
 	if err != nil {
 		return Result{}, err
 	}
 
-	hash, err := h.hasher.Hash(ctx, cmd.AdminPassword())
+	events, err := h.giver.Give(ctx, admin, cmd.AdminPassword(), true, cmd.OccurredAt())
 	if err != nil {
-		return Result{}, fmt.Errorf("hash admin password: %w", err)
+		return Result{}, fmt.Errorf("give the password to the administrator: %w", err)
 	}
-	credential, err := passwordcredential.NewPasswordCredential(admin.UserID, hash, true, cmd.OccurredAt())
-	if err != nil {
-		return Result{}, fmt.Errorf("new admin password credential: %w", err)
-	}
-	if err := h.credentials.Save(ctx, credential); err != nil {
-		return Result{}, fmt.Errorf("save admin password credential: %w", err)
-	}
-
 	return Result{
 		TenantID:    admin.TenantID.String(),
 		AdminUserID: admin.UserID.String(),
-		Events:      event.EventsFromDomain(credential.Events()),
+		Events:      append(organization.Events, events...),
 	}, nil
-}
-
-func (h *Handler) finishUnfinishedAdmin(ctx context.Context, slug tenantvo.Slug, email uservo.Email, taken error) (members.Member, error) {
-	existing, err := h.members.BySlugAndEmail(ctx, slug, email)
-	if errors.Is(err, members.ErrMemberNotFound) {
-		return members.Member{}, taken
-	}
-	if err != nil {
-		return members.Member{}, fmt.Errorf("find the administrator of a repeated request: %w", err)
-	}
-	if existing.Role != uservo.RoleAdmin {
-		return members.Member{}, taken
-	}
-	if _, err := h.credentials.ByUserID(ctx, existing.UserID); err == nil {
-		return members.Member{}, taken
-	} else if !errors.Is(err, passwordcredential.ErrNotFound) {
-		return members.Member{}, fmt.Errorf("find the credential of a repeated request: %w", err)
-	}
-	return existing, nil
 }

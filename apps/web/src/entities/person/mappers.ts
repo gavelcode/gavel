@@ -10,6 +10,7 @@ export function toPerson(dto: PersonDTO): Person {
     displayName: dto.display_name,
     role: dto.role,
     isActive: dto.is_active,
+    pending: dto.pending,
     createdAt: dto.created_at,
   };
 }

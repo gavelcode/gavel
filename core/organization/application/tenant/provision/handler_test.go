@@ -48,6 +48,8 @@ func TestExecuteProvisionsTenantWithAdmin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, user.RoleAdmin, admin.Role(), "the seeded admin must have the admin role")
 	assert.Equal(t, savedTenant.ID().String(), admin.TenantID().String())
+	assert.False(t, admin.IsActive(), "the administrator cannot enter until a password is given to them")
+	assert.True(t, admin.IsPending())
 }
 
 func TestExecuteRejectsDuplicateSlug(t *testing.T) {

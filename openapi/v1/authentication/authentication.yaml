@@ -105,6 +105,12 @@ paths:
         with the `admin` or `project_sync` scope; `ingest` needs the
         `maintainer` or `admin` role and `viewer` users can create `read`
         tokens only.
+
+        A token never gives more than the one that creates it: a scope is
+        refused when it gives a permission the asking token does not have
+        (the `admin` scope alone cannot create an `ingest` or `project_sync`
+        token), and a token that ends cannot create one that ends later or
+        never. A session carries everything the role may do.
       operationId: createMyToken
       tags: [tokens]
       requestBody:
@@ -125,7 +131,7 @@ paths:
         "401":
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "403":
-          description: Caller is not allowed to create tokens, or to mint one with the requested scopes.
+          description: Caller is not allowed to create tokens, or to mint one with the requested scopes or a later end than its own.
           content:
             application/json:
               schema:
@@ -165,7 +171,8 @@ paths:
       summary: Give a person a temporary password
       description: |
         Needs the permission to manage people. The person has to change it
-        when they sign in, and their sessions end now. Changing one's own
+        when they sign in, and their sessions end now. Their API tokens do not
+        work until they have changed it, and work again afterwards. Changing one's own
         password is done with `POST /me/password`, which asks for the
         current one: this refuses with `409`.
       operationId: setUserPassword

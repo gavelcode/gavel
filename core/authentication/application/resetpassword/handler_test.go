@@ -131,13 +131,13 @@ func TestExecuteGivesAMemberWithoutACredentialOne(t *testing.T) {
 		DisplayName: organizationtest.UserDisplayName(t, "Bare"), Role: uservo.RoleViewer, OccurredAt: testTime,
 	})
 	require.NoError(t, err)
-	stored, err := office.world.Users.ByID(context.Background(), bare.UserID)
+	stored, err := office.world.Users.ByID(context.Background(), bare.Member.UserID)
 	require.NoError(t, err)
 
 	_, err = office.handler.Execute(context.Background(), office.command(t, office.world.Tenant.ID(), stored, office.admin, temporary))
 
 	require.NoError(t, err)
-	credential, err := office.world.Credentials.ByUserID(context.Background(), bare.UserID)
+	credential, err := office.world.Credentials.ByUserID(context.Background(), bare.Member.UserID)
 	require.NoError(t, err)
 	assert.True(t, credential.MustChange())
 }

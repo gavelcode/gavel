@@ -21,20 +21,17 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/login"
 	"github.com/usegavel/gavel/core/authentication/application/logout"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
+	"github.com/usegavel/gavel/core/authentication/application/temporarypassword"
+	"github.com/usegavel/gavel/core/authentication/application/unfinishedmember"
 	authenticationtest "github.com/usegavel/gavel/core/authentication/authenticationtest"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/passwordcredential"
 	"github.com/usegavel/gavel/core/authentication/domain/aggregates/session"
 	"github.com/usegavel/gavel/core/authentication/domain/repositories"
+	apitokenvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/apitoken"
 	"github.com/usegavel/gavel/core/authentication/domain/valueobjects/password"
 	sessionvo "github.com/usegavel/gavel/core/authentication/domain/valueobjects/session"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
-	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	authapi "github.com/usegavel/gavel/core/authentication/userinterface/api"
-	"github.com/usegavel/gavel/core/organization/application/adduser"
-	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
-	"github.com/usegavel/gavel/core/organization/application/memberbyid"
-	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
-	"github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/tenant"
 	"github.com/usegavel/gavel/core/organization/domain/aggregates/user"
 	tenantvo "github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -114,7 +111,7 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 		IssueToken:     issuetoken.NewHandler(authenticationtest.Members(tenantRepo, userRepo), credentials, tokenRepo, secretGen),
 		RevokeToken:    revoketoken.NewHandler(tokenRepo),
 		ListMyTokens:   listmytokens.NewHandler(memauth.NewAPITokenFinder(tokenRepo)),
-		CreateUser:     createuser.NewHandler(organizationmembers.New(adduser.NewHandler(tenantRepo, userRepo), memberbyemail.NewHandler(tenantRepo, userRepo), memberbyid.NewHandler(tenantRepo, userRepo), memberbyslug.NewHandler(tenantRepo, userRepo), provision.NewHandler(memorg.NewProvisioner(tenantRepo, userRepo))), credentials, hasher),
+		CreateUser:     createuser.NewHandler(authenticationtest.Members(tenantRepo, userRepo), unfinishedmember.NewFinder(authenticationtest.Members(tenantRepo, userRepo)), temporarypassword.NewGiver(authenticationtest.Members(tenantRepo, userRepo), credentials, sessionRepo, hasher)),
 		Cookie:         auth.SessionCookie{Name: "session", TTL: 24 * time.Hour},
 		DefaultTenant:  testTenantSlug,
 		Now:            nowFunc,
@@ -131,11 +128,32 @@ func newTestFixtureOver(t *testing.T, sessionsOf func(repositories.SessionReposi
 }
 
 func withPrincipal(ctx context.Context, userID, tenantID, role string) context.Context {
+	held, err := uservo.NewRole(role)
+	if err != nil {
+		panic(err)
+	}
 	return auth.WithPrincipal(ctx, &auth.Principal{
-		UserID:   userID,
-		TenantID: tenantID,
-		Email:    "test@example.com",
-		Role:     role,
+		UserID:      userID,
+		TenantID:    tenantID,
+		Email:       "test@example.com",
+		Role:        role,
+		Permissions: held.Permissions().Strings(),
+	})
+}
+
+func withTokenPrincipal(ctx context.Context, userID, tenantID, role string, scopes apitokenvo.Scopes, endsAt time.Time) context.Context {
+	held, err := uservo.NewRole(role)
+	if err != nil {
+		panic(err)
+	}
+	return auth.WithPrincipal(ctx, &auth.Principal{
+		UserID:         userID,
+		TenantID:       tenantID,
+		Email:          "test@example.com",
+		Role:           role,
+		ViaAPIToken:    true,
+		Permissions:    scopes.Permit(held).Strings(),
+		APITokenEndsAt: endsAt,
 	})
 }
 
@@ -309,6 +327,46 @@ func TestCreateMyToken_SuccessReturns201(t *testing.T) {
 	assert.NotEmpty(t, jsonResp.Token)
 	assert.NotEmpty(t, jsonResp.Prefix)
 	assert.ElementsMatch(t, []string{"read", "ingest"}, jsonResp.Scopes)
+}
+
+func TestCreateMyToken_ATokenWithOnlyTheAdminScopeCannotMintOneThatIngests(t *testing.T) {
+	fix := newTestFixture(t)
+	ctx := withTokenPrincipal(context.Background(), fix.userID, fix.tenantID, "admin", apitokenvo.Scopes{apitokenvo.ScopeAdmin}, time.Time{})
+
+	for _, scope := range []gen.CreateTokenRequestScopes{"ingest", "project_sync"} {
+		resp, err := fix.handler.CreateMyToken(ctx, gen.CreateMyTokenRequestObject{
+			Body: &gen.CreateTokenRequest{Name: "child", Scopes: []gen.CreateTokenRequestScopes{scope}},
+		})
+
+		require.NoError(t, err)
+		refused, ok := resp.(gen.CreateMyToken403JSONResponse)
+		require.True(t, ok, "%s: expected 403, got %T", scope, resp)
+		assert.Equal(t, "this token cannot give the scope "+string(scope)+", because it does not have it", refused.Title)
+	}
+}
+
+func TestCreateMyToken_ATokenThatEndsCannotMintOneThatLastsLongerOrNeverEnds(t *testing.T) {
+	fix := newTestFixture(t)
+	ends := fixedNow.Add(48 * time.Hour)
+	ctx := withTokenPrincipal(context.Background(), fix.userID, fix.tenantID, "admin", apitokenvo.Scopes{apitokenvo.ScopeAdmin}, ends)
+	tooLong, within := 30, 1
+
+	for name, days := range map[string]*int{"never ends": nil, "ends later": &tooLong} {
+		resp, err := fix.handler.CreateMyToken(ctx, gen.CreateMyTokenRequestObject{
+			Body: &gen.CreateTokenRequest{Name: "child", Scopes: []gen.CreateTokenRequestScopes{"read"}, ExpiresInDays: days},
+		})
+		require.NoError(t, err)
+		refused, ok := resp.(gen.CreateMyToken403JSONResponse)
+		require.True(t, ok, "%s: expected 403, got %T", name, resp)
+		assert.Contains(t, refused.Title, "a token cannot outlast the token that issues it: it must end by ")
+		assert.NotContains(t, refused.Title, "within what the asker has")
+	}
+	resp, err := fix.handler.CreateMyToken(ctx, gen.CreateMyTokenRequestObject{
+		Body: &gen.CreateTokenRequest{Name: "child", Scopes: []gen.CreateTokenRequestScopes{"read"}, ExpiresInDays: &within},
+	})
+	require.NoError(t, err)
+	_, ok := resp.(gen.CreateMyToken201JSONResponse)
+	assert.True(t, ok, "an earlier end is allowed, got %T", resp)
 }
 
 func TestCreateMyToken_WithExpiryReturns201(t *testing.T) {
@@ -695,7 +753,7 @@ func TestCreateUser_AMemberLeftWithoutAPasswordIsToldHowToCompleteIt(t *testing.
 	ctx := withPrincipal(context.Background(), fix.userID, fix.tenantID, "admin")
 	pendingEmail, err := uservo.NewEmail("pending@example.com")
 	require.NoError(t, err)
-	pending, err := user.NewUser(fix.tenantOf.ID(), pendingEmail, organizationtest.UserDisplayName(t, "Pending"), uservo.RoleViewer, fixedNow)
+	pending, err := user.NewPendingUser(fix.tenantOf.ID(), pendingEmail, organizationtest.UserDisplayName(t, "Pending"), uservo.RoleViewer, fixedNow)
 	require.NoError(t, err)
 	require.NoError(t, fix.users.Save(context.Background(), pending))
 

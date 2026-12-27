@@ -8,10 +8,12 @@ import (
 )
 
 const (
-	EventNameUserCreated     = "organization.user_created"
-	EventNameUserDeactivated = "organization.user_deactivated"
-	EventNameUserReactivated = "organization.user_reactivated"
-	EventNameUserRoleChanged = "organization.user_role_changed"
+	EventNameUserCreated      = "organization.user_created"
+	EventNameUserActivated    = "organization.user_activated"
+	EventNameUserDeactivated  = "organization.user_deactivated"
+	EventNameUserReactivated  = "organization.user_reactivated"
+	EventNameUserRoleChanged  = "organization.user_role_changed"
+	EventNameUserEmailChanged = "organization.user_email_changed"
 )
 
 type UserCreated struct {
@@ -38,6 +40,19 @@ func (e UserCreated) UserID() uservo.UserID     { return e.userID }
 func (e UserCreated) TenantID() tenant.TenantID { return e.tenantID }
 func (e UserCreated) Email() uservo.Email       { return e.email }
 func (e UserCreated) Role() uservo.Role         { return e.role }
+
+type UserActivated struct {
+	userID     uservo.UserID
+	occurredAt time.Time
+}
+
+func NewUserActivated(userID uservo.UserID, occurredAt time.Time) UserActivated {
+	return UserActivated{userID: userID, occurredAt: occurredAt}
+}
+
+func (e UserActivated) EventName() string     { return EventNameUserActivated }
+func (e UserActivated) OccurredAt() time.Time { return e.occurredAt }
+func (e UserActivated) UserID() uservo.UserID { return e.userID }
 
 type UserDeactivated struct {
 	userID     uservo.UserID
@@ -81,3 +96,20 @@ func (e UserRoleChanged) OccurredAt() time.Time { return e.occurredAt }
 func (e UserRoleChanged) UserID() uservo.UserID { return e.userID }
 func (e UserRoleChanged) Previous() uservo.Role { return e.previous }
 func (e UserRoleChanged) Role() uservo.Role     { return e.role }
+
+type UserEmailChanged struct {
+	userID     uservo.UserID
+	previous   uservo.Email
+	email      uservo.Email
+	occurredAt time.Time
+}
+
+func NewUserEmailChanged(userID uservo.UserID, previous, email uservo.Email, occurredAt time.Time) UserEmailChanged {
+	return UserEmailChanged{userID: userID, previous: previous, email: email, occurredAt: occurredAt}
+}
+
+func (e UserEmailChanged) EventName() string      { return EventNameUserEmailChanged }
+func (e UserEmailChanged) OccurredAt() time.Time  { return e.occurredAt }
+func (e UserEmailChanged) UserID() uservo.UserID  { return e.userID }
+func (e UserEmailChanged) Previous() uservo.Email { return e.previous }
+func (e UserEmailChanged) Email() uservo.Email    { return e.email }

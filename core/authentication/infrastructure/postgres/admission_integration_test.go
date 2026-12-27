@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,9 +22,11 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/organizationmembers"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
+	"github.com/usegavel/gavel/core/organization/application/admituser"
 	"github.com/usegavel/gavel/core/organization/application/memberbyemail"
 	"github.com/usegavel/gavel/core/organization/application/memberbyid"
 	"github.com/usegavel/gavel/core/organization/application/memberbyslug"
+	"github.com/usegavel/gavel/core/organization/application/population"
 	provision "github.com/usegavel/gavel/core/organization/application/tenant/provision"
 	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
@@ -47,6 +50,7 @@ func newAdmission(t *testing.T, pool *database.DB) admission {
 	members := organizationmembers.New(
 		adduser.NewHandler(tenants, users), memberbyemail.NewHandler(tenants, users), memberbyid.NewHandler(tenants, users),
 		memberbyslug.NewHandler(tenants, users), provision.NewHandler(pgorg.NewTenantProvisioner(pool)),
+		admituser.NewHandler(users), population.NewHandler(tenants, users),
 	)
 	hasher := memauth.NewFakeHasher()
 	credentials, sessions, tokens := pgauth.NewPasswordCredentialRepo(pool), pgauth.NewSessionRepo(pool), pgauth.NewAPITokenRepo(pool)
@@ -54,7 +58,7 @@ func newAdmission(t *testing.T, pool *database.DB) admission {
 		store: pool, hasher: hasher, sessions: sessions, tokens: tokens, credentials: credentials,
 		login:   login.NewHandler(context.Background(), members, credentials, sessions, hasher, memauth.NewFakeSecretGenerator(), time.Now),
 		change:  changepassword.NewHandler(credentials, sessions, hasher, time.Now),
-		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens),
+		resolve: resolveprincipal.NewHandler(members, credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 	}
 }
 

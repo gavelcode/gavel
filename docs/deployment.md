@@ -87,9 +87,32 @@ gavel-server user set-password --tenant acme --email owner@acme.test --password 
 ```
 
 Without `--password` a temporary one is generated and logged once. The person
-must change it at the next login, and the sessions they had open end. API
-tokens stay valid when a password changes: the command lists the ones that
-still work, and `--revoke-tokens` revokes them.
+must change it at the next login, and the sessions they had open end. Their
+API tokens do not work while the password is temporary and work again once the
+person has changed it: the command lists them as on hold, and
+`--revoke-tokens` revokes them. Which tokens work is decided by
+`AdmitToken` in `core/authentication/domain/services/admittance.go`.
+
+## Suspending and activating an organization
+
+`gavel-server tenant suspend` and `tenant activate` stop and bring back
+sign-in for a whole organization. Activating it again does not give back the
+sessions that were open when it was suspended, nor those opened before: people
+sign in again. Their API tokens work again.
+
+## Changing an email
+
+An email is the address that the API accepts when signing in. If the one of a
+person has a typo, or was stored before that rule and can never sign in, give
+them another:
+
+```bash
+gavel-server user change-email --tenant acme --email owner@acme.tset --new-email owner@acme.test
+```
+
+`--email` is the one that is stored, whatever it looks like; `--new-email` must
+be valid and free in the organization. The sessions and tokens of the person
+stay.
 
 ## People and roles
 
@@ -101,8 +124,11 @@ the routes and their refusals are in `openapi/v1/organization/organization.yaml`
 and `openapi/v1/authentication/authentication.yaml`. `GET /me` says what the
 role of the caller may do.
 
-The organization always keeps an administrator: the last one can be neither
-demoted nor deactivated. Activating somebody again does not give back the
+The organization always keeps an administrator who can enter: the last one can
+be neither demoted nor deactivated, and somebody added without a password yet
+(`create user`, `tenant provision` or the first start stopped half way) is
+pending, not an administrator, until the password is stored; repeating the
+request completes it. Activating somebody again does not give back the
 sessions they had, but their tokens work again: revoke them if they are leaving.
 
 ## Health checks

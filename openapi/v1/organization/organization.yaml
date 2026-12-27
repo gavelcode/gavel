@@ -99,7 +99,7 @@ paths:
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
         "409":
-          description: The change would leave the organization without an administrator, or somebody else changed the person at the same time.
+          description: The change would leave the organization without an administrator, the person has no password yet (give them a temporary one), or somebody else changed the person at the same time.
           content:
             application/json:
               schema:
@@ -109,7 +109,7 @@ components:
   schemas:
     UserSummary:
       type: object
-      required: [id, email, display_name, role, is_active, created_at]
+      required: [id, email, display_name, role, is_active, pending, created_at]
       properties:
         id:
           type: string
@@ -124,6 +124,9 @@ components:
           enum: [admin, maintainer, viewer]
         is_active:
           type: boolean
+        pending:
+          type: boolean
+          description: The person has no password yet. Give them a temporary one and they become active.
         created_at:
           type: string
           format: date-time

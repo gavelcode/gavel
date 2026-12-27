@@ -157,6 +157,16 @@ const cora = {
   created_at: "2025-05-03T10:00:00Z",
 };
 
+const dora = {
+  id: "44444444-4444-4444-4444-444444444444",
+  email: "dora@example.com",
+  display_name: "Dora Waiting",
+  role: "viewer",
+  is_active: false,
+  pending: true,
+  created_at: "2025-06-04T10:00:00Z",
+};
+
 function workingTokens(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     id: `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
@@ -325,6 +335,17 @@ describe("AdminUsersPage — the people of the organization", () => {
     expect(within(rowOf("ana@example.com")).getByText("Active")).toBeInTheDocument();
   });
 
+  it("says who has no password yet, and offers them a temporary one instead of activating them", async () => {
+    server.use(pagedHandler("/api/v1/admin/users", [ana, dora]));
+    renderApp(<AdminUsersPage />);
+    expect(await screen.findByText("dora@example.com")).toBeInTheDocument();
+
+    const row = within(rowOf("dora@example.com"));
+    expect(row.getByText("No password yet")).toBeInTheDocument();
+    expect(row.getByRole("button", { name: "Temporary password for Dora Waiting" })).toBeInTheDocument();
+    expect(row.queryByRole("button", { name: "Activate Dora Waiting" })).not.toBeInTheDocument();
+  });
+
   it("activates somebody after a confirmation", async () => {
     let received: Record<string, unknown> | null = null;
     server.use(
@@ -374,6 +395,7 @@ describe("AdminUsersPage — the people of the organization", () => {
     const generated = (field as HTMLInputElement).value;
     expect(generated.length).toBeGreaterThanOrEqual(16);
     expect(screen.getByText(/their sessions end now and they must change it when they sign in/i)).toBeInTheDocument();
+    expect(screen.getByText(/their tokens do not\s+work until they have/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /confirm/i }));
 
     await waitFor(() => expect(received).toEqual({ password: generated }));

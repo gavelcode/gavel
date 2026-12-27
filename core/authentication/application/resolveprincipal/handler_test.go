@@ -1,8 +1,11 @@
 package resolveprincipal_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -58,7 +61,7 @@ func newSetup(t *testing.T) *setup {
 		sessions:    sessions,
 		tokens:      tokens,
 		user:        seededUser,
-		handler:     resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens),
+		handler:     resolveprincipal.NewHandler(world.Members, world.Credentials, sessions, tokens, slog.New(slog.DiscardHandler)),
 	}
 }
 
@@ -135,7 +138,7 @@ func TestExecuteSaysWhySomethingIsNotAllowedToATokenWhoseOwnerLostTheRole(t *tes
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 	demoted, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleViewer, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
+		uservo.RoleViewer, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 	require.NoError(t, err)
 	require.NoError(t, setup.users.Save(context.Background(), demoted))
 
@@ -169,7 +172,7 @@ func TestExecuteGivesATokenOnlyWhatTheScopesTheOwnerRoleMayHoldGive(t *testing.T
 			require.NoError(t, setup.tokens.Save(context.Background(), tok))
 
 			owner, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-				tcase.role, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
+				tcase.role, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 			require.NoError(t, err)
 			require.NoError(t, setup.users.Save(context.Background(), owner))
 
@@ -192,7 +195,7 @@ func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing
 	tok.ClearEvents()
 	require.NoError(t, setup.tokens.Save(context.Background(), tok))
 	admin, err := user.ReconstituteUser(setup.user.ID(), setup.user.TenantID(), setup.user.Email(), setup.user.DisplayName(),
-		uservo.RoleAdmin, true, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
+		uservo.RoleAdmin, true, false, setup.user.CreatedAt(), setup.user.ActiveSince(), setup.user.Version())
 	require.NoError(t, err)
 	require.NoError(t, setup.users.Save(context.Background(), admin))
 
@@ -202,6 +205,49 @@ func TestExecuteLetsAnAdministratorTokenThatOnlyHoldsAdminViewResults(t *testing
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"view_results", "read_for_judging", "administer_projects", "manage_people", "manage_own_credentials"}, p.Permissions)
+}
+
+func TestExecuteSaysWhenTheTokenEnds(t *testing.T) {
+	setup := newSetup(t)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	ends := testTime.Add(time.Hour)
+	tok, err := apitoken.NewAPIToken(secret, setup.user.TenantID(), setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, ends)
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	p, err := setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.True(t, ends.Equal(p.APITokenEndsAt))
+}
+
+func TestExecuteSaysNoEndForATokenWithoutOneAndForASession(t *testing.T) {
+	setup := newSetup(t)
+	secret, err := apitokenvo.NewSecret(validSecret)
+	require.NoError(t, err)
+	tok, err := apitoken.NewAPIToken(secret, setup.user.TenantID(), setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"), apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, time.Time{})
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
+	sess.ClearEvents()
+	require.NoError(t, setup.sessions.Save(context.Background(), sess))
+
+	tokenQuery, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(time.Minute))
+	require.NoError(t, err)
+	viaToken, err := setup.handler.Execute(context.Background(), tokenQuery)
+	require.NoError(t, err)
+	sessionQuery, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(time.Minute))
+	require.NoError(t, err)
+	viaSession, err := setup.handler.Execute(context.Background(), sessionQuery)
+	require.NoError(t, err)
+
+	assert.True(t, viaToken.APITokenEndsAt.IsZero())
+	assert.True(t, viaSession.APITokenEndsAt.IsZero())
 }
 
 func TestExecuteRejectsNoCredentials(t *testing.T) {
@@ -517,7 +563,7 @@ func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testi
 		require.NoError(t, stored.Revoke(testTime.Add(time.Minute)))
 		require.NoError(t, setup.tokens.Save(context.Background(), stored))
 	}
-	handler := resolveprincipal.NewHandler(setup.world.Members, setup.world.Credentials, setup.sessions, racing)
+	handler := resolveprincipal.NewHandler(setup.world.Members, setup.world.Credentials, setup.sessions, racing, slog.New(slog.DiscardHandler))
 	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(2*time.Minute))
 	require.NoError(t, err)
 
@@ -529,4 +575,93 @@ func TestExecuteNeverBringsBackATokenRevokedWhileItsUseWasBeingRecorded(t *testi
 	assert.True(t, stored.IsRevoked())
 	_, err = setup.resolve(t, "", validSecret, testTime.Add(3*time.Minute))
 	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+}
+
+func (s *setup) suspendAndReactivateTheOrganization(t *testing.T, suspendedAt, reactivatedAt time.Time) {
+	t.Helper()
+	home, err := s.world.Tenants.ByID(context.Background(), s.user.TenantID())
+	require.NoError(t, err)
+	require.NoError(t, home.Suspend(suspendedAt))
+	require.NoError(t, home.Activate(reactivatedAt))
+	home.ClearEvents()
+	require.NoError(t, s.world.Tenants.Save(context.Background(), home))
+}
+
+func TestExecuteDoesNotGiveBackTheSessionsOfAnOrganizationThatWasSuspended(t *testing.T) {
+	setup := newSetup(t)
+	sess := authenticationtest.NewSession(t, validSession, setup.user.ID(), testTime, testTime.Add(time.Hour))
+	sess.ClearEvents()
+	require.NoError(t, setup.sessions.Save(context.Background(), sess))
+	setup.suspendAndReactivateTheOrganization(t, testTime.Add(10*time.Minute), testTime.Add(20*time.Minute))
+
+	query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(30*time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
+
+	require.ErrorIs(t, err, resolveprincipal.ErrUnauthenticated)
+}
+
+func TestExecuteLetsASessionOpenedAfterTheOrganizationCameBackIn(t *testing.T) {
+	setup := newSetup(t)
+	setup.suspendAndReactivateTheOrganization(t, testTime.Add(10*time.Minute), testTime.Add(20*time.Minute))
+	sess, err := session.NewSession(authenticationtest.SessionToken(t, validSession), setup.user.ID(), testTime.Add(25*time.Minute), testTime.Add(time.Hour), testTime)
+	require.NoError(t, err)
+	sess.ClearEvents()
+	require.NoError(t, setup.sessions.Save(context.Background(), sess))
+
+	query, err := resolveprincipal.NewQuery(validSession, "", testTime.Add(30*time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+}
+
+func TestExecuteGivesBackTheTokensOfAnOrganizationThatWasSuspended(t *testing.T) {
+	setup := newSetup(t)
+	secret := authenticationtest.APITokenSecret(t, validSecret)
+	tok, err := apitoken.NewAPIToken(secret, setup.user.TenantID(), setup.user.ID(), authenticationtest.APITokenName(t, "ci-bot"),
+		apitokenvo.Scopes{apitokenvo.ScopeRead}, testTime, testTime.Add(time.Hour))
+	require.NoError(t, err)
+	tok.ClearEvents()
+	require.NoError(t, setup.tokens.Save(context.Background(), tok))
+	setup.suspendAndReactivateTheOrganization(t, testTime.Add(10*time.Minute), testTime.Add(20*time.Minute))
+
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(30*time.Minute))
+	require.NoError(t, err)
+	_, err = setup.handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+}
+
+type failingToSaveTheUse struct {
+	*memauth.APITokenRepository
+}
+
+func (r *failingToSaveTheUse) Save(context.Context, apitoken.APIToken) error {
+	return errors.New("the store only reads")
+}
+
+func TestExecuteDoesNotRefuseAnAdmittedTokenBecauseItsUseCouldNotBeNoted(t *testing.T) {
+	setup := newSetup(t)
+	setup.issueToken(t)
+	var logged bytes.Buffer
+	handler := resolveprincipal.NewHandler(setup.world.Members, setup.world.Credentials, setup.sessions,
+		&failingToSaveTheUse{APITokenRepository: setup.tokens}, slog.New(slog.NewTextHandler(&logged, nil)))
+	query, err := resolveprincipal.NewQuery("", validSecret, testTime.Add(2*time.Minute))
+	require.NoError(t, err)
+
+	principal, err := handler.Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.True(t, principal.ViaAPIToken)
+	assert.Contains(t, logged.String(), "the store only reads")
+	assert.Contains(t, logged.String(), "level=WARN")
+}
+
+func TestNewHandlerPanicsWithoutALogger(t *testing.T) {
+	setup := newSetup(t)
+
+	assert.Panics(t, func() {
+		resolveprincipal.NewHandler(setup.world.Members, setup.world.Credentials, setup.sessions, setup.tokens, nil)
+	})
 }

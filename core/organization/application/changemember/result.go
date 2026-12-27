@@ -12,6 +12,7 @@ type Result struct {
 	DisplayName string
 	Role        string
 	IsActive    bool
+	Pending     bool
 	CreatedAt   time.Time
 	Events      []event.Event
 }

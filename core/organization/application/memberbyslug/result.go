@@ -9,5 +9,6 @@ type Result struct {
 	DisplayName string
 	Role        string
 	Admitted    bool
+	Pending     bool
 	ActiveSince time.Time
 }

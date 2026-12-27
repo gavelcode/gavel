@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "changeemail",
+    srcs = [
+        "command.go",
+        "errors.go",
+        "handler.go",
+        "result.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/organization/application/changeemail",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/repositories",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/organization/domain/valueobjects/user",
+        "//core/shared/application/event",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "changeemail_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":changeemail",
+        "//core/organization/domain/aggregates/tenant",
+        "//core/organization/domain/aggregates/user",
+        "//core/organization/domain/valueobjects/user",
+        "//core/organization/infrastructure/memory",
+        "//core/organization/organizationtest",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

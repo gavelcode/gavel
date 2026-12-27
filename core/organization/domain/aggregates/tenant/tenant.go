@@ -17,6 +17,7 @@ type Tenant struct {
 	displayName tenantvo.DisplayName
 	status      tenantvo.Status
 	createdAt   time.Time
+	activeSince time.Time
 	events      []event.DomainEvent
 }
 
@@ -37,11 +38,12 @@ func NewTenant(slug tenantvo.Slug, displayName tenantvo.DisplayName, createdAt t
 		displayName: displayName,
 		status:      tenantvo.StatusActive,
 		createdAt:   createdAt,
+		activeSince: createdAt,
 		events:      []event.DomainEvent{NewTenantCreated(tenantID, slug, displayName, createdAt)},
 	}, nil
 }
 
-func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, status tenantvo.Status, createdAt time.Time) (Tenant, error) {
+func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayName string, status tenantvo.Status, createdAt, activeSince time.Time) (Tenant, error) {
 	displayNameVO, err := tenantvo.NewDisplayName(displayName)
 	if err != nil {
 		return Tenant{}, fmt.Errorf("parse display name: %w", err)
@@ -49,12 +51,16 @@ func ReconstituteTenant(tenantID tenantvo.TenantID, slug tenantvo.Slug, displayN
 	if createdAt.IsZero() {
 		return Tenant{}, fmt.Errorf("%w: createdAt must not be zero", tenantvo.ErrInvalidTenant)
 	}
+	if activeSince.IsZero() {
+		return Tenant{}, fmt.Errorf("%w: activeSince must not be zero", tenantvo.ErrInvalidTenant)
+	}
 	return Tenant{
 		id:          tenantID,
 		slug:        slug,
 		displayName: displayNameVO,
 		status:      status,
 		createdAt:   createdAt,
+		activeSince: activeSince,
 	}, nil
 }
 
@@ -63,9 +69,17 @@ func (t *Tenant) Slug() tenantvo.Slug     { return t.slug }
 func (t *Tenant) DisplayName() string     { return t.displayName.String() }
 func (t *Tenant) Status() tenantvo.Status { return t.status }
 func (t *Tenant) CreatedAt() time.Time    { return t.createdAt }
+func (t *Tenant) ActiveSince() time.Time  { return t.activeSince }
 
 func (t *Tenant) Admits(member user.User) bool {
 	return t.status.IsActive() && member.IsActive() && member.TenantID().Equal(t.id)
+}
+
+func (t *Tenant) AdmittingSince(member user.User) time.Time {
+	if member.ActiveSince().After(t.activeSince) {
+		return member.ActiveSince()
+	}
+	return t.activeSince
 }
 
 func (t *Tenant) Suspend(occurredAt time.Time) error {
@@ -88,6 +102,7 @@ func (t *Tenant) Activate(occurredAt time.Time) error {
 		return fmt.Errorf("%w: occurredAt must not be zero", tenantvo.ErrInvalidTenant)
 	}
 	t.status = tenantvo.StatusActive
+	t.activeSince = occurredAt
 	t.events = append(t.events, NewTenantActivated(t.id, occurredAt))
 	return nil
 }

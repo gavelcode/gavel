@@ -66,7 +66,8 @@ func TestExecuteCreatesUser(t *testing.T) {
 	require.NoError(t, err)
 	saved, err := setup.users.ByID(context.Background(), uid)
 	require.NoError(t, err)
-	assert.True(t, saved.IsActive())
+	assert.False(t, saved.IsActive(), "the person cannot enter until a password is given to them")
+	assert.True(t, saved.IsPending())
 }
 
 func TestExecuteRejectsMissingTenant(t *testing.T) {

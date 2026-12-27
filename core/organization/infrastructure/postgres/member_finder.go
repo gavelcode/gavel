@@ -27,7 +27,7 @@ func (f *MemberFinder) Find(ctx context.Context, tenantID tenantvo.TenantID, tex
 		return nil, 0, fmt.Errorf("count the members: %w", err)
 	}
 	rows, err := f.db.QueryContext(ctx, `
-		SELECT id, email, display_name, role, is_active, created_at
+		SELECT id, email, display_name, role, is_active, pending, created_at
 		FROM iam_users
 		WHERE `+matching+`
 		ORDER BY email, id
@@ -45,7 +45,7 @@ func (f *MemberFinder) Find(ctx context.Context, tenantID tenantvo.TenantID, tex
 	members = []listmembers.Member{}
 	for rows.Next() {
 		var member listmembers.Member
-		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.Role, &member.IsActive, &member.CreatedAt); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.Role, &member.IsActive, &member.Pending, &member.CreatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan a member: %w", err)
 		}
 		members = append(members, member)

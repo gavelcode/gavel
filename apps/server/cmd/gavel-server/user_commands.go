@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,8 +18,11 @@ import (
 	"github.com/usegavel/gavel/core/authentication/application/revokealltokens"
 	"github.com/usegavel/gavel/core/authentication/application/revoketoken"
 	"github.com/usegavel/gavel/core/authentication/application/setpassword"
+	"github.com/usegavel/gavel/core/authentication/application/tokenstanding"
 	"github.com/usegavel/gavel/core/authentication/infrastructure/argon2"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
+	"github.com/usegavel/gavel/core/organization/application/changeemail"
+	pgorg "github.com/usegavel/gavel/core/organization/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
 
@@ -27,9 +31,45 @@ func userCmd() *cobra.Command {
 		Use:   "user",
 		Short: "Manage users (operator-only)",
 	}
-	sub := setPasswordCmd()
-	sub.SilenceUsage = true
-	command.AddCommand(sub)
+	for _, sub := range []*cobra.Command{setPasswordCmd(), changeEmailCmd()} {
+		sub.SilenceUsage = true
+		command.AddCommand(sub)
+	}
+	return command
+}
+
+func changeEmailCmd() *cobra.Command {
+	var tenantSlug, email, newEmail string
+	command := &cobra.Command{
+		Use:   "change-email",
+		Short: "Give a user another email; their sessions and tokens stay",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dbConn, logger, err := openOperatorDB(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer func() {
+				if closeErr := dbConn.Close(); closeErr != nil {
+					logger.Warn("close the database", "error", closeErr)
+				}
+			}()
+
+			changeCmd, err := changeemail.NewCommand(tenantSlug, email, newEmail, time.Now().UTC())
+			if err != nil {
+				return fmt.Errorf("build the change-email command: %w", err)
+			}
+			result, err := changeemail.NewHandler(pgorg.NewTenantRepo(dbConn), pgorg.NewUserRepo(dbConn)).Execute(cmd.Context(), changeCmd)
+			if err != nil {
+				return fmt.Errorf("change the email: %w", err)
+			}
+			logger.Info("email changed", "tenant", tenantSlug, "user_id", result.UserID, "email", result.Email)
+			return nil
+		},
+	}
+	command.Flags().StringVar(&tenantSlug, "tenant", "", "slug of the tenant (required)")
+	command.Flags().StringVar(&email, "email", "", "current email of the user, as it is stored (required)")
+	command.Flags().StringVar(&newEmail, "new-email", "", "the new email, which must be free in the tenant (required)")
+	mustMarkRequired(command, "tenant", "email", "new-email")
 	return command
 }
 
@@ -76,25 +116,24 @@ func setPasswordCmd() *cobra.Command {
 	command.Flags().StringVar(&tenantSlug, "tenant", "", "slug of the tenant (required)")
 	command.Flags().StringVar(&email, "email", "", "email of the user (required)")
 	command.Flags().StringVar(&temporary, "password", "", "temporary password; generated and logged once if unset")
-	command.Flags().BoolVar(&revokeTokens, "revoke-tokens", false, "also revoke the API tokens of the user that still work")
+	command.Flags().BoolVar(&revokeTokens, "revoke-tokens", false, "also revoke the API tokens of the user, on hold or working")
 	mustMarkRequired(command, "tenant", "email")
 	return command
 }
 
-const tokenPageSize = 100
-
 func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, tenantID, userID string, revoke bool) error {
-	working, err := workingTokens(ctx, dbConn, userID)
+	standing, err := tokenStanding(ctx, dbConn, userID)
 	if err != nil {
 		return err
 	}
-	if len(working) == 0 {
-		if _, err = fmt.Fprintln(out, "no token still works for this user"); err != nil {
+	live := slices.Concat(standing.Working, standing.OnHold)
+	if len(live) == 0 {
+		if _, err = fmt.Fprintln(out, "no token on hold or working for this user"); err != nil {
 			return fmt.Errorf("write the result: %w", err)
 		}
 		return nil
 	}
-	for _, token := range working {
+	for _, token := range live {
 		ends := "never ends"
 		if token.ExpiresAt != nil {
 			ends = "ends " + token.ExpiresAt.UTC().Format("2006-01-02")
@@ -104,15 +143,27 @@ func reportTokens(ctx context.Context, out io.Writer, dbConn *database.DB, tenan
 		}
 	}
 	if !revoke {
-		if _, err = fmt.Fprintf(out, "%s: tokens stay valid when a password changes; pass --revoke-tokens to revoke them\n",
-			plural(len(working), "token still works", "tokens still work")); err != nil {
-			return fmt.Errorf("write the result: %w", err)
-		}
-		return nil
+		return explainTokens(out, standing)
 	}
 	revoker := revokealltokens.NewHandler(
 		newMembers(dbConn), listmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn)), revoketoken.NewHandler(pgauth.NewAPITokenRepo(dbConn)))
 	return revokeAll(ctx, out, revoker, tenantID, userID, time.Now().UTC())
+}
+
+func explainTokens(out io.Writer, standing tokenstanding.Result) error {
+	if len(standing.OnHold) > 0 {
+		if _, err := fmt.Fprintf(out, "%s: the tokens work again once the password is changed; pass --revoke-tokens to revoke them\n",
+			plural(len(standing.OnHold), "token is on hold while the password is temporary", "tokens are on hold while the password is temporary")); err != nil {
+			return fmt.Errorf("write the result: %w", err)
+		}
+	}
+	if len(standing.Working) > 0 {
+		if _, err := fmt.Fprintf(out, "%s; pass --revoke-tokens to revoke them\n",
+			plural(len(standing.Working), "token still works", "tokens still work")); err != nil {
+			return fmt.Errorf("write the result: %w", err)
+		}
+	}
+	return nil
 }
 
 type tokenRevoker interface {
@@ -146,27 +197,19 @@ func revokeAll(ctx context.Context, out io.Writer, revoker tokenRevoker, tenantI
 	return errors.Join(failures...)
 }
 
-func workingTokens(ctx context.Context, dbConn *database.DB, userID string) ([]listmytokens.TokenSummary, error) {
-	lister := listmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn))
-	var working []listmytokens.TokenSummary
-	for offset := 0; ; offset += tokenPageSize {
-		query, err := listmytokens.NewQuery(userID, time.Now().UTC(), tokenPageSize, offset)
-		if err != nil {
-			return nil, fmt.Errorf("list the tokens of the user: %w", err)
-		}
-		page, err := lister.Execute(ctx, query)
-		if err != nil {
-			return nil, fmt.Errorf("list the tokens of the user: %w", err)
-		}
-		for _, token := range page.Tokens {
-			if !token.IsRevoked && !token.IsExpired {
-				working = append(working, token)
-			}
-		}
-		if offset+tokenPageSize >= page.Total {
-			return working, nil
-		}
+func tokenStanding(ctx context.Context, dbConn *database.DB, userID string) (tokenstanding.Result, error) {
+	handler := tokenstanding.NewHandler(
+		newMembers(dbConn), pgauth.NewPasswordCredentialRepo(dbConn), pgauth.NewAPITokenRepo(dbConn),
+		listmytokens.NewHandler(pgauth.NewAPITokenFinder(dbConn)))
+	query, err := tokenstanding.NewQuery(userID, time.Now().UTC())
+	if err != nil {
+		return tokenstanding.Result{}, fmt.Errorf("build the query of the tokens of the user: %w", err)
 	}
+	result, err := handler.Execute(ctx, query)
+	if err != nil {
+		return tokenstanding.Result{}, fmt.Errorf("count the tokens of the user: %w", err)
+	}
+	return result, nil
 }
 
 func plural(count int, one, many string) string {

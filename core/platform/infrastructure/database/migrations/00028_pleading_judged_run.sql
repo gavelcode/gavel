@@ -31,6 +31,7 @@ ALTER TABLE pleadings ALTER COLUMN created_at DROP DEFAULT;
 ALTER TABLE pleadings ALTER COLUMN updated_at DROP DEFAULT;
 ALTER TABLE pleadings ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at::timestamptz;
 ALTER TABLE pleadings ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at::timestamptz;
+UPDATE pleadings SET updated_at = created_at WHERE updated_at < created_at;
 
 WITH judged AS (
     SELECT DISTINCT ON (p.id) p.id, c.branch, c.started_at::timestamptz AS started_at

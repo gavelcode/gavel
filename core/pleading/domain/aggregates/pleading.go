@@ -129,8 +129,10 @@ func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun,
 	}
 	p.proposal = proposal
 	p.run = run
-	p.amendedAt = amendedAt.UTC()
-	p.events = append(p.events, NewAmended(p.id, amendedAt))
+	if amendedAt.After(p.amendedAt) {
+		p.amendedAt = amendedAt.UTC()
+	}
+	p.events = append(p.events, NewAmended(p.id, p.amendedAt))
 	return true, nil
 }
 

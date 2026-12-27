@@ -226,3 +226,27 @@ func runBranchOf(t *testing.T, raw string) pleadingvo.RunBranch {
 	require.NoError(t, err)
 	return branch
 }
+
+func TestAmendNeverGoesBackInTimeWhenTheClockOfAnotherServerIsBehind(t *testing.T) {
+	plea := filed(t)
+	later := testTime.Add(time.Hour)
+	_, err := plea.Amend(proposalOf(t, "Add login v2"), runOf(t, "def", later), later)
+	require.NoError(t, err)
+
+	changed, err := plea.Amend(proposalOf(t, "Add login v3"), runOf(t, "ghi", later.Add(time.Minute)), later.Add(-time.Second))
+
+	require.NoError(t, err)
+	require.True(t, changed)
+	assert.Equal(t, later, plea.AmendedAt(), "the later of the two moments is kept")
+	_, err = pleadingagg.ReconstitutePleading(plea.ID(), plea.TenantID(), plea.ProjectID(), plea.Number(), plea.Proposal(), plea.Run(), plea.FiledAt(), plea.AmendedAt(), 1)
+	require.NoError(t, err, "what was stored can be read back")
+}
+
+func TestAmendBeforeTheMomentItWasFiledKeepsTheMomentItWasFiled(t *testing.T) {
+	plea := filed(t)
+
+	_, err := plea.Amend(proposalOf(t, "Add login v2"), runOf(t, "def", testTime.Add(time.Minute)), testTime.Add(-time.Hour))
+
+	require.NoError(t, err)
+	assert.Equal(t, testTime, plea.AmendedAt())
+}

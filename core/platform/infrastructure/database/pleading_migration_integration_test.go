@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"testing"
@@ -32,6 +33,8 @@ type storedPleadingBefore struct {
 	target       string
 	commit       string
 	created      string
+	updated      string
+	wantAmended  string
 	wantTitle    string
 	wantPetition string
 	wantSource   string
@@ -90,6 +93,10 @@ func TestPleadingsFromBeforeKeepTheRunThatJudgedThemAndEveryRowCanBeReadAgain(t 
 	cases := []storedPleadingBefore{
 		{number: 1, title: "Add login", petitioner: "alice", status: "open", source: "feature", target: "main", commit: "judged", created: created,
 			wantTitle: "Add login", wantPetition: "alice", wantSource: "feature", wantTarget: "main", wantCommit: "judged", wantRun: "feature2", wantStarted: "2026-03-01T11:00:00Z"},
+		{number: 10, title: "Server clock behind", status: "open", source: "feature", target: "main", commit: "judged", created: created, updated: "2026-01-31T09:00:00Z",
+			wantTitle: "Server clock behind", wantSource: "feature", wantTarget: "main", wantCommit: "judged", wantRun: "feature2", wantStarted: "2026-03-01T11:00:00Z", wantAmended: created},
+		{number: 11, title: "Amended later", status: "open", source: "feature", target: "main", commit: "judged", created: created, updated: "2026-02-05T09:00:00Z",
+			wantTitle: "Amended later", wantSource: "feature", wantTarget: "main", wantCommit: "judged", wantRun: "feature2", wantStarted: "2026-03-01T11:00:00Z", wantAmended: "2026-02-05T09:00:00Z"},
 		{number: 2, title: "Nobody judged it", petitioner: "", status: "merged", source: "topic", target: "main", commit: "unjudged-yet", created: created,
 			wantTitle: "Nobody judged it", wantSource: "topic", wantTarget: "main", wantCommit: "unjudged-yet", wantRun: "topic", wantStarted: created},
 		{number: 3, title: "   ", petitioner: "ali\nce\t", status: "closed", source: "a", target: "b", commit: "judged", created: created,
@@ -110,8 +117,8 @@ func TestPleadingsFromBeforeKeepTheRunThatJudgedThemAndEveryRowCanBeReadAgain(t 
 	for _, each := range cases {
 		_, err = migrated.DB.ExecContext(ctx,
 			`INSERT INTO pleadings (id, project_id, tenant_id, number, title, petitioner, status, source_branch, target_branch, commit_sha, created_at, updated_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
-			uuid.New(), projectID, tenantID, each.number, each.title, each.petitioner, each.status, each.source, each.target, each.commit, each.created)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			uuid.New(), projectID, tenantID, each.number, each.title, each.petitioner, each.status, each.source, each.target, each.commit, each.created, cmp.Or(each.updated, each.created))
 		require.NoError(t, err)
 	}
 
@@ -134,6 +141,9 @@ func TestPleadingsFromBeforeKeepTheRunThatJudgedThemAndEveryRowCanBeReadAgain(t 
 		require.NoError(t, parseErr)
 		assert.True(t, wantStarted.Equal(found.Run().StartedAt()), "run of %d started at %s, not %s", each.number, found.Run().StartedAt(), each.wantStarted)
 		assert.Equal(t, 1, found.Version())
+		wantAmended, amendedErr := time.Parse(time.RFC3339, cmp.Or(each.wantAmended, each.created))
+		require.NoError(t, amendedErr)
+		assert.True(t, wantAmended.Equal(found.AmendedAt()), "pleading %d was amended at %s, not %s", each.number, found.AmendedAt(), wantAmended)
 	}
 
 	var columns int

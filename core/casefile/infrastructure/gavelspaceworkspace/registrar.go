@@ -2,6 +2,7 @@ package gavelspaceworkspace
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
@@ -38,6 +39,9 @@ func (s *Registrar) Register(ctx context.Context, workspace, explicitConfig, onl
 	if err != nil {
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
 	}
+	if loaded.View.ArchPolicyError != "" {
+		return declaredworkspace.Workspace{}, gavelspaceError{cause: fmt.Errorf(".gavel/architecture.yml cannot be used: %s", loaded.View.ArchPolicyError)}
+	}
 	command, err := registerdeclared.NewCommand(loaded)
 	if err != nil {
 		return declaredworkspace.Workspace{}, gavelspaceError{cause: err}
@@ -51,8 +55,11 @@ func (s *Registrar) Register(ctx context.Context, workspace, explicitConfig, onl
 
 func workspaceOf(view loadgavelspace.WorkspaceView) declaredworkspace.Workspace {
 	projects := make([]declaredworkspace.Project, 0, len(view.Projects))
+	detectsCycles := view.ArchPolicy != nil && view.ArchPolicy.DetectCycles
 	for _, project := range view.Projects {
-		projects = append(projects, projectOf(project))
+		declared := projectOf(project)
+		declared.DetectsCycles = detectsCycles
+		projects = append(projects, declared)
 	}
 	return declaredworkspace.Workspace{
 		TenantID:    view.TenantID,

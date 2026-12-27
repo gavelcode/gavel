@@ -69,7 +69,7 @@ func TestLoadPolicyThatCannotBeUsedSaysWhy(t *testing.T) {
 	}{
 		"a rule that names a layer that does not exist": {"layers:\n  domain: [\"d/...\"]\nrules:\n  - name: r\n    source: domain\n    deny: [domein]\n", "domein"},
 		"a file that is not yaml":                       {"layers: [unclosed", "parse architecture config"},
-		"a misspelled layers key":                       {"layerz:\n  domain: [\"d/...\"]\n", "at least one layer"},
+		"a misspelled layers key":                       {"layerz:\n  domain: [\"d/...\"]\n", "layerz"},
 	}
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {

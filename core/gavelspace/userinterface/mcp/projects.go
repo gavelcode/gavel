@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -43,8 +44,9 @@ func RegisterProjects(server *mcp.Server, cli *executor.CLI) {
 }
 
 type projectsOutput struct {
-	Server   string         `json:"server,omitempty"`
-	Projects []projectEntry `json:"projects"`
+	Server            string         `json:"server,omitempty"`
+	ArchitectureError string         `json:"architecture_error,omitempty"`
+	Projects          []projectEntry `json:"projects"`
 }
 
 type projectEntry struct {
@@ -88,6 +90,9 @@ func readProjects(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResu
 
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# Projects (%d)\n\n", len(data.Projects))
+	if data.ArchitectureError != "" {
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(data.ArchitectureError))
+	}
 	for _, proj := range data.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
 		fmt.Fprintf(&builder, "  Pattern: %s\n", proj.Pattern)
@@ -164,5 +169,8 @@ func readBaseline(ctx context.Context, cli *executor.CLI, projectName, uri strin
 func extractProjectName(uri, suffix string) string {
 	uri = strings.TrimPrefix(uri, "gavel://projects/")
 	uri = strings.TrimSuffix(uri, suffix)
+	if decoded, err := url.PathUnescape(uri); err == nil {
+		return decoded
+	}
 	return uri
 }

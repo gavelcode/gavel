@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/huh"
+
+	"github.com/usegavel/gavel/core/gavelspace/application/checkpattern"
 )
 
 func promptProjectName(defaultName string) (string, error) {
@@ -79,7 +81,7 @@ func promptProject(index int) (promptedProject, error) {
 				Description("The Bazel target pattern to analyze (e.g., //server/..., //web/...).").
 				Value(&pattern).
 				Placeholder("//server/...").
-				Validate(validateNotBlank("Bazel pattern")),
+				Validate(validatePattern),
 		).Title(fmt.Sprintf("Project %d", index+1)),
 
 		huh.NewGroup(
@@ -131,4 +133,11 @@ func validateNotBlank(fieldName string) func(string) error {
 		}
 		return nil
 	}
+}
+
+func validatePattern(pattern string) error {
+	if _, err := checkpattern.NewPattern(pattern); err != nil {
+		return fmt.Errorf("bazel pattern: %w", err)
+	}
+	return nil
 }

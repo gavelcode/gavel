@@ -235,3 +235,12 @@ func TestToolSummaryTagsBridgeTools(t *testing.T) {
 	assert.Contains(t, got, "golangci-lint: 1")
 	assert.Contains(t, got, "shellcheck (bridge): 1")
 }
+
+func TestViolationsBlockOfACircleHasNoArrowToNowhere(t *testing.T) {
+	violations := []render.ViolationItem{{Rule: "detect_cycles", SourcePkg: "application,platform", Message: "circle"}}
+
+	got := render.ViolationsBlock(violations)
+
+	assert.Contains(t, got, "application,platform")
+	assert.NotContains(t, got, "→")
+}

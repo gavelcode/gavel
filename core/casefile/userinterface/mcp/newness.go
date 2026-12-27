@@ -89,7 +89,7 @@ func (n newness) writeList(builder *strings.Builder) {
 		shown := min(len(violations), remaining)
 		fmt.Fprintf(builder, "\nNew architecture violations (%d):\n", len(violations))
 		for _, violation := range violations[:shown] {
-			fmt.Fprintf(builder, "  %s: %s → %s\n", violation.Rule, violation.SourcePkg, violation.TargetPkg)
+			fmt.Fprintf(builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
 			if violation.Message != "" {
 				fmt.Fprintf(builder, "    %s\n", violation.Message)
 			}
@@ -106,4 +106,11 @@ func writeFindingLine(builder *strings.Builder, found lintFinding) {
 		builder.WriteString(" " + bridgeLabel)
 	}
 	builder.WriteString("\n")
+}
+
+func violationPlace(sourcePkg, targetPkg string) string {
+	if targetPkg == "" {
+		return sourcePkg
+	}
+	return sourcePkg + " → " + targetPkg
 }

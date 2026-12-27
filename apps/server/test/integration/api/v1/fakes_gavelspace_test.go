@@ -3,6 +3,7 @@ package v1integration
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	memgavelspace "github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
@@ -112,4 +114,15 @@ func (s *gavelspaceStore) RefsOf(_ context.Context, _ tenant.TenantID, projectID
 		refs = append(refs, gsget.ProjectRefView{ID: id, Key: id, Name: id})
 	}
 	return refs, nil
+}
+
+func (s *gavelspaceStore) OwnerOf(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, held := range s.byName {
+		if slices.ContainsFunc(held.Projects(), projectID.Equal) {
+			return name, true, nil
+		}
+	}
+	return "", false, nil
 }

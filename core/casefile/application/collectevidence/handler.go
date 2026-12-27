@@ -369,6 +369,20 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 			outcome.violations = append(outcome.violations, violation)
 		}
 	}
+	cycles, err := decideCycles(cmd, run)
+	if err != nil {
+		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
+	}
+	*evidences = append(*evidences, cycles.evidence...)
+	outcome.violations = append(outcome.violations, cycles.violations...)
+	if len(cycles.unchecked) > 0 {
+		*evidences = append(*evidences, evidencedto.Evidence{
+			Subtype:       evidence.SubtypeToolExecution.String(),
+			Source:        "bazel",
+			CollectedAt:   time.Now(),
+			ToolExecution: &evidencedto.ToolExecution{Failures: cycles.unchecked},
+		})
+	}
 	return outcome, nil
 }
 

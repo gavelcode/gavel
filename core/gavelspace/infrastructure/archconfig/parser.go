@@ -1,7 +1,10 @@
 package archconfig
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -19,7 +22,9 @@ func ParseFile(path string) (archpolicy.Policy, error) {
 
 func Parse(data []byte) (archpolicy.Policy, error) {
 	var dto configDTO
-	if err := yaml.Unmarshal(data, &dto); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&dto); err != nil && !errors.Is(err, io.EOF) {
 		return archpolicy.Policy{}, fmt.Errorf("%w: %w", ErrParseConfig, err)
 	}
 	policy, err := mapToDomain(dto)

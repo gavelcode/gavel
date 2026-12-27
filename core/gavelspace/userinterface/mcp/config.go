@@ -23,10 +23,11 @@ func RegisterConfig(server *mcp.Server, cli *executor.CLI) {
 }
 
 type configOutput struct {
-	ConfigPath string          `json:"config_path"`
-	Gavelspace string          `json:"gavelspace,omitempty"`
-	Server     string          `json:"server,omitempty"`
-	Projects   []configProject `json:"projects"`
+	ConfigPath        string          `json:"config_path"`
+	Gavelspace        string          `json:"gavelspace,omitempty"`
+	Server            string          `json:"server,omitempty"`
+	ArchitectureError string          `json:"architecture_error,omitempty"`
+	Projects          []configProject `json:"projects"`
 }
 
 type configProject struct {
@@ -63,6 +64,9 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 	if cfg.Gavelspace != "" {
 		fmt.Fprintf(&builder, "Gavelspace: %s\n", cfg.Gavelspace)
 	}
+	if cfg.ArchitectureError != "" {
+		fmt.Fprintf(&builder, "%s\n\n", architectureProblem(cfg.ArchitectureError))
+	}
 	fmt.Fprintf(&builder, "Projects: %d\n\n", len(cfg.Projects))
 	for _, proj := range cfg.Projects {
 		fmt.Fprintf(&builder, "## %s\n", proj.Name)
@@ -88,4 +92,8 @@ func readConfig(ctx context.Context, cli *executor.CLI) (*mcp.ReadResourceResult
 	return &mcp.ReadResourceResult{
 		Contents: []*mcp.ResourceContents{{URI: "gavel://config", Text: builder.String()}},
 	}, nil
+}
+
+func architectureProblem(reason string) string {
+	return ".gavel/architecture.yml cannot be used, so no architecture rule is checked: " + reason
 }

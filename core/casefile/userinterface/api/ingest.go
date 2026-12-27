@@ -54,6 +54,10 @@ func (h *Handler) CreateCaseFile(ctx context.Context, req gen.CreateCaseFileRequ
 		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, nil
 	}
 
+	if response, refused, err := h.refuseGavelspace(ctx, principal.TenantID, req.Body); refused || err != nil {
+		return response, err
+	}
+
 	res, err := h.deps.CreateCaseFile.Execute(ctx, cmd)
 	if err != nil {
 		switch apperr.Of(err) {
@@ -303,4 +307,21 @@ func stringOrEmpty(text *string) string {
 		return ""
 	}
 	return *text
+}
+
+func (h *Handler) refuseGavelspace(ctx context.Context, tenantID string, body *gen.CreateCaseFileRequest) (gen.CreateCaseFileResponseObject, bool, error) {
+	if body.Gavelspace == nil {
+		return nil, false, nil
+	}
+	err := h.checkGavelspace(ctx, tenantID, body.ProjectId.String(), *body.Gavelspace)
+	if err == nil {
+		return nil, false, nil
+	}
+	if reason, conflict := conflictOf(err); conflict {
+		return gen.CreateCaseFile409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), true, nil
+	}
+	if apperr.Of(err) == apperr.Validation {
+		return gen.CreateCaseFile400JSONResponse{BadRequestJSONResponse: httpx.BadRequest(err.Error())}, true, nil
+	}
+	return nil, false, fmt.Errorf("open a case file: %w", err)
 }

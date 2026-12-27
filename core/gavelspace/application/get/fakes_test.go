@@ -12,11 +12,13 @@ type fakeGavelspaceGetter struct {
 	mu     sync.Mutex
 	result *get.Record
 	err    error
+	asked  []string
 }
 
-func (f *fakeGavelspaceGetter) GetByName(_ context.Context, _ tenant.TenantID, _ string) (*get.Record, error) {
+func (f *fakeGavelspaceGetter) GetByName(_ context.Context, _ tenant.TenantID, name string) (*get.Record, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.asked = append(f.asked, name)
 	if f.err != nil {
 		return nil, f.err
 	}

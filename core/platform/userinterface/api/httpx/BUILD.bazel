@@ -8,6 +8,7 @@ go_library(
         "body.go",
         "clientip.go",
         "errors.go",
+        "escapedpath.go",
         "nosniff.go",
         "pagination.go",
         "problem.go",
@@ -29,6 +30,7 @@ go_test(
         "body_test.go",
         "clientip_test.go",
         "errors_test.go",
+        "escapedpath_test.go",
         "nosniff_test.go",
         "pagination_test.go",
         "problem_test.go",
@@ -37,6 +39,7 @@ go_test(
     deps = [
         ":httpx",
         "//core/shared/domain/failure",
+        "@com_github_go_chi_chi_v5//:chi",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

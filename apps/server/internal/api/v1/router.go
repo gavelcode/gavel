@@ -13,6 +13,7 @@ import (
 
 func NewRouter(server gen.StrictServerInterface, authMiddleware *auth.Middleware, logger *slog.Logger, frontend http.Handler) http.Handler {
 	router := chi.NewRouter()
+	router.Use(httpx.RouteByEscapedPath)
 	router.Use(httpx.NoSniff)
 	router.HandleFunc("/healthz", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)

@@ -2,12 +2,15 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.TenantID, gavelspaceName string) (ids []string, err error) {
@@ -45,4 +48,18 @@ func (q *GavelspaceFinder) ProjectIDsOf(ctx context.Context, tenantID tenant.Ten
 		return nil, fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, gavelspaceName)
 	}
 	return ids, nil
+}
+
+func (q *GavelspaceFinder) OwnerOf(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID) (string, bool, error) {
+	var owner string
+	err := q.db.QueryRowContext(ctx,
+		"SELECT gavelspace_name FROM gavelspace_projects WHERE tenant_id = ? AND project_id = ?",
+		tenantID.UUID(), projectID.UUID()).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read the gavelspace of project %s: %w", projectID, err)
+	}
+	return owner, true, nil
 }

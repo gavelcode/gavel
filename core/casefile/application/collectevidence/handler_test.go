@@ -53,6 +53,8 @@ type fakeArchCollector struct {
 	docs         [][]byte
 	buildWarning string
 	unreported   []string
+	dependencies []evidencedto.LayerDependency
+	withoutThem  []string
 	err          error
 }
 
@@ -62,7 +64,7 @@ func (f *fakeArchCollector) CollectViolations(_ context.Context, _ string, _ []s
 		found = append(found, *f.evidence)
 	}
 	found = append(found, f.more...)
-	return found, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning, Unreported: f.unreported}, f.err
+	return found, collectevidence.ArchitectureRun{SARIFDocs: f.docs, BuildWarning: f.buildWarning, Unreported: f.unreported, LayerDependencies: f.dependencies, WithoutLayerDependencies: f.withoutThem}, f.err
 }
 
 type fakeSourceCode struct {

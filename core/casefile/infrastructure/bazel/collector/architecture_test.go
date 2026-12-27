@@ -164,3 +164,27 @@ func TestBazelArchitectureCollector_AnArchtestThatLeftNoReportIsSaidWhileTheOthe
 	assert.Equal(t, "archtest (go)", found[0].Source)
 	assert.Equal(t, []string{"archtest (typescript)"}, run.Unreported)
 }
+
+const dependencyReport = `{"runs":[{"results":[],"properties":{"layerDependencies":[{"sourceLayer":"ui","targetLayer":"domain","sourcePkg":"ui/a","targetPkg":"domain/b","file":"ui/a/a.go","line":3}]}}]}`
+
+func TestBazelArchitectureCollector_GivesTheDependenciesOfEveryReport(t *testing.T) {
+	second := `{"runs":[{"results":[],"properties":{"layerDependencies":[]}}]}`
+	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {[]byte(dependencyReport), []byte(second)}}}
+
+	_, run, err := collector.NewBazelArchitectureCollector(runner).CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	require.Len(t, run.LayerDependencies, 1)
+	assert.Equal(t, "ui", run.LayerDependencies[0].SourceLayer)
+	assert.Empty(t, run.WithoutLayerDependencies)
+}
+
+func TestBazelArchitectureCollector_SaysWhichSourceHasAReportThatDoesNotSayItsDependencies(t *testing.T) {
+	older := `{"runs":[{"results":[]}]}`
+	runner := &fakeAnalysisRunner{sarifFiles: map[string][][]byte{"go_archtest_submission_aspect": {[]byte(dependencyReport), []byte(older)}}}
+
+	_, run, err := collector.NewBazelArchitectureCollector(runner).CollectViolations(context.Background(), t.TempDir(), []string{"//pkg:lib"}, map[string][]string{"go": {"archtest"}}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"archtest (go)"}, run.WithoutLayerDependencies)
+}

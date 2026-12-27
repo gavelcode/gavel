@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -34,6 +36,7 @@ type Deps struct {
 	CreateCaseFile   *createcasefile.Handler
 	IngestEvidence   *ingestevidence.Handler
 	FinalizeCaseFile *finalize.Handler
+	GavelspaceCheck  *checkgavelspace.Handler
 	Logger           *slog.Logger
 	ProjectIDs       projectids.ProjectIDs
 	Now              func() time.Time
@@ -188,6 +191,14 @@ func (h *Handler) GetProjectBaseline(ctx context.Context, req gen.GetProjectBase
 	if req.Params.Branch != nil {
 		branch = *req.Params.Branch
 	}
+	if req.Params.Gavelspace != nil {
+		if err := h.checkGavelspace(ctx, principal.TenantID, projectID, *req.Params.Gavelspace); err != nil {
+			if reason, conflict := conflictOf(err); conflict {
+				return gen.GetProjectBaseline409JSONResponse(httpx.NewProblem(http.StatusConflict, reason)), nil
+			}
+			return nil, fmt.Errorf("read the baseline of the project: %w", err)
+		}
+	}
 	q, err := getbaseline.NewQuery(principal.TenantID, projectID, branch)
 	if err != nil {
 		return nil, err
@@ -236,4 +247,23 @@ func (h *Handler) GetFindingsHistory(ctx context.Context, req gen.GetFindingsHis
 		items = append(items, gen.FindingsDay{Day: openapi_types.Date{Time: day.Date}, TotalFindings: day.TotalFindings})
 	}
 	return gen.GetFindingsHistory200JSONResponse{Items: items}, nil
+}
+
+func (h *Handler) checkGavelspace(ctx context.Context, tenantID, projectID, gavelspace string) error {
+	if h.deps.GavelspaceCheck == nil {
+		return errors.New("the gavelspace of the run cannot be checked: no gavelspace check is wired")
+	}
+	query, err := checkgavelspace.NewQuery(tenantID, projectID, gavelspace)
+	if err != nil {
+		return fmt.Errorf("gavelspace of the run: %w", err)
+	}
+	if err := h.deps.GavelspaceCheck.Execute(ctx, query); err != nil {
+		return fmt.Errorf("check the gavelspace of the run: %w", err)
+	}
+	return nil
+}
+
+func conflictOf(err error) (string, bool) {
+	kind, reason, classified := apperr.ReasonOf(err)
+	return reason, classified && kind == apperr.Conflict
 }

@@ -14,6 +14,7 @@ import (
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
 	gavelspacevo "github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/workspace"
 	"github.com/usegavel/gavel/core/gavelspace/gavelspacetest"
@@ -208,4 +209,26 @@ func TestRegisterFlagsBindsConfigFlag(t *testing.T) {
 	config.RegisterFlags(cmd, opts)
 
 	assert.NotNil(t, cmd.Flags().Lookup("config"))
+}
+
+type failingArchLoader struct{ err error }
+
+func (l failingArchLoader) LoadPolicy(string) (archpolicy.Policy, error) {
+	return archpolicy.Policy{}, l.err
+}
+
+func TestConfigTellsAnArchitecturePolicyThatCannotBeRead(t *testing.T) {
+	gs := newGavelspace(t, "myrepo")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID()}}
+	handler := loadgavelspace.NewHandler(finder, fakeRules{}, loadgavelspace.WithArchPolicyLoader(failingArchLoader{err: errors.New("field deny_rules not found")}))
+	cmd := config.NewCommand(workspaceOK, handler)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	assert.Contains(t, out["architecture_error"], "deny_rules")
 }

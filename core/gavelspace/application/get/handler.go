@@ -22,7 +22,7 @@ func NewHandler(getter Finder, projects ProjectRefs) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, query Query) (*GavelspaceDetail, error) {
 	tenantID := query.TenantID()
-	record, err := h.getter.GetByName(ctx, tenantID, query.Name())
+	record, err := h.getter.GetByName(ctx, tenantID, query.Name().String())
 	if err != nil {
 		return nil, fmt.Errorf("find gavelspace %s: %w", query.Name(), err)
 	}

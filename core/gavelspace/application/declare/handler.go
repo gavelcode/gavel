@@ -2,6 +2,7 @@ package declare
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -60,6 +61,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		}
 		return len(adopted) > 0, nil
 	})
+	var taken *aggregates.ProjectTakenError
+	if errors.As(err, &taken) {
+		return Result{}, fmt.Errorf("declare gavelspace %s: %w", cmd.Name(), taken.Called(keyOf[taken.Project().String()]))
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("declare gavelspace %s: %w", cmd.Name(), err)
 	}

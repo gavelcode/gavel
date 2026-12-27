@@ -409,7 +409,7 @@ func newProject(t *testing.T, key, pattern string) projectagg.Project {
 	return p
 }
 
-func stubServerConnector(string, string) (RemoteServer, error) {
+func stubServerConnector(string, string, string) (RemoteServer, error) {
 	return &fakeRemoteServer{}, nil
 }
 
@@ -1200,7 +1200,7 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	gs := newGavelspace(t, "test")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
 	errConnect := errors.New("cannot connect")
-	dependencies.connect = func(string, string) (RemoteServer, error) { return nil, errConnect }
+	dependencies.connect = func(string, string, string) (RemoteServer, error) { return nil, errConnect }
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
@@ -1212,6 +1212,29 @@ func TestRun_ServerConnectionErrorAbortsTheRun(t *testing.T) {
 	err := cmd.Execute()
 
 	require.ErrorIs(t, err, errConnect)
+}
+
+func TestRun_ConnectsToTheServerNamingTheGavelspaceOfGavelYaml(t *testing.T) {
+	proj := newProject(t, "core", "//core/...")
+	gs := newGavelspace(t, "test")
+	dependencies := newRunDeps(t, fakeFinder{gavelspace: gs, server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
+	var named string
+	errStop := errors.New("stop here")
+	dependencies.connect = func(_, _, gavelspace string) (RemoteServer, error) {
+		named = gavelspace
+		return nil, errStop
+	}
+	workspace := t.TempDir()
+	writeGavelConfig(t, workspace)
+	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
+	cmd := newQuickCommand(dependencies)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs(nil)
+
+	require.ErrorIs(t, cmd.Execute(), errStop)
+
+	assert.Equal(t, "test", named)
 }
 
 func TestNewRunner_PanicsWithoutConnectorOrSources(t *testing.T) {
@@ -1875,7 +1898,7 @@ func runDelegatedSeeded(t *testing.T, server *judgingServer, proj projectagg.Pro
 	if seed != nil {
 		seed(&dependencies)
 	}
-	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
 	dependencies.resolveWorkspace = func() (string, error) { return workspace, nil }
@@ -2008,7 +2031,7 @@ func TestRun_ATargetFileRunWithAServerIsJudgedLocallyAndSendsNothing(t *testing.
 	server := &judgingServer{hasGate: true, judgement: sendtoserver.Judgement{Verdict: sendtoserver.Verdict{Outcome: "fail"}}}
 	proj := newProject(t, "core", "//core/...")
 	dependencies := newRunDeps(t, fakeFinder{gavelspace: newGavelspace(t, "test"), server: gavelspacevo.NewServerConfig("http://gavel.example.com", "tok123"), projects: []projectagg.Project{proj}})
-	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
 	dependencies.targetResolver = &stubTargetResolver{ownerTarget: "//core/lib:lib"}
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)
@@ -2129,7 +2152,7 @@ func TestRun_ALintOfTheWholeProjectWithAServerNeverWritesTheBaselineFiles(t *tes
 		require.NoError(t, os.WriteFile(filepath.Join(directory, name), []byte(content), 0o644))
 	}
 	server := &judgingServer{hasGate: true}
-	dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+	dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
 	var out bytes.Buffer
 	cmd := newQuickCommand(dependencies)
 	cmd.SetOut(&out)
@@ -2357,7 +2380,7 @@ func runOneErrorFinding(t *testing.T, server *judgingServer, yamlProject project
 	}
 	dependencies := newRunDeps(t, finder)
 	if server != nil {
-		dependencies.connect = func(string, string) (RemoteServer, error) { return server, nil }
+		dependencies.connect = func(string, string, string) (RemoteServer, error) { return server, nil }
 	}
 	workspace := t.TempDir()
 	writeGavelConfig(t, workspace)

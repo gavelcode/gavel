@@ -345,7 +345,7 @@ type fixedKeys struct{}
 func (fixedKeys) KeyOf(context.Context, string) (string, bool, error) { return "key", true, nil }
 
 func TestConnectingToAServerBuildsAClientWithoutCallingIt(t *testing.T) {
-	server, serverErr := connectServer("https://gavel.example.test", "token")
+	server, serverErr := connectServer("https://gavel.example.test", "token", "shop")
 	runs, runsErr := connectRuns(fixedKeys{}, slog.New(slog.DiscardHandler))("https://gavel.example.test", "token")
 
 	require.NoError(t, serverErr)

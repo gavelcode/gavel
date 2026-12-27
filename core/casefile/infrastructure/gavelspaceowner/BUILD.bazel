@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gavelspaceowner",
+    srcs = ["gavelspaceowner.go"],
+    importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/checkgavelspace",
+        "//core/gavelspace/application/ownerofproject",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "gavelspaceowner_test",
+    srcs = ["gavelspaceowner_test.go"],
+    deps = [
+        ":gavelspaceowner",
+        "//core/gavelspace/application/ownerofproject",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

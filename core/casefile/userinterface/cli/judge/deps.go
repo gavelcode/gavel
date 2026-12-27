@@ -38,7 +38,7 @@ type RemoteServer interface {
 	GavelspaceDeclarer
 }
 
-type ServerConnector func(serverURL, token string) (RemoteServer, error)
+type ServerConnector func(serverURL, token, gavelspace string) (RemoteServer, error)
 
 type deps struct {
 	submitH          *submit.Handler

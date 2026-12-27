@@ -68,6 +68,16 @@ paths:
             `default_branch`.
           schema:
             type: string
+        - name: gavelspace
+          in: query
+          required: false
+          description: |
+            The gavelspace the caller's `gavel.yaml` names. When the project
+            belongs to another gavelspace the answer is 409, so a draft is
+            not compared with a baseline of a project that is not this
+            repository's. Absent, or a project of no gavelspace, is accepted.
+          schema:
+            type: string
       responses:
         "200":
           description: Baseline payload.
@@ -79,6 +89,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The project belongs to another gavelspace than the one named.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
 
   /casefiles:
     post:
@@ -112,6 +128,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Forbidden'
         "404":
           description: Project not found.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
+        "409":
+          description: The project belongs to another gavelspace than the one named; nothing was opened.
           content:
             application/json:
               schema:
@@ -845,6 +867,12 @@ components:
           type: string
         branch:
           type: string
+        gavelspace:
+          type: string
+          description: |
+            The `name` of the caller's `gavel.yaml`. When the project belongs
+            to another gavelspace the run is refused with 409 before anything
+            is stored. Absent, or a project of no gavelspace, is accepted.
         started_at:
           type: string
           format: date-time

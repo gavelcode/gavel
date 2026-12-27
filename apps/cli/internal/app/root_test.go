@@ -98,7 +98,8 @@ func minimalDeps() app.Deps {
 		Architecture:       stubArchitecture{},
 		ConfigInstaller:    stubInstaller{},
 		ToolCatalog:        stubCatalog{},
-		ServerConnector:    func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
+		ConfigReader:       stubConfigReader{},
+		ServerConnector:    func(string, string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:       stubSources{},
 		ProjectGates:       stubGates{},
 		WorkspaceRegistrar: stubRegistrar{},
@@ -141,3 +142,9 @@ type stubCatalog struct{}
 
 func (stubCatalog) Catalog([]string) ([]string, []string) { return nil, nil }
 func (stubCatalog) ToolsForLanguage(string) []string      { return nil }
+
+type stubConfigReader struct{}
+
+func (stubConfigReader) Load(string, string) (loadgavelspace.Declaration, error) {
+	return loadgavelspace.Declaration{}, errors.New("no config")
+}

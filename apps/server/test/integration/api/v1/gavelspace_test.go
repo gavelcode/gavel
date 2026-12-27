@@ -1,15 +1,23 @@
 package v1integration
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
 )
 
 func TestListGavelspaces_Empty(t *testing.T) {
@@ -339,4 +347,234 @@ func TestDeclareGavelspace_WithoutKeysIsABadRequest(t *testing.T) {
 	res := fixture.do(t, http.MethodPost, "/gavelspaces/mono/declaration", map[string]any{"project_keys": []string{}}, cookie)
 
 	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+}
+
+func (f *testFixture) throughRouter(t *testing.T, method, rawPath string, body any, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	payload := []byte(nil)
+	if body != nil {
+		var err error
+		payload, err = json.Marshal(body)
+		require.NoError(t, err)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), method, "/api/v1"+rawPath, bytes.NewReader(payload))
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	f.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAGavelspaceIsFoundAndDeletedByItsOwnNameWhateverCharactersItHas(t *testing.T) {
+	names := []string{"100% Rust", "a%41", "a/b", "café ñandú", "plain", "x%2Fy", "100%", "a b+c", "q?r#s"}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			fixture := newTestFixture(t)
+			cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+			for _, other := range []string{"aA", "a/b", "100", "x/y", "aa"} {
+				if other != name {
+					created := fixture.throughRouter(t, http.MethodPost, "/gavelspaces", map[string]string{"name": other}, cookie)
+					require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+				}
+			}
+			created := fixture.throughRouter(t, http.MethodPost, "/gavelspaces", map[string]string{"name": name}, cookie)
+			require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+			escaped := "/gavelspaces/" + url.PathEscape(name)
+
+			found := fixture.throughRouter(t, http.MethodGet, escaped, nil, cookie)
+			require.Equal(t, http.StatusOK, found.Code, found.Body.String())
+			var body struct {
+				Name string `json:"name"`
+			}
+			mustDecode(t, found.Body.Bytes(), &body)
+			assert.Equal(t, name, body.Name)
+
+			deleted := fixture.throughRouter(t, http.MethodDelete, escaped, nil, cookie)
+			require.Equal(t, http.StatusNoContent, deleted.Code, deleted.Body.String())
+			gone := fixture.throughRouter(t, http.MethodGet, escaped, nil, cookie)
+			assert.Equal(t, http.StatusNotFound, gone.Code)
+			listed := fixture.throughRouter(t, http.MethodGet, "/gavelspaces", nil, cookie)
+			var page struct {
+				Items []struct {
+					Name string `json:"name"`
+				} `json:"items"`
+			}
+			mustDecode(t, listed.Body.Bytes(), &page)
+			for _, item := range page.Items {
+				assert.NotEqual(t, name, item.Name)
+			}
+		})
+	}
+}
+
+func TestDeletingANameThatLooksEncodedDeletesOnlyThatName(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	for _, name := range []string{"a%41", "aA"} {
+		created := fixture.throughRouter(t, http.MethodPost, "/gavelspaces", map[string]string{"name": name}, cookie)
+		require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+	}
+
+	deleted := fixture.throughRouter(t, http.MethodDelete, "/gavelspaces/"+url.PathEscape("a%41"), nil, cookie)
+
+	require.Equal(t, http.StatusNoContent, deleted.Code, deleted.Body.String())
+	assert.Equal(t, http.StatusOK, fixture.throughRouter(t, http.MethodGet, "/gavelspaces/aA", nil, cookie).Code)
+	assert.Equal(t, http.StatusNotFound, fixture.throughRouter(t, http.MethodGet, "/gavelspaces/"+url.PathEscape("a%41"), nil, cookie).Code)
+}
+
+func TestAProjectIsFoundByItsKeyWhateverCharactersItHas(t *testing.T) {
+	for _, key := range []string{"core", "a%41", "100% Rust", "café"} {
+		t.Run(key, func(t *testing.T) {
+			fixture := newTestFixture(t)
+			cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+			seedProject(fixture, key, "Some project")
+
+			found := fixture.throughRouter(t, http.MethodGet, "/projects/"+url.PathEscape(key), nil, cookie)
+
+			require.Equal(t, http.StatusOK, found.Code, found.Body.String())
+			var body struct {
+				Key string `json:"key"`
+			}
+			mustDecode(t, found.Body.Bytes(), &body)
+			assert.Equal(t, key, body.Key)
+		})
+	}
+}
+
+func TestAGavelspaceIsDeclaredUnderItsOwnNameWhateverCharactersItHas(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	seedProject(fixture, "core", "Core")
+
+	declared := fixture.throughRouter(t, http.MethodPost, "/gavelspaces/"+url.PathEscape("100% Rust")+"/declaration", map[string]any{"project_keys": []string{"core"}}, cookie)
+
+	require.Equal(t, http.StatusOK, declared.Code, declared.Body.String())
+	found := fixture.throughRouter(t, http.MethodGet, "/gavelspaces/"+url.PathEscape("100% Rust"), nil, cookie)
+	require.Equal(t, http.StatusOK, found.Code, found.Body.String())
+}
+
+func (f *testFixture) knownAsProject(t *testing.T, id, key string) {
+	t.Helper()
+	f.projects.put(&projectgetbykey.ProjectDetail{
+		ID: id, Key: key, Name: key, DefaultBranch: "main",
+		CreatedAt:        time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC),
+		TargetPattern:    "//...",
+		Languages:        []string{"go"},
+		QualityGateRules: []projectgetbykey.QualityGateRuleView{},
+	})
+}
+
+func declared(t *testing.T, fixture *testFixture, cookie *http.Cookie, gavelspace string, keys ...string) int {
+	t.Helper()
+	res := fixture.throughRouter(t, http.MethodPost, "/gavelspaces/"+url.PathEscape(gavelspace)+"/declaration", map[string]any{"project_keys": keys}, cookie)
+	return res.Code
+}
+
+func TestAProjectCannotBeDeclaredInASecondGavelspaceAndTheRefusalNamesTheFirst(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	seedProject(fixture, "backend", "Backend")
+	require.Equal(t, http.StatusOK, declared(t, fixture, cookie, "shop", "backend"))
+
+	res := fixture.throughRouter(t, http.MethodPost, "/gavelspaces/store/declaration", map[string]any{"project_keys": []string{"backend"}}, cookie)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), "project backend belongs to the gavelspace shop")
+	assert.Equal(t, http.StatusNotFound, fixture.throughRouter(t, http.MethodGet, "/gavelspaces/store", nil, cookie).Code)
+}
+
+func TestAProjectRegisteredByHandInASecondGavelspaceIsRefused(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	projectID := seedProject(fixture, "backend", "Backend")
+	require.Equal(t, http.StatusOK, declared(t, fixture, cookie, "shop", "backend"))
+	require.Equal(t, http.StatusCreated, fixture.throughRouter(t, http.MethodPost, "/gavelspaces", map[string]string{"name": "store"}, cookie).Code)
+
+	res := fixture.throughRouter(t, http.MethodPost, "/gavelspaces/store/projects", map[string]string{"project_id": projectID}, cookie)
+
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	assert.Contains(t, res.Body.String(), "belongs to the gavelspace shop")
+}
+
+func TestAProjectTakenOutOfItsGavelspaceCanJoinAnother(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	projectID := seedProject(fixture, "backend", "Backend")
+	require.Equal(t, http.StatusOK, declared(t, fixture, cookie, "shop", "backend"))
+	removed := fixture.throughRouter(t, http.MethodDelete, "/gavelspaces/shop/projects/"+projectID, nil, cookie)
+	require.Equal(t, http.StatusNoContent, removed.Code, removed.Body.String())
+
+	assert.Equal(t, http.StatusOK, declared(t, fixture, cookie, "store", "backend"))
+}
+
+func TestTwoGavelspacesDeclaringTheSameProjectAtOnceLeaveOneOwner(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	seedProject(fixture, "backend", "Backend")
+	names := []string{"one", "two", "three", "four", "five", "six"}
+	codes := make(chan int, len(names))
+	var group sync.WaitGroup
+	for _, name := range names {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			codes <- declared(t, fixture, cookie, name, "backend")
+		}()
+	}
+	group.Wait()
+	close(codes)
+
+	won, refused := 0, 0
+	for code := range codes {
+		switch code {
+		case http.StatusOK:
+			won++
+		case http.StatusConflict:
+			refused++
+		default:
+			t.Errorf("unexpected status %d", code)
+		}
+	}
+	assert.Equal(t, 1, won)
+	assert.Equal(t, len(names)-1, refused)
+}
+
+func TestARunThatNamesAnotherGavelspaceIsRefusedBeforeAnythingIsStored(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	fixture.knownAsProject(t, project.ID().String(), "ingest-test")
+	require.Equal(t, http.StatusOK, declared(t, fixture, cookie, "shop", "ingest-test"))
+
+	refused := fixture.throughRouter(t, http.MethodPost, "/casefiles", map[string]any{
+		"project_id": project.ID().String(), "commit_sha": "abc123", "branch": "main", "gavelspace": "store",
+	}, cookie)
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	assert.Contains(t, refused.Body.String(), "belongs to the gavelspace shop")
+	assert.Contains(t, refused.Body.String(), "rename it in gavel.yaml")
+
+	for name, gavelspace := range map[string]any{"its own": "shop", "an older CLI": nil} {
+		body := map[string]any{"project_id": project.ID().String(), "commit_sha": "abc123", "branch": "main"}
+		if gavelspace != nil {
+			body["gavelspace"] = gavelspace
+		}
+		accepted := fixture.throughRouter(t, http.MethodPost, "/casefiles", body, cookie)
+		assert.Equal(t, http.StatusCreated, accepted.Code, "%s: %s", name, accepted.Body.String())
+	}
+}
+
+func TestTheBaselineOfAProjectOfAnotherGavelspaceIsRefused(t *testing.T) {
+	fixture := newTestFixture(t)
+	cookie := fixture.loginCookie(t, adminEmail, adminPassword)
+	project := seedProjectInRepo(t, fixture)
+	fixture.knownAsProject(t, project.ID().String(), "ingest-test")
+	require.Equal(t, http.StatusOK, declared(t, fixture, cookie, "shop", "ingest-test"))
+
+	refused := fixture.throughRouter(t, http.MethodGet, "/projects/ingest-test/baseline?gavelspace=store", nil, cookie)
+	assert.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+
+	assert.Equal(t, http.StatusOK, fixture.throughRouter(t, http.MethodGet, "/projects/ingest-test/baseline?gavelspace=shop", nil, cookie).Code)
+	assert.Equal(t, http.StatusOK, fixture.throughRouter(t, http.MethodGet, "/projects/ingest-test/baseline", nil, cookie).Code)
 }

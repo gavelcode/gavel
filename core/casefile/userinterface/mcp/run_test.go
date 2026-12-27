@@ -687,3 +687,15 @@ func TestRunArch_AFailedRulingWithOnlyAcceptedViolationsIsNotAnArchitectureThatW
 	assert.Contains(t, result, "No new architecture violations (2 already accepted)")
 	assert.NotContains(t, result, "not evaluated")
 }
+
+func TestRunJudge_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
+	judgeJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
+	cli := fakeCLIWithExitCode(t, judgeJSON, 1)
+
+	result, err := runJudge(context.Background(), cli, JudgeInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "detect_cycles: application,platform\n")
+	assert.NotContains(t, result, "→ \n")
+	assert.Contains(t, result, "depend on one another in a circle")
+}

@@ -168,17 +168,18 @@ jobs:
                     | all(test("baseline_probe.go")))' result.json > /dev/null \
             || fail "findings delta not reproducible (expected 4 new, all in baseline_probe.go)"
           jq -e '.projects[] as $p
-            | ($p.delta.new_violations_count == 1)
+            | ($p.delta.new_violations_count == 2)
               and ([$p.violations[]? | select(.status == "new")
-                    | "\(.rule):\(.source_pkg)->\(.target_pkg)"]
-                    == ["domain-imports-nothing:internal/domain/payment->internal/infrastructure/persistence"])' result.json > /dev/null \
-            || fail "architecture delta not reproducible (expected 1 new violation, from domain/payment to infrastructure/persistence)"
+                    | "\(.rule):\(.source_pkg)->\(.target_pkg)"] | sort
+                    == ["detect_cycles:domain,infrastructure->",
+                        "domain-imports-nothing:internal/domain/payment->internal/infrastructure/persistence"])' result.json > /dev/null \
+            || fail "architecture delta not reproducible (expected 2 new violations: from domain/payment to infrastructure/persistence, and the circle it closes between both layers)"
           jq -e '[.projects[].coverage_by_file[]?] as $files
             | ([$files[] | select(.is_new == true) | .file_path] == ["internal/domain/payment/baseline_probe.go"])
               and ([$files[] | select(.is_new != true)] | length > 0 and all(.previous_percent != null))
               and ([$files[] | select(.file_path | test("baseline_probe.go")) | .covered_lines] == [0])' result.json > /dev/null \
             || fail "coverage delta not reproducible (expected baseline_probe.go uncovered and the only new file in the coverage)"
-          echo "new-vs-baseline delta reproduced: 4 new findings, 1 new arch violation, 1 new uncovered file"
+          echo "new-vs-baseline delta reproduced: 4 new findings, 2 new arch violations, 1 new uncovered file"
 
       - name: Assert the TypeScript and Rust of one workspace are measured through Bazel
         if: matrix.example == 'rust-fullstack-repo'

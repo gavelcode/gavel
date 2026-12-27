@@ -166,38 +166,31 @@ func buildConfigDTO(name string, projects []Project, server Server, catalog Tool
 	}
 }
 
-func readFromConfig(path string) (string, []Project, Server, error) {
-	data, err := os.ReadFile(path)
+func readFromConfig(reader loadgavelspace.Finder, workspace, path string) (string, []Project, Server, error) {
+	declaration, err := reader.Load(workspace, path)
 	if err != nil {
 		return "", nil, Server{}, fmt.Errorf("read %s: %w", path, err)
 	}
-	var dto configDTO
-	if err := yaml.Unmarshal(data, &dto); err != nil {
-		return "", nil, Server{}, fmt.Errorf("parse %s: %w", path, err)
-	}
-	if dto.Name == "" {
-		return "", nil, Server{}, fmt.Errorf("%s: name is required", path)
-	}
-	if len(dto.Projects) == 0 {
-		return "", nil, Server{}, fmt.Errorf("%s: at least one project is required", path)
-	}
-
-	projects := make([]Project, 0, len(dto.Projects))
-	for _, project := range dto.Projects {
-		languages := make([]string, 0, len(project.Tooling))
-		for language := range project.Tooling {
+	declared := declaration.Projects.List()
+	projects := make([]Project, 0, len(declared))
+	for _, project := range declared {
+		languages := make([]string, 0, len(project.Plan().Selection()))
+		for language := range project.Plan().Selection() {
 			languages = append(languages, language)
 		}
 		sort.Strings(languages)
 		projects = append(projects, Project{
-			Name:    project.Name,
-			Pattern: project.Pattern,
+			Name:    project.Name(),
+			Pattern: project.Pattern().String(),
 			Tooling: languages,
 		})
 	}
 
-	server := Server{URL: dto.Server.URL, Token: dto.Server.Token}
-	return dto.Name, projects, server, nil
+	var server Server
+	if configured := declaration.Workspace.Server(); configured.IsConfigured() {
+		server = Server{URL: configured.URL(), Token: configured.Token()}
+	}
+	return declaration.Name.String(), projects, server, nil
 }
 
 func readBridges(path string) ([]loadgavelspace.BridgeView, error) {

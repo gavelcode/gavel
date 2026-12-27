@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -640,8 +641,9 @@ func TestDeleteRemovesTheGavelspaceAndItsLinksButKeepsTheProjectsAndTheirRuns(t 
 	repo := gspostgres.NewRepository(testDB)
 	ctx := context.Background()
 	project := insertProject(t, testDB, "core", "Core")
+	survivor := insertProject(t, testDB, "cli", "Cli")
 	insertGavelspaceWithProjects(t, testDB, "doomed", []projectagg.Project{project})
-	insertGavelspaceWithProjects(t, testDB, "kept", []projectagg.Project{project})
+	insertGavelspaceWithProjects(t, testDB, "kept", []projectagg.Project{survivor})
 	insertCaseFileWithPassingVerdict(t, testDB, project.ID(), "sha-kept")
 
 	require.NoError(t, repo.Delete(ctx, testTenantID, gavelspacetest.ID(t, "doomed")))
@@ -653,11 +655,11 @@ func TestDeleteRemovesTheGavelspaceAndItsLinksButKeepsTheProjectsAndTheirRuns(t 
 	require.NoError(t, testDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM projects").Scan(&projects))
 	require.NoError(t, testDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM casefiles").Scan(&runs))
 	assert.Equal(t, 0, links)
-	assert.Equal(t, 1, projects)
+	assert.Equal(t, 2, projects)
 	assert.Equal(t, 1, runs)
 	kept, err := repo.FindByName(ctx, testTenantID, gavelspacetest.ID(t, "kept"))
 	require.NoError(t, err)
-	assert.Equal(t, []projectvo.ProjectID{project.ID()}, kept.Projects())
+	assert.Equal(t, []projectvo.ProjectID{survivor.ID()}, kept.Projects())
 }
 
 func TestDeleteOfAGavelspaceThatIsNotThereOrIsAnotherTenantsIsNotFound(t *testing.T) {
@@ -685,4 +687,303 @@ func TestFindByNameReadsTheProjectsInOneView(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []projectvo.ProjectID{alpha.ID(), beta.ID()}, found.Projects())
+}
+
+func TestRepoAGavelspaceDeletedAndCreatedAgainIsNotTheOneThatWasRead(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project := insertProject(t, testDB, "core", "Core")
+	now := time.Now().UTC()
+	name := gavelspacetest.ID(t, "my-monorepo")
+	insertGavelspaceWithProjects(t, testDB, "my-monorepo", nil)
+	read, err := repo.FindByName(ctx, testTenantID, name)
+	require.NoError(t, err)
+	require.NoError(t, repo.Delete(ctx, testTenantID, name))
+	insertGavelspaceWithProjects(t, testDB, "my-monorepo", nil)
+	require.NoError(t, read.Register(project.ID(), now))
+
+	err = repo.Save(ctx, read)
+
+	require.ErrorIs(t, err, gavelspaceagg.ErrConcurrentUpdate)
+	found, err := repo.FindByName(ctx, testTenantID, name)
+	require.NoError(t, err)
+	assert.Empty(t, found.Projects())
+}
+
+func TestRepoTheVersionOfAGavelspaceIsNeverUsedAgain(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	name := gavelspacetest.ID(t, "my-monorepo")
+	seen := map[int]bool{}
+	for range 3 {
+		insertGavelspaceWithProjects(t, testDB, "my-monorepo", nil)
+		created, err := repo.FindByName(ctx, testTenantID, name)
+		require.NoError(t, err)
+		require.False(t, seen[created.Version()], "version %d was already used", created.Version())
+		seen[created.Version()] = true
+		require.NoError(t, created.Register(insertProject(t, testDB, fmt.Sprintf("p%d", len(seen)), "P").ID(), time.Now().UTC()))
+		require.NoError(t, repo.Save(ctx, created))
+		updated, err := repo.FindByName(ctx, testTenantID, name)
+		require.NoError(t, err)
+		require.False(t, seen[updated.Version()], "version %d was already used", updated.Version())
+		seen[updated.Version()] = true
+		require.NoError(t, repo.Delete(ctx, testTenantID, name))
+	}
+}
+
+func TestRepoAProjectBelongsToOneGavelspaceAtMostAndTheRefusalNamesIt(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project := insertProject(t, testDB, "core", "Core")
+	insertGavelspaceWithProjects(t, testDB, "shop", []projectagg.Project{project})
+	backend, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, "backend"), time.Now().UTC())
+	require.NoError(t, err)
+	require.NoError(t, backend.Register(project.ID(), time.Now().UTC()))
+
+	err = repo.Save(ctx, backend)
+
+	require.ErrorIs(t, err, gavelspaceagg.ErrProjectInAnotherGavelspace)
+	var taken *gavelspaceagg.ProjectTakenError
+	require.ErrorAs(t, err, &taken)
+	assert.Equal(t, "shop", taken.Gavelspace().String())
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	_, findErr := repo.FindByName(ctx, testTenantID, backend.ID())
+	require.ErrorIs(t, findErr, gavelspaceagg.ErrGavelspaceNotFound)
+}
+
+func TestRepoAGavelspaceKeepsItsProjectsWhenItIsSavedAgain(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project := insertProject(t, testDB, "core", "Core")
+	other := insertProject(t, testDB, "cli", "Cli")
+	shop := insertGavelspaceWithProjects(t, testDB, "shop", []projectagg.Project{project})
+	read, err := repo.FindByName(ctx, testTenantID, shop.ID())
+	require.NoError(t, err)
+	require.NoError(t, read.Register(other.ID(), time.Now().UTC()))
+
+	require.NoError(t, repo.Save(ctx, read))
+}
+
+func TestRepoTwoGavelspacesRegisteringTheSameProjectAtOnceLeaveOneOwner(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	project := insertProject(t, testDB, "core", "Core")
+	names := []string{"alpha", "beta", "gamma", "delta"}
+	for _, name := range names {
+		insertGavelspaceWithProjects(t, testDB, name, nil)
+	}
+	var group sync.WaitGroup
+	results := make(chan error, len(names))
+	for _, name := range names {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			read, err := repo.FindByName(ctx, testTenantID, gavelspacetest.ID(t, name))
+			if err != nil {
+				results <- err
+				return
+			}
+			if err := read.Register(project.ID(), time.Now().UTC()); err != nil {
+				results <- err
+				return
+			}
+			results <- repo.Save(ctx, read)
+		}()
+	}
+	group.Wait()
+	close(results)
+
+	won, refused := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			won++
+		case errors.Is(err, gavelspaceagg.ErrProjectInAnotherGavelspace):
+			refused++
+		default:
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+	assert.Equal(t, 1, won)
+	assert.Equal(t, len(names)-1, refused)
+}
+
+func TestFinderSaysWhichGavelspaceHasAProjectAndOnlyOfItsTenant(t *testing.T) {
+	testDB := setupDB(t)
+	finder := gspostgres.NewGavelspaceFinder(testDB)
+	ctx := context.Background()
+	inShop := insertProject(t, testDB, "core", "Core")
+	free := insertProject(t, testDB, "cli", "Cli")
+	insertGavelspaceWithProjects(t, testDB, "shop", []projectagg.Project{inShop})
+
+	owner, owned, err := finder.OwnerOf(ctx, testTenantID, inShop.ID())
+	require.NoError(t, err)
+	assert.True(t, owned)
+	assert.Equal(t, "shop", owner)
+
+	_, owned, err = finder.OwnerOf(ctx, testTenantID, free.ID())
+	require.NoError(t, err)
+	assert.False(t, owned)
+
+	_, owned, err = finder.OwnerOf(ctx, tenant.NewTenantID(uuid.New()), inShop.ID())
+	require.NoError(t, err)
+	assert.False(t, owned, "a gavelspace of another organization is not asked")
+}
+
+func TestRepoMoreRefusalsAtOnceThanConnectionsAllEndWithTheOwnerNamed(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	project := insertProject(t, testDB, "core", "Core")
+	insertGavelspaceWithProjects(t, testDB, "shop", []projectagg.Project{project})
+	names := make([]string, 0, 8)
+	for index := range 8 {
+		names = append(names, fmt.Sprintf("late-%d", index))
+	}
+	pending := make([]gavelspaceagg.Gavelspace, 0, len(names))
+	for _, name := range names {
+		late, err := gavelspaceagg.NewGavelspace(testTenantID, gavelspacetest.ID(t, name), time.Now().UTC())
+		require.NoError(t, err)
+		require.NoError(t, late.Register(project.ID(), time.Now().UTC()))
+		pending = append(pending, late)
+	}
+	testDB.SetMaxOpenConns(2)
+	t.Cleanup(func() { testDB.SetMaxOpenConns(0) })
+
+	results := make(chan error, len(pending))
+	var group sync.WaitGroup
+	for _, late := range pending {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results <- repo.Save(ctx, late)
+		}()
+	}
+	group.Wait()
+	close(results)
+
+	for err := range results {
+		require.ErrorIs(t, err, gavelspaceagg.ErrProjectInAnotherGavelspace)
+		var taken *gavelspaceagg.ProjectTakenError
+		require.ErrorAs(t, err, &taken)
+		assert.Equal(t, "shop", taken.Gavelspace().String())
+	}
+}
+
+func settleSaves(t *testing.T, saves ...func() error) {
+	t.Helper()
+	results := make(chan error, len(saves))
+	var group sync.WaitGroup
+	for _, save := range saves {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results <- save()
+		}()
+	}
+	group.Wait()
+	close(results)
+	for err := range results {
+		if err == nil || errors.Is(err, gavelspaceagg.ErrProjectInAnotherGavelspace) || errors.Is(err, gavelspaceagg.ErrConcurrentUpdate) {
+			continue
+		}
+		t.Errorf("a save ended with something other than success or a refusal: %v", err)
+	}
+}
+
+func registering(t *testing.T, repo *gspostgres.Repository, name string, projects ...projectvo.ProjectID) func() error {
+	t.Helper()
+	return func() error {
+		read, err := repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, name))
+		if err != nil {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+		for _, project := range projects {
+			if err := read.Register(project, time.Now().UTC()); err != nil {
+				return fmt.Errorf("register in %s: %w", name, err)
+			}
+		}
+		if err := repo.Save(context.Background(), read); err != nil {
+			return fmt.Errorf("save %s: %w", name, err)
+		}
+		return nil
+	}
+}
+
+func TestRepoSavesThatCrossNeverDeadlock(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	for round := range 40 {
+		first := insertProject(t, testDB, fmt.Sprintf("a%d", round), "A")
+		second := insertProject(t, testDB, fmt.Sprintf("b%d", round), "B")
+		left, right := fmt.Sprintf("left-%d", round), fmt.Sprintf("right-%d", round)
+		insertGavelspaceWithProjects(t, testDB, left, nil)
+		insertGavelspaceWithProjects(t, testDB, right, nil)
+
+		settleSaves(t,
+			registering(t, repo, left, first.ID(), second.ID()),
+			registering(t, repo, right, second.ID(), first.ID()),
+		)
+	}
+}
+
+func TestRepoTwoGavelspacesThatSwapTheirProjectsNeverDeadlock(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	for round := range 40 {
+		first := insertProject(t, testDB, fmt.Sprintf("a%d", round), "A")
+		second := insertProject(t, testDB, fmt.Sprintf("b%d", round), "B")
+		left, right := fmt.Sprintf("left-%d", round), fmt.Sprintf("right-%d", round)
+		insertGavelspaceWithProjects(t, testDB, left, []projectagg.Project{first})
+		insertGavelspaceWithProjects(t, testDB, right, []projectagg.Project{second})
+		swap := func(name string, give, take projectvo.ProjectID) func() error {
+			return func() error {
+				read, err := repo.FindByName(ctx, testTenantID, gavelspacetest.ID(t, name))
+				if err != nil {
+					return fmt.Errorf("read %s: %w", name, err)
+				}
+				if err := read.Remove(give, time.Now().UTC()); err != nil {
+					return fmt.Errorf("remove from %s: %w", name, err)
+				}
+				if err := read.Register(take, time.Now().UTC()); err != nil {
+					return fmt.Errorf("register in %s: %w", name, err)
+				}
+				if err := repo.Save(ctx, read); err != nil {
+					return fmt.Errorf("save %s: %w", name, err)
+				}
+				return nil
+			}
+		}
+
+		settleSaves(t, swap(left, first.ID(), second.ID()), swap(right, second.ID(), first.ID()))
+	}
+}
+
+func TestRepoADeleteAndASaveThatCrossNeverDeadlock(t *testing.T) {
+	testDB := setupDB(t)
+	repo := gspostgres.NewRepository(testDB)
+	ctx := context.Background()
+	for round := range 40 {
+		first := insertProject(t, testDB, fmt.Sprintf("a%d", round), "A")
+		left, right := fmt.Sprintf("left-%d", round), fmt.Sprintf("right-%d", round)
+		insertGavelspaceWithProjects(t, testDB, left, []projectagg.Project{first})
+		insertGavelspaceWithProjects(t, testDB, right, nil)
+
+		settleSaves(t,
+			func() error {
+				if err := repo.Delete(ctx, testTenantID, gavelspacetest.ID(t, left)); err != nil {
+					return fmt.Errorf("delete %s: %w", left, err)
+				}
+				return nil
+			},
+			registering(t, repo, right, first.ID()),
+		)
+	}
 }

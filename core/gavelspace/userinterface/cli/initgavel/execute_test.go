@@ -10,7 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 )
+
+var realReader = gavelconfig.NewWorkspaceFinder()
 
 type fakeInstaller struct {
 	installErr error
@@ -141,7 +144,7 @@ server:
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
-	name, projects, server, err := readFromConfig(path)
+	name, projects, server, err := readFromConfig(realReader, t.TempDir(), path)
 
 	require.NoError(t, err)
 	assert.Equal(t, "my-monorepo", name)
@@ -163,10 +166,10 @@ projects:
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
-	_, _, _, err := readFromConfig(path)
+	_, _, _, err := readFromConfig(realReader, t.TempDir(), path)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "name is required")
+	assert.Contains(t, err.Error(), "name")
 }
 
 func TestReadFromConfigRejectsNoProjects(t *testing.T) {
@@ -174,14 +177,14 @@ func TestReadFromConfigRejectsNoProjects(t *testing.T) {
 	content := `name: my-monorepo`
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
-	_, _, _, err := readFromConfig(path)
+	_, _, _, err := readFromConfig(realReader, t.TempDir(), path)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one project")
 }
 
 func TestReadFromConfigRejectsMissingFile(t *testing.T) {
-	_, _, _, err := readFromConfig("/nonexistent/gavel.yaml")
+	_, _, _, err := readFromConfig(realReader, t.TempDir(), "/nonexistent/gavel.yaml")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "read")
@@ -191,10 +194,10 @@ func TestReadFromConfigInvalidYAML(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "gavel.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("{{invalid yaml"), 0o644))
 
-	_, _, _, err := readFromConfig(path)
+	_, _, _, err := readFromConfig(realReader, t.TempDir(), path)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse")
+	assert.Contains(t, err.Error(), "yaml")
 }
 
 func TestResolveAbsConfigPath_Relative(t *testing.T) {
@@ -389,7 +392,7 @@ projects:
 `
 	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o644))
 
-	name, projects, server, err := readFromConfig(configFile)
+	name, projects, server, err := readFromConfig(realReader, workspace, configFile)
 	require.NoError(t, err)
 
 	inst := &fakeInstaller{}
@@ -449,7 +452,7 @@ projects:
     tooling: {common: [nocomments]}
 `
 	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o644))
-	name, projects, server, err := readFromConfig(configFile)
+	name, projects, server, err := readFromConfig(realReader, workspace, configFile)
 	require.NoError(t, err)
 
 	inst := &fakeInstaller{}

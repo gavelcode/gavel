@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "checkpattern",
+    srcs = ["pattern.go"],
+    importpath = "github.com/usegavel/gavel/core/gavelspace/application/checkpattern",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/project/domain/valueobjects",
+        "//core/shared/domain/failure",
+    ],
+)
+
+go_test(
+    name = "checkpattern_test",
+    srcs = ["pattern_test.go"],
+    deps = [
+        ":checkpattern",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
+	"github.com/usegavel/gavel/core/gavelspace/infrastructure/archconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/gavelconfig"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectregistry"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
@@ -140,4 +141,43 @@ func TestRegisterSaysAProjectThatCannotBeRegisteredInTheWordsOfTheRegistry(t *te
 
 	require.Error(t, err)
 	assert.Equal(t, "register project backend: duplicate project key: backend", err.Error())
+}
+
+func writeArchitecture(t *testing.T, content string) string {
+	t.Helper()
+	workspace := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "architecture.yml"), []byte(content), 0o600))
+	return workspace
+}
+
+func registrarReadingArchitecture() *gavelspaceworkspace.Registrar {
+	registry := projectregistry.New(create.NewHandler(projectmemory.NewProjectRepository()))
+	return gavelspaceworkspace.New(
+		loadgavelspace.NewHandler(gavelconfig.NewWorkspaceFinder(), registry, loadgavelspace.WithArchPolicyLoader(archconfig.NewPolicyLoader())),
+		registerdeclared.NewHandler(registry),
+	)
+}
+
+func TestRegisterRefusesAWorkspaceWhoseArchitectureCannotBeUsed(t *testing.T) {
+	workspace := writeArchitecture(t, "layers:\n  domain: [\"d/...\"]\ndeny_rules: []\n")
+
+	_, err := registrarReadingArchitecture().Register(context.Background(), workspace, writeConfig(t, twoProjects), "")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), ".gavel/architecture.yml cannot be used")
+	assert.Contains(t, err.Error(), "deny_rules")
+}
+
+func TestRegisterSaysWhetherTheArchitectureLooksForCircles(t *testing.T) {
+	withCircles := writeArchitecture(t, "layers:\n  domain: [\"d/...\"]\ndetect_cycles: true\n")
+	without := writeArchitecture(t, "layers:\n  domain: [\"d/...\"]\n")
+
+	looking, err := registrarReadingArchitecture().Register(context.Background(), withCircles, writeConfig(t, twoProjects), "")
+	require.NoError(t, err)
+	notLooking, err := registrarReadingArchitecture().Register(context.Background(), without, writeConfig(t, twoProjects), "")
+	require.NoError(t, err)
+
+	assert.True(t, looking.Projects[0].DetectsCycles)
+	assert.False(t, notLooking.Projects[0].DetectsCycles)
 }

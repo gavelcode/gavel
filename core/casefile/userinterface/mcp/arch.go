@@ -123,7 +123,7 @@ func formatArchOutput(output []byte) (string, error) {
 			fmt.Fprintf(&builder, "## %s — %s\n\nNo baseline to compare with: every violation counts as new.\n\n", proj.Name, plural(len(news.newViolations), "violation"))
 		}
 		for _, violation := range news.newViolations {
-			fmt.Fprintf(&builder, "  %s: %s → %s\n", violation.Rule, violation.SourcePkg, violation.TargetPkg)
+			fmt.Fprintf(&builder, "  %s: %s\n", violation.Rule, violationPlace(violation.SourcePkg, violation.TargetPkg))
 			if violation.Message != "" {
 				fmt.Fprintf(&builder, "    %s\n", violation.Message)
 			}

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "collectors.go",
         "command.go",
+        "cycles.go",
         "errors.go",
         "handler.go",
         "result.go",
@@ -19,6 +20,7 @@ go_library(
         "//core/casefile/application/parsefindings",
         "//core/casefile/application/targetscope",
         "//core/casefile/domain/valueobjects/evidence",
+        "//core/casefile/domain/valueobjects/evidence/architecture",
         "//core/shared/domain/failure",
     ],
 )
@@ -29,6 +31,7 @@ go_test(
         "batcher_test.go",
         "bridges_test.go",
         "command_test.go",
+        "cycles_test.go",
         "executions_internal_test.go",
         "handler_test.go",
         "result_test.go",

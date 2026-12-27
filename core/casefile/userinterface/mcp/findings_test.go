@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -137,4 +138,71 @@ func TestRunFindings_ParseError(t *testing.T) {
 	_, err := runFindings(context.Background(), cli, FindingsInput{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse lint output")
+}
+
+const twoFindings = `{"projects":[{"name":"core","findings":[
+	{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"},
+	{"tool":"golangci-lint","rule_id":"varnamelen","severity":"warning","file_path":"b.go","line":2,"message":"y","fingerprint":"f2"}
+]}]}`
+
+func TestRunFindings_ASeverityThatDoesNotExistIsRefusedBeforeTheCLIRuns(t *testing.T) {
+	_, err := runFindings(context.Background(), failingCLI(t), FindingsInput{Severity: "critical"})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "critical")
+	assert.Contains(t, err.Error(), "error, warning, note")
+	assert.NotContains(t, err.Error(), "execute gavel lint")
+}
+
+func TestRunFindings_ABlankSeverityIsNoFilter(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Severity: "  "})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "# Findings (2)")
+}
+
+func TestRunFindings_AFilterThatMatchesNothingSaysSoInsteadOfNoFindings(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "errchek"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No finding matches rule \"errchek\" (2 findings without the filter).", strings.TrimSpace(result))
+}
+
+func TestRunFindings_BothFiltersAreNamed(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, twoFindings), FindingsInput{Rule: "varnamelen", Severity: "error"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No finding matches rule \"varnamelen\" and severity \"error\" (2 findings without the filters).", strings.TrimSpace(result))
+}
+
+func TestRunFindings_OneFindingWithoutTheFilterIsCountedInTheSingular(t *testing.T) {
+	one := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}]}]}`
+
+	result, err := runFindings(context.Background(), fakeCLI(t, one), FindingsInput{Severity: "note"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No finding matches severity \"note\" (1 finding without the filter).", strings.TrimSpace(result))
+}
+
+func TestRunFindings_WithoutFindingsAFilterStillSaysNoFindings(t *testing.T) {
+	result, err := runFindings(context.Background(), fakeCLI(t, `{"projects":[{"name":"core","findings":[]}]}`), FindingsInput{Rule: "errcheck"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "No findings.", strings.TrimSpace(result))
+}
+
+func TestRunFindings_TheIncompleteNoticeStaysInFrontOfTheNoMatchAnswer(t *testing.T) {
+	degraded := `{"projects":[{"name":"core","findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"a.go","line":1,"message":"x","fingerprint":"f1"}],"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}]}`
+
+	result, err := runFindings(context.Background(), fakeCLI(t, degraded), FindingsInput{Rule: "errchek"})
+
+	require.NoError(t, err)
+	assert.Less(t, indexOf(result, "Analysis incomplete"), indexOf(result, "No finding matches"))
+}
+
+func TestFindingsInputTellsTheAcceptedSeverities(t *testing.T) {
+	field, found := reflect.TypeOf(FindingsInput{}).FieldByName("Severity")
+
+	require.True(t, found)
+	assert.Contains(t, field.Tag.Get("jsonschema"), "error, warning, note")
 }

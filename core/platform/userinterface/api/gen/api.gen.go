@@ -346,6 +346,44 @@ func (e VerdictOutcome) Valid() bool {
 	}
 }
 
+const (
+	Error   ListFindingsParamsSeverity = "error"
+	Note    ListFindingsParamsSeverity = "note"
+	Warning ListFindingsParamsSeverity = "warning"
+)
+
+func (e ListFindingsParamsSeverity) Valid() bool {
+	switch e {
+	case Error:
+		return true
+	case Note:
+		return true
+	case Warning:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	Existing    ListFindingsParamsStatus = "existing"
+	New         ListFindingsParamsStatus = "new"
+	NotCompared ListFindingsParamsStatus = "not_compared"
+)
+
+func (e ListFindingsParamsStatus) Valid() bool {
+	switch e {
+	case Existing:
+		return true
+	case New:
+		return true
+	case NotCompared:
+		return true
+	default:
+		return false
+	}
+}
+
 type AnalysisCounters struct {
 	CoveragePercent float64 `json:"coverage_percent"`
 	ExistingCount   int32   `json:"existing_count"`
@@ -1057,12 +1095,17 @@ type ListFindingsParams struct {
 	CasefileId *openapi_types.UUID `form:"casefile_id,omitempty" json:"casefile_id,omitempty"`
 	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 	Tool       *string             `form:"tool,omitempty" json:"tool,omitempty"`
-	Severity   *string             `form:"severity,omitempty" json:"severity,omitempty"`
 
-	Status      *string `form:"status,omitempty" json:"status,omitempty"`
-	FilePath    *string `form:"file_path,omitempty" json:"file_path,omitempty"`
-	Fingerprint *string `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
+	Severity *ListFindingsParamsSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	Status      *ListFindingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	FilePath    *string                   `form:"file_path,omitempty" json:"file_path,omitempty"`
+	Fingerprint *string                   `form:"fingerprint,omitempty" json:"fingerprint,omitempty"`
 }
+
+type ListFindingsParamsSeverity string
+
+type ListFindingsParamsStatus string
 
 type GetFindingsHistoryParams struct {
 	Gavelspace string `form:"gavelspace" json:"gavelspace"`
@@ -4404,6 +4447,20 @@ func (response UploadCaseFileSource404JSONResponse) VisitUploadCaseFileSourceRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadCaseFileSource409JSONResponse Problem
+
+func (response UploadCaseFileSource409JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

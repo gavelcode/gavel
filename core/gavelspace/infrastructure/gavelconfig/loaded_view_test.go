@@ -142,6 +142,8 @@ func TestLoadingRefusesWhatTheProjectContextRefusesWithTheProjectItBelongsTo(t *
 		{name: "empty license list", project: "    quality_gate:\n      license:\n        forbidden: []\n", message: `projects[1] "web": `},
 		{name: "negative violations", project: "    quality_gate:\n      architecture_violations:\n        max: -1\n", message: `projects[1] "web": `},
 		{name: "negative min resolved", project: "    quality_gate:\n      findings:\n        min_resolved: -1\n", message: `projects[1] "web": `},
+		{name: "min resolved above what the server holds", project: "    quality_gate:\n      findings:\n        min_resolved: 2147483648\n", message: `projects[1] "web": `},
+		{name: "min resolved of violations above what the server holds", project: "    quality_gate:\n      architecture_violations:\n        max: 0\n        min_resolved: 2147483648\n", message: `projects[1] "web": `},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {

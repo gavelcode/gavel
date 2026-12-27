@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/platform/userinterface/mcp/executor"
 )
 
@@ -19,7 +20,7 @@ type FindingsInput struct {
 	Gavelspace string `json:"gavelspace,omitempty" jsonschema:"Absolute path to a gavelspace directory (omit to use the directory where Claude Code is running)"`
 	Project    string `json:"project,omitempty"    jsonschema:"Analyze only this project (omit for all projects)"`
 	Rule       string `json:"rule,omitempty"       jsonschema:"Keep only findings whose rule id matches (omit for all rules)"`
-	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity, e.g. error or warning (omit for all)"`
+	Severity   string `json:"severity,omitempty"   jsonschema:"Keep only findings of this severity: error, warning, note (omit for all)"`
 	Limit      int    `json:"limit,omitempty"      jsonschema:"Maximum findings to list in detail; the by-rule summary always counts all matches (default 100)"`
 
 	IncludeAccepted bool `json:"include_accepted,omitempty" jsonschema:"Also list the findings that are already accepted by the baseline (default: only what is new, plus how many are accepted)"`
@@ -40,6 +41,12 @@ func RegisterFindings(server *mcp.Server, cli *executor.CLI) {
 }
 
 func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (string, error) {
+	input.Severity = strings.TrimSpace(input.Severity)
+	if input.Severity != "" {
+		if err := evidencedto.CheckSeverity(input.Severity); err != nil {
+			return "", fmt.Errorf("check the filters: %w", err)
+		}
+	}
 	args := []string{"lint", "--no-baseline-update"}
 	if input.Project != "" {
 		args = append(args, "--project", input.Project)
@@ -58,6 +65,9 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 	notice := incompleteAnalysisNotice(lintToolFailures(resp))
 	found := filterFindings(resp, input.Rule, input.Severity)
 	if len(found.all()) == 0 {
+		if reported := countFindings(resp); reported > 0 && (input.Rule != "" || input.Severity != "") {
+			return notice + noMatchAnswer(input, reported) + "\n", nil
+		}
 		if notice != "" {
 			return notice + "No finding was reported by the part of the analysis that ran.\n", nil
 		}
@@ -75,6 +85,32 @@ func runFindings(ctx context.Context, cli *executor.CLI, input FindingsInput) (s
 		limit = defaultFindingsLimit
 	}
 	return notice + renderFindings(found, input.IncludeAccepted, limit), nil
+}
+
+func countFindings(resp lintResponse) int {
+	total := 0
+	for _, project := range resp.Projects {
+		total += len(project.Findings)
+	}
+	return total
+}
+
+func noMatchAnswer(input FindingsInput, reported int) string {
+	var filters []string
+	if input.Rule != "" {
+		filters = append(filters, fmt.Sprintf("rule %q", input.Rule))
+	}
+	if input.Severity != "" {
+		filters = append(filters, fmt.Sprintf("severity %q", input.Severity))
+	}
+	noun, filter := "findings", "filters"
+	if reported == 1 {
+		noun = "finding"
+	}
+	if len(filters) == 1 {
+		filter = "filter"
+	}
+	return fmt.Sprintf("No finding matches %s (%d %s without the %s).", strings.Join(filters, " and "), reported, noun, filter)
 }
 
 type sortedFindings struct {

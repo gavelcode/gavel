@@ -10,6 +10,8 @@ import (
 
 	list "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
@@ -40,6 +42,42 @@ func TestNewQuery(t *testing.T) {
 			assert.Equal(t, testCase.filters.Tool, query.Filters().Tool)
 			assert.Equal(t, testCase.limit, query.Limit())
 			assert.Equal(t, testCase.offset, query.Offset())
+		})
+	}
+}
+
+func TestNewQueryParsesTheSeverityAndTheStatusOfTheFilters(t *testing.T) {
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Severity: "warning", Status: "not_compared"}, 10, 0)
+
+	require.NoError(t, err)
+	assert.True(t, query.Filters().Severity.Equal(finding.SeverityWarning))
+	assert.True(t, query.Filters().Status.Equal(changes.StatusNotCompared))
+}
+
+func TestNewQueryTakesBlankSeverityAndStatusAsNoFilter(t *testing.T) {
+	query, err := list.NewQuery("22222222-2222-2222-2222-222222222222", list.Criteria{Severity: "  ", Status: ""}, 10, 0)
+
+	require.NoError(t, err)
+	assert.True(t, query.Filters().Severity.IsZero())
+	assert.True(t, query.Filters().Status.IsZero())
+}
+
+func TestNewQueryRefusesASeverityOrStatusThatDoesNotExistAndListsTheAcceptedOnes(t *testing.T) {
+	tests := []struct {
+		name     string
+		criteria list.Criteria
+		accepted string
+	}{
+		{name: "severity", criteria: list.Criteria{Severity: "critical"}, accepted: "error, warning, note"},
+		{name: "severity in capitals", criteria: list.Criteria{Severity: "ERROR"}, accepted: "error, warning, note"},
+		{name: "status", criteria: list.Criteria{Status: "resolved"}, accepted: "new, existing, not_compared"},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := list.NewQuery("22222222-2222-2222-2222-222222222222", testCase.criteria, 10, 0)
+
+			require.ErrorIs(t, err, list.ErrInvalidQuery)
+			assert.Contains(t, err.Error(), testCase.accepted)
 		})
 	}
 }

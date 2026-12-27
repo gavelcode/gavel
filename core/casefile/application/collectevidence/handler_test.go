@@ -1099,3 +1099,24 @@ func TestExecute_TheViolationsOfEveryArchtestAreCountedOnce(t *testing.T) {
 	assert.Equal(t, 2, result.ViolationsCount)
 	assert.Len(t, architectureEvidencesOf(result), 2)
 }
+
+type unreadableReports struct{}
+
+func (unreadableReports) ParseToolExecutions([]byte) ([]evidencedto.ToolFailure, error) {
+	return nil, errors.New("not a report")
+}
+
+func TestExecute_AReportWhoseToolFailuresCannotBeReadStopsTheRun(t *testing.T) {
+	cmd, err := collectevidence.NewCommand("/ws", "//core/...", "core", "main", []string{"go"}, true)
+	require.NoError(t, err)
+	findings := &fakeFindingsCollector{rawFiles: []collectevidence.RawFile{{Format: "sarif", Source: "golangci-lint.sarif", Data: []byte("x")}}}
+	arch := &fakeArchCollector{evidence: emptyArchEvidence(), docs: [][]byte{[]byte("x")}}
+
+	_, err = newHandlerWithArch(findings, &fakeArchCollector{}, collectevidence.WithToolExecutionParser(unreadableReports{})).Execute(context.Background(), cmd)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "golangci-lint.sarif")
+
+	_, err = newHandlerWithArch(&fakeFindingsCollector{}, arch, collectevidence.WithToolExecutionParser(unreadableReports{})).Execute(context.Background(), cmd)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "architecture report")
+}

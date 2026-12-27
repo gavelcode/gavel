@@ -115,7 +115,10 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 	var evidences []evidencedto.Evidence
 	evidences = append(evidences, findingsEvidences...)
-	evidences = h.appendToolExecutionEvidence(evidences, catalogSARIF)
+	evidences, err = h.appendToolExecutionEvidence(evidences, catalogSARIF)
+	if err != nil {
+		return Result{}, err
+	}
 	if len(cmd.ScopedTargets()) == 0 {
 		evidences = appendUnanalyzedTools(evidences, unanalyzedTools)
 	}
@@ -242,27 +245,27 @@ func (h *Handler) knownChangedLines(ctx context.Context, cmd Command) (map[strin
 	return changed, true
 }
 
-func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) []evidencedto.Evidence {
+func (h *Handler) appendToolExecutionEvidence(evidences []evidencedto.Evidence, rawSARIF []RawFile) ([]evidencedto.Evidence, error) {
 	if h.toolExecution == nil {
-		return evidences
+		return evidences, nil
 	}
 	var failures []evidencedto.ToolFailure
 	for _, raw := range rawSARIF {
 		parsed, err := h.toolExecution.ParseToolExecutions(raw.Data)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("read the tool failures of the report %q: %w", raw.Source, err)
 		}
 		failures = append(failures, parsed...)
 	}
 	if len(failures) == 0 {
-		return evidences
+		return evidences, nil
 	}
 	return append(evidences, evidencedto.Evidence{
 		Subtype:       evidence.SubtypeToolExecution.String(),
 		Source:        "sarif",
 		CollectedAt:   time.Now(),
 		ToolExecution: &evidencedto.ToolExecution{Failures: failures},
-	})
+	}), nil
 }
 
 func (h *Handler) collectBridges(ctx context.Context, cmd Command, targets []string) (BridgeResult, error) {
@@ -356,7 +359,11 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 	if err != nil {
 		return architectureOutcome{}, fmt.Errorf("architecture: %w", err)
 	}
-	*evidences = h.appendToolExecutionEvidence(*evidences, architectureReports(run))
+	withFailures, err := h.appendToolExecutionEvidence(*evidences, architectureReports(run))
+	if err != nil {
+		return architectureOutcome{}, fmt.Errorf("architecture report: %w", err)
+	}
+	*evidences = withFailures
 	outcome := architectureOutcome{buildWarning: run.BuildWarning, unreported: run.Unreported}
 	seen := make(map[evidencedto.Violation]struct{})
 	for index := range archEvidences {
@@ -368,6 +375,9 @@ func (h *Handler) collectArchitecture(ctx context.Context, cmd Command, targets 
 			seen[violation] = struct{}{}
 			outcome.violations = append(outcome.violations, violation)
 		}
+	}
+	if len(archEvidences) == 0 {
+		return outcome, nil
 	}
 	cycles, err := decideCycles(cmd, run)
 	if err != nil {

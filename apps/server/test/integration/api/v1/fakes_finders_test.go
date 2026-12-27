@@ -207,7 +207,7 @@ func (s *casefileStore) List(_ context.Context, _ tenant.TenantID, filters findi
 	defer s.mu.Unlock()
 	matches := make([]findinglist.FindingView, 0, len(s.findings))
 	for _, finding := range s.findings {
-		if filters.Severity != "" && finding.Severity != filters.Severity {
+		if !filters.Severity.IsZero() && finding.Severity != filters.Severity.String() {
 			continue
 		}
 		if filters.Tool != "" && finding.Tool != filters.Tool {

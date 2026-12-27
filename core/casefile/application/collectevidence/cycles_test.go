@@ -113,3 +113,11 @@ func TestExecute_ReportsThatDoNotSayTheirDependenciesAreNotAFailureWhenNobodyLoo
 
 	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
 }
+
+func TestExecute_WhenNoArchitectureToolReportedNothingIsSaidOfTheCircles(t *testing.T) {
+	result := executeLooking(t, &fakeArchCollector{dependencies: circle()}, true)
+
+	assert.Empty(t, architectureEvidencesOf(result))
+	assert.Empty(t, evidencedto.ExtractToolFailures(result.Evidences))
+	assert.Zero(t, result.ViolationsCount)
+}

@@ -167,6 +167,11 @@
 
 ### CLI
 
+- **Fixed: `detect_cycles` without an architecture tool no longer approves
+  `architecture_violations`.** With no architecture report the circles are not
+  looked for, so the rule fails with `no architecture evidence was submitted`
+  as it does with `detect_cycles: false`. A report whose tool failures cannot
+  be read stops the run instead of being taken as clean.
 - **A draft is judged with the quality gate of the server.** `lint`,
   `--target-file` and `--no-baseline-update` runs with a server say what CI
   will say; when the server has none for the project they use `gavel.yaml`, and
@@ -298,6 +303,16 @@
 
 ### Server
 
+- **Fixed: the source of a judged run is not changed.** `POST
+  /casefiles/{id}/source` answers `409` once the verdict is written, as the
+  evidence already did.
+- **Fixed: `min_resolved` without a baseline is incomplete, not failed.** As
+  `min_delta` already was: what cannot be compared is `incomplete`, with
+  `resolved count not compared: the baseline has no <kind>`. A baseline that
+  knows the kind and holds nothing of it still fails `resolved 0 (min N)`.
+  `min_resolved` above 2147483647 is refused in `gavel.yaml`.
+- **Fixed: `GET /findings` refuses a `severity` or `status` that does not
+  exist** with `400` listing the accepted values, instead of an empty page.
 - **A pull request shows its newest commit.** Judging an older commit again
   no longer takes it back to that commit: runs are ordered by when their
   commit was first seen, then by when they started, as the project page does.
@@ -722,6 +737,9 @@
 
 ### MCP
 
+- **Fixed: `gavel_findings` refuses a `severity` that does not exist** and,
+  when a filter matches nothing, says how many findings there are without it
+  instead of `No findings.`.
 - **The server tells the agent when to call each tool** (`instructions`), and
   the `quality-gate` and `baseline` resources say that, with a server, the
   server's are the ones that judge.

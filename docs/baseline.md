@@ -110,7 +110,10 @@ percent and per-file coverage are kept, a first baseline is seeded without
 coverage, and no coverage delta is reported. A `min_delta` rule that has no
 coverage in the baseline to compare with is not failed: its ruling is
 `incomplete`, with the detail `coverage change not compared: the baseline has
-no coverage`.
+no coverage`. In the same way a `min_resolved` rule whose kind the baseline
+never knew (no baseline, or one that listed other kinds) is `incomplete`, with
+`resolved count not compared: the baseline has no <kind>`; a baseline that knew
+the kind and held none of it is known, and `min_resolved: 1` fails there.
 
 On the server a baseline also remembers when the commit it stands for was first
 seen on the branch (the start of the first run of that commit), and a run of a
@@ -129,7 +132,10 @@ submitted evidence and the `pattern` and `exclude` of the project it ran for.
 An item the run did not look at stays in the baseline and is an existing item
 when the run comes back to it, instead of resolved first and new afterwards.
 An item whose origin is not known (a baseline from before this rule) is
-resolved as it always was.
+resolved as it always was. With `//p:all` excluded, a file below `p` counts as
+looked at, because its path does not say whether it belongs to `p` or to a
+package below it; to leave out a directory with everything in it, exclude
+`//p/...`.
 
 The rule is in `core/casefile/domain/valueobjects/standing` (`origin.go` and
 the `answersFor...` methods of `standing.go`); the formats of the files are

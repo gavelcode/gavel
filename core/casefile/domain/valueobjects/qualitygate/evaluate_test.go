@@ -306,3 +306,73 @@ func TestEvaluateKeepsTheOrderOfTheRulesThenToolExecutionThenTests(t *testing.T)
 	}
 	assert.Equal(t, []evidence.Subtype{evidence.SubtypeCodeQuality, evidence.SubtypeSecrets, evidence.SubtypeToolExecution, evidence.SubtypeTests}, subtypes)
 }
+
+func TestEvaluateLeavesMinResolvedIncompleteWhenTheBaselineNeverKnewTheKind(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(1)))
+	observed := dossierOf(t, codeQualityEvidence(t, 0))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCodeQuality)
+	assert.True(t, ruling.Passed())
+	assert.Equal(t, verdict.StateIncomplete, ruling.State())
+	assert.Equal(t, "resolved count not compared: the baseline has no code_quality", ruling.Detail())
+	for _, condition := range ruling.Conditions() {
+		assert.NotEqual(t, "resolved", condition.Name())
+	}
+}
+
+func TestEvaluateFailsMinResolvedWhenTheBaselineKnewTheKindAndHeldNothingOfIt(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(1)))
+	observed := dossierOf(t, codeQualityEvidence(t, 0))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: nil})
+	require.NoError(t, err)
+	previous := standing.New(filed, standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCodeQuality)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, "resolved 0 (min 1)", ruling.Detail())
+}
+
+func TestEvaluateKeepsFailedARuleWhoseStrategyFailedEvenWhenTheResolvedCountCouldNotBeCompared(t *testing.T) {
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeCodeQuality, qualitygate.NewZeroTolerance(), qualitygate.WithMinResolved(1)))
+	observed := dossierOf(t, codeQualityEvidence(t, 2))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	previous := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeCodeQuality)
+	assert.False(t, ruling.Passed())
+	assert.Equal(t, verdict.StateFailed, ruling.State())
+}
+
+func TestEvaluateLeavesMinResolvedOfArchitectureIncompleteWhenTheBaselineNeverKnewTheViolations(t *testing.T) {
+	maxViolations, err := qualitygate.NewMaxViolations(0)
+	require.NoError(t, err)
+	gate := gateOf(t, ruleOf(t, evidence.SubtypeArchitecture, maxViolations, qualitygate.WithMinResolved(1)))
+	observed := dossierOf(t, buildArchContent(t, 0))
+	current, err := observed.Standing()
+	require.NoError(t, err)
+	filed, err := standing.KnownFindings(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: nil})
+	require.NoError(t, err)
+	previous := standing.New(filed, standing.UnknownViolations(), standing.Unmeasured())
+	compared := comparison.Between(previous, current)
+
+	rulings := gate.Evaluate(observed, &compared, circumstances.New().ComparedWith(previous))
+
+	ruling := rulingFor(t, rulings, evidence.SubtypeArchitecture)
+	assert.Equal(t, verdict.StateIncomplete, ruling.State())
+	assert.Equal(t, "resolved count not compared: the baseline has no architecture", ruling.Detail())
+}

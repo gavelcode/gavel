@@ -15,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/casefiletest"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/coverage"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
@@ -142,7 +143,7 @@ func TestFindingQueryListWithFilters(t *testing.T) {
 
 	items, total, err := query.List(ctx, testTenantID, findinglist.Filters{
 		CaseFileID: caseFile.ID(),
-		Severity:   "error",
+		Severity:   finding.SeverityError,
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
@@ -188,7 +189,7 @@ func TestFindingQueryListFilterByStatus(t *testing.T) {
 
 	items, total, err := finder.List(ctx, testTenantID, findinglist.Filters{
 		CaseFileID: caseFile.ID(),
-		Status:     "not_compared",
+		Status:     changes.StatusNotCompared,
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 2, total)
@@ -196,7 +197,7 @@ func TestFindingQueryListFilterByStatus(t *testing.T) {
 
 	items, total, err = finder.List(ctx, testTenantID, findinglist.Filters{
 		CaseFileID: caseFile.ID(),
-		Status:     "new",
+		Status:     changes.StatusNew,
 	}, 100, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 0, total)

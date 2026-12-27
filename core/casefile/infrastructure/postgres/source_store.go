@@ -39,15 +39,18 @@ func (s *SourceStore) Save(ctx context.Context, tenantID tenant.TenantID, caseFi
 		}
 	}()
 
-	var exists int
+	var judged bool
 	err = transaction.QueryRowContext(ctx,
-		`SELECT 1 FROM casefiles WHERE id = ? AND tenant_id = ? FOR KEY SHARE`,
-		caseFileID.String(), tenantID.String()).Scan(&exists)
+		`SELECT COALESCE(verdict_outcome, '') <> '' FROM casefiles WHERE id = ? AND tenant_id = ? FOR SHARE`,
+		caseFileID.String(), tenantID.String()).Scan(&judged)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%w: %s", casefileagg.ErrCaseFileNotFound, caseFileID)
 	}
 	if err != nil {
 		return fmt.Errorf("check the case file %s before saving its source: %w", caseFileID, err)
+	}
+	if judged {
+		return fmt.Errorf("%w: the source of a judged run is not changed: %s", casefileagg.ErrAlreadyJudged, caseFileID)
 	}
 
 	ordered := append([]savesource.SourceFile(nil), files...)

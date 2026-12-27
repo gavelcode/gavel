@@ -88,12 +88,16 @@ func evaluateComparison(rule Rule, compared *comparison.Comparison) (bool, strin
 	notCompared := ""
 
 	if minimum := rule.MinResolved(); minimum != nil && compared.JudgesResolution() {
-		resolved := compared.Resolved(rule.Subtype())
-		condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
-		conditions = append(conditions, condition)
-		if !condition.Passed() {
-			passed = false
-			detail = fmt.Sprintf("resolved %d (min %d)", resolved, *minimum)
+		if !compared.ReferenceKnew(rule.Subtype()) {
+			notCompared = "resolved count not compared: the baseline has no " + rule.Subtype().String()
+		} else {
+			resolved := compared.Resolved(rule.Subtype())
+			condition := verdict.AtLeast("resolved", float64(resolved), float64(*minimum), verdict.UnitCount)
+			conditions = append(conditions, condition)
+			if !condition.Passed() {
+				passed = false
+				detail = fmt.Sprintf("resolved %d (min %d)", resolved, *minimum)
+			}
 		}
 	}
 

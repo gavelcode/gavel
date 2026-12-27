@@ -38,6 +38,13 @@ func ExtractFindings(evidences []Evidence) []Finding {
 	return out
 }
 
+func CheckSeverity(text string) error {
+	if _, err := finding.NewSeverity(text); err != nil {
+		return fmt.Errorf("severity: %w", err)
+	}
+	return nil
+}
+
 func isWorseSeverity(candidate, kept string) bool {
 	worse, err := finding.NewSeverity(candidate)
 	if err != nil {

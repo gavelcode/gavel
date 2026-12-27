@@ -182,28 +182,26 @@ func findingStatusesOf(caseFile casefileagg.CaseFile) findingStatuses {
 	return findingStatuses{found: found, compared: compared}
 }
 
-func (statuses findingStatuses) of(fingerprint string) string {
+func (statuses findingStatuses) of(fingerprint string) changes.Status {
 	if !statuses.compared {
-		return "not_compared"
+		return changes.StatusNotCompared
 	}
-	if statuses.found.IsNew(fingerprint) {
-		return "new"
-	}
-	return "existing"
+	return statuses.found.StatusOf(fingerprint)
 }
 
 func (r *Repository) markFindings(ctx context.Context, transaction *database.Tx, caseFileID uuid.UUID, statuses findingStatuses) error {
 	if !statuses.compared {
-		if _, err := transaction.ExecContext(ctx, `UPDATE findings SET status = 'not_compared' WHERE casefile_id = ? AND status <> 'not_compared'`, caseFileID); err != nil {
+		notCompared := changes.StatusNotCompared.String()
+		if _, err := transaction.ExecContext(ctx, `UPDATE findings SET status = ? WHERE casefile_id = ? AND status <> ?`, notCompared, caseFileID, notCompared); err != nil {
 			return fmt.Errorf("mark the findings as not compared: %w", err)
 		}
 		return nil
 	}
 	if _, err := transaction.ExecContext(ctx, `
 		UPDATE findings
-		SET status = CASE WHEN fingerprint = ANY(?::text[]) THEN 'new' ELSE 'existing' END
+		SET status = CASE WHEN fingerprint = ANY(?::text[]) THEN ? ELSE ? END
 		WHERE casefile_id = ?
-	`, statuses.found.NewFingerprints(), caseFileID); err != nil {
+	`, statuses.found.NewFingerprints(), changes.StatusNew.String(), changes.StatusExisting.String(), caseFileID); err != nil {
 		return fmt.Errorf("mark the findings as new or existing: %w", err)
 	}
 	return nil
@@ -319,7 +317,7 @@ func (r *Repository) saveFindings(ctx context.Context, transaction *database.Tx,
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`, evidenceID, caseFileID, projectID,
 			fin.Tool(), fin.RuleID(), fin.Severity().String(),
-			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value(), statuses.of(fin.ID().Value()), fin.Provenance().String())
+			fin.FilePath(), fin.Line(), fin.Message(), fin.ID().Value(), statuses.of(fin.ID().Value()).String(), fin.Provenance().String())
 		if err != nil {
 			return err
 		}

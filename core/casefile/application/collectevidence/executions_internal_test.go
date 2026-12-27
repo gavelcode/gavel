@@ -22,8 +22,9 @@ func TestAppendToolExecutionEvidence_BuildsEvidenceOnFailure(t *testing.T) {
 		failures: []evidencedto.ToolFailure{{Tool: "golangci-lint", Reason: "compile errors"}},
 	}}
 
-	out := handler.appendToolExecutionEvidence(nil, []RawFile{{Data: []byte("{}")}})
+	out, err := handler.appendToolExecutionEvidence(nil, []RawFile{{Data: []byte("{}")}})
 
+	require.NoError(t, err)
 	require.Len(t, out, 1)
 	require.NotNil(t, out[0].ToolExecution)
 	assert.Equal(t, "tool_execution", out[0].Subtype)
@@ -34,15 +35,17 @@ func TestAppendToolExecutionEvidence_BuildsEvidenceOnFailure(t *testing.T) {
 func TestAppendToolExecutionEvidence_NoEvidenceWhenClean(t *testing.T) {
 	handler := &Handler{toolExecution: fakeToolExecParser{failures: nil}}
 
-	out := handler.appendToolExecutionEvidence([]evidencedto.Evidence{}, []RawFile{{Data: []byte("{}")}})
+	out, err := handler.appendToolExecutionEvidence([]evidencedto.Evidence{}, []RawFile{{Data: []byte("{}")}})
 
+	require.NoError(t, err)
 	assert.Empty(t, out)
 }
 
 func TestAppendToolExecutionEvidence_NoParserConfigured(t *testing.T) {
 	handler := &Handler{}
 
-	out := handler.appendToolExecutionEvidence([]evidencedto.Evidence{}, []RawFile{{Data: []byte("{}")}})
+	out, err := handler.appendToolExecutionEvidence([]evidencedto.Evidence{}, []RawFile{{Data: []byte("{}")}})
 
+	require.NoError(t, err)
 	assert.Empty(t, out)
 }

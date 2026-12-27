@@ -190,16 +190,16 @@ func TestGenerateCommand_ProducesValidGo(t *testing.T) {
 
 func TestGenerateCommand_WithDuration(t *testing.T) {
 	dir := t.TempDir()
-	pkgDir := filepath.Join(dir, "cli", "watch")
+	pkgDir := filepath.Join(dir, "cli", "poll")
 	require.NoError(t, os.MkdirAll(pkgDir, 0o755))
 	cmd := commandSpec{
-		Package: "cli/watch",
+		Package: "cli/poll",
 		Flags: map[string]flagSpec{
 			"interval": {Type: "duration", Default: "500ms", Description: "poll interval"},
 		},
 	}
 
-	err := generateCommand(dir, "watch", cmd)
+	err := generateCommand(dir, "poll", cmd)
 
 	require.NoError(t, err)
 	data, readErr := os.ReadFile(filepath.Join(pkgDir, "flags.gen.go"))

@@ -7,8 +7,6 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//apps/cli/internal/app",
-        "//core/casefile/application/affectedtargets",
-        "//core/casefile/application/analyzetarget",
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/createcasefile",
         "//core/casefile/application/finalize",
@@ -33,7 +31,6 @@ go_library(
         "//core/casefile/infrastructure/sarif",
         "//core/casefile/infrastructure/sourcecode",
         "//core/casefile/infrastructure/sourcefiles",
-        "//core/casefile/infrastructure/targetanalyzer",
         "//core/casefile/userinterface/cli/judge",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",

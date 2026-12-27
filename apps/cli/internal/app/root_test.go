@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
-	"github.com/usegavel/gavel/core/casefile/application/affectedtargets"
-	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
@@ -25,7 +23,7 @@ func TestNewRootCommandHasExpectedSubcommands(t *testing.T) {
 	deps := minimalDeps()
 	root := app.NewRootCommand(deps)
 
-	expected := []string{"judge", "lint", "init", "validate", "watch", "config", "projects", "report", "trends", "mcp"}
+	expected := []string{"judge", "lint", "init", "validate", "config", "projects", "report", "trends", "mcp"}
 	var names []string
 	for _, cmd := range root.Commands() {
 		names = append(names, cmd.Name())
@@ -102,22 +100,7 @@ func minimalDeps() app.Deps {
 		WorkspaceRegistrar: stubRegistrar{},
 		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
 		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
-		AnalyzeHandler:     analyzetarget.NewHandler(stubAnalyzer{}),
-		AffectedHandler:    affectedtargets.NewHandler(stubFinder{}),
-		BazelVersion:       func(context.Context, string) string { return "unknown" },
 	}
-}
-
-type stubAnalyzer struct{}
-
-func (stubAnalyzer) Analyze(context.Context, string, string, []string) (analyzetarget.Analysis, error) {
-	return analyzetarget.Analysis{}, nil
-}
-
-type stubFinder struct{}
-
-func (stubFinder) FindAffectedTargets(context.Context, string, []string, string) ([]string, string, error) {
-	return nil, "", nil
 }
 
 type stubRegistrar struct{}

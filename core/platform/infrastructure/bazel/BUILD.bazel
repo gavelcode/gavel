@@ -4,20 +4,14 @@ package(default_visibility = ["//visibility:public"])
 
 go_library(
     name = "bazel",
-    srcs = [
-        "version.go",
-        "workspace.go",
-    ],
+    srcs = ["workspace.go"],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/bazel",
     visibility = ["//visibility:public"],
 )
 
 go_test(
     name = "bazel_test",
-    srcs = [
-        "version_test.go",
-        "workspace_test.go",
-    ],
+    srcs = ["workspace_test.go"],
     deps = [
         ":bazel",
         "@com_github_stretchr_testify//assert",

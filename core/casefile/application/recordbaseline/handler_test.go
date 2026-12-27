@@ -14,8 +14,12 @@ import (
 	"github.com/usegavel/gavel/core/casefile/domain/aggregates/baseline"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/circumstances"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/qualitygate"
 	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/standing"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestNewHandlerPanicsOnNilDependencies(t *testing.T) {
@@ -671,4 +675,95 @@ func TestExecuteAFirstRunOfABranchThatIsTheDefaultAgainUsesItsOwnBaselineNotTheF
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fp-main"}, world.stored(t, "main").Fingerprints())
 	assert.Equal(t, []string{"fp-trunk"}, world.stored(t, "trunk").Fingerprints())
+}
+
+type seenAt struct {
+	fingerprint string
+	file        string
+}
+
+func (world *world) judgedLookingAt(t *testing.T, pattern string, excludes []string, startedAt time.Time, seen ...seenAt) string {
+	t.Helper()
+	target, err := projectvo.NewTargetPattern(pattern)
+	require.NoError(t, err)
+	left := make([]projectvo.TargetPattern, 0, len(excludes))
+	for _, exclude := range excludes {
+		parsed, err := projectvo.NewTargetPattern(exclude)
+		require.NoError(t, err)
+		left = append(left, parsed)
+	}
+	scope, err := projectvo.NewScope(target, left)
+	require.NoError(t, err)
+	commit, err := casefilevo.NewCommitSHA("abc123")
+	require.NoError(t, err)
+	branch, err := casefilevo.NewBranch("main")
+	require.NoError(t, err)
+	caseFile, err := casefileagg.NewCaseFile(testTenant, testProject, commit, branch, startedAt, startedAt, casefileagg.LookingAt(scope))
+	require.NoError(t, err)
+	found := make([]finding.Finding, 0, len(seen))
+	for _, each := range seen {
+		id, err := finding.NewFingerprintID(each.fingerprint)
+		require.NoError(t, err)
+		one, err := finding.NewFinding("tool", "rule", finding.SeverityWarning, each.file, 1, "msg", id)
+		require.NoError(t, err)
+		found = append(found, one)
+	}
+	content, err := finding.NewContent(evidence.SubtypeCodeQuality, found)
+	require.NoError(t, err)
+	collected, err := casefileagg.NewEvidence(evidence.SubtypeCodeQuality, casefiletest.Source(t, "tool"), content, startedAt)
+	require.NoError(t, err)
+	require.NoError(t, caseFile.AddEvidence(collected, startedAt))
+	gate, err := qualitygate.NewGate(nil)
+	require.NoError(t, err)
+	_, _, err = caseFile.Judge(gate, circumstances.New(), startedAt)
+	require.NoError(t, err)
+	require.NoError(t, world.cases.Save(context.Background(), caseFile))
+	return caseFile.ID().String()
+}
+
+func TestExecuteKeepsTheAcceptedFindingOfAPackageBelowAnExcludedWholePackageWhenTheProjectAlsoExcludesItsTree(t *testing.T) {
+	world := newWorld()
+	first := world.judgedLookingAt(t, "//apps/...", []string{"//apps/legacy:all"}, epoch,
+		seenAt{"sub", "apps/legacy/sub/a.go"}, seenAt{"web", "apps/web/a.go"})
+	_, err := world.record(t, first)
+	require.NoError(t, err)
+
+	second := world.judgedLookingAt(t, "//apps/...", []string{"//apps/legacy:all", "//apps/legacy/sub/..."}, epoch.Add(time.Hour),
+		seenAt{"web", "apps/web/a.go"})
+	_, err = world.record(t, second)
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"sub", "web"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteResolvesAFixedFindingWhenTheRootPackageStartsToBeExcluded(t *testing.T) {
+	world := newWorld()
+	first := world.judgedLookingAt(t, "//...", nil, epoch,
+		seenAt{"fixed", "apps/web/fixed.go"}, seenAt{"kept", "apps/web/kept.go"})
+	_, err := world.record(t, first)
+	require.NoError(t, err)
+
+	second := world.judgedLookingAt(t, "//...", []string{"//:all"}, epoch.Add(time.Hour),
+		seenAt{"kept", "apps/web/kept.go"})
+	_, err = world.record(t, second)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"kept"}, world.stored(t, "main").Fingerprints())
+}
+
+func TestExecuteResolvesAFindingSeenBelowAnExcludedWholePackageWhenItGoesAway(t *testing.T) {
+	world := newWorld()
+	exclude := []string{"//apps/legacy:all"}
+	first := world.judgedLookingAt(t, "//apps/...", exclude, epoch,
+		seenAt{"legacy", "apps/legacy/src/a.ts"}, seenAt{"web", "apps/web/a.ts"})
+	_, err := world.record(t, first)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"legacy", "web"}, world.stored(t, "main").Fingerprints())
+
+	second := world.judgedLookingAt(t, "//apps/...", exclude, epoch.Add(time.Hour),
+		seenAt{"web", "apps/web/a.ts"})
+	_, err = world.record(t, second)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"web"}, world.stored(t, "main").Fingerprints())
 }

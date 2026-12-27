@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes"
+	"github.com/usegavel/gavel/core/casefile/domain/valueobjects/evidence/finding"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
@@ -40,11 +42,23 @@ func NewQuery(rawTenantID string, criteria Criteria, limit, offset int) (Query, 
 func filtersOf(criteria Criteria) (Filters, error) {
 	filters := Filters{
 		Tool:        criteria.Tool,
-		Severity:    criteria.Severity,
-		Status:      criteria.Status,
 		FilePath:    criteria.FilePath,
 		Fingerprint: criteria.Fingerprint,
 		Gavelspace:  criteria.Gavelspace,
+	}
+	if strings.TrimSpace(criteria.Severity) != "" {
+		severity, err := finding.NewSeverity(criteria.Severity)
+		if err != nil {
+			return Filters{}, fmt.Errorf("%w: severity: %w", ErrInvalidQuery, err)
+		}
+		filters.Severity = severity
+	}
+	if strings.TrimSpace(criteria.Status) != "" {
+		status, err := changes.NewStatus(criteria.Status)
+		if err != nil {
+			return Filters{}, fmt.Errorf("%w: status: %w", ErrInvalidQuery, err)
+		}
+		filters.Status = status
 	}
 	if strings.TrimSpace(criteria.ProjectID) != "" {
 		projectID, err := projectvo.ParseProjectID(criteria.ProjectID)

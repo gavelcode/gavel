@@ -78,6 +78,13 @@ func (comparison Comparison) HasPreviousViolations() bool {
 	return comparison.reference.Violations().IsKnown()
 }
 
+func (comparison Comparison) ReferenceKnew(subtype evidence.Subtype) bool {
+	if subtype == evidence.SubtypeArchitecture {
+		return comparison.reference.Violations().IsKnown()
+	}
+	return comparison.reference.Findings().Knows(subtype)
+}
+
 func (comparison Comparison) JudgesResolution() bool { return !comparison.partial }
 
 func (comparison Comparison) Fingerprints() tracking.IdentifierResult { return comparison.fingerprints }

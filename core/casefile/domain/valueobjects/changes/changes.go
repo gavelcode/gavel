@@ -9,7 +9,10 @@ import (
 	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
-var ErrInvalidChanges = failure.New("invalid changes", failure.Validation)
+var (
+	ErrInvalidChanges = failure.New("invalid changes", failure.Validation)
+	ErrInvalidStatus  = failure.New("invalid finding status", failure.Validation)
+)
 
 type Changes struct {
 	newFingerprints []string
@@ -62,6 +65,13 @@ func (changes Changes) NewFingerprints() []string {
 func (changes Changes) IsNew(fingerprint string) bool {
 	index := sort.SearchStrings(changes.newFingerprints, fingerprint)
 	return index < len(changes.newFingerprints) && changes.newFingerprints[index] == fingerprint
+}
+
+func (changes Changes) StatusOf(fingerprint string) Status {
+	if changes.IsNew(fingerprint) {
+		return StatusNew
+	}
+	return StatusExisting
 }
 
 func (changes Changes) NewCount() int      { return len(changes.newFingerprints) }

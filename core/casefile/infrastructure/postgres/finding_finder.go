@@ -132,13 +132,13 @@ func buildFindingWhere(tenantID tenant.TenantID, filters findinglist.Filters) (s
 		conditions = append(conditions, "f.tool = ?")
 		args = append(args, filters.Tool)
 	}
-	if filters.Severity != "" {
+	if !filters.Severity.IsZero() {
 		conditions = append(conditions, "f.severity = ?")
-		args = append(args, filters.Severity)
+		args = append(args, filters.Severity.String())
 	}
-	if filters.Status != "" {
+	if !filters.Status.IsZero() {
 		conditions = append(conditions, "f.status = ?")
-		args = append(args, filters.Status)
+		args = append(args, filters.Status.String())
 	}
 	if filters.FilePath != "" {
 		conditions = append(conditions, "f.file_path LIKE ? ESCAPE '\\'")

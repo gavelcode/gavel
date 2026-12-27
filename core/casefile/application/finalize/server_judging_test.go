@@ -335,3 +335,43 @@ func addArchitectureEvidence(t *testing.T, caseF *casefileagg.CaseFile, violatio
 	require.NoError(t, err)
 	require.NoError(t, caseF.AddEvidence(archEv, now))
 }
+
+func TestExecuteLeavesMinResolvedIncompleteWithoutABaseline(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithGate(t, env, minResolvedGate(t, 1))
+	caseF := mustCaseFileWithFindings(t, project.ID(), "main", nil)
+
+	result := finalizeCaseFile(t, env, caseF)
+
+	quality := ruling(t, result, "code_quality")
+	assert.True(t, quality.Passed)
+	assert.Equal(t, "incomplete", quality.State)
+	assert.Equal(t, "resolved count not compared: the baseline has no code_quality", quality.Detail)
+}
+
+func TestExecuteLeavesMinResolvedOfArchitectureIncompleteWhenTheBaselineNeverKnewViolations(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithGate(t, env, maxViolationsGate(t, 5, gatepolicy.WithMinResolved(1)))
+	env.baseline(t, project, "main", []string{"fp-1"}, nil, nil, nil)
+	caseF := caseFileWithArchitectureEvidence(t, project)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	architecture := ruling(t, result, "architecture")
+	assert.True(t, architecture.Passed)
+	assert.Equal(t, "incomplete", architecture.State)
+	assert.Equal(t, "resolved count not compared: the baseline has no architecture", architecture.Detail)
+}
+
+func TestExecuteFailsMinResolvedOfArchitectureWhenTheBaselineKnewNoViolations(t *testing.T) {
+	env := newEnvironment()
+	project := projectWithGate(t, env, maxViolationsGate(t, 5, gatepolicy.WithMinResolved(1)))
+	env.baseline(t, project, "main", []string{"fp-1"}, []string{}, nil, nil)
+	caseF := caseFileWithArchitectureEvidence(t, project)
+
+	result := executeFinalizeOutcome(t, env, project, caseF)
+
+	architecture := ruling(t, result, "architecture")
+	assert.False(t, architecture.Passed)
+	assert.Equal(t, "resolved 0 (min 1)", architecture.Detail)
+}

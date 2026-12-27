@@ -2150,6 +2150,14 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getCaseFile: {
@@ -2184,8 +2192,8 @@ export interface operations {
                 casefile_id?: string;
                 gavelspace?: string;
                 tool?: string;
-                severity?: string;
-                status?: string;
+                severity?: "error" | "warning" | "note";
+                status?: "new" | "existing" | "not_compared";
                 file_path?: string;
                 fingerprint?: string;
             };

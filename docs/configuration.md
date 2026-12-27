@@ -269,6 +269,10 @@ of that kind to be resolved per run: findings of another kind that disappeared
 do not count. Only a run that looked at the whole project and
 completed its analysis counts resolved findings: a run with a tool failure
 counts 0, and `gavel lint --target-file` does not evaluate `min_resolved`.
+Without a baseline that knew the kind (the first run, or a baseline of
+another kind), the resolved count cannot be compared: the ruling is
+`incomplete` with `resolved count not compared: the baseline has no
+<kind>`, as with `min_delta`.
 
 **`coverage`** — minimum test coverage percentage. The `min` field is
 required when this rule is present: without it the file is refused, and
@@ -340,7 +344,9 @@ leaves the baseline unchanged, also for `gavel lint`.
 **`architecture_violations`** — maximum allowed new architecture rule
 violations. The `max` field is required when this rule is present.
 Requires `architecture.yml` to be configured. Optional `min_resolved`
-requires a minimum number of violations to be resolved per run.
+requires a minimum number of violations to be resolved per run. A baseline
+that never recorded violations leaves it `incomplete`, like `min_resolved` of
+`findings`.
 
 **`license`** — fails when a dependency carries a license listed in
 `forbidden`. Gavel does not collect licenses by itself: the rule is evaluated

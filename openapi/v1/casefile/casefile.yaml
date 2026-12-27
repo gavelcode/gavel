@@ -323,6 +323,10 @@ paths:
         acceptable (empty, absolute, outside the repository, with characters
         that cannot be shown, longer than 1024 bytes), when it holds no file or
         more than 500. Nothing is stored in that case.
+
+        The source of a judged run is not changed: once the verdict is written
+        the answer is 409.
+
         Not available to the `viewer` role, with a session or with a token it owns.
       operationId: uploadCaseFileSource
       tags: [casefiles]
@@ -341,6 +345,12 @@ paths:
           $ref: '../shared/common.yaml#/components/responses/Unauthorized'
         "404":
           $ref: '../shared/common.yaml#/components/responses/NotFound'
+        "409":
+          description: The case file is already judged.
+          content:
+            application/json:
+              schema:
+                $ref: '../shared/common.yaml#/components/schemas/Problem'
     get:
       summary: Read a file as the run looked at it
       description: |
@@ -434,15 +444,20 @@ paths:
         - name: severity
           in: query
           required: false
+          description: |
+            `error`, `warning` or `note`. Any other value is a 400.
           schema:
             type: string
+            enum: [error, warning, note]
         - name: status
           in: query
           required: false
           description: |
             `new`, `existing` or `not_compared`. See `status` of a finding.
+            Any other value is a 400.
           schema:
             type: string
+            enum: [new, existing, not_compared]
         - name: file_path
           in: query
           required: false

@@ -3,6 +3,7 @@ package gatepolicy
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 )
@@ -40,8 +41,8 @@ func WithForbidden(values []string) RuleOption {
 
 func WithMinResolved(n int) RuleOption {
 	return func(rule *Rule) error {
-		if n < 0 {
-			return fmt.Errorf("%w: minResolved must not be negative", ErrInvalidRule)
+		if n < 0 || n > math.MaxInt32 {
+			return fmt.Errorf("%w: minResolved must be a whole number between 0 and %d", ErrInvalidRule, math.MaxInt32)
 		}
 		rule.minResolved = &n
 		return nil

@@ -1,6 +1,7 @@
 package gatepolicy_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,6 +23,8 @@ func TestNewRuleRejectsInvalidInput(t *testing.T) {
 			opts: []gatepolicy.RuleOption{gatepolicy.WithThreshold(" ", 1)}},
 		{name: "negative min resolved", subtype: "code_quality", strategy: gatepolicy.StrategyZeroTolerance,
 			opts: []gatepolicy.RuleOption{gatepolicy.WithMinResolved(-1)}},
+		{name: "min resolved above what the server holds", subtype: "code_quality", strategy: gatepolicy.StrategyZeroTolerance,
+			opts: []gatepolicy.RuleOption{gatepolicy.WithMinResolved(math.MaxInt32 + 1)}},
 	}
 	for _, tcase := range tests {
 		t.Run(tcase.name, func(t *testing.T) {

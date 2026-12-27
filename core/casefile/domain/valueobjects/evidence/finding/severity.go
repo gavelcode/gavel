@@ -1,6 +1,9 @@
 package finding
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Severity struct {
 	value string
@@ -21,13 +24,25 @@ var validSeverities = map[string]Severity{
 func NewSeverity(s string) (Severity, error) {
 	sev, ok := validSeverities[s]
 	if !ok {
-		return Severity{}, fmt.Errorf("%w: %q", ErrInvalidSeverity, s)
+		return Severity{}, fmt.Errorf("%w: %q is not one of %s", ErrInvalidSeverity, s, acceptedSeverities())
 	}
 	return sev, nil
 }
 
 func (s Severity) String() string {
 	return s.value
+}
+
+func (s Severity) IsZero() bool {
+	return s.value == ""
+}
+
+func acceptedSeverities() string {
+	names := make([]string, 0, len(worstFirst))
+	for _, known := range worstFirst {
+		names = append(names, known.value)
+	}
+	return strings.Join(names, ", ")
 }
 
 var worstFirst = []Severity{SeverityError, SeverityWarning, SeverityNote}

@@ -717,3 +717,42 @@ func TestRunLocal_AFindingFixedInsideThePatternIsResolved(t *testing.T) {
 
 	assert.Equal(t, 1, fixed.Delta.FixedCount)
 }
+
+type circlesOnlyArchitecture struct{}
+
+func (circlesOnlyArchitecture) CollectViolations(context.Context, string, []string, map[string][]string, []string) ([]evidencedto.Evidence, collectevidence.ArchitectureRun, error) {
+	return nil, collectevidence.ArchitectureRun{LayerDependencies: []evidencedto.LayerDependency{
+		{SourceLayer: "ui", TargetLayer: "domain", SourcePkg: "ui/a", TargetPkg: "domain/b", File: "ui/a/a.go", Line: 3},
+		{SourceLayer: "domain", TargetLayer: "ui", SourcePkg: "domain/b", TargetPkg: "ui/a", File: "domain/b/b.go", Line: 9},
+	}}, nil
+}
+
+func TestRunLocal_DetectCyclesWithoutAnArchitectureToolDoesNotApproveTheArchitectureRule(t *testing.T) {
+	deps, projectRepo := newTestDeps(t)
+	project, err := aggregates.NewProject(tenant.LocalTenantID, projecttest.Key(t, "web"), projecttest.Name(t, "web"), projecttest.TargetPattern(t, "//apps/web/..."), projecttest.Moment)
+	require.NoError(t, err)
+	rule, err := gatepolicy.NewRule("architecture", gatepolicy.StrategyMaxViolations, gatepolicy.WithThreshold(gatepolicy.ThresholdMax, 0))
+	require.NoError(t, err)
+	gate, err := gatepolicy.NewPolicy([]gatepolicy.Rule{rule})
+	require.NoError(t, err)
+	project.EnforceGate(gate, time.Now())
+	require.NoError(t, projectRepo.Save(context.Background(), project))
+	cmd, err := collectevidence.NewCommand("/workspace", "//apps/web/...", "web", "main", []string{"go"}, true, collectevidence.WithDetectCycles(true))
+	require.NoError(t, err)
+	collected, err := collectevidence.NewHandler(nil, nil, circlesOnlyArchitecture{}, nil, nil, nil).Execute(context.Background(), cmd)
+	require.NoError(t, err)
+	collected.Evidences = append(collected.Evidences, findingsEvidence())
+
+	result, err := RunLocal(context.Background(), deps, "/workspace", collected, localTenantID, project.ID().String(), "web", "abc123", "main", time.Now(), Options{Absolute: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, "fail", result.Verdict)
+	var detail string
+	for _, ruling := range result.Rulings {
+		if ruling.Subtype == "architecture" {
+			assert.False(t, ruling.Passed)
+			detail = ruling.Detail
+		}
+	}
+	assert.Equal(t, "no architecture evidence was submitted", detail)
+}

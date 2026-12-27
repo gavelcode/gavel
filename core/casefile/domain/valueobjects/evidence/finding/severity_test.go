@@ -34,7 +34,13 @@ func TestNewSeverityInvalidValue(t *testing.T) {
 	_, err := finding.NewSeverity("critical")
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, finding.ErrInvalidSeverity)
+	require.ErrorIs(t, err, finding.ErrInvalidSeverity)
+	require.ErrorContains(t, err, "error, warning, note")
+}
+
+func TestSeverityIsZeroOnlyWhenNoneWasChosen(t *testing.T) {
+	assert.True(t, finding.Severity{}.IsZero())
+	assert.False(t, finding.SeverityNote.IsZero())
 }
 
 func TestSeverityString(t *testing.T) {

@@ -2,8 +2,11 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -235,4 +238,74 @@ func TestSourceStoreSaysWhatItWasDoingWhenTheDatabaseIsGone(t *testing.T) {
 	assert.Contains(t, saveErr.Error(), "source")
 	require.Error(t, findErr)
 	assert.Contains(t, findErr.Error(), "source")
+}
+
+func judgeBehindTheBack(t *testing.T, connection *database.DB, run casefileagg.CaseFile, outcome string) {
+	t.Helper()
+	_, err := connection.ExecContext(context.Background(), `UPDATE casefiles SET verdict_outcome = ? WHERE id = ?`, outcome, run.ID().String())
+	require.NoError(t, err)
+}
+
+func TestSourceStoreKeepsTheSourceOfAJudgedRun(t *testing.T) {
+	connection := setupDB(t)
+	run := savedRun(t, connection, "abc123")
+	store := postgres.NewSourceStore(connection)
+	ctx := context.Background()
+	require.NoError(t, store.Save(ctx, testTenantID, run.ID(), sourceFiles(t, map[string]string{"a.go": "judged with this"})))
+	judgeBehindTheBack(t, connection, run, "pass")
+
+	err := store.Save(ctx, testTenantID, run.ID(), sourceFiles(t, map[string]string{"a.go": "changed after", "b.go": "added after"}))
+
+	require.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
+	assert.Contains(t, err.Error(), "source of a judged run is not changed")
+	found, err := store.Find(ctx, testTenantID, run.ID(), sourcePath(t, "a.go"))
+	require.NoError(t, err)
+	assert.Equal(t, "judged with this", found.Content)
+	_, err = store.Find(ctx, testTenantID, run.ID(), sourcePath(t, "b.go"))
+	require.ErrorIs(t, err, getsource.ErrSourceNotFound)
+}
+
+func TestSourceStoreTakesAnEmptyVerdictAsNotJudged(t *testing.T) {
+	connection := setupDB(t)
+	run := savedRun(t, connection, "abc123")
+	store := postgres.NewSourceStore(connection)
+	judgeBehindTheBack(t, connection, run, "")
+
+	require.NoError(t, store.Save(context.Background(), testTenantID, run.ID(), sourceFiles(t, map[string]string{"a.go": "x"})))
+}
+
+func TestSourceStoreRefusesAnUploadThatCrossesTheVerdictBeingWritten(t *testing.T) {
+	connection := setupDB(t)
+	run := savedRun(t, connection, "abc123")
+	store := postgres.NewSourceStore(connection)
+	ctx := context.Background()
+	finalizing, err := connection.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if rollbackErr := finalizing.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			t.Errorf("roll back the finalize: %v", rollbackErr)
+		}
+	})
+	_, err = finalizing.ExecContext(ctx, `UPDATE casefiles SET verdict_outcome = 'pass', version = version + 1 WHERE id = ?`, run.ID().String())
+	require.NoError(t, err)
+
+	uploaded := make(chan error, 1)
+	go func() {
+		uploaded <- store.Save(ctx, testTenantID, run.ID(), sourceFiles(t, map[string]string{"a.go": "too late"}))
+	}()
+	select {
+	case early := <-uploaded:
+		t.Fatalf("the upload did not wait for the verdict being written: %v", early)
+	case <-time.After(500 * time.Millisecond):
+	}
+	require.NoError(t, finalizing.Commit())
+
+	select {
+	case err := <-uploaded:
+		require.ErrorIs(t, err, casefileagg.ErrAlreadyJudged)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the upload never answered")
+	}
+	_, err = store.Find(ctx, testTenantID, run.ID(), sourcePath(t, "a.go"))
+	require.ErrorIs(t, err, getsource.ErrSourceNotFound)
 }

@@ -297,6 +297,25 @@ func TestListFindings_AnIdThatIsNotOneAnswers400(t *testing.T) {
 	assert.Contains(t, bad.Title, "project id")
 }
 
+func TestListFindings_ASeverityOrStatusThatDoesNotExistAnswers400WithTheAcceptedValues(t *testing.T) {
+	handler := newQueryHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeFindingFinder{}, &fakeProjectIDs{})
+	severity := gen.ListFindingsParamsSeverity("critical")
+	status := gen.ListFindingsParamsStatus("resolved")
+
+	for name, params := range map[string]gen.ListFindingsParams{
+		"severity": {Severity: &severity},
+		"status":   {Status: &status},
+	} {
+		resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{Params: params})
+
+		require.NoError(t, err, name)
+		bad, ok := resp.(gen.ListFindings400JSONResponse)
+		require.True(t, ok, "%s: expected 400 response, got %T", name, resp)
+		assert.Contains(t, bad.Title, name)
+		assert.Contains(t, bad.Title, "is not one of")
+	}
+}
+
 func TestListFindings_EmptyResults(t *testing.T) {
 	handler := newQueryHandler(
 		&fakeListFinder{},
@@ -1016,8 +1035,8 @@ func TestListFindings_WithAllFilterParams(t *testing.T) {
 	projectUUID := httpx.ParseUUIDOrZero("11111111-1111-1111-1111-111111111111")
 	cfUUID := httpx.ParseUUIDOrZero("22222222-2222-2222-2222-222222222222")
 	tool := "golangci-lint"
-	severity := "warning"
-	status := "new"
+	severity := gen.ListFindingsParamsSeverity("warning")
+	status := gen.ListFindingsParamsStatus("new")
 	filePath := "main.go"
 	gavelspace := "gavel"
 	resp, err := handler.ListFindings(authContext(), gen.ListFindingsRequestObject{

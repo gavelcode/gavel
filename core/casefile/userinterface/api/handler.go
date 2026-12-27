@@ -107,6 +107,13 @@ func (h *Handler) GetCaseFile(ctx context.Context, req gen.GetCaseFileRequestObj
 	return gen.GetCaseFile200JSONResponse(caseFileDetailFrom(detail)), nil
 }
 
+func textOf[T ~string](value *T) string {
+	if value == nil {
+		return ""
+	}
+	return string(*value)
+}
+
 func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestObject) (gen.ListFindingsResponseObject, error) {
 	principal, ok := auth.PrincipalFromContext(ctx)
 	if !ok {
@@ -116,8 +123,8 @@ func (h *Handler) ListFindings(ctx context.Context, req gen.ListFindingsRequestO
 
 	criteria := findinglist.Criteria{
 		Tool:        httpx.Deref(req.Params.Tool),
-		Severity:    httpx.Deref(req.Params.Severity),
-		Status:      httpx.Deref(req.Params.Status),
+		Severity:    textOf(req.Params.Severity),
+		Status:      textOf(req.Params.Status),
 		FilePath:    httpx.Deref(req.Params.FilePath),
 		Fingerprint: httpx.Deref(req.Params.Fingerprint),
 		Gavelspace:  httpx.Deref(req.Params.Gavelspace),

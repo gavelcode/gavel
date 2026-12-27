@@ -322,3 +322,24 @@ func TestBetweenOfAnIncompleteAnalysisStillReadsTheFormerNames(t *testing.T) {
 
 	assert.False(t, compared.ViolationIsNew("r:ui/a->infra/x"))
 }
+
+func TestTheReferenceKnewTheKindsItWasFiledWith(t *testing.T) {
+	reference := standing.New(casefiletest.FindingsOf(map[evidence.Subtype][]string{evidence.SubtypeCodeQuality: nil}), standing.KnownViolations(nil), standing.Unmeasured())
+	current := standingOf([]string{"f1"}, standing.UnknownViolations(), standing.Unmeasured())
+
+	compared := comparison.Between(reference, current)
+
+	assert.True(t, compared.ReferenceKnew(evidence.SubtypeCodeQuality))
+	assert.True(t, compared.ReferenceKnew(evidence.SubtypeArchitecture))
+	assert.False(t, compared.ReferenceKnew(evidence.SubtypeSAST))
+}
+
+func TestAnEmptyReferenceKnewNoKind(t *testing.T) {
+	empty := standing.New(standing.UnknownFindings(), standing.UnknownViolations(), standing.Unmeasured())
+	current := standingOf([]string{"f1"}, standing.KnownViolations([]string{"v1"}), standing.Unmeasured())
+
+	compared := comparison.Between(empty, current)
+
+	assert.False(t, compared.ReferenceKnew(evidence.SubtypeCodeQuality))
+	assert.False(t, compared.ReferenceKnew(evidence.SubtypeArchitecture))
+}

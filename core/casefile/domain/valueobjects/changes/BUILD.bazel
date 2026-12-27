@@ -2,7 +2,10 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "changes",
-    srcs = ["changes.go"],
+    srcs = [
+        "changes.go",
+        "status.go",
+    ],
     importpath = "github.com/usegavel/gavel/core/casefile/domain/valueobjects/changes",
     visibility = ["//visibility:public"],
     deps = [
@@ -13,7 +16,10 @@ go_library(
 
 go_test(
     name = "changes_test",
-    srcs = ["changes_test.go"],
+    srcs = [
+        "changes_test.go",
+        "status_test.go",
+    ],
     deps = [
         ":changes",
         "//core/casefile/casefiletest",

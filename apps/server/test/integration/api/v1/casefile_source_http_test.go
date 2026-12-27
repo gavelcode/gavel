@@ -116,3 +116,21 @@ func TestTheSourceOfARunNeedsASession(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, read.Code, read.Body.String())
 }
+
+func TestTheSourceOfAJudgedRunIsNotChanged(t *testing.T) {
+	server := serverOverPostgres(t)
+	run := server.openRun(t, "abc123")
+	stored := server.send(t, http.MethodPost, "/casefiles/"+run+"/source", upload("a.go", "judged with this"))
+	require.Equal(t, http.StatusNoContent, stored.Code, stored.Body.String())
+	evidence := server.send(t, http.MethodPost, "/casefiles/"+run+"/evidence", `{"subtype":"code_quality","source":"golangci-lint","collected_at":"2026-06-06T09:00:00Z","findings":[]}`)
+	require.Equal(t, http.StatusCreated, evidence.Code, evidence.Body.String())
+	judged := server.send(t, http.MethodPost, "/casefiles/"+run+"/finalize", `{"tests":"passed"}`)
+	require.Equal(t, http.StatusOK, judged.Code, judged.Body.String())
+
+	refused := server.send(t, http.MethodPost, "/casefiles/"+run+"/source", upload("a.go", "changed after", "b.go", "added after"))
+	read := server.send(t, http.MethodGet, "/casefiles/"+run+"/source?path=a.go", "")
+
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	assert.Contains(t, refused.Body.String(), "already judged")
+	assert.Contains(t, read.Body.String(), "judged with this")
+}

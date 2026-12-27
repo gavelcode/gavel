@@ -2,6 +2,7 @@ package sarif
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 )
@@ -11,7 +12,21 @@ type archDocument struct {
 }
 
 type archRun struct {
-	Results []archResult `json:"results"`
+	Results    []archResult   `json:"results"`
+	Properties archRunDetails `json:"properties"`
+}
+
+type archRunDetails struct {
+	LayerDependencies *[]archLayerDependency `json:"layerDependencies"`
+}
+
+type archLayerDependency struct {
+	SourceLayer string `json:"sourceLayer"`
+	TargetLayer string `json:"targetLayer"`
+	SourcePkg   string `json:"sourcePkg"`
+	TargetPkg   string `json:"targetPkg"`
+	File        string `json:"file"`
+	Line        int    `json:"line"`
 }
 
 type archResult struct {
@@ -46,4 +61,24 @@ func ParseArchitectureViolations(data []byte) ([]evidencedto.Violation, error) {
 		}
 	}
 	return violations, nil
+}
+
+func ParseLayerDependencies(data []byte) ([]evidencedto.LayerDependency, bool, error) {
+	var doc archDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, false, fmt.Errorf("read the layer dependencies of the report: %w", err)
+	}
+	if len(doc.Runs) == 0 {
+		return nil, false, nil
+	}
+	var dependencies []evidencedto.LayerDependency
+	for _, run := range doc.Runs {
+		if run.Properties.LayerDependencies == nil {
+			return nil, false, nil
+		}
+		for _, reported := range *run.Properties.LayerDependencies {
+			dependencies = append(dependencies, evidencedto.LayerDependency(reported))
+		}
+	}
+	return dependencies, true, nil
 }

@@ -18,7 +18,7 @@ func NewHandler(finder Finder) *Handler {
 
 func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	tenantID := query.TenantID()
-	projectIDs, err := h.finder.ProjectIDsOf(ctx, tenantID, query.Gavelspace())
+	projectIDs, err := h.finder.ProjectIDsOf(ctx, tenantID, query.Gavelspace().String())
 	if err != nil {
 		return Result{}, fmt.Errorf("project ids of gavelspace %s: %w", query.Gavelspace(), err)
 	}

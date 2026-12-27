@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const fixedWorkspace = "/tmp"
+
 func validGavelYAML(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "gavel.yaml")
@@ -44,7 +46,7 @@ func TestRun_FromConfig(t *testing.T) {
 	sourceFile := validGavelYAML(t)
 
 	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{})
+	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 	require.NoError(t, err)
 	output := buf.String()
@@ -62,7 +64,7 @@ func TestRun_FromConfigReadError(t *testing.T) {
 	workspace := t.TempDir()
 
 	opts := Options{From: "/nonexistent/gavel.yaml"}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{})
+	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "read")
@@ -72,7 +74,7 @@ func TestRun_WorkspaceError(t *testing.T) {
 	var buf bytes.Buffer
 	resolver := func() (string, error) { return "", errors.New("no workspace") }
 
-	err := run(testCmd(&buf), Options{From: "x.yaml"}, resolver, &fakeInstaller{}, &fakeCatalog{})
+	err := run(testCmd(&buf), Options{From: "x.yaml"}, resolver, &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no workspace")
@@ -85,7 +87,7 @@ func TestRun_ModifiedFiles(t *testing.T) {
 
 	inst := &fakeInstaller{}
 	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{})
+	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
 
 	require.NoError(t, err)
 	output := buf.String()
@@ -102,7 +104,7 @@ func TestRun_ExecuteError(t *testing.T) {
 
 	inst := &fakeInstaller{installErr: errors.New("install failed")}
 	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{})
+	err := run(testCmd(&buf), opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
 
 	require.Error(t, err)
 	assert.Contains(t, buf.String(), "FAILED")
@@ -114,7 +116,7 @@ func TestRun_ConfigDefault(t *testing.T) {
 	sourceFile := validGavelYAML(t)
 
 	opts := Options{From: sourceFile}
-	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{})
+	err := run(testCmd(&buf), opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 	require.NoError(t, err)
 	_, statErr := os.Stat(filepath.Join(workspace, ".gavel/gavel.yaml"))
@@ -126,7 +128,7 @@ func TestRun_HeaderWriteError(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(w)
 
-	err := run(cmd, Options{From: "x.yaml"}, workspaceResolver("/tmp"), &fakeInstaller{}, &fakeCatalog{})
+	err := run(cmd, Options{From: "x.yaml"}, workspaceResolver(fixedWorkspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write error")
@@ -204,7 +206,7 @@ func TestRun_WriteErrorsAtEachPoint(t *testing.T) {
 			cmd.SetOut(w)
 			opts := Options{From: sourceFile}
 
-			err := run(cmd, opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{})
+			err := run(cmd, opts, workspaceResolver(workspace), &fakeInstaller{}, &fakeCatalog{}, realReader)
 
 			require.Error(t, err)
 		})
@@ -220,7 +222,7 @@ func TestRun_ExecuteErrorWriteFails(t *testing.T) {
 	inst := &fakeInstaller{installErr: errors.New("install failed")}
 	opts := Options{From: sourceFile}
 
-	err := run(cmd, opts, workspaceResolver(workspace), inst, &fakeCatalog{})
+	err := run(cmd, opts, workspaceResolver(workspace), inst, &fakeCatalog{}, realReader)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "write error")
@@ -228,9 +230,10 @@ func TestRun_ExecuteErrorWriteFails(t *testing.T) {
 
 func TestNewCommand_ReturnsCommand(t *testing.T) {
 	cmd := NewCommand(
-		func() (string, error) { return "/tmp", nil },
+		func() (string, error) { return fixedWorkspace, nil },
 		&fakeInstaller{},
 		&fakeCatalog{},
+		realReader,
 	)
 	assert.Equal(t, "init", cmd.Use)
 	assert.NotNil(t, cmd.RunE)
@@ -238,9 +241,10 @@ func TestNewCommand_ReturnsCommand(t *testing.T) {
 
 func TestNewCommand_HelpOnlyMentionsRealFlags(t *testing.T) {
 	cmd := NewCommand(
-		func() (string, error) { return "/tmp", nil },
+		func() (string, error) { return fixedWorkspace, nil },
 		&fakeInstaller{},
 		&fakeCatalog{},
+		realReader,
 	)
 
 	help := cmd.Long + "\n" + cmd.Example
@@ -250,4 +254,54 @@ func TestNewCommand_HelpOnlyMentionsRealFlags(t *testing.T) {
 		assert.NotNilf(t, cmd.Flags().Lookup(name),
 			"help text references %s but no such flag is registered", token)
 	}
+}
+
+func TestRun_FromAFileGavelCannotReadWritesNothingAndSaysSo(t *testing.T) {
+	cases := map[string]string{
+		"a key that nobody reads":   "name: x\nprojectz:\n  - name: api\n",
+		"a pattern that is invalid": "name: x\nprojects:\n  - name: api\n    pattern: not-a-pattern\n    tooling: {go: [golangci-lint]}\n",
+		"a language without tools":  "name: x\nprojects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: []}\n",
+		"no project":                "name: x\n",
+		"no name":                   "projects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: [golangci-lint]}\n",
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			workspace := t.TempDir()
+			good := "name: kept\nprojects:\n  - name: api\n    pattern: //api/...\n    tooling: {go: [golangci-lint]}\n"
+			require.NoError(t, os.MkdirAll(filepath.Join(workspace, ".gavel"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(workspace, ".gavel", "gavel.yaml"), []byte(good), 0o600))
+			source := filepath.Join(t.TempDir(), "source.yaml")
+			require.NoError(t, os.WriteFile(source, []byte(content), 0o600))
+			installer := &fakeInstaller{}
+			var buf bytes.Buffer
+
+			err := run(testCmd(&buf), Options{From: source}, workspaceResolver(workspace), installer, &fakeCatalog{}, realReader)
+
+			require.Error(t, err)
+			kept, readErr := os.ReadFile(filepath.Join(workspace, ".gavel", "gavel.yaml"))
+			require.NoError(t, readErr)
+			assert.Equal(t, good, string(kept))
+			assert.Empty(t, installer.workspace)
+			assert.NotContains(t, buf.String(), "CREATED")
+			assert.NoFileExists(t, filepath.Join(workspace, ".gavel", "architecture.yml"))
+		})
+	}
+}
+
+func TestRun_FromAFileGavelCanReadWritesTheFileAndInstalls(t *testing.T) {
+	workspace := t.TempDir()
+	source := validGavelYAML(t)
+	installer := &fakeInstaller{}
+
+	err := run(testCmd(&bytes.Buffer{}), Options{From: source}, workspaceResolver(workspace), installer, &fakeCatalog{}, realReader)
+
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(workspace, ".gavel", "gavel.yaml"))
+	assert.Equal(t, []string{"go"}, installer.tooling)
+}
+
+func TestNewCommandPanicsWithoutAConfigReader(t *testing.T) {
+	assert.Panics(t, func() {
+		NewCommand(func() (string, error) { return fixedWorkspace, nil }, &fakeInstaller{}, &fakeCatalog{}, nil)
+	})
 }

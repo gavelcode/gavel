@@ -918,6 +918,7 @@ export interface components {
             project_id: string;
             commit_sha: string;
             branch: string;
+            gavelspace?: string;
             started_at?: string;
             fresh_evaluation?: boolean;
             scope?: components["schemas"]["RunScope"];
@@ -1861,6 +1862,7 @@ export interface operations {
         parameters: {
             query?: {
                 branch?: string;
+                gavelspace?: string;
             };
             header?: never;
             path: {
@@ -1880,6 +1882,14 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listPleadings: {
@@ -1999,6 +2009,14 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

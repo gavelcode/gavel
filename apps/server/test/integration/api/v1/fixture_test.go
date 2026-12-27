@@ -31,6 +31,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/authenticationtest"
 	memauth "github.com/usegavel/gavel/core/authentication/infrastructure/memory"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -43,6 +44,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
 	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner"
 	memcasefile "github.com/usegavel/gavel/core/casefile/infrastructure/memory"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
@@ -53,6 +55,7 @@ import (
 	gsdelete "github.com/usegavel/gavel/core/gavelspace/application/deletegavelspace"
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
+	gsownerofproject "github.com/usegavel/gavel/core/gavelspace/application/ownerofproject"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/projectcatalog"
@@ -222,6 +225,7 @@ func newTestFixture(t *testing.T) *testFixture {
 			CreateCaseFile:   cfCreateH,
 			IngestEvidence:   cfIngestH,
 			FinalizeCaseFile: cfFinalizeH,
+			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(gsStore)), keyOfEveryProject{}),
 			ProjectIDs:       casefileprojectids.New(projIDH),
 			Now:              clock,
 		}),

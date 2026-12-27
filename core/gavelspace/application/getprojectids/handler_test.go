@@ -18,11 +18,15 @@ import (
 const testTenant = "22222222-2222-2222-2222-222222222222"
 
 type fakeFinder struct {
-	ids []string
-	err error
+	ids   []string
+	err   error
+	asked *[]string
 }
 
-func (f fakeFinder) ProjectIDsOf(_ context.Context, _ tenant.TenantID, _ string) ([]string, error) {
+func (f fakeFinder) ProjectIDsOf(_ context.Context, _ tenant.TenantID, name string) ([]string, error) {
+	if f.asked != nil {
+		*f.asked = append(*f.asked, name)
+	}
 	return f.ids, f.err
 }
 
@@ -74,4 +78,22 @@ func TestExecuteOfAGavelspaceThatDoesNotExistIsNotFound(t *testing.T) {
 
 	require.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound)
 	assert.Equal(t, failure.NotFound, failure.Of(err))
+}
+
+func TestAGavelspaceIsAskedForByTheNameTheCommandsKnowItBy(t *testing.T) {
+	var asked []string
+	query, err := getprojectids.NewQuery(testTenant, " backend ")
+	require.NoError(t, err)
+
+	_, err = getprojectids.NewHandler(fakeFinder{asked: &asked}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backend"}, asked)
+}
+
+func TestNewQueryRefusesANameThatCannotBeAGavelspace(t *testing.T) {
+	for _, name := range []string{"..", ".", "a\x00b"} {
+		_, err := getprojectids.NewQuery(testTenant, name)
+		assert.ErrorIs(t, err, getprojectids.ErrInvalidQuery, "%q", name)
+	}
 }

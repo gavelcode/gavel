@@ -151,3 +151,13 @@ func TestBridgeFindingAnnotationIsMarkedAndCatalogIsNot(t *testing.T) {
 	assert.Equal(t, "unchecked", run.Annotations[1].Message)
 	assert.Equal(t, "no provenance", run.Annotations[2].Message)
 }
+
+func TestSummaryOfACircleBetweenLayersHasNoArrowToNowhere(t *testing.T) {
+	verdicts := []outputjson.Verdict{{Name: "web", Verdict: "fail",
+		Violations: []outputjson.VerdictViolation{{Rule: "detect_cycles", SourcePkg: "application,platform", Message: "circle"}}}}
+
+	run := checks.Build(verdicts, checks.Options{})
+
+	assert.Contains(t, run.Summary, "`application,platform` (detect_cycles): circle")
+	assert.NotContains(t, run.Summary, "→")
+}

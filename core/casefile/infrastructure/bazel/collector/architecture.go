@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -99,6 +100,14 @@ func (c *BazelArchitectureCollector) CollectViolations(ctx context.Context, work
 				violations = append(violations, violation)
 			}
 			run.SARIFDocs = append(run.SARIFDocs, file.Data)
+			dependencies, reported, err := coresarif.ParseLayerDependencies(file.Data)
+			if err != nil {
+				return nil, collectevidence.ArchitectureRun{}, fmt.Errorf("parse archtest SARIF: %w", err)
+			}
+			run.LayerDependencies = append(run.LayerDependencies, dependencies...)
+			if !reported && !slices.Contains(run.WithoutLayerDependencies, source) {
+				run.WithoutLayerDependencies = append(run.WithoutLayerDependencies, source)
+			}
 		}
 		evidences = append(evidences, evidencedto.Evidence{
 			Subtype:      "architecture",

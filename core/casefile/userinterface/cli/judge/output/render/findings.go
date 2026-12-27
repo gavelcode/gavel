@@ -90,7 +90,10 @@ func ViolationsBlock(violations []ViolationItem) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "  %s\n", ui.Label.Render("arch/violations"))
 	for _, violation := range violations {
-		arrow := fmt.Sprintf("%s → %s", violation.SourcePkg, violation.TargetPkg)
+		arrow := violation.SourcePkg
+		if violation.TargetPkg != "" {
+			arrow = fmt.Sprintf("%s → %s", violation.SourcePkg, violation.TargetPkg)
+		}
 		newBadge := ""
 		if violation.IsNew {
 			newBadge = "  " + ui.Success.Render("NEW")

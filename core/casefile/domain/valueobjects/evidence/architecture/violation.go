@@ -54,6 +54,9 @@ func (av Violation) TargetPkg() string { return av.targetPkg }
 func (av Violation) Message() string   { return av.message }
 
 func (av Violation) SourceDirectory() (string, bool) {
+	if av.rule == CycleRule {
+		return "", false
+	}
 	if strings.Contains(av.sourcePkg, "/") {
 		return av.sourcePkg, true
 	}

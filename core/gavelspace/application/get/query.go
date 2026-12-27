@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 )
 
 type Query struct {
 	tenantID tenant.TenantID
-	name     string
+	name     valueobjects.GavelspaceID
 }
 
 func NewQuery(tenantID, name string) (Query, error) {
@@ -20,11 +21,12 @@ func NewQuery(tenantID, name string) (Query, error) {
 	if err != nil {
 		return Query{}, fmt.Errorf("%w: tenant id: %w", ErrInvalidQuery, err)
 	}
-	if strings.TrimSpace(name) == "" {
-		return Query{}, fmt.Errorf("%w: name must not be empty", ErrInvalidQuery)
+	gavelspaceID, err := valueobjects.NewGavelspaceID(name)
+	if err != nil {
+		return Query{}, fmt.Errorf("%w: gavelspace name: %w", ErrInvalidQuery, err)
 	}
-	return Query{tenantID: tenantKey, name: name}, nil
+	return Query{tenantID: tenantKey, name: gavelspaceID}, nil
 }
 
-func (q Query) TenantID() tenant.TenantID { return q.tenantID }
-func (q Query) Name() string              { return q.name }
+func (q Query) TenantID() tenant.TenantID       { return q.tenantID }
+func (q Query) Name() valueobjects.GavelspaceID { return q.name }

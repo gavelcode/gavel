@@ -436,8 +436,10 @@ type CreateCaseFileRequest struct {
 	Branch    string `json:"branch"`
 	CommitSha string `json:"commit_sha"`
 
-	FreshEvaluation *bool              `json:"fresh_evaluation,omitempty"`
-	ProjectId       openapi_types.UUID `json:"project_id"`
+	FreshEvaluation *bool `json:"fresh_evaluation,omitempty"`
+
+	Gavelspace *string            `json:"gavelspace,omitempty"`
+	ProjectId  openapi_types.UUID `json:"project_id"`
 
 	Scope *RunScope `json:"scope,omitempty"`
 
@@ -1097,6 +1099,8 @@ type ListProjectsParams struct {
 
 type GetProjectBaselineParams struct {
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
+	Gavelspace *string `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 }
 
 type ListProjectCaseFilesParams struct {
@@ -3778,6 +3782,18 @@ func NewGetProjectBaselineRequest(server string, key ProjectKey, params *GetProj
 
 		}
 
+		if params.Gavelspace != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "gavelspace", *params.Gavelspace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -4722,6 +4738,7 @@ type CreateCaseFileResponse struct {
 	JSON401      *Unauthorized
 	JSON403      *Forbidden
 	JSON404      *Problem
+	JSON409      *Problem
 }
 
 func (r CreateCaseFileResponse) Status() string {
@@ -5492,6 +5509,7 @@ type GetProjectBaselineResponse struct {
 	JSON200      *Baseline
 	JSON401      *Unauthorized
 	JSON404      *NotFound
+	JSON409      *Problem
 }
 
 func (r GetProjectBaselineResponse) Status() string {
@@ -6730,6 +6748,13 @@ func ParseCreateCaseFileResponse(rsp *http.Response) (*CreateCaseFileResponse, e
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -7855,6 +7880,13 @@ func ParseGetProjectBaselineResponse(rsp *http.Response) (*GetProjectBaselineRes
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

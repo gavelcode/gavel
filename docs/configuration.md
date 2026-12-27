@@ -86,6 +86,14 @@ is the name of the gavelspace, the group the dashboard shows the projects of
 this file under; `gavel judge --server` creates it if it does not exist and adds
 the projects of the run to it, and never takes one out.
 
+A project belongs to one gavelspace at most, and project keys are unique in an
+organization. A run whose project belongs to another gavelspace than the `name`
+of its `gavel.yaml` is refused with a 409 that names that gavelspace, before
+anything is compared or stored. When a repository is renamed, either put the
+old `name` back, or take the project out of the old gavelspace
+(`DELETE /gavelspaces/{name}/projects/{project_id}`) and run again. A project
+of no gavelspace is accepted, as is a CLI that predates this check.
+
 **`bazel_config`** (list of strings, optional)
 Names of `--config` blocks (from your `.bazelrc`) to activate on the `bazel`
 invocation gavel runs — each entry `N` adds `--config=N`. Point gavel's analysis
@@ -475,8 +483,18 @@ rule validates that:
 - `deny` does not include the `source` layer itself
 
 **`detect_cycles`** (bool, optional)
-When true, checks for circular dependencies between layers.
-`generic.no_circular_deps` is an alias for this field.
+When true, checks for circular dependencies between layers: each group of
+layers that depend on one another is one violation `detect_cycles`, named by
+its layers, whose message gives one import per step of the circle. It needs
+`gavel_tools` 0.9.0 or newer (the report must say which layers import which);
+with older reports the check fails as degraded and says so, and a run that
+could not look (a `--target-file` run, a failed build or a missing report)
+neither approves nor resolves a circle. `generic.no_circular_deps` is an alias
+for this field.
+
+The file is read strictly: a key that nothing reads, such as a misspelled
+`layerz`, is an error that `gavel validate`, `gavel config` and every run report
+before analysing. Only `ddd` is left to its own checker.
 
 **`ddd`** (map, optional)
 Settings for `dddcheck`, the Go DDD-structure linter. Gavel's own layer checks

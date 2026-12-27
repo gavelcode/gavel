@@ -32,7 +32,7 @@ func TestNewQuery(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, testCase.input, query.Name())
+			assert.Equal(t, testCase.input, query.Name().String())
 		})
 	}
 }
@@ -120,4 +120,22 @@ func TestNewQueryNamesTheTenantWhenItIsNotAnId(t *testing.T) {
 	require.ErrorIs(t, err, get.ErrInvalidQuery)
 	assert.Equal(t, failure.Validation, failure.Of(err))
 	assert.ErrorContains(t, err, "tenant id")
+}
+
+func TestAGavelspaceIsAskedForByTheNameTheCommandsKnowItBy(t *testing.T) {
+	fake := &fakeGavelspaceGetter{result: &get.Record{Name: "backend"}}
+	query, err := get.NewQuery(testTenant, " backend ")
+	require.NoError(t, err)
+
+	_, err = get.NewHandler(fake, &fakeProjectRefs{}).Execute(context.Background(), query)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backend"}, fake.asked)
+}
+
+func TestNewQueryRefusesANameThatCannotBeAGavelspace(t *testing.T) {
+	for _, name := range []string{"..", ".", "a\x00b", "a\nb"} {
+		_, err := get.NewQuery(testTenant, name)
+		assert.ErrorIs(t, err, get.ErrInvalidQuery, "%q", name)
+	}
 }

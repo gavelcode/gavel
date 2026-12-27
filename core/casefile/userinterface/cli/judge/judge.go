@@ -164,7 +164,7 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		opts.ServerToken = view.ServerToken
 	}
 	if opts.ServerURL != "" {
-		server, scErr := deps.connect(opts.ServerURL, opts.ServerToken)
+		server, scErr := deps.connect(opts.ServerURL, opts.ServerToken, view.Gavelspace)
 		if scErr != nil {
 			return scErr
 		}
@@ -582,6 +582,7 @@ func runProject(
 		TestTagFilters:        project.CoverageOptions.TestTagFilters,
 		InstrumentationFilter: project.CoverageOptions.InstrumentationFilter,
 	}))
+	cmdOpts = append(cmdOpts, collectevidence.WithDetectCycles(project.DetectsCycles))
 	if bridges := bridgeSpecs(project); len(bridges) > 0 {
 		cmdOpts = append(cmdOpts, collectevidence.WithBridges(bridges))
 	}

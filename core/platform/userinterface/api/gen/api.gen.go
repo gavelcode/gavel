@@ -435,8 +435,10 @@ type CreateCaseFileRequest struct {
 	Branch    string `json:"branch"`
 	CommitSha string `json:"commit_sha"`
 
-	FreshEvaluation *bool              `json:"fresh_evaluation,omitempty"`
-	ProjectId       openapi_types.UUID `json:"project_id"`
+	FreshEvaluation *bool `json:"fresh_evaluation,omitempty"`
+
+	Gavelspace *string            `json:"gavelspace,omitempty"`
+	ProjectId  openapi_types.UUID `json:"project_id"`
 
 	Scope *RunScope `json:"scope,omitempty"`
 
@@ -1096,6 +1098,8 @@ type ListProjectsParams struct {
 
 type GetProjectBaselineParams struct {
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
+	Gavelspace *string `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 }
 
 type ListProjectCaseFilesParams struct {
@@ -2729,6 +2733,17 @@ func (siw *ServerInterfaceWrapper) GetProjectBaseline(w http.ResponseWriter, r *
 		return
 	}
 
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "gavelspace", r.URL.Query(), &params.Gavelspace, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "gavelspace"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gavelspace", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetProjectBaseline(w, r, key, params)
 	}))
@@ -4015,6 +4030,20 @@ func (response CreateCaseFile404JSONResponse) VisitCreateCaseFileResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCaseFile409JSONResponse Problem
+
+func (response CreateCaseFile409JSONResponse) VisitCreateCaseFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5595,6 +5624,20 @@ func (response GetProjectBaseline404JSONResponse) VisitGetProjectBaselineRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectBaseline409JSONResponse Problem
+
+func (response GetProjectBaseline409JSONResponse) VisitGetProjectBaselineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

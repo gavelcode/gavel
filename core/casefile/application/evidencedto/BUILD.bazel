@@ -11,6 +11,7 @@ go_library(
         "filecoverage.go",
         "finding.go",
         "language_stats.go",
+        "layer_dependency.go",
         "license.go",
         "merge.go",
         "new_code_coverage.go",

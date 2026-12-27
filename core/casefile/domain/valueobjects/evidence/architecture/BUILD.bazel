@@ -4,7 +4,9 @@ go_library(
     name = "architecture",
     srcs = [
         "content.go",
+        "cycles.go",
         "errors.go",
+        "layer_dependency.go",
         "layers.go",
         "violation.go",
         "violation_id.go",
@@ -21,6 +23,7 @@ go_test(
     name = "architecture_test",
     srcs = [
         "content_test.go",
+        "cycles_test.go",
         "equal_test.go",
         "violation_test.go",
     ],

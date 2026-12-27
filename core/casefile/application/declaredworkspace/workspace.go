@@ -27,6 +27,7 @@ type Project struct {
 	BazelConfigs    []string
 	Bridges         []Bridge
 	CoverageOptions CoverageOptions
+	DetectsCycles   bool
 }
 
 type CoverageOptions struct {

@@ -29,12 +29,24 @@ type Client struct {
 	api           *gavelapi.ClientWithResponses
 	token         string
 	finalizePause time.Duration
+	gavelspace    string
 }
 
 type Option func(*Client)
 
 func WithFinalizePause(pause time.Duration) Option {
 	return func(c *Client) { c.finalizePause = pause }
+}
+
+func WithGavelspace(name string) Option {
+	return func(c *Client) { c.gavelspace = strings.TrimSpace(name) }
+}
+
+func (c *Client) gavelspaceOrNil() *string {
+	if c.gavelspace == "" {
+		return nil
+	}
+	return &c.gavelspace
 }
 
 func New(baseURL, token string, opts ...Option) (*Client, error) {
@@ -215,6 +227,7 @@ func (c *Client) OpenCaseFile(ctx context.Context, projectID, commitSHA, branch 
 		StartedAt:       &startedAt,
 		FreshEvaluation: &fresh,
 		Scope:           scopeToWire(scope),
+		Gavelspace:      c.gavelspaceOrNil(),
 	}
 	resp, err := c.api.CreateCaseFileWithResponse(ctx, body)
 	if err != nil {
@@ -317,9 +330,12 @@ func judgementOf(finalized gavelapi.FinalizedCaseFile) (sendtoserver.Judgement, 
 }
 
 func (c *Client) FetchBaseline(ctx context.Context, projectKey string) (*preparebaseline.RemoteBaseline, error) {
-	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), &gavelapi.GetProjectBaselineParams{})
+	resp, err := c.api.GetProjectBaselineWithResponse(ctx, gavelapi.ProjectKey(projectKey), &gavelapi.GetProjectBaselineParams{Gavelspace: c.gavelspaceOrNil()})
 	if err != nil {
 		return nil, fmt.Errorf("fetch baseline: %w", err)
+	}
+	if resp.StatusCode() == http.StatusConflict {
+		return nil, fmt.Errorf("fetch baseline: status 409%s", problemText(resp.Body))
 	}
 	if resp.StatusCode() == http.StatusNotFound {
 		return nil, fmt.Errorf("fetch baseline: status 404: %w", preparebaseline.ErrRemoteBaselineNotFound)

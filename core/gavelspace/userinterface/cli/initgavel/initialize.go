@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
 
@@ -19,7 +20,10 @@ const (
 	totalPhases  = 3
 )
 
-func NewCommand(resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider) *cobra.Command {
+func NewCommand(resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider, reader loadgavelspace.Finder) *cobra.Command {
+	if reader == nil {
+		panic("initgavel: config reader must not be nil")
+	}
 	opts := Options{}
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -34,14 +38,14 @@ Use --from to re-apply an existing gavel.yaml non-interactively (CI, scripting).
   gavel init --from=gavel.yaml
   gavel init --force`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return run(cmd, opts, resolveWorkspace, inst, catalog)
+			return run(cmd, opts, resolveWorkspace, inst, catalog, reader)
 		},
 	}
 	RegisterFlags(cmd, &opts)
 	return cmd
 }
 
-func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider) error {
+func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, inst ConfigInstaller, catalog ToolCatalogProvider, reader loadgavelspace.Finder) error {
 	writer := cmd.OutOrStdout()
 	if _, err := fmt.Fprint(writer, ui.Header("INIT")); err != nil {
 		return err
@@ -62,7 +66,7 @@ func run(cmd *cobra.Command, opts Options, resolveWorkspace WorkspaceResolver, i
 	force := opts.Force
 
 	if opts.From != "" {
-		name, projects, server, err = readFromConfig(opts.From)
+		name, projects, server, err = readFromConfig(reader, workspace, opts.From)
 		if err != nil {
 			return err
 		}

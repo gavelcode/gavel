@@ -45,9 +45,11 @@ type CoverageCollector interface {
 }
 
 type ArchitectureRun struct {
-	SARIFDocs    [][]byte
-	BuildWarning string
-	Unreported   []string
+	SARIFDocs                [][]byte
+	BuildWarning             string
+	Unreported               []string
+	LayerDependencies        []evidencedto.LayerDependency
+	WithoutLayerDependencies []string
 }
 
 type ArchitectureCollector interface {

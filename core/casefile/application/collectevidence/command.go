@@ -18,6 +18,7 @@ type Command struct {
 	bazelConfigs    []string
 	bridges         []BridgeSpec
 	coverage        CoverageOptions
+	detectCycles    bool
 }
 
 type CommandOption func(*Command)
@@ -74,6 +75,10 @@ func WithBazelConfigs(configs []string) CommandOption {
 	}
 }
 
+func WithDetectCycles(detect bool) CommandOption {
+	return func(c *Command) { c.detectCycles = detect }
+}
+
 func WithCoverageOptions(options CoverageOptions) CommandOption {
 	return func(c *Command) {
 		c.coverage = options
@@ -109,6 +114,8 @@ func (c Command) ProjectName() string       { return c.projectName }
 func (c Command) Quick() bool               { return c.quick }
 func (c Command) ScopedTargets() []string   { return c.scopedTargets }
 func (c Command) ExcludePatterns() []string { return c.excludePatterns }
+
+func (c Command) DetectsCycles() bool { return c.detectCycles }
 
 func (c Command) CoverageOptions() CoverageOptions { return c.coverage }
 

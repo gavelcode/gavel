@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/sarif"
 )
 
@@ -93,4 +94,50 @@ func TestParseArchitectureViolations_ReadsTheLayersOfThePackages(t *testing.T) {
 	assert.Equal(t, "infrastructure", violations[0].TargetLayer)
 	assert.Empty(t, violations[1].SourceLayer)
 	assert.Empty(t, violations[1].TargetLayer)
+}
+
+func TestParseLayerDependencies_ReadsWhatTheReportSays(t *testing.T) {
+	data := []byte(`{"runs": [{"results": [], "properties": {"layerDependencies": [
+		{"sourceLayer": "ui", "targetLayer": "domain", "sourcePkg": "internal/ui/a", "targetPkg": "internal/domain/b", "file": "internal/ui/a/a.go", "line": 7},
+		{"sourceLayer": "domain", "targetLayer": "ui", "sourcePkg": "internal/domain/b", "targetPkg": "internal/ui/a", "file": "internal/domain/b/b.go", "line": 3}
+	]}}]}`)
+
+	dependencies, reported, err := sarif.ParseLayerDependencies(data)
+
+	require.NoError(t, err)
+	assert.True(t, reported)
+	require.Len(t, dependencies, 2)
+	assert.Equal(t, evidencedto.LayerDependency{SourceLayer: "ui", TargetLayer: "domain", SourcePkg: "internal/ui/a", TargetPkg: "internal/domain/b", File: "internal/ui/a/a.go", Line: 7}, dependencies[0])
+}
+
+func TestParseLayerDependencies_AnEmptyListIsALookAtThatFoundNothing(t *testing.T) {
+	dependencies, reported, err := sarif.ParseLayerDependencies([]byte(`{"runs": [{"results": [], "properties": {"layerDependencies": []}}]}`))
+
+	require.NoError(t, err)
+	assert.True(t, reported)
+	assert.Empty(t, dependencies)
+}
+
+func TestParseLayerDependencies_AReportWithoutThePropertyDoesNotSayIt(t *testing.T) {
+	cases := map[string]string{
+		"no properties":       `{"runs": [{"results": []}]}`,
+		"other properties":    `{"runs": [{"results": [], "properties": {"other": 1}}]}`,
+		"a null list":         `{"runs": [{"results": [], "properties": {"layerDependencies": null}}]}`,
+		"no runs":             `{"runs": []}`,
+		"one run of two says": `{"runs": [{"results": [], "properties": {"layerDependencies": []}}, {"results": []}]}`,
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, reported, err := sarif.ParseLayerDependencies([]byte(data))
+
+			require.NoError(t, err)
+			assert.False(t, reported)
+		})
+	}
+}
+
+func TestParseLayerDependencies_InvalidJSON(t *testing.T) {
+	_, _, err := sarif.ParseLayerDependencies([]byte(`not json`))
+
+	assert.Error(t, err)
 }

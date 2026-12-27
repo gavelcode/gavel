@@ -13,10 +13,11 @@ import (
 type WorkspaceResolver func() (string, error)
 
 type outputDTO struct {
-	ConfigPath string       `json:"config_path"`
-	Gavelspace string       `json:"gavelspace,omitempty"`
-	Server     string       `json:"server,omitempty"`
-	Projects   []projectDTO `json:"projects"`
+	ConfigPath        string       `json:"config_path"`
+	Gavelspace        string       `json:"gavelspace,omitempty"`
+	Server            string       `json:"server,omitempty"`
+	ArchitectureError string       `json:"architecture_error,omitempty"`
+	Projects          []projectDTO `json:"projects"`
 }
 
 type projectDTO struct {
@@ -65,7 +66,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 	}
 
 	view := result.View
-	out := outputDTO{ConfigPath: result.ConfigPath}
+	out := outputDTO{ConfigPath: result.ConfigPath, ArchitectureError: view.ArchPolicyError}
 	if view.GavelspaceName != "" {
 		out.Gavelspace = view.GavelspaceName
 	}

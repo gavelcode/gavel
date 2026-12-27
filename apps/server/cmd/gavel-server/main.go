@@ -31,6 +31,7 @@ import (
 	"github.com/usegavel/gavel/core/authentication/infrastructure/crypto"
 	pgauth "github.com/usegavel/gavel/core/authentication/infrastructure/postgres"
 	authenticationv1 "github.com/usegavel/gavel/core/authentication/userinterface/api"
+	"github.com/usegavel/gavel/core/casefile/application/checkgavelspace"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
@@ -48,6 +49,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/followedbranches"
+	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceowner"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/gavelspaceprojects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	casefileprojectids "github.com/usegavel/gavel/core/casefile/infrastructure/projectids"
@@ -61,6 +63,7 @@ import (
 	gsget "github.com/usegavel/gavel/core/gavelspace/application/get"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gslist "github.com/usegavel/gavel/core/gavelspace/application/list"
+	gsownerofproject "github.com/usegavel/gavel/core/gavelspace/application/ownerofproject"
 	gsregisterproject "github.com/usegavel/gavel/core/gavelspace/application/registerproject"
 	gsremoveproject "github.com/usegavel/gavel/core/gavelspace/application/removeproject"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
@@ -332,6 +335,7 @@ func buildAPIServer(dbConn *database.DB, cfg *config.Config, logger *slog.Logger
 			CreateCaseFile:   createCFH,
 			IngestEvidence:   ingestEvH,
 			FinalizeCaseFile: finalizeH,
+			GavelspaceCheck:  checkgavelspace.NewHandler(gavelspaceowner.New(gsownerofproject.NewHandler(sqlGavelspaceQuery)), projectKeys),
 			Logger:           logger,
 			ProjectIDs:       casefileprojectids.New(projectIDH),
 			Now:              time.Now,

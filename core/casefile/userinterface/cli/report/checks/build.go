@@ -181,7 +181,10 @@ func writeViolations(builder *strings.Builder, verdicts []outputjson.Verdict) {
 	}
 	builder.WriteString("\n### Architecture violations\n\n")
 	for _, violation := range violations {
-		fmt.Fprintf(builder, "- `%s` → `%s` (%s): %s\n",
-			violation.SourcePkg, violation.TargetPkg, violation.Rule, violation.Message)
+		place := "`" + violation.SourcePkg + "`"
+		if violation.TargetPkg != "" {
+			place += " → `" + violation.TargetPkg + "`"
+		}
+		fmt.Fprintf(builder, "- %s (%s): %s\n", place, violation.Rule, violation.Message)
 	}
 }

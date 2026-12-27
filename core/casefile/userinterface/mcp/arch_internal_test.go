@@ -54,3 +54,13 @@ func TestRunArch_TheProjectsThatWereEvaluatedAreNotHiddenByTheOnesThatWereNot(t 
 	assert.NotContains(t, result, "core — architecture was not evaluated")
 	assert.Contains(t, result, "No architecture violation was reported by core")
 }
+
+func TestRunArch_ACircleBetweenLayersIsNotAnArrowToNowhere(t *testing.T) {
+	archJSON := `{"projects":[{"name":"core","verdict":"fail","findings_count":0,"violations_count":1,"rulings":[{"subtype":"architecture","passed":false,"detail":"1 violation"}],"violations":[{"rule":"detect_cycles","source_pkg":"application,platform","target_pkg":"","message":"layers application, platform depend on one another in a circle: application -> platform (a.go:3 imports b), platform -> application (b.go:4 imports a)","status":"new"}]}]}`
+
+	result, err := runArch(context.Background(), fakeCLI(t, archJSON), ArchInput{})
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "detect_cycles: application,platform\n")
+	assert.NotContains(t, result, "→ \n")
+}

@@ -171,3 +171,17 @@ func TestNewHandlerPanicsOnNilDependencies(t *testing.T) {
 	assert.Panics(t, func() { declare.NewHandler(nil, gavelspacetest.NewKnownProjects()) })
 	assert.Panics(t, func() { declare.NewHandler(gavelspacetest.NewRepository(), nil) })
 }
+
+func TestDeclaringAProjectThatBelongsToAnotherGavelspaceIsRefusedNamingBoth(t *testing.T) {
+	world := newFixture(t, "core", "cli")
+	world.repo.Seed(t, testTenantID, "shop", world.ids["core"])
+
+	_, err := world.declare(t, "backend", "core", "cli")
+
+	require.ErrorIs(t, err, gavelspaceagg.ErrProjectInAnotherGavelspace)
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	require.ErrorContains(t, err, "project core belongs to the gavelspace shop")
+	_, findErr := world.repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, "backend"))
+	require.ErrorIs(t, findErr, gavelspaceagg.ErrGavelspaceNotFound)
+	assert.Len(t, world.stored(t, "shop"), 1)
+}

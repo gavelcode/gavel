@@ -287,3 +287,62 @@ func TestReadQualityGateAndBaseline_WithoutAServerSayNothingAboutOne(t *testing.
 	assert.NotContains(t, gate.Contents[0].Text, "server")
 	assert.NotContains(t, baseline.Contents[0].Text, "server")
 }
+
+func TestReadConfig_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
+	cli := fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "architecture_error": "field deny_rules not found", "projects": []}`)
+
+	result, err := readConfig(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "architecture.yml cannot be used")
+	assert.Contains(t, text, "deny_rules")
+}
+
+func TestReadProjects_SaysAnArchitectureThatCannotBeUsed(t *testing.T) {
+	cli := fakeCLI(t, `{"architecture_error": "field deny_rules not found", "projects": []}`)
+
+	result, err := readProjects(context.Background(), cli)
+
+	require.NoError(t, err)
+	text := result.Contents[0].Text
+	assert.Contains(t, text, "architecture.yml cannot be used")
+	assert.Contains(t, text, "deny_rules")
+}
+
+func TestReadConfigAndProjects_WithAUsableArchitectureSayNothingAboutIt(t *testing.T) {
+	configResult, err := readConfig(context.Background(), fakeCLI(t, `{"config_path": "/ws/gavel.yaml", "projects": []}`))
+	require.NoError(t, err)
+	projectsResult, err := readProjects(context.Background(), fakeCLI(t, `{"projects": []}`))
+	require.NoError(t, err)
+
+	assert.NotContains(t, configResult.Contents[0].Text, "architecture")
+	assert.NotContains(t, projectsResult.Contents[0].Text, "architecture")
+}
+
+func TestExtractProjectName_DecodesWhatTheURIEscaped(t *testing.T) {
+	cases := map[string]string{
+		"gavel://projects/my%20project/quality-gate": "my project",
+		"gavel://projects/caf%C3%A9/quality-gate":    "café",
+		"gavel://projects/a%2Fb/quality-gate":        "a/b",
+		"gavel://projects/100%25/quality-gate":       "100%",
+		"gavel://projects/plain/quality-gate":        "plain",
+		"gavel://projects/bad%zz/quality-gate":       "bad%zz",
+	}
+	for uri, want := range cases {
+		assert.Equal(t, want, extractProjectName(uri, "/quality-gate"), uri)
+	}
+}
+
+func TestReadQualityGateAndBaseline_FindAProjectWhoseNameNeedsEscaping(t *testing.T) {
+	projectsJSON := `{"projects": [{"name": "my café", "pattern": "//a/...", "languages": ["go"], "quality_gate": {"rules": [{"subtype": "coverage"}]}, "baseline": {"findings_count": 3, "violations_count": 1}}]}`
+	name := extractProjectName("gavel://projects/my%20caf%C3%A9/quality-gate", "/quality-gate")
+
+	gate, err := readQualityGate(context.Background(), fakeCLI(t, projectsJSON), name, "gavel://projects/my%20caf%C3%A9/quality-gate")
+	require.NoError(t, err)
+	baseline, err := readBaseline(context.Background(), fakeCLI(t, projectsJSON), name, "gavel://projects/my%20caf%C3%A9/baseline")
+	require.NoError(t, err)
+
+	assert.Contains(t, gate.Contents[0].Text, "coverage")
+	assert.Contains(t, baseline.Contents[0].Text, "Findings fingerprints: 3")
+}

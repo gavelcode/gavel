@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -28,10 +30,20 @@ func (r *Repository) Save(ctx context.Context, gavelspace gavelspaceagg.Gavelspa
 	}
 	defer func() { _ = transaction.Rollback() }()
 
+	if err := lockGavelspacesOf(ctx, transaction, gavelspace.TenantID()); err != nil {
+		return err
+	}
 	if err := r.writeGavelspace(ctx, transaction, gavelspace); err != nil {
 		return err
 	}
 	if err := r.replaceProjects(ctx, transaction, gavelspace); err != nil {
+		var contested *contestedProjectError
+		if errors.As(err, &contested) {
+			if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+				return fmt.Errorf("roll back the save of gavelspace %s before naming its owner: %w", gavelspace.ID(), rollbackErr)
+			}
+			return r.refuseProject(ctx, gavelspace, contested.project)
+		}
 		return fmt.Errorf("replace project refs: %w", err)
 	}
 	if err := transaction.Commit(); err != nil {
@@ -40,11 +52,40 @@ func (r *Repository) Save(ctx context.Context, gavelspace gavelspaceagg.Gavelspa
 	return nil
 }
 
+type contestedProjectError struct {
+	project projectvo.ProjectID
+}
+
+func (e *contestedProjectError) Error() string {
+	return fmt.Sprintf("project %s is in another gavelspace", e.project)
+}
+
+func (r *Repository) refuseProject(ctx context.Context, gavelspace gavelspaceagg.Gavelspace, project projectvo.ProjectID) error {
+	var owner string
+	err := r.db.QueryRowContext(ctx,
+		"SELECT gavelspace_name FROM gavelspace_projects WHERE tenant_id = ? AND project_id = ?",
+		gavelspace.TenantID().UUID(), project.UUID()).Scan(&owner)
+	if err != nil {
+		return fmt.Errorf("%w: %s (who owns it could not be read: %w)", gavelspaceagg.ErrProjectInAnotherGavelspace, project, err)
+	}
+	ownerID, err := gavelspacevo.NewGavelspaceID(owner)
+	if err != nil {
+		return fmt.Errorf("read the gavelspace %q that owns project %s: %w", owner, project, err)
+	}
+	return gavelspaceagg.NewProjectTakenError(project, ownerID)
+}
+
 func (r *Repository) writeGavelspace(ctx context.Context, transaction *database.Tx, gavelspace gavelspaceagg.Gavelspace) error {
 	if gavelspace.Version() == 0 {
-		_, err := transaction.ExecContext(ctx,
-			"INSERT INTO gavelspaces (name, tenant_id, version) VALUES (?, ?, 1)",
-			gavelspace.ID().String(), gavelspace.TenantID().UUID())
+		_, err := transaction.ExecContext(ctx, `
+			WITH issued AS (
+				INSERT INTO gavelspace_version_marks (tenant_id, name, version) VALUES (?, ?, 1)
+				ON CONFLICT (tenant_id, name) DO UPDATE SET version = gavelspace_version_marks.version + 1
+				RETURNING version
+			)
+			INSERT INTO gavelspaces (name, tenant_id, version)
+			SELECT ?, ?, issued.version FROM issued
+		`, gavelspace.TenantID().UUID(), gavelspace.ID().String(), gavelspace.ID().String(), gavelspace.TenantID().UUID())
 		if database.IsUniqueViolation(err, "gavelspaces_pkey") {
 			return fmt.Errorf("%w: %s", gavelspaceagg.ErrNameTaken, gavelspace.ID())
 		}
@@ -67,6 +108,13 @@ func (r *Repository) writeGavelspace(ctx context.Context, transaction *database.
 	if affected == 0 {
 		return fmt.Errorf("%w: %s at version %d", gavelspaceagg.ErrConcurrentUpdate, gavelspace.ID(), gavelspace.Version())
 	}
+	_, err = transaction.ExecContext(ctx, `
+		UPDATE gavelspace_version_marks SET version = version + 1
+		WHERE tenant_id = ? AND name = ?
+	`, gavelspace.TenantID().UUID(), gavelspace.ID().String())
+	if err != nil {
+		return fmt.Errorf("advance the versions issued to gavelspace %s: %w", gavelspace.ID(), err)
+	}
 	return nil
 }
 
@@ -82,6 +130,9 @@ func (r *Repository) replaceProjects(ctx context.Context, transaction *database.
 			INSERT INTO gavelspace_projects (gavelspace_name, tenant_id, project_id)
 			VALUES (?, ?, ?)
 		`, gavelspace.ID().String(), gavelspace.TenantID().UUID(), project.UUID())
+		if database.IsUniqueViolation(err, "gavelspace_projects_project_key") {
+			return &contestedProjectError{project: project}
+		}
 		if err != nil {
 			return err
 		}
@@ -128,8 +179,31 @@ func (r *Repository) FindByName(ctx context.Context, tenantID tenant.TenantID, n
 	return rebuilt, nil
 }
 
-func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) error {
-	result, err := r.db.ExecContext(ctx,
+func lockGavelspacesOf(ctx context.Context, transaction *database.Tx, tenantID tenant.TenantID) error {
+	_, err := transaction.ExecContext(ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended('gavelspaces:' || ?::text, 0))",
+		tenantID.UUID().String())
+	if err != nil {
+		return fmt.Errorf("wait for the other saves of the gavelspaces of tenant %s: %w", tenantID, err)
+	}
+	return nil
+}
+
+func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, name gavelspacevo.GavelspaceID) (deleteErr error) {
+	transaction, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() {
+		if rollbackErr := transaction.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			deleteErr = errors.Join(deleteErr, fmt.Errorf("roll back the deletion of gavelspace %s: %w", name, rollbackErr))
+		}
+	}()
+
+	if err := lockGavelspacesOf(ctx, transaction, tenantID); err != nil {
+		return err
+	}
+	result, err := transaction.ExecContext(ctx,
 		"DELETE FROM gavelspaces WHERE tenant_id = ? AND name = ?",
 		tenantID.UUID(), name.String())
 	if err != nil {
@@ -141,6 +215,9 @@ func (r *Repository) Delete(ctx context.Context, tenantID tenant.TenantID, name 
 	}
 	if affected == 0 {
 		return fmt.Errorf("%w: %s", gavelspaceagg.ErrGavelspaceNotFound, name)
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("commit the deletion of gavelspace %s: %w", name, err)
 	}
 	return nil
 }

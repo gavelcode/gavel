@@ -157,6 +157,10 @@
   empties); `min_percentage: {}` or another strategy's field is refused, not a
   minimum of 0. In `gavel.yaml`, `coverage: {}`, `new_code_coverage: {}`,
   `architecture_violations: {}` and an empty `quality_gate:` are errors.
+- **An `architecture.yml` with a key nobody reads is an error.** Fix or remove
+  the key (`ddd` stays with its own checker). A project of another gavelspace
+  than the `name` of `gavel.yaml` is refused: rename it, or take the project
+  out of the old gavelspace.
 - **A run is `pass` or `fail`, nothing else.** The outcome `warning` is gone
   from the contract, and a CLI refuses an outcome it does not know instead of
   taking it as a pass. Update the CLI and the server together.
@@ -281,6 +285,12 @@
   `quality_gate_decided`, not whether there are rules: a run no longer sets its
   gate again (an `ingest` token stops failing) and a draft is judged with the
   empty gate, as the server judges it.
+- **`detect_cycles` is checked.** Each group of layers that depend on one
+  another is one violation, and a run that could not look neither approves nor
+  resolves it (needs `gavel_tools` 0.9.0, now the pinned version).
+- **The CLI sends the `name` of `gavel.yaml`** when it opens a run, and stops
+  with the server's text when the project belongs to another gavelspace.
+- **`gavel init --from` refuses a file Gavel cannot read** and writes nothing.
 - **A run sends one evidence for each tool, not one for each target,** and
   uploads the source of its findings before finalizing. It fails when the
   baseline of the server cannot be read, and when the baseline files cannot all
@@ -502,6 +512,15 @@
   answers `quality_gate_decided`, and `POST /projects/{key}/quality-gate` is
   `409` once it is true, also with no rules. Migration 00033 marks the
   projects that have rules.
+- **A project belongs to one gavelspace at most.** Declaring or registering a
+  project another gavelspace has is `409` naming it, also when two are asked at
+  once; migration 00034 leaves a project that was in several in the oldest.
+- **A run may name its gavelspace** (`gavelspace` in `POST /casefiles` and in
+  `GET /projects/{key}/baseline`): `409` before anything is stored when the
+  project belongs to another one.
+- **A gavelspace deleted and created again does not start over.** Its version
+  never repeats, so a declaration that read the old one cannot replace the new
+  list. Names in a path (`100% Rust`, `a%41`) are read once.
 - **Of the judged runs of one commit and branch, the one that started last
   stays,** whichever was judged last; the others are deleted, and finalizing
   one of them again says so. A branch judged before the default branch ran no
@@ -711,6 +730,9 @@
   `gavel report` then delivered as the verdict. Only a full run stores it.
 - **`gavel_trends` takes `all_branches`** and, like `gavel trends`, shows the
   default branch of the project when no `branch` is given.
+- **`gavel config` and the resources of `gavel mcp` say a broken
+  `architecture.yml`** instead of showing no rule; a misspelled key is read as
+  an error, and a run stops before analysing.
 
 ### Performance
 

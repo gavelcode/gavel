@@ -1759,3 +1759,74 @@ func TestDeclareGavelspace_AnyOtherAnswerIsAnErrorWithItsStatus(t *testing.T) {
 	assert.Contains(t, err.Error(), "status 404")
 	assert.Contains(t, err.Error(), "these projects do not exist")
 }
+
+func TestOpenCaseFile_SaysTheGavelspaceOfGavelYamlWhenItHasOne(t *testing.T) {
+	var sent map[string]any
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&sent))
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusCreated)
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"case_file_id": "44444444-4444-4444-4444-444444444444"}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok", gavelserver.WithGavelspace("shop"))
+	require.NoError(t, err)
+
+	_, err = apiClient.OpenCaseFile(context.Background(), "33333333-3333-3333-3333-333333333333", "abc", "main", time.Now(), false, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "shop", sent["gavelspace"])
+}
+
+func TestOpenCaseFile_SaysNothingOfTheGavelspaceWhenNoneIsSet(t *testing.T) {
+	var sent map[string]any
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&sent))
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusCreated)
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"case_file_id": "44444444-4444-4444-4444-444444444444"}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok")
+	require.NoError(t, err)
+
+	_, err = apiClient.OpenCaseFile(context.Background(), "33333333-3333-3333-3333-333333333333", "abc", "main", time.Now(), false, nil)
+
+	require.NoError(t, err)
+	assert.NotContains(t, sent, "gavelspace")
+}
+
+func TestOpenCaseFile_ShowsWhyTheServerRefusedTheGavelspace(t *testing.T) {
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusConflict)
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"type": "about:blank", "title": "the project backend of this organization belongs to the gavelspace shop", "status": 409}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok", gavelserver.WithGavelspace("store"))
+	require.NoError(t, err)
+
+	_, err = apiClient.OpenCaseFile(context.Background(), "33333333-3333-3333-3333-333333333333", "abc", "main", time.Now(), false, nil)
+
+	require.ErrorContains(t, err, "status 409")
+	require.ErrorContains(t, err, "belongs to the gavelspace shop")
+}
+
+func TestFetchBaseline_AsksForTheGavelspaceOfGavelYamlAndShowsAnotherOwner(t *testing.T) {
+	var asked string
+	testSrv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		asked = req.URL.Query().Get("gavelspace")
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(http.StatusConflict)
+		require.NoError(t, json.NewEncoder(writer).Encode(map[string]any{"type": "about:blank", "title": "belongs to the gavelspace shop", "status": 409}))
+	}))
+	defer testSrv.Close()
+	apiClient, err := gavelserver.New(testSrv.URL, "tok", gavelserver.WithGavelspace("store"))
+	require.NoError(t, err)
+
+	_, err = apiClient.FetchBaseline(context.Background(), "core")
+
+	assert.Equal(t, "store", asked)
+	require.ErrorContains(t, err, "status 409")
+	require.ErrorContains(t, err, "belongs to the gavelspace shop")
+}

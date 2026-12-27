@@ -56,8 +56,8 @@ import (
 
 var version = "dev"
 
-func connectServer(serverURL, token string) (judge.RemoteServer, error) {
-	client, err := gavelserver.New(serverURL, token)
+func connectServer(serverURL, token, gavelspace string) (judge.RemoteServer, error) {
+	client, err := gavelserver.New(serverURL, token, gavelserver.WithGavelspace(gavelspace))
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gavel server: %w", err)
 	}
@@ -163,6 +163,7 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		Architecture:        archconfig.NewPolicyLoader(),
 		ConfigInstaller:     inst,
 		ToolCatalog:         inst,
+		ConfigReader:        gavelconfig.NewWorkspaceFinder(),
 		JudgeTargetResolver: targetResolver,
 		ServerConnector:     connectServer,
 		ProjectGates:        projectgate.New(updatequalitygate.NewHandler(projectRepo)),

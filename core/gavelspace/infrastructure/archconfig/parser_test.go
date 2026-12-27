@@ -260,3 +260,24 @@ rules:
 	require.Error(t, err)
 	assert.ErrorIs(t, err, archconfig.ErrParseConfig)
 }
+
+func TestParseRefusesAKeyThatNobodyReads(t *testing.T) {
+	cases := map[string]string{
+		"a misspelled rules key":       "layers:\n  domain: [\"d/...\"]\ndeny_rules:\n  - name: r\n    source: domain\n    deny: [domain]\n",
+		"a misspelled detect key":      "layers:\n  domain: [\"d/...\"]\ndetect_cycle: true\n",
+		"an unknown key inside a rule": "layers:\n  domain: [\"d/...\"]\n  app: [\"a/...\"]\nrules:\n  - name: r\n    source: domain\n    deny: [app]\n    denies: [app]\n",
+		"an unknown key in generic":    "layers:\n  domain: [\"d/...\"]\ngeneric:\n  no_cycles: true\n",
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := archconfig.Parse([]byte(content))
+			require.ErrorIs(t, err, archconfig.ErrParseConfig)
+		})
+	}
+}
+
+func TestParseLeavesTheDDDSectionToItsOwnChecker(t *testing.T) {
+	policy, err := archconfig.Parse([]byte("layers:\n  domain: [\"d/...\"]\nddd:\n  anything: [1, 2]\n"))
+	require.NoError(t, err)
+	assert.Len(t, policy.Layers(), 1)
+}

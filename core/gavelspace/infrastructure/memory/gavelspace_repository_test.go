@@ -2,6 +2,7 @@ package memory_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/infrastructure/memory"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/shared/domain/failure"
 )
 
 var (
@@ -139,4 +141,109 @@ func TestIsolatesByTenant(t *testing.T) {
 	require.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not read another tenant's gavelspace")
 	err = repo.Delete(ctx, otherTenantID, gavelspace.ID())
 	assert.ErrorIs(t, err, aggregates.ErrGavelspaceNotFound, "a tenant must not delete another tenant's gavelspace")
+}
+
+func TestAGavelspaceDeletedAndCreatedAgainIsNotTheOneThatWasRead(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	ctx := context.Background()
+	require.NoError(t, repo.Save(ctx, newGavelspace(t, "my-monorepo")))
+	name := gavelspacetest.ID(t, "my-monorepo")
+	read, err := repo.FindByName(ctx, testTenantID, name)
+	require.NoError(t, err)
+	require.NoError(t, repo.Delete(ctx, testTenantID, name))
+	require.NoError(t, repo.Save(ctx, newGavelspace(t, "my-monorepo")))
+	require.NoError(t, read.Register(projectvo.NewProjectID(uuid.New()), testTime))
+
+	err = repo.Save(ctx, read)
+
+	require.ErrorIs(t, err, aggregates.ErrConcurrentUpdate)
+	found, err := repo.FindByName(ctx, testTenantID, name)
+	require.NoError(t, err)
+	assert.Empty(t, found.Projects())
+}
+
+func TestTheVersionOfAGavelspaceIsNeverUsedAgain(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	ctx := context.Background()
+	name := gavelspacetest.ID(t, "my-monorepo")
+	seen := map[int]bool{}
+	for range 4 {
+		require.NoError(t, repo.Save(ctx, newGavelspace(t, "my-monorepo")))
+		created, err := repo.FindByName(ctx, testTenantID, name)
+		require.NoError(t, err)
+		require.False(t, seen[created.Version()], "version %d was already used", created.Version())
+		seen[created.Version()] = true
+		require.NoError(t, created.Register(projectvo.NewProjectID(uuid.New()), testTime))
+		require.NoError(t, repo.Save(ctx, created))
+		updated, err := repo.FindByName(ctx, testTenantID, name)
+		require.NoError(t, err)
+		require.False(t, seen[updated.Version()], "version %d was already used", updated.Version())
+		seen[updated.Version()] = true
+		require.NoError(t, repo.Delete(ctx, testTenantID, name))
+	}
+}
+
+func saveWith(t *testing.T, repo *memory.GavelspaceRepository, name string, projects ...projectvo.ProjectID) error {
+	t.Helper()
+	gavelspace := newGavelspace(t, name)
+	for _, project := range projects {
+		require.NoError(t, gavelspace.Register(project, testTime))
+	}
+	if err := repo.Save(context.Background(), gavelspace); err != nil {
+		return fmt.Errorf("save %s: %w", name, err)
+	}
+	return nil
+}
+
+func TestAProjectBelongsToOneGavelspaceAtMostAndTheRefusalNamesIt(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	project := projectvo.NewProjectID(uuid.New())
+	require.NoError(t, saveWith(t, repo, "shop", project))
+
+	err := saveWith(t, repo, "backend", project)
+
+	require.ErrorIs(t, err, aggregates.ErrProjectInAnotherGavelspace)
+	var taken *aggregates.ProjectTakenError
+	require.ErrorAs(t, err, &taken)
+	assert.Equal(t, "shop", taken.Gavelspace().String())
+	assert.True(t, project.Equal(taken.Project()))
+	assert.Equal(t, failure.Conflict, failure.Of(err))
+	_, findErr := repo.FindByName(context.Background(), testTenantID, gavelspacetest.ID(t, "backend"))
+	require.ErrorIs(t, findErr, aggregates.ErrGavelspaceNotFound)
+}
+
+func TestAProjectCanMoveToAnotherGavelspaceOnceItIsRemovedFromTheFirst(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	ctx := context.Background()
+	project := projectvo.NewProjectID(uuid.New())
+	require.NoError(t, saveWith(t, repo, "shop", project))
+	shop, err := repo.FindByName(ctx, testTenantID, gavelspacetest.ID(t, "shop"))
+	require.NoError(t, err)
+	require.NoError(t, shop.Remove(project, testTime))
+	require.NoError(t, repo.Save(ctx, shop))
+
+	require.NoError(t, saveWith(t, repo, "backend", project))
+}
+
+func TestAGavelspaceKeepsItsProjectsWhenItIsSavedAgain(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	ctx := context.Background()
+	project := projectvo.NewProjectID(uuid.New())
+	require.NoError(t, saveWith(t, repo, "shop", project))
+	shop, err := repo.FindByName(ctx, testTenantID, gavelspacetest.ID(t, "shop"))
+	require.NoError(t, err)
+	require.NoError(t, shop.Register(projectvo.NewProjectID(uuid.New()), testTime))
+
+	require.NoError(t, repo.Save(ctx, shop))
+}
+
+func TestTheSameProjectCanBelongToGavelspacesOfDifferentTenants(t *testing.T) {
+	repo := memory.NewGavelspaceRepository()
+	project := projectvo.NewProjectID(uuid.New())
+	require.NoError(t, saveWith(t, repo, "shop", project))
+	other, err := aggregates.NewGavelspace(otherTenantID, gavelspacetest.ID(t, "shop"), testTime)
+	require.NoError(t, err)
+	require.NoError(t, other.Register(project, testTime))
+
+	require.NoError(t, repo.Save(context.Background(), other))
 }

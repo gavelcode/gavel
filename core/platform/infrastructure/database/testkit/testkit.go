@@ -56,7 +56,7 @@ const (
 )
 
 const truncateSQL = `
-	TRUNCATE gavelspace_projects, gavelspaces,
+	TRUNCATE gavelspace_version_marks, gavelspace_projects, gavelspaces,
 	         pleadings,
 	         rulings,
 	         architecture_violations, tool_execution_failures, license_dependencies, new_code_coverage_data,

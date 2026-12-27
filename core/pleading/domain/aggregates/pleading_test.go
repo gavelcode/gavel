@@ -48,7 +48,7 @@ func runOf(t *testing.T, commit string, startedAt time.Time) pleadingvo.JudgedRu
 	t.Helper()
 	parsed, err := pleadingvo.NewCommit(commit)
 	require.NoError(t, err)
-	run, err := pleadingvo.NewJudgedRun(parsed, branchOf(t, "feature"), startedAt)
+	run, err := pleadingvo.NewJudgedRun(parsed, runBranchOf(t, "feature"), startedAt)
 	require.NoError(t, err)
 	return run
 }
@@ -218,4 +218,11 @@ func TestReconstitutePleadingRefusesWhatCannotHaveBeenStored(t *testing.T) {
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
 	_, err = pleadingagg.ReconstitutePleading(pleadingID, testTenant, projectID, number, pleadingvo.Proposal{}, run, testTime, testTime, 1)
 	require.ErrorIs(t, err, pleadingvo.ErrInvalidPleading)
+}
+
+func runBranchOf(t *testing.T, raw string) pleadingvo.RunBranch {
+	t.Helper()
+	branch, err := pleadingvo.NewRunBranch(raw)
+	require.NoError(t, err)
+	return branch
 }

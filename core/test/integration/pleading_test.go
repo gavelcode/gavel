@@ -35,7 +35,7 @@ func mustCreateProject(t *testing.T, projectRepo *memproject.ProjectRepository, 
 
 type judgedEverywhere struct{ startedAt time.Time }
 
-func (runs judgedEverywhere) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch projectvo.Branch) (valueobjects.JudgedRun, bool, error) {
+func (runs judgedEverywhere) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch valueobjects.RunBranch) (valueobjects.JudgedRun, bool, error) {
 	run, err := valueobjects.NewJudgedRun(commit, branch, runs.startedAt)
 	if err != nil {
 		return valueobjects.JudgedRun{}, false, fmt.Errorf("build the run: %w", err)

@@ -389,6 +389,24 @@ func TestServer_APullRequestJudgedInTwoRunsOfTwoCommitsIsOneRecordWithTheLastRun
 	require.NotNil(t, items[0].CaseFileID, "the pull request points at the run it was judged on")
 }
 
+func TestServer_APullRequestJudgedInACheckoutWithoutABranchIsFiledUnderTheBranchOfItsSource(t *testing.T) {
+	srv := startRealServer(t)
+	token, readToken := issueSubmitAndReadTokens(t, srv.URL)
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+
+	stdout, stderr, exitCode := runGavel(t, workspace,
+		"judge", "--project=api-gateway", "--branch=HEAD", "--commit=4444444444444444444444444444444444444444",
+		"--server="+srv.URL, "--token="+token,
+		"--pr-number=8", "--pr-title=Detached", "--pr-author=ana", "--pr-branch=feature", "--pr-target=main")
+	require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+	require.NotContains(t, stderr, "failed to file pleading")
+
+	items := listedPleadings(t, srv.URL, readToken)
+	require.Len(t, items, 1)
+	assert.Equal(t, 8, items[0].Number)
+	require.NotNil(t, items[0].CaseFileID, "the run recorded under HEAD stands behind it")
+}
+
 func TestServer_JudgeWithATokenThatMayNotDeclareStillJudges(t *testing.T) {
 	srv := startRealServer(t)
 	session := adminSession(t, srv.URL)

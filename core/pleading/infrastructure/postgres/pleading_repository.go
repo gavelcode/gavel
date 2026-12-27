@@ -115,7 +115,7 @@ func (stored storedPleading) rebuild(tenantID tenant.TenantID, projectID project
 	if err != nil {
 		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the commit of pleading %d: %w", number.Int(), err)
 	}
-	runBranch, err := projectvo.NewBranch(stored.runBranch)
+	runBranch, err := pleadingvo.NewRunBranch(stored.runBranch)
 	if err != nil {
 		return pleadingagg.Pleading{}, fmt.Errorf("rebuild the run branch of pleading %d: %w", number.Int(), err)
 	}

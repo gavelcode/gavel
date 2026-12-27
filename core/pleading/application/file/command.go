@@ -15,7 +15,7 @@ type Command struct {
 	number    pleadingvo.Number
 	proposal  pleadingvo.Proposal
 	commit    pleadingvo.Commit
-	runBranch projectvo.Branch
+	runBranch pleadingvo.RunBranch
 }
 
 func NewCommand(tenantID, projectID string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA, runBranch string) (Command, error) {
@@ -45,7 +45,7 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	if err != nil {
 		return Command{}, refused(err)
 	}
-	parsedRunBranch, err := projectvo.NewBranch(runBranch)
+	parsedRunBranch, err := pleadingvo.NewRunBranch(runBranch)
 	if err != nil {
 		return Command{}, fmt.Errorf("run branch: %w", err)
 	}
@@ -83,9 +83,9 @@ func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingv
 	return proposal, nil
 }
 
-func (c Command) TenantID() tenant.TenantID      { return c.tenantID }
-func (c Command) ProjectID() projectvo.ProjectID { return c.projectID }
-func (c Command) Number() pleadingvo.Number      { return c.number }
-func (c Command) Proposal() pleadingvo.Proposal  { return c.proposal }
-func (c Command) Commit() pleadingvo.Commit      { return c.commit }
-func (c Command) RunBranch() projectvo.Branch    { return c.runBranch }
+func (c Command) TenantID() tenant.TenantID       { return c.tenantID }
+func (c Command) ProjectID() projectvo.ProjectID  { return c.projectID }
+func (c Command) Number() pleadingvo.Number       { return c.number }
+func (c Command) Proposal() pleadingvo.Proposal   { return c.proposal }
+func (c Command) Commit() pleadingvo.Commit       { return c.commit }
+func (c Command) RunBranch() pleadingvo.RunBranch { return c.runBranch }

@@ -49,7 +49,7 @@ func TestJudgedRunOfAnswersTheCommitTheBranchAndWhenTheRunStarted(t *testing.T) 
 	}}
 	resolver := casefilejudgedruns.New(latestverdicts.NewHandler(finder))
 
-	run, judged, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "abc"), pleadingtest.Branch(t, "feature"))
+	run, judged, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "abc"), pleadingtest.RunBranch(t, "feature"))
 
 	require.NoError(t, err)
 	require.True(t, judged)
@@ -66,11 +66,11 @@ func TestJudgedRunOfSaysThereIsNoneWhenTheCaseFileContextKnowsNoJudgedRun(t *tes
 		asked(t, project, "abc", "feature"): {},
 	}}))
 
-	_, judged, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "abc"), pleadingtest.Branch(t, "feature"))
+	_, judged, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "abc"), pleadingtest.RunBranch(t, "feature"))
 	require.NoError(t, err)
 	assert.False(t, judged)
 
-	_, judged, err = resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "other"), pleadingtest.Branch(t, "feature"))
+	_, judged, err = resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, project, pleadingtest.Commit(t, "other"), pleadingtest.RunBranch(t, "feature"))
 	require.NoError(t, err)
 	assert.False(t, judged)
 }
@@ -79,7 +79,7 @@ func TestJudgedRunOfReportsAFailureOfTheCaseFileContext(t *testing.T) {
 	cause := errors.New("down")
 	resolver := casefilejudgedruns.New(latestverdicts.NewHandler(&fakeFinder{err: cause}))
 
-	_, _, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, projectvo.NewProjectID(uuid.New()), pleadingtest.Commit(t, "abc"), pleadingtest.Branch(t, "feature"))
+	_, _, err := resolver.JudgedRunOf(t.Context(), pleadingtest.Tenant, projectvo.NewProjectID(uuid.New()), pleadingtest.Commit(t, "abc"), pleadingtest.RunBranch(t, "feature"))
 
 	require.ErrorIs(t, err, cause)
 }

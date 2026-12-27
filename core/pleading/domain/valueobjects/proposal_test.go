@@ -60,12 +60,19 @@ func TestProposalsAreEqualWhenAllTheirPartsAre(t *testing.T) {
 	assert.False(t, base.Equal(proposalOf(t, "Add login", "alice", "feature", "develop")))
 }
 
+func runBranchOf(t *testing.T, raw string) valueobjects.RunBranch {
+	t.Helper()
+	branch, err := valueobjects.NewRunBranch(raw)
+	require.NoError(t, err)
+	return branch
+}
+
 func TestNewJudgedRunKeepsTheCommitTheBranchAndWhenItStarted(t *testing.T) {
 	commit, err := valueobjects.NewCommit("abc")
 	require.NoError(t, err)
 	started := time.Date(2026, 5, 1, 10, 0, 0, 123456000, time.FixedZone("x", 3600))
 
-	run, err := valueobjects.NewJudgedRun(commit, branchOf(t, "feature"), started)
+	run, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "feature"), started)
 
 	require.NoError(t, err)
 	assert.Equal(t, "abc", run.Commit().String())
@@ -78,20 +85,20 @@ func TestNewJudgedRunNeedsAllThree(t *testing.T) {
 	commit, err := valueobjects.NewCommit("abc")
 	require.NoError(t, err)
 
-	_, err = valueobjects.NewJudgedRun(valueobjects.Commit{}, branchOf(t, "a"), time.Now())
+	_, err = valueobjects.NewJudgedRun(valueobjects.Commit{}, runBranchOf(t, "a"), time.Now())
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
-	_, err = valueobjects.NewJudgedRun(commit, projectvo.Branch{}, time.Now())
+	_, err = valueobjects.NewJudgedRun(commit, valueobjects.RunBranch{}, time.Now())
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
-	_, err = valueobjects.NewJudgedRun(commit, branchOf(t, "a"), time.Time{})
+	_, err = valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Time{})
 	require.ErrorIs(t, err, valueobjects.ErrInvalidPleading)
 }
 
 func TestJudgedRunsTellWhichStartedFirst(t *testing.T) {
 	commit, err := valueobjects.NewCommit("abc")
 	require.NoError(t, err)
-	early, err := valueobjects.NewJudgedRun(commit, branchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	early, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
-	late, err := valueobjects.NewJudgedRun(commit, branchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC))
+	late, err := valueobjects.NewJudgedRun(commit, runBranchOf(t, "a"), time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC))
 	require.NoError(t, err)
 
 	assert.True(t, early.StartedBefore(late))

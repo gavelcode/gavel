@@ -32,6 +32,13 @@ func Branch(tb testing.TB, value string) projectvo.Branch {
 	return branch
 }
 
+func RunBranch(tb testing.TB, value string) pleadingvo.RunBranch {
+	tb.Helper()
+	branch, err := pleadingvo.NewRunBranch(value)
+	require.NoError(tb, err)
+	return branch
+}
+
 func Commit(tb testing.TB, value string) pleadingvo.Commit {
 	tb.Helper()
 	commit, err := pleadingvo.NewCommit(value)
@@ -52,7 +59,7 @@ func Proposal(tb testing.TB, title, petitioner, source, target string) pleadingv
 
 func Run(tb testing.TB, commit, branch string, startedAt time.Time) pleadingvo.JudgedRun {
 	tb.Helper()
-	run, err := pleadingvo.NewJudgedRun(Commit(tb, commit), Branch(tb, branch), startedAt)
+	run, err := pleadingvo.NewJudgedRun(Commit(tb, commit), RunBranch(tb, branch), startedAt)
 	require.NoError(tb, err)
 	return run
 }

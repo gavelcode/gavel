@@ -322,7 +322,7 @@ func (s *searchStore) Find(_ context.Context, tenantID tenant.TenantID, _ string
 
 type everyRunJudged struct{}
 
-func (everyRunJudged) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch projectvo.Branch) (valueobjects.JudgedRun, bool, error) {
+func (everyRunJudged) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch valueobjects.RunBranch) (valueobjects.JudgedRun, bool, error) {
 	run, err := valueobjects.NewJudgedRun(commit, branch, time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC))
 	if err != nil {
 		return valueobjects.JudgedRun{}, false, fmt.Errorf("build the run of the fake: %w", err)

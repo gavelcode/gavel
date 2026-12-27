@@ -8,6 +8,7 @@ go_library(
         "number.go",
         "pleading_id.go",
         "proposal.go",
+        "run_branch.go",
         "text.go",
     ],
     importpath = "github.com/usegavel/gavel/core/pleading/domain/valueobjects",
@@ -25,6 +26,7 @@ go_test(
         "number_test.go",
         "pleading_id_test.go",
         "proposal_test.go",
+        "run_branch_test.go",
         "text_test.go",
     ],
     deps = [

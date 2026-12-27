@@ -366,3 +366,13 @@ func TestFileProjectPleading_SaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testi
 		})
 	}
 }
+
+func TestFileProjectPleading_ARunRecordedUnderHEADCanStandBehindAPullRequest(t *testing.T) {
+	handler := newTestHandler(&fakeListFinder{}, &fakeGetFinder{}, &fakeProjectIDs{id: testProjectID})
+	body := validBody()
+	body.RunBranch = "HEAD"
+
+	_, ok := fileWith(t, handler, body).(gen.FileProjectPleading201JSONResponse)
+
+	require.True(t, ok)
+}

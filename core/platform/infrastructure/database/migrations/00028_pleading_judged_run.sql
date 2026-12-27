@@ -16,6 +16,13 @@ CREATE FUNCTION pg_temp.pleading_branch(stored TEXT) RETURNS TEXT AS $$
 $$ LANGUAGE sql IMMUTABLE;
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.run_branch_readable(recorded TEXT) RETURNS BOOLEAN AS $$
+    SELECT recorded !~ '^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$'
+       AND recorded !~ '[\x00-\x1f\x7f-\x9f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ue000-\uf8ff\ufeff\ufff9-\ufffb\U000e0000-\U000e007f\U000f0000-\U0010ffff]'
+$$ LANGUAGE sql IMMUTABLE;
+-- +goose StatementEnd
+
 ALTER TABLE pleadings ADD COLUMN run_branch TEXT;
 ALTER TABLE pleadings ADD COLUMN run_started_at TIMESTAMPTZ;
 ALTER TABLE pleadings ADD COLUMN version BIGINT NOT NULL DEFAULT 1;
@@ -33,7 +40,7 @@ WITH judged AS (
     WHERE c.verdict_outcome IS NOT NULL
       AND c.verdict_outcome <> ''
       AND NOT c.is_fresh_evaluation
-      AND pg_temp.pleading_branch(c.branch) = c.branch
+      AND pg_temp.run_branch_readable(c.branch)
     ORDER BY p.id, c.started_at DESC, c.created_at DESC, c.id
 )
 UPDATE pleadings AS p

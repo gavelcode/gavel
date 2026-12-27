@@ -17,7 +17,7 @@ type fakeRuns struct {
 	asked  []string
 }
 
-func (f *fakeRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch projectvo.Branch) (pleadingvo.JudgedRun, bool, error) {
+func (f *fakeRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, commit.String()+"@"+branch.String())

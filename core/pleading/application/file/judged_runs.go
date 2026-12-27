@@ -9,5 +9,5 @@ import (
 )
 
 type JudgedRuns interface {
-	JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commit pleadingvo.Commit, branch projectvo.Branch) (pleadingvo.JudgedRun, bool, error)
+	JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error)
 }

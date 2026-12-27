@@ -24,7 +24,7 @@ func New(verdicts *latestverdicts.Handler) *Resolver {
 	return &Resolver{verdicts: verdicts}
 }
 
-func (r *Resolver) JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commit pleadingvo.Commit, branch projectvo.Branch) (pleadingvo.JudgedRun, bool, error) {
+func (r *Resolver) JudgedRunOf(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error) {
 	query, err := latestverdicts.NewQuery(tenantID.String(), []latestverdicts.AskedCommit{{ProjectID: projectID.String(), CommitSHA: commit.String(), Branch: branch.String()}}, false)
 	if err != nil {
 		return pleadingvo.JudgedRun{}, false, fmt.Errorf("judged run query: %w", err)

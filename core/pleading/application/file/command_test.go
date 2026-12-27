@@ -78,8 +78,15 @@ func TestNewCommandSaysWhatIsWrongWithTheTextOfTheDomainAlone(t *testing.T) {
 	}
 }
 
+func TestNewCommandAcceptsARunRecordedUnderHEADBecauseItIsOnlyTheNameItWasRecordedUnder(t *testing.T) {
+	cmd, err := file.NewCommand(tenantText, projectText, 1, "t", "", "feature", "main", "x", "HEAD")
+
+	require.NoError(t, err)
+	assert.Equal(t, "HEAD", cmd.RunBranch().String())
+}
+
 func TestNewCommandRefusesABranchThatIsNotOneAndSaysWhich(t *testing.T) {
-	for _, field := range []string{"source branch", "target branch", "run branch"} {
+	for _, field := range []string{"source branch", "target branch"} {
 		args := map[string]string{"source branch": "feature", "target branch": "main", "run branch": "feature"}
 		args[field] = "HEAD"
 		_, err := file.NewCommand(tenantText, projectText, 1, "t", "", args["source branch"], args["target branch"], "x", args["run branch"])

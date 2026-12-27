@@ -70,7 +70,7 @@ type judgedRuns struct {
 	judged bool
 }
 
-func (runs judgedRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch projectvo.Branch) (pleadingvo.JudgedRun, bool, error) {
+func (runs judgedRuns) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit pleadingvo.Commit, branch pleadingvo.RunBranch) (pleadingvo.JudgedRun, bool, error) {
 	if !runs.judged {
 		return pleadingvo.JudgedRun{}, false, nil
 	}

@@ -232,3 +232,26 @@ func TestExecuteFilingManyAtOnceStoresOneAndEveryoneHearsItsId(t *testing.T) {
 	_, err := uuid.Parse(stored.ID().String())
 	require.NoError(t, err)
 }
+
+func TestExecuteFilesAndAmendsAPullRequestWhoseRunWasRecordedUnderHEAD(t *testing.T) {
+	repository := pleadingtest.NewRepository()
+	runs := &fakeRuns{run: pleadingtest.Run(t, "abc123", "HEAD", pleadingtest.Moment), judged: true}
+	handler := file.NewHandler(repository, runs)
+	first, err := file.NewCommand(pleadingtest.Tenant.String(), projectText, 5, "First", "alice", "feature", "main", "abc123", "HEAD")
+	require.NoError(t, err)
+	second, err := file.NewCommand(pleadingtest.Tenant.String(), projectText, 5, "Second", "alice", "feature", "main", "abc123", "HEAD")
+	require.NoError(t, err)
+
+	filed, err := handler.Execute(t.Context(), first)
+	require.NoError(t, err)
+	amended, err := handler.Execute(t.Context(), second)
+
+	require.NoError(t, err)
+	assert.True(t, filed.Created)
+	assert.False(t, amended.Created)
+	assert.Equal(t, filed.PleadingID, amended.PleadingID)
+	stored, err := repository.FindByNumber(t.Context(), first.TenantID(), first.ProjectID(), first.Number())
+	require.NoError(t, err)
+	assert.Equal(t, "HEAD", stored.Run().Branch().String())
+	assert.Equal(t, "feature", stored.Proposal().Source().String())
+}

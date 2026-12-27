@@ -33,12 +33,21 @@ jobs:
         env:
           GAVEL_SERVER_URL: ${{ secrets.GAVEL_SERVER_URL }}
           GAVEL_TOKEN: ${{ secrets.GAVEL_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
+          pr_flags=()
+          if [ -n "${PR_NUMBER}" ]; then
+            pr_flags=(--pr-number="${PR_NUMBER}" --pr-title="${PR_TITLE}" --pr-author="${PR_AUTHOR}" --pr-target="${PR_TARGET}")
+          fi
           gavel judge \
             --server="${GAVEL_SERVER_URL}" \
             --token="${GAVEL_TOKEN}" \
             --commit="${GITHUB_SHA}" \
-            --branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+            --branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" \
+            "${pr_flags[@]}"
 
       - name: Report the verdict to the PR
         if: always()

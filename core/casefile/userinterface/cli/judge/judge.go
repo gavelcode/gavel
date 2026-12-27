@@ -159,6 +159,8 @@ func run(cmd *cobra.Command, opts RunOptions, deps deps) error {
 		deps.server = server
 		deps.sendToServer = sendtoserver.NewHandler(server, deps.sources, sendtoserver.WithLogger(deps.log))
 		deps.log.Debug("server mode enabled", "url", opts.ServerURL)
+	} else if opts.PRNumber > 0 {
+		deps.log.WarnContext(ctx, "--pr-number only files the pull request on a server: pass --server (or declare one) to keep it; this run files nothing")
 	}
 
 	commitSHA, branch, err := resolveGitInfo(ctx, deps.source, opts.CommitSHA, opts.Branch)

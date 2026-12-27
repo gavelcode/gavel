@@ -88,19 +88,24 @@ scope, which `admin` includes; `project_sync` includes nothing.
 
 ## PR gating
 
-Pass PR metadata to associate the analysis with a pull request:
+Pass the pull request to `gavel judge --server` to keep it on the server and
+show it in the dashboard:
 
 ```bash
-gavel judge --json \
-  --pr-number $PR_NUMBER \
-  --pr-branch $BRANCH \
-  --pr-target $TARGET_BRANCH \
-  --pr-author $AUTHOR \
+gavel judge --json --server "$GAVEL_SERVER_URL" --token "$GAVEL_TOKEN" \
+  --pr-number "$PR_NUMBER" \
+  --pr-branch "$BRANCH" \
+  --pr-target "$TARGET_BRANCH" \
+  --pr-author "$AUTHOR" \
   --pr-title "$TITLE"
 ```
 
-When using server mode, this creates or updates the pleading (PR record)
-on the server, enabling the web dashboard to show PR-level quality data.
+Each run of the pull request, from any commit, updates the one record the
+server keeps for that number, so it always shows the newest judged run;
+a run that started earlier than the one shown changes nothing. Without
+`--server` the flags file nothing and `gavel` warns about it. Gavel does not
+follow whether a pull request was merged or closed: the record says what was
+judged, not what became of it.
 
 ## GitHub PR checks
 

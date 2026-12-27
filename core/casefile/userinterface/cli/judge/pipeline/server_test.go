@@ -311,7 +311,7 @@ func TestRunServer_FilesPleading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
 		Project: "backend", Number: 42, Title: "fix", Petitioner: "user",
-		SourceBranch: "feat/fix", TargetBranch: "release", CommitSHA: "abc123",
+		SourceBranch: "feat/fix", TargetBranch: "release", CommitSHA: "abc123", RunBranch: "main",
 	}}, server.filings)
 }
 

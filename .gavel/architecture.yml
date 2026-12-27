@@ -79,6 +79,7 @@ ddd:
         - license_dependencies
         - rulings
         - casefile_file_coverage
+        - casefile_sources
         - project_baselines
     pleading:
       path: core/pleading/...
@@ -86,8 +87,8 @@ ddd:
     gavelspace:
       path: core/gavelspace/...
       tables: [gavelspaces, gavelspace_projects]
-    supporting:
-      path: core/supporting/...
+    search:
+      path: core/search/...
 
   published: ["core/organization/domain/valueobjects/...", "core/project/domain/valueobjects/..."]
   context_free: ["core/shared/...", "core/platform/..."]

@@ -8,12 +8,14 @@ go_library(
         "handler.go",
         "result.go",
         "server.go",
+        "sources.go",
     ],
     importpath = "github.com/usegavel/gavel/core/casefile/application/sendtoserver",
     visibility = ["//visibility:public"],
     deps = [
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/finalize",
+        "//core/casefile/domain/valueobjects",
         "//core/shared/domain/failure",
     ],
 )

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 )
 
 type Handler struct {
@@ -58,7 +60,7 @@ func (h *Handler) Execute(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, fmt.Errorf("finalize case file: %w", err)
 	}
 
-	h.uploadSources(ctx, cmd)
+	h.uploadSources(ctx, cmd, caseFileID)
 	result := h.filePleading(ctx, cmd, project)
 	result.Judgement = judgement
 	result.GateAdopted = adopted
@@ -114,7 +116,7 @@ func (h *Handler) createProject(ctx context.Context, cmd Command) (ProjectInfo, 
 	return project, nil
 }
 
-func (h *Handler) uploadSources(ctx context.Context, cmd Command) {
+func (h *Handler) uploadSources(ctx context.Context, cmd Command, caseFileID string) {
 	workspace := cmd.Workspace()
 	findings := cmd.Findings()
 	if workspace == "" || len(findings) == 0 {
@@ -126,22 +128,30 @@ func (h *Handler) uploadSources(ctx context.Context, cmd Command) {
 		if finding.FilePath == "" {
 			continue
 		}
-		if _, ok := seen[finding.FilePath]; ok {
+		path, err := casefilevo.NewSourcePath(finding.FilePath)
+		if err != nil {
+			h.log.WarnContext(ctx, "source left out: the server would refuse its path", "file", finding.FilePath, "error", err)
 			continue
 		}
-		seen[finding.FilePath] = struct{}{}
-		content, err := h.sources.ReadSource(workspace, finding.FilePath)
+		if _, ok := seen[path.String()]; ok {
+			continue
+		}
+		seen[path.String()] = struct{}{}
+		content, err := h.sources.ReadSource(workspace, path.String())
 		if err != nil {
 			h.log.DebugContext(ctx, "skip source upload", "file", finding.FilePath, "error", err)
 			continue
 		}
-		files = append(files, SourceFile{Path: finding.FilePath, Content: string(content)})
+		files = append(files, SourceFile{Path: path.String(), Content: string(content)})
 	}
-	if len(files) == 0 {
-		return
+	batches, leftOut := batchSources(files)
+	for _, path := range leftOut {
+		h.log.WarnContext(ctx, "source left out: it does not fit in a request to the server", "file", path)
 	}
-	if err := h.server.UploadSource(ctx, cmd.Project(), cmd.CommitSHA(), files); err != nil {
-		h.log.WarnContext(ctx, "source upload failed", "error", err)
+	for _, batch := range batches {
+		if err := h.server.UploadSource(ctx, caseFileID, batch); err != nil {
+			h.log.WarnContext(ctx, "source upload failed", "files", len(batch), "error", err)
+		}
 	}
 }
 

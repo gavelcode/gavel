@@ -4,11 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import * as findingApi from "@/entities/finding/api";
 import { findingStatusText } from "@/entities/finding/status-text";
-import {
-  fetchSource,
-  fetchSourceWithContext,
-  SourceNotFoundError,
-} from "@/entities/source/api";
+import { fetchSource, SourceNotFoundError } from "@/entities/source/api";
 import { CodeViewer } from "@/features/code-viewer/code-viewer";
 import { inferLanguageFromExtension } from "@/features/code-viewer/syntax";
 import { Badge } from "@/shared/ui/badge";
@@ -32,30 +28,12 @@ export function FindingDetailPage() {
     (f) => f.fingerprint === findingId,
   );
 
-  const hasCasefile = !!finding?.casefileId;
+  const casefileId = finding?.casefileId;
 
   const sourceQuery = useQuery({
-    queryKey: [
-      "source",
-      finding?.projectKey,
-      finding?.commitSha,
-      finding?.filePath,
-      finding?.casefileId,
-    ],
-    queryFn: () =>
-      hasCasefile
-        ? fetchSourceWithContext(
-            finding.projectKey,
-            finding.commitSha,
-            finding.filePath,
-            finding.casefileId!,
-          ).then((r) => ({ content: r.content, coverage: r.coverage }))
-        : fetchSource(
-            finding!.projectKey,
-            finding!.commitSha,
-            finding!.filePath,
-          ).then((content) => ({ content, coverage: undefined })),
-    enabled: !!finding,
+    queryKey: ["source", casefileId, finding?.filePath],
+    queryFn: () => fetchSource(casefileId!, finding!.filePath),
+    enabled: !!casefileId && !!finding,
     retry: false,
   });
 
@@ -120,14 +98,13 @@ export function FindingDetailPage() {
         </div>
       </div>
 
+      {!casefileId && <SourceNotAvailable />}
+
       {sourceQuery.isLoading && <Spinner />}
 
       {sourceQuery.isError &&
         (sourceQuery.error instanceof SourceNotFoundError ? (
-          <EmptyState
-            title="Source not available for this commit"
-            description="This case file was submitted before source bundling was enabled, or the file was not included in the bundle."
-          />
+          <SourceNotAvailable />
         ) : (
           <EmptyState
             title="Failed to load source"
@@ -147,6 +124,15 @@ export function FindingDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function SourceNotAvailable() {
+  return (
+    <EmptyState
+      title="Source not available for this run"
+      description="The run that reported this finding did not store this file. The CLI stores the files its findings point to when it sends a run to the server."
+    />
   );
 }
 

@@ -60,9 +60,8 @@ const truncateSQL = `
 	         rulings,
 	         architecture_violations, tool_execution_failures, license_dependencies, new_code_coverage_data,
 	         coverage_by_language, coverage_data,
-	         findings, evidences, casefile_file_coverage, casefiles,
+	         findings, evidences, casefile_file_coverage, casefile_sources, casefiles,
 	         project_baselines, project_quality_gate_rules, project_languages, projects,
-	         source_blobs,
 	         authentication_password_credentials, iam_api_tokens, iam_sessions, iam_users, iam_tenants
 	CASCADE
 `

@@ -9,12 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/casefile/application/listfindings"
 	casefileagg "github.com/usegavel/gavel/core/casefile/domain/aggregates/casefile"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	casefilepostgres "github.com/usegavel/gavel/core/casefile/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	dbpkg "github.com/usegavel/gavel/core/platform/infrastructure/database"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
 )
@@ -145,34 +147,119 @@ func TestCaseFileSearchFinderFailsOnACancelledContext(t *testing.T) {
 	assert.Contains(t, err.Error(), "search case files")
 }
 
-func saveCaseFileWithFindings(t *testing.T, connection *dbpkg.DB, project projectagg.Project, commitSHA string) casefileagg.CaseFile {
+func TestCaseFileSearchFinderIgnoresTheCaseOfWhatWasTyped(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	require.NoError(t, casefilepostgres.NewRepository(connection).Save(context.Background(), newTestCaseFile(t, project.ID(), "AbC123def", "Feature/Core")))
+
+	byCommit, err := casefilepostgres.NewCaseFileSearchFinder(connection).Find(context.Background(), testTenantID, "abc123DEF", 10)
+	require.NoError(t, err)
+	byBranch, err := casefilepostgres.NewCaseFileSearchFinder(connection).Find(context.Background(), testTenantID, "FEATURE/core", 10)
+	require.NoError(t, err)
+
+	assert.Len(t, byCommit, 1)
+	require.Len(t, byBranch, 1)
+	assert.Equal(t, project.ID().String(), byBranch[0].ProjectID)
+}
+
+func mainOfProjects(t *testing.T, ids ...projectvo.ProjectID) []listfindings.ProjectBranch {
 	t.Helper()
-	caseFile := newTestCaseFile(t, project.ID(), commitSHA, "main")
-	require.NoError(t, caseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
-	require.NoError(t, casefilepostgres.NewRepository(connection).Save(context.Background(), caseFile))
-	return caseFile
+	return onMain(t, ids...)
 }
 
 func TestFindingSearchFinderMatchesByRuleOrFile(t *testing.T) {
 	connection := setupDB(t)
 	project := insertTestProject(t, connection)
-	caseFile := saveCaseFileWithFindings(t, connection, project, "find0001")
+	saveRunOn(t, connection, project.ID(), "main", "find0001", branchEpoch, true, newFindingsEvidence(t))
 	finder := casefilepostgres.NewFindingSearchFinder(connection)
+	followed := mainOfProjects(t, project.ID())
 
-	matches, err := finder.Find(context.Background(), testTenantID, "UnusedVariable", 10)
+	matches, err := finder.Find(context.Background(), testTenantID, followed, "UnusedVariable", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, "UnusedVariable", matches[0].RuleID)
 	assert.Equal(t, "src/Foo.java", matches[0].FilePath)
 	assert.Equal(t, 10, matches[0].Line)
-	assert.Equal(t, caseFile.ID().String(), matches[0].CaseFileID)
+	assert.Equal(t, project.ID().String(), matches[0].ProjectID)
+	assert.NotEmpty(t, matches[0].CaseFileID)
 	assert.NotEmpty(t, matches[0].ID)
 
-	matches, err = finder.Find(context.Background(), testTenantID, "src/Bar.java", 10)
+	matches, err = finder.Find(context.Background(), testTenantID, followed, "src/Bar.java", 10)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
 	assert.Equal(t, "NP_NULL_DEREF", matches[0].RuleID)
 	assert.Equal(t, 25, matches[0].Line)
+}
+
+func TestFindingSearchFinderIgnoresTheCaseOfWhatWasTyped(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	saveRunOn(t, connection, project.ID(), "main", "case0001", branchEpoch, true, newFindingsEvidence(t))
+	finder := casefilepostgres.NewFindingSearchFinder(connection)
+
+	byRule, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "unusedvariable", 10)
+	require.NoError(t, err)
+	byFile, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "SRC/BAR.java", 10)
+	require.NoError(t, err)
+
+	assert.Len(t, byRule, 1)
+	assert.Len(t, byFile, 1)
+}
+
+func TestFindingSearchFinderAnswersOnceAFindingThatEveryRunReported(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	for index, sha := range []string{"every001", "every002", "every003"} {
+		saveRunOn(t, connection, project.ID(), "main", sha, branchEpoch.Add(time.Duration(index)*time.Hour), true, newFindingsEvidence(t))
+	}
+
+	matches, err := casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "UnusedVariable", 10)
+
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+	var seenIn string
+	require.NoError(t, connection.QueryRowContext(context.Background(), "SELECT commit_sha FROM casefiles WHERE id = ?", matches[0].CaseFileID).Scan(&seenIn))
+	assert.Equal(t, "every003", seenIn)
+}
+
+func TestFindingSearchFinderLooksOnlyAtTheBranchTheProjectFollows(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	saveRunOn(t, connection, project.ID(), "main", "onmain01", branchEpoch, true, newFindingsEvidence(t))
+	saveRunOn(t, connection, project.ID(), "feature/x", "onpr0001", branchEpoch.Add(time.Hour), true, repeatedFindingEvidence(t, "eslint", "fp-pr-only"))
+
+	matches, err := casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "Foo", 10)
+
+	require.NoError(t, err)
+	assert.Len(t, matches, 1)
+	assert.Equal(t, "UnusedVariable", matches[0].RuleID)
+}
+
+func TestFindingSearchFinderSkipsRunsThatAreNotTheStateOfTheProject(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	saveRunOn(t, connection, project.ID(), "main", "judged01", branchEpoch, true, newFindingsEvidence(t))
+	saveRunOn(t, connection, project.ID(), "main", "pending1", branchEpoch.Add(time.Hour), false, repeatedFindingEvidence(t, "eslint", "fp-not-judged"))
+
+	matches, err := casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "Foo", 10)
+
+	require.NoError(t, err)
+	assert.Len(t, matches, 1)
+}
+
+func TestFindingSearchFinderTreatsLikeWildcardsAsText(t *testing.T) {
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	saveRunOn(t, connection, project.ID(), "main", "wild0001", branchEpoch, true, newFindingsEvidence(t))
+	finder := casefilepostgres.NewFindingSearchFinder(connection)
+
+	wildcard, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "NP%DEREF", 10)
+	require.NoError(t, err)
+	literal, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, project.ID()), "NP_NULL", 10)
+	require.NoError(t, err)
+
+	assert.Empty(t, wildcard)
+	assert.Len(t, literal, 1)
 }
 
 func TestFindingSearchFinderNeverReturnsAnotherTenantsFindings(t *testing.T) {
@@ -182,42 +269,45 @@ func TestFindingSearchFinderNeverReturnsAnotherTenantsFindings(t *testing.T) {
 	foreignCaseFile := otherTenantCaseFile(t, foreign, "foreign1", "main")
 	require.NoError(t, foreignCaseFile.AddEvidence(newFindingsEvidence(t), time.Now().UTC()))
 	require.NoError(t, casefilepostgres.NewRepository(connection).Save(context.Background(), foreignCaseFile))
+	_, err := connection.ExecContext(context.Background(), "UPDATE casefiles SET verdict_outcome = 'pass' WHERE id = ?", foreignCaseFile.ID().UUID())
+	require.NoError(t, err)
 	finder := casefilepostgres.NewFindingSearchFinder(connection)
 
-	matches, err := finder.Find(context.Background(), testTenantID, "UnusedVariable", 10)
+	matches, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, project.ID(), foreign.ID()), "UnusedVariable", 10)
 	require.NoError(t, err)
 	assert.Empty(t, matches)
 
-	mine := saveCaseFileWithFindings(t, connection, project, "mine0001")
-	matches, err = finder.Find(context.Background(), testTenantID, "UnusedVariable", 10)
-	require.NoError(t, err)
-	require.Len(t, matches, 1)
-	assert.Equal(t, mine.ID().String(), matches[0].CaseFileID)
+	var foreignFindings int
+	require.NoError(t, connection.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM findings WHERE casefile_id = ?", foreignCaseFile.ID().UUID()).Scan(&foreignFindings))
+	assert.Positive(t, foreignFindings)
 }
 
 func TestFindingSearchFinderReturnsTheMostRecentFirstUpToTheLimit(t *testing.T) {
 	connection := setupDB(t)
-	project := insertTestProject(t, connection)
-	older := saveCaseFileWithFindings(t, connection, project, "older001")
-	newer := saveCaseFileWithFindings(t, connection, project, "newer001")
+	older := insertProjectKeyed(t, connection, "older")
+	newer := insertProjectKeyed(t, connection, "newer")
+	saveRunOn(t, connection, older.ID(), "main", "older001", branchEpoch, true, newFindingsEvidence(t))
+	saveRunOn(t, connection, newer.ID(), "main", "newer001", branchEpoch.Add(time.Hour), true, newFindingsEvidence(t))
+	finder := casefilepostgres.NewFindingSearchFinder(connection)
 
-	matches, err := casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, "UnusedVariable", 1)
+	one, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, older.ID(), newer.ID()), "UnusedVariable", 1)
 	require.NoError(t, err)
-	require.Len(t, matches, 1)
-	assert.Equal(t, newer.ID().String(), matches[0].CaseFileID)
+	both, err := finder.Find(context.Background(), testTenantID, mainOfProjects(t, older.ID(), newer.ID()), "UnusedVariable", 10)
+	require.NoError(t, err)
 
-	matches, err = casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, "UnusedVariable", 10)
-	require.NoError(t, err)
-	require.Len(t, matches, 2)
-	assert.Equal(t, older.ID().String(), matches[1].CaseFileID)
+	require.Len(t, one, 1)
+	assert.Equal(t, newer.ID().String(), one[0].ProjectID)
+	require.Len(t, both, 2)
+	assert.Equal(t, older.ID().String(), both[1].ProjectID)
 }
 
 func TestFindingSearchFinderFailsOnACancelledContext(t *testing.T) {
 	connection := setupDB(t)
+	project := insertTestProject(t, connection)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := casefilepostgres.NewFindingSearchFinder(connection).Find(ctx, testTenantID, "anything", 10)
+	_, err := casefilepostgres.NewFindingSearchFinder(connection).Find(ctx, testTenantID, mainOfProjects(t, project.ID()), "anything", 10)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "search findings")

@@ -10,6 +10,8 @@ go_library(
     visibility = ["//apps/cli:__subpackages__"],
     deps = [
         "//apps/cli/mcp",
+        "//core/casefile/application/affectedtargets",
+        "//core/casefile/application/analyzetarget",
         "//core/casefile/application/collectevidence",
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/getbaseline",
@@ -22,14 +24,13 @@ go_library(
         "//core/casefile/userinterface/cli/lint",
         "//core/casefile/userinterface/cli/report",
         "//core/casefile/userinterface/cli/trends",
+        "//core/casefile/userinterface/cli/watch",
         "//core/gavelspace/application/loadgavelspace",
         "//core/gavelspace/application/registerdeclared",
         "//core/gavelspace/userinterface/cli/config",
         "//core/gavelspace/userinterface/cli/initgavel",
         "//core/gavelspace/userinterface/cli/projects",
         "//core/gavelspace/userinterface/cli/validate",
-        "//core/supporting/application/analyzetarget",
-        "//core/supporting/userinterface/cli/watch",
         "@com_github_spf13_cobra//:cobra",
     ],
 )
@@ -42,6 +43,8 @@ go_test(
     ],
     deps = [
         ":app",
+        "//core/casefile/application/affectedtargets",
+        "//core/casefile/application/analyzetarget",
         "//core/casefile/application/declaredworkspace",
         "//core/casefile/application/getbaseline",
         "//core/casefile/application/listserverruns",

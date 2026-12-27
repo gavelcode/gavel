@@ -434,6 +434,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/casefiles/{id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["CaseFileID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCaseFileSource"];
+        put?: never;
+        post: operations["uploadCaseFileSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/casefiles/{id}": {
         parameters: {
             query?: never;
@@ -494,24 +512,6 @@ export interface paths {
         get: operations["search"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{key}/source": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: components["parameters"]["ProjectKey"];
-            };
-            cookie?: never;
-        };
-        get: operations["getProjectSource"];
-        put?: never;
-        post: operations["uploadProjectSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -885,23 +885,31 @@ export interface components {
             pleading_id: string;
         };
         SearchResult: {
-            type: string;
+            type: "project" | "casefile" | "finding";
             id: string;
             title: string;
             subtitle: string;
-            url: string;
+            project_key: string;
+            case_file_id?: string;
         };
         SearchResults: {
             results: components["schemas"]["SearchResult"][];
         };
-        UploadSourceRequest: {
-            commit: string;
+        UploadCaseFileSourceRequest: {
             files: components["schemas"]["SourceFile"][];
         };
         SourceFile: {
             path: string;
             content: string;
         };
+        CaseFileSource: {
+            content: string;
+            coverage: components["schemas"]["FileCoverageData"];
+        };
+        FileCoverageData: {
+            covered_lines: number[];
+            uncovered_lines: number[];
+        } | null;
         CreateCaseFileRequest: {
             project_id: string;
             commit_sha: string;
@@ -915,7 +923,7 @@ export interface components {
         };
         IngestEvidenceRequest: {
             id?: string;
-            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution" | "source";
+            subtype: "code_quality" | "coverage" | "new_code_coverage" | "license" | "architecture" | "tool_execution";
             source: string;
             collected_at: string;
             findings?: components["schemas"]["IngestFinding"][] | null;
@@ -1026,15 +1034,6 @@ export interface components {
         };
         IngestToolExecution: {
             failures: components["schemas"]["IngestToolFailure"][];
-        };
-        FileCoverageData: {
-            covered_lines: number[];
-            uncovered_lines: number[];
-        };
-        SourceWithContext: {
-            content: string;
-            coverage?: components["schemas"]["FileCoverageData"];
-            findings?: components["schemas"]["Finding"][] | null;
         };
         UserSummary: {
             id: string;
@@ -2079,6 +2078,58 @@ export interface operations {
             };
         };
     };
+    getCaseFileSource: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["CaseFileID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseFileSource"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadCaseFileSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["CaseFileID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCaseFileSourceRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getCaseFile: {
         parameters: {
             query?: never;
@@ -2195,61 +2246,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-        };
-    };
-    getProjectSource: {
-        parameters: {
-            query: {
-                commit: string;
-                path: string;
-                casefile?: string;
-            };
-            header?: never;
-            path: {
-                key: components["parameters"]["ProjectKey"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
-                    "application/json": components["schemas"]["SourceWithContext"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    uploadProjectSource: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: components["parameters"]["ProjectKey"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UploadSourceRequest"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
         };
     };
     listUsers: {

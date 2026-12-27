@@ -43,8 +43,6 @@ func TestAFindingTwoToolsReportWithTwoSeveritiesIsKeptWithTheWorst(t *testing.T)
 
 	listed, total, err := casefilepostgres.NewFindingFinder(testDB).List(context.Background(), testTenantID, findinglist.Filters{CaseFileID: judged.ID()}, 100, 0)
 	require.NoError(t, err)
-	byFile, err := casefilepostgres.NewFindingFinder(testDB).ListByFile(context.Background(), testTenantID, judged.ID(), "src/Foo.java")
-	require.NoError(t, err)
 	analyses, err := casefilepostgres.NewLatestAnalysisFinder(testDB).LatestAnalyses(context.Background(), testTenantID, following(t, "main", project.ID()))
 	require.NoError(t, err)
 
@@ -52,8 +50,6 @@ func TestAFindingTwoToolsReportWithTwoSeveritiesIsKeptWithTheWorst(t *testing.T)
 	require.Len(t, listed, 1)
 	assert.Equal(t, "error", listed[0].Severity)
 	assert.Equal(t, "spotbugs", listed[0].Tool)
-	require.Len(t, byFile, 1)
-	assert.Equal(t, "error", byFile[0].Severity)
 	assert.Equal(t, map[string]int{"error": 1}, analyses[project.ID().String()].SeverityCounts)
 }
 
@@ -78,9 +74,9 @@ func TestSearchingFindsAFindingReportedWithTwoSeveritiesOnce(t *testing.T) {
 	caseFile := newCaseFileAt(t, project.ID(), "search", "main", analysisEpoch)
 	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "pmd", "fp-search", finding.SeverityNote), time.Now().UTC()))
 	require.NoError(t, caseFile.AddEvidence(evidenceReporting(t, "spotbugs", "fp-search", finding.SeverityError), time.Now().UTC()))
-	require.NoError(t, casefilepostgres.NewRepository(testDB).Save(context.Background(), caseFile))
+	saveJudgedRun(t, testDB, caseFile)
 
-	matches, err := casefilepostgres.NewFindingSearchFinder(testDB).Find(context.Background(), testTenantID, "Foo", 10)
+	matches, err := casefilepostgres.NewFindingSearchFinder(testDB).Find(context.Background(), testTenantID, onMain(t, project.ID()), "Foo", 10)
 
 	require.NoError(t, err)
 	assert.Len(t, matches, 1)

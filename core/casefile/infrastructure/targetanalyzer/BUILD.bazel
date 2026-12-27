@@ -6,10 +6,10 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/infrastructure/targetanalyzer",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/application/analyzetarget",
         "//core/casefile/application/evidencedto",
         "//core/casefile/application/parsefindings",
         "//core/platform/infrastructure/bazel/runner",
-        "//core/supporting/application/analyzetarget",
     ],
 )
 

@@ -169,11 +169,11 @@ func (failingServer) UpdateProjectQualityGate(context.Context, gen.UpdateProject
 	return nil, errSecretStorage
 }
 
-func (failingServer) GetProjectSource(context.Context, gen.GetProjectSourceRequestObject) (gen.GetProjectSourceResponseObject, error) {
+func (failingServer) GetCaseFileSource(context.Context, gen.GetCaseFileSourceRequestObject) (gen.GetCaseFileSourceResponseObject, error) {
 	return nil, errSecretStorage
 }
 
-func (failingServer) UploadProjectSource(context.Context, gen.UploadProjectSourceRequestObject) (gen.UploadProjectSourceResponseObject, error) {
+func (failingServer) UploadCaseFileSource(context.Context, gen.UploadCaseFileSourceRequestObject) (gen.UploadCaseFileSourceResponseObject, error) {
 	return nil, errSecretStorage
 }
 

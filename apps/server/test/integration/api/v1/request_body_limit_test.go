@@ -27,7 +27,7 @@ var largeBodyRoutes = map[string]bool{
 	"POST /casefiles":                true,
 	"POST /casefiles/{id}/evidence":  true,
 	"POST /casefiles/{id}/finalize":  true,
-	"POST /projects/{key}/source":    true,
+	"POST /casefiles/{id}/source":    true,
 	"POST /projects/{key}/pleadings": true,
 }
 

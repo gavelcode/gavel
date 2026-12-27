@@ -18,7 +18,7 @@ const TRUNCATE_DATA_SQL = `
            coverage_by_language, coverage_data,
            findings, evidences, casefiles,
            project_quality_gate_rules, project_languages, projects,
-           source_blobs,
+           casefile_sources,
            iam_api_tokens, iam_sessions
   CASCADE
 `;

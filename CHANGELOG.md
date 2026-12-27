@@ -137,6 +137,10 @@
   `new_code_coverage`; a rule without evidence fails like in `judge`
   (`--target-file` still excuses any). The MCP tool `gavel_arch` says, per
   project, when architecture was not evaluated.
+- **Source code belongs to a run, and search no longer answers `url`.**
+  `POST|GET /casefiles/{id}/source` replace `/projects/{key}/source`;
+  `GET /search` answers `type`, `project_key` and `case_file_id` instead of
+  `url`. Update the CLI and the server together.
 
 ### CLI
 
@@ -251,6 +255,13 @@
   `--branch X` that branch, and the new `--all-branches` every branch, with
   a Branch column. The heading always names the branch. For the previous
   output, pass `--all-branches`.
+- **`gavel judge` uploads the source of the run it finalized, in batches,** and
+  says which file it left out and why. **`gavel watch`** emits `incomplete` when
+  it cannot tell the affected targets, resolves `--workspace` once (`.`, symlinks,
+  trailing slash), fails on a missing one, and `stopped` says `signal` only for one.
+  Without `--workspace` it no longer finds the workspace from a subfolder by
+  asking Bazel: like the other commands, it refuses a subfolder, so run it from
+  the workspace root or pass `--workspace`.
 
 ### Server
 
@@ -454,6 +465,12 @@
   character, instead of being stored and breaking `GET /projects` for the
   whole organization. The migration removes those characters from stored
   names, and uses `main` when nothing valid is left.
+- **Source code is kept by run, and search is fast and fair.** An upload of
+  more than 500 files, an unacceptable path or another run's id is refused;
+  migration 00029 keeps what was stored. Search answers from the state of each
+  project (the latest run of each followed branch, each finding once), ignores
+  case and shares the limit among kinds. An index on findings by run and
+  fingerprint serves it.
 
 ### Web
 
@@ -501,6 +518,9 @@
 - **Fixed: a gavelspace passes only when all its projects do.** With some
   projects passing and others without a verdict it said "Passed"; it is now
   Pending and names the projects without a verdict.
+- **The source of a finding comes from its run, and the palette ignores late
+  answers.** It shows "Searching…", "No results" and "Could not search, try
+  again" apart, and links a result by `project_key` and `case_file_id`.
 
 ### CLI
 

@@ -523,23 +523,15 @@ func TestFindingFinderListsAFindingReportedTwiceOnce(t *testing.T) {
 	assert.Equal(t, map[string]string{"fp-twice": "pmd", "fp-once": "pmd"}, seen)
 }
 
-func TestFindingFinderListByFileListsAFindingReportedTwiceOnce(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	caseFile := saveCaseFileWithAFindingReportedTwice(t, db, project)
-
-	items, err := casefilepostgres.NewFindingFinder(db).ListByFile(context.Background(), testTenantID, caseFile.ID(), "src/Foo.java")
-
-	require.NoError(t, err)
-	assert.Len(t, items, 2)
-}
-
 func TestFindingSearchFinderReturnsAFindingReportedTwiceOnce(t *testing.T) {
-	db := setupDB(t)
-	project := insertTestProject(t, db)
-	saveCaseFileWithAFindingReportedTwice(t, db, project)
+	connection := setupDB(t)
+	project := insertTestProject(t, connection)
+	caseFile := newTestCaseFile(t, project.ID(), "twice", "main")
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "pmd", "fp-twice", "fp-once"), time.Now().UTC()))
+	require.NoError(t, caseFile.AddEvidence(repeatedFindingEvidence(t, "spotbugs", "fp-twice"), time.Now().UTC()))
+	saveJudgedRun(t, connection, caseFile)
 
-	matches, err := casefilepostgres.NewFindingSearchFinder(db).Find(context.Background(), testTenantID, "UnusedVariable", 10)
+	matches, err := casefilepostgres.NewFindingSearchFinder(connection).Find(context.Background(), testTenantID, onMain(t, project.ID()), "UnusedVariable", 10)
 
 	require.NoError(t, err)
 	assert.Len(t, matches, 2)

@@ -16,8 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
-	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
+	"github.com/usegavel/gavel/core/casefile/application/affectedtargets"
+	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 )
 
 type fakeAnalyzer struct {
@@ -34,6 +35,22 @@ func (f *fakeAnalyzer) Analyze(_ context.Context, _, target string, _ []string) 
 	return analyzetarget.Analysis{Findings: f.findings}, f.err
 }
 
+func resolvedTempDir(t *testing.T) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	return resolved
+}
+
+func depsOf(analyze *analyzetarget.Handler, resolver *fakeResolver) watch.Dependencies {
+	return watch.Dependencies{
+		Analyze:      analyze,
+		Affected:     affectedtargets.NewHandler(resolver),
+		Workspace:    func() (string, error) { return "", errors.New("no workspace was expected to be resolved") },
+		BazelVersion: func(context.Context, string) string { return "7.0.0" },
+	}
+}
+
 type fakeResolver struct {
 	mu      sync.Mutex
 	targets []string
@@ -43,7 +60,7 @@ type fakeResolver struct {
 	release chan struct{}
 }
 
-func (f *fakeResolver) FindAffectedTargets(ctx context.Context, _ string, _ []string, _ string) ([]string, error) {
+func (f *fakeResolver) FindAffectedTargets(ctx context.Context, _ string, _ []string, _ string) ([]string, string, error) {
 	f.mu.Lock()
 	f.calls++
 	first := f.calls == 1
@@ -56,11 +73,11 @@ func (f *fakeResolver) FindAffectedTargets(ctx context.Context, _ string, _ []st
 		case <-ctx.Done():
 		}
 	}
-	return targets, err
+	return targets, "", err
 }
 
 func TestWatchEmitsFullEventSequence(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := resolvedTempDir(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "pkg"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "pkg", "main.go"), []byte("package main"), 0o644))
 
@@ -88,7 +105,7 @@ func TestWatchEmitsFullEventSequence(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- watch.Run(ctx, &buf, opts, handler, resolver)
+		errCh <- watch.Run(ctx, &buf, opts, depsOf(handler, resolver))
 	}()
 
 	require.Eventually(t, func() bool {
@@ -110,7 +127,9 @@ func TestWatchEmitsFullEventSequence(t *testing.T) {
 
 	started := findEvent(events, "started")
 	require.NotNil(t, started)
-	assert.Equal(t, workspace, started.Workspace)
+	resolved, err := filepath.EvalSymlinks(workspace)
+	require.NoError(t, err)
+	assert.Equal(t, resolved, started.Workspace)
 
 	finding := findEvent(events, "finding")
 	require.NotNil(t, finding)
@@ -128,7 +147,7 @@ func TestWatchEmitsFullEventSequence(t *testing.T) {
 }
 
 func TestWatchEmitsAnalysisFailedOnError(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := resolvedTempDir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "file.go"), []byte("package x"), 0o644))
 
 	analyzer := &fakeAnalyzer{err: errors.New("bazel build failed")}
@@ -147,7 +166,7 @@ func TestWatchEmitsAnalysisFailedOnError(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- watch.Run(ctx, &buf, opts, handler, resolver)
+		errCh <- watch.Run(ctx, &buf, opts, depsOf(handler, resolver))
 	}()
 
 	require.Eventually(t, func() bool {
@@ -170,7 +189,7 @@ func TestWatchEmitsAnalysisFailedOnError(t *testing.T) {
 }
 
 func TestWatchNoTargetsSkipsAnalysis(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := resolvedTempDir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "readme.md"), []byte("# hi"), 0o644))
 
 	analyzer := &fakeAnalyzer{}
@@ -189,7 +208,7 @@ func TestWatchNoTargetsSkipsAnalysis(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- watch.Run(ctx, &buf, opts, handler, resolver)
+		errCh <- watch.Run(ctx, &buf, opts, depsOf(handler, resolver))
 	}()
 
 	require.Eventually(t, func() bool {
@@ -225,7 +244,7 @@ func startWatch(t *testing.T, workspace string, resolver *fakeResolver) *safeBuf
 			Debounce:  50 * time.Millisecond,
 			Languages: []string{"go"},
 			Workspace: workspace,
-		}, analyzetarget.NewHandler(&fakeAnalyzer{}), resolver)
+		}, depsOf(analyzetarget.NewHandler(&fakeAnalyzer{}), resolver))
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -250,7 +269,7 @@ func changedFiles(buf *safeBuffer) []string {
 }
 
 func TestWatchReportsFilesOfMovedInDirectoryTree(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := resolvedTempDir(t)
 	staging := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(staging, "newpkg", "sub"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(staging, "newpkg", "sub", "a.go"), []byte("package sub"), 0o644))
@@ -271,7 +290,7 @@ func TestWatchReportsFilesOfMovedInDirectoryTree(t *testing.T) {
 }
 
 func TestWatchReportsFilesCreatedWhileChangeHandlerIsBlocked(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := resolvedTempDir(t)
 	resolver := &fakeResolver{entered: make(chan struct{}), release: make(chan struct{})}
 	buf := startWatch(t, workspace, resolver)
 

@@ -2,20 +2,14 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
-	"github.com/usegavel/gavel/core/casefile/application/getfilecoverage"
 	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
-	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/platform/infrastructure/database"
 )
-
-var _ getfilecoverage.Finder = (*FileCoverageStore)(nil)
 
 type FileCoverageStore struct {
 	db *database.DB
@@ -57,31 +51,6 @@ func (s *FileCoverageStore) store(ctx context.Context, caseFileID casefilevo.Cas
 		}
 	}
 	return transaction.Commit()
-}
-
-func (s *FileCoverageStore) Find(ctx context.Context, tenantID tenant.TenantID, caseFileID casefilevo.CaseFileID, filePath string) (getfilecoverage.Result, error) {
-	var coveredStr, uncoveredStr string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT fc.covered_lines::text, fc.uncovered_lines::text
-		FROM casefile_file_coverage fc
-		JOIN casefiles cf ON cf.id = fc.casefile_id
-		WHERE fc.casefile_id = ? AND fc.file_path = ? AND cf.tenant_id = ?
-	`, caseFileID.String(), filePath, tenantID.String()).Scan(&coveredStr, &uncoveredStr)
-	if errors.Is(err, sql.ErrNoRows) {
-		return getfilecoverage.Result{}, nil
-	}
-	if err != nil {
-		return getfilecoverage.Result{}, fmt.Errorf("fetch file coverage: %w", err)
-	}
-	covered, err := parsePgArray(coveredStr)
-	if err != nil {
-		return getfilecoverage.Result{}, fmt.Errorf("parse covered_lines: %w", err)
-	}
-	uncovered, err := parsePgArray(uncoveredStr)
-	if err != nil {
-		return getfilecoverage.Result{}, fmt.Errorf("parse uncovered_lines: %w", err)
-	}
-	return getfilecoverage.Result{Found: true, Covered: covered, Uncovered: uncovered}, nil
 }
 
 func formatPgArray(ints []int) string {

@@ -35,11 +35,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/findingshistory"
 	casefileget "github.com/usegavel/gavel/core/casefile/application/get"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/getsource"
 	"github.com/usegavel/gavel/core/casefile/application/ingestevidence"
 	"github.com/usegavel/gavel/core/casefile/application/latestanalyses"
 	casefilelist "github.com/usegavel/gavel/core/casefile/application/list"
 	findinglist "github.com/usegavel/gavel/core/casefile/application/listfindings"
 	"github.com/usegavel/gavel/core/casefile/application/recordbaseline"
+	"github.com/usegavel/gavel/core/casefile/application/savesource"
 	"github.com/usegavel/gavel/core/casefile/application/searchcasefiles"
 	"github.com/usegavel/gavel/core/casefile/application/searchfindings"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/baselinefinder"
@@ -50,6 +52,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectkeys"
 	"github.com/usegavel/gavel/core/casefile/infrastructure/projectpolicy"
 	casefilev1 "github.com/usegavel/gavel/core/casefile/userinterface/api"
+	sourcev1 "github.com/usegavel/gavel/core/casefile/userinterface/api/source"
 	gsgetprojectids "github.com/usegavel/gavel/core/gavelspace/application/getprojectids"
 	gavelspacepostgres "github.com/usegavel/gavel/core/gavelspace/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/organization/application/adduser"
@@ -76,9 +79,9 @@ import (
 	projectcasefileanalyses "github.com/usegavel/gavel/core/project/infrastructure/casefileanalyses"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	projectv1 "github.com/usegavel/gavel/core/project/userinterface/api"
-	searchquery "github.com/usegavel/gavel/core/supporting/application/search"
-	"github.com/usegavel/gavel/core/supporting/infrastructure/search"
-	searchv1 "github.com/usegavel/gavel/core/supporting/userinterface/api/search"
+	"github.com/usegavel/gavel/core/search/application/find"
+	"github.com/usegavel/gavel/core/search/infrastructure/sources"
+	searchv1 "github.com/usegavel/gavel/core/search/userinterface/api"
 )
 
 type storedServer struct {
@@ -124,6 +127,7 @@ func serverOverPostgres(t *testing.T) storedServer {
 	gavelspaceQuery := gavelspacepostgres.NewGavelspaceFinder(dbConn)
 	spaceProjects := gavelspaceprojects.New(gsgetprojectids.NewHandler(gavelspaceQuery))
 	recordBaseline := recordbaseline.NewHandler(caseFiles, policies, baselines)
+	sourceStore := casefilepostgres.NewSourceStore(dbConn)
 
 	server := &apiv1.Server{
 		CaseFileHandler: casefilev1.New(casefilev1.Deps{
@@ -146,10 +150,14 @@ func serverOverPostgres(t *testing.T) storedServer {
 			GetProjectID:           projectIDs,
 			UpdateProjectLanguages: updatelanguages.NewHandler(projects),
 		}),
-		SearchHandler: searchv1.New(searchv1.Deps{Search: searchquery.NewHandler(
-			search.NewProjectSource(searchprojects.NewHandler(projectpostgres.NewProjectSearchFinder(dbConn))),
-			search.NewCaseFileSource(searchcasefiles.NewHandler(casefilepostgres.NewCaseFileSearchFinder(dbConn))),
-			search.NewFindingSource(searchfindings.NewHandler(casefilepostgres.NewFindingSearchFinder(dbConn))),
+		SourceHandler: sourcev1.New(sourcev1.Deps{
+			GetSource:  getsource.NewHandler(sourceStore),
+			SaveSource: savesource.NewHandler(sourceStore),
+		}),
+		SearchHandler: searchv1.New(searchv1.Deps{Search: find.NewHandler(
+			sources.NewProjectSource(searchprojects.NewHandler(projectpostgres.NewProjectSearchFinder(dbConn))),
+			sources.NewCaseFileSource(searchcasefiles.NewHandler(casefilepostgres.NewCaseFileSearchFinder(dbConn), projectkeys.New(projectgetkeys.NewHandler(projectQuery)))),
+			sources.NewFindingSource(searchfindings.NewHandler(casefilepostgres.NewFindingSearchFinder(dbConn), followedbranches.New(projectgetfollowedbranches.NewHandler(projectQuery)), projectkeys.New(projectgetkeys.NewHandler(projectQuery)))),
 		)}),
 	}
 	return storedServer{mux: apiv1.NewMux(server, middleware, logger), cookie: &http.Cookie{Name: "gavel_session", Value: session.SessionToken}}
@@ -406,4 +414,29 @@ func TestActivatingAPersonAgainGivesBackTheirTokensButNotTheSessionsTheyHad(t *t
 	again := server.signIn(t, "person@example.com", "person-password-1")
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, http.StatusOK, server.send(t, http.MethodGet, "/me", "", sessionCookieOf(t, again), "").Code, "a new login works")
+}
+
+func (s storedServer) sendWithoutASession(t *testing.T, method, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(context.Background(), method, target, strings.NewReader(""))
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func (s storedServer) openRun(t *testing.T, commit string) string {
+	t.Helper()
+	project := s.send(t, http.MethodPost, "/projects", `{"key":"p","name":"P","target_pattern":"//..."}`)
+	require.Equal(t, http.StatusCreated, project.Code, project.Body.String())
+	var projectBody struct {
+		ProjectID string `json:"project_id"`
+	}
+	require.NoError(t, json.Unmarshal(project.Body.Bytes(), &projectBody))
+	caseFile := s.send(t, http.MethodPost, "/casefiles", `{"project_id":"`+projectBody.ProjectID+`","commit_sha":"`+commit+`","branch":"main"}`)
+	require.Equal(t, http.StatusCreated, caseFile.Code, caseFile.Body.String())
+	var caseFileBody struct {
+		CaseFileID string `json:"case_file_id"`
+	}
+	require.NoError(t, json.Unmarshal(caseFile.Body.Bytes(), &caseFileBody))
+	return caseFileBody.CaseFileID
 }

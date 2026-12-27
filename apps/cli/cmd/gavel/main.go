@@ -13,6 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/usegavel/gavel/apps/cli/internal/app"
+	"github.com/usegavel/gavel/core/casefile/application/affectedtargets"
+	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/createcasefile"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
@@ -51,7 +53,6 @@ import (
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
 	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectmemory "github.com/usegavel/gavel/core/project/infrastructure/memory"
-	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
 var version = "dev"
@@ -167,7 +168,8 @@ func newRootCommand(stderr io.Writer) *cobra.Command {
 		ToolCatalog:         inst,
 		AnalyzeHandler:      analyzeHandler,
 		JudgeTargetResolver: targetResolver,
-		WatchTargetResolver: targetResolver,
+		AffectedHandler:     affectedtargets.NewHandler(targetResolver),
+		BazelVersion:        bazel.Version,
 		ServerConnector:     connectServer,
 		SourceReader:        sourcefiles.NewReader(),
 		RunsConnector:       connectRuns(gavelspaceworkspace.NewProjectKeys(loadWsHandler, bazel.WorkspaceDir), logger),

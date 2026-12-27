@@ -8,39 +8,15 @@ export class SourceNotFoundError extends Error {
   }
 }
 
-export async function fetchSource(
-  projectKey: string,
-  commit: string,
-  path: string,
-): Promise<string> {
-  const params = new URLSearchParams({ commit, path });
-  const res = await fetch(
-    `${v1Path(`/projects/${encodeURIComponent(projectKey)}/source`)}?${params}`,
-    { credentials: "include" },
-  );
-  if (res.status === 404) {
-    throw new SourceNotFoundError();
-  }
-  if (!res.ok) {
-    throw new Error(`fetch source failed: ${res.status}`);
-  }
-  return res.text();
-}
-
-export interface SourceWithContext {
+export interface Source {
   content: string;
   coverage: Map<number, CoverageState> | undefined;
 }
 
-export async function fetchSourceWithContext(
-  projectKey: string,
-  commit: string,
-  path: string,
-  casefileId: string,
-): Promise<SourceWithContext> {
-  const params = new URLSearchParams({ commit, path, casefile: casefileId });
+export async function fetchSource(casefileId: string, path: string): Promise<Source> {
+  const params = new URLSearchParams({ path });
   const res = await fetch(
-    `${v1Path(`/projects/${encodeURIComponent(projectKey)}/source`)}?${params}`,
+    `${v1Path(`/casefiles/${encodeURIComponent(casefileId)}/source`)}?${params}`,
     { credentials: "include" },
   );
   if (res.status === 404) {
@@ -51,7 +27,7 @@ export async function fetchSourceWithContext(
   }
   const data = (await res.json()) as {
     content: string;
-    coverage?: { covered_lines?: number[]; uncovered_lines?: number[] };
+    coverage: { covered_lines: number[]; uncovered_lines: number[] } | null;
   };
   return {
     content: data.content,
@@ -60,14 +36,14 @@ export async function fetchSourceWithContext(
 }
 
 function buildCoverageMap(
-  coverage: { covered_lines?: number[]; uncovered_lines?: number[] } | undefined,
+  coverage: { covered_lines: number[]; uncovered_lines: number[] } | null,
 ): Map<number, CoverageState> | undefined {
   if (!coverage) return undefined;
   const map = new Map<number, CoverageState>();
-  for (const line of coverage.covered_lines ?? []) {
+  for (const line of coverage.covered_lines) {
     map.set(line, "covered");
   }
-  for (const line of coverage.uncovered_lines ?? []) {
+  for (const line of coverage.uncovered_lines) {
     map.set(line, "uncovered");
   }
   return map;

@@ -20,18 +20,16 @@ function renderFindingDetail(route: string) {
 describe("FindingDetailPage (Phase 25)", () => {
   beforeEach(() => {
     server.use(
-      http.get("/api/v1/projects/:key/source", ({ params, request }) => {
+      http.get("/api/v1/casefiles/:id/source", ({ params, request }) => {
         const url = new URL(request.url);
         if (
-          params.key === "alpha-proj" &&
-          url.searchParams.get("commit") === "abc1234" &&
+          params.id === "cf-aaa-111" &&
           url.searchParams.get("path") === "services/payment/handler.go"
         ) {
-          const body =
-            "package payment\n\nfunc Handle() {\n  // ...\n}\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\nvar x = 1 // line 42 marker\n";
-          return new HttpResponse(body, {
-            status: 200,
-            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          return HttpResponse.json({
+            content:
+              "package payment\n\nfunc Handle() {\n  // ...\n}\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\nvar x = 1 // line 42 marker\n",
+            coverage: null,
           });
         }
         return new HttpResponse("not found", { status: 404 });
@@ -70,7 +68,7 @@ describe("FindingDetailPage (Phase 25)", () => {
 
   it("shows a friendly source-missing state when the source endpoint returns 404", async () => {
     server.use(
-      http.get("/api/v1/projects/:key/source", () =>
+      http.get("/api/v1/casefiles/:id/source", () =>
         new HttpResponse("not found", { status: 404 }),
       ),
     );
@@ -78,9 +76,32 @@ describe("FindingDetailPage (Phase 25)", () => {
     renderFindingDetail("/gavelspaces/alpha/findings/fp1");
 
     expect(
-      await screen.findByText(/source not available for this commit/i),
+      await screen.findByText(/source not available for this run/i),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("code-viewer")).not.toBeInTheDocument();
+  });
+
+  it("says the source is not available when the finding names no case file, without asking for it", async () => {
+    const asked = vi.fn();
+    server.use(
+      http.get("/api/v1/findings", () =>
+        HttpResponse.json({
+          items: [
+            { tool: "pmd", rule_id: "Rule", severity: "warning", file_path: "a.go", line: 1, message: "m", fingerprint: "fp-no-run", status: "new", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj" },
+          ],
+          next_cursor: null,
+        }),
+      ),
+      http.get("/api/v1/casefiles/:id/source", () => {
+        asked();
+        return new HttpResponse("not found", { status: 404 });
+      }),
+    );
+
+    renderFindingDetail("/gavelspaces/alpha/findings/fp-no-run");
+
+    expect(await screen.findByText(/source not available for this run/i)).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("shows a finding-not-found state when the fingerprint matches no finding in the gavelspace", async () => {
@@ -97,7 +118,7 @@ describe("FindingDetailPage (Phase 25)", () => {
     expect(link).toHaveAttribute("href", "/gavelspaces/alpha/findings");
   });
 
-  it("uses fetchSourceWithContext when finding has casefileId and scrolls to active line", async () => {
+  it("reads the source from the case file of the finding and scrolls to the active line", async () => {
     const scrollIntoViewMock = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
 
@@ -128,12 +149,8 @@ describe("FindingDetailPage (Phase 25)", () => {
         }
         return HttpResponse.json({ items: [], total: 0 });
       }),
-      http.get("/api/v1/projects/:key/source", ({ params, request }) => {
-        const url = new URL(request.url);
-        if (
-          params.key === "alpha-proj" &&
-          url.searchParams.get("casefile") === "cf-aaa-111"
-        ) {
+      http.get("/api/v1/casefiles/:id/source", ({ params }) => {
+        if (params.id === "cf-aaa-111") {
           return HttpResponse.json({
             content:
               "package payment\n\nfunc Handle() {\n  // ...\n}\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\n// ...\n\nvar x = 1 // line 42 marker\n",

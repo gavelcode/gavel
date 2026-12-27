@@ -6,6 +6,8 @@ import (
 	"github.com/spf13/cobra"
 
 	gavelmcp "github.com/usegavel/gavel/apps/cli/mcp"
+	"github.com/usegavel/gavel/core/casefile/application/affectedtargets"
+	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/getbaseline"
@@ -18,14 +20,13 @@ import (
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/lint"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/report"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/trends"
+	"github.com/usegavel/gavel/core/casefile/userinterface/cli/watch"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/config"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/initgavel"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/projects"
 	"github.com/usegavel/gavel/core/gavelspace/userinterface/cli/validate"
-	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
-	"github.com/usegavel/gavel/core/supporting/userinterface/cli/watch"
 )
 
 type Deps struct {
@@ -57,7 +58,8 @@ type Deps struct {
 	SourceReader        sendtoserver.SourceReader
 	RunsConnector       trends.RunsConnector
 	ChecksPublisher     report.PublisherFactory
-	WatchTargetResolver analyzetarget.TargetResolver
+	AffectedHandler     *affectedtargets.Handler
+	BazelVersion        watch.BazelVersion
 }
 
 func NewRootCommand(deps Deps) *cobra.Command {
@@ -96,7 +98,12 @@ Start with 'gavel init' to set up a workspace, then 'gavel judge' to analyze.`,
 	root.AddCommand(lint.NewCommand(runner))
 	root.AddCommand(initgavel.NewCommand(deps.WorkspaceResolver, deps.ConfigInstaller, deps.ToolCatalog))
 	root.AddCommand(validate.NewCommand(deps.WorkspaceResolver, deps.Verifier, deps.Architecture))
-	root.AddCommand(watch.NewCommand(deps.AnalyzeHandler, deps.WatchTargetResolver))
+	root.AddCommand(watch.NewCommand(watch.Dependencies{
+		Analyze:      deps.AnalyzeHandler,
+		Affected:     deps.AffectedHandler,
+		Workspace:    deps.WorkspaceResolver,
+		BazelVersion: deps.BazelVersion,
+	}))
 	root.AddCommand(config.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler))
 	root.AddCommand(projects.NewCommand(deps.WorkspaceResolver, deps.LoadWsHandler, deps.RegisterDeclared, NewBaselineSummary(deps.GetBaselineHandler)))
 	root.AddCommand(report.NewCommand(deps.WorkspaceResolver, deps.ChecksPublisher))

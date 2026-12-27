@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/usegavel/gavel/core/casefile/application/analyzetarget"
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/parsefindings"
 	"github.com/usegavel/gavel/core/platform/infrastructure/bazel/runner"
-	"github.com/usegavel/gavel/core/supporting/application/analyzetarget"
 )
 
 type Builder interface {

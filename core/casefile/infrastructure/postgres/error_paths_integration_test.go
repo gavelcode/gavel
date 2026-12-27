@@ -18,44 +18,6 @@ import (
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
-func TestFindingFinderListByFile(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	cfRepo := casefilepostgres.NewRepository(testDB)
-	finder := casefilepostgres.NewFindingFinder(testDB)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
-	items, err := finder.ListByFile(ctx, testTenantID, caseFile.ID(), "src/Foo.java")
-	require.NoError(t, err)
-	require.Len(t, items, 1)
-	assert.Equal(t, "pmd", items[0].Tool)
-	assert.Equal(t, "UnusedVariable", items[0].RuleID)
-	assert.Equal(t, "src/Foo.java", items[0].FilePath)
-	assert.Equal(t, 10, items[0].Line)
-}
-
-func TestFindingFinderListByFileEmpty(t *testing.T) {
-	testDB := setupDB(t)
-	project := insertTestProject(t, testDB)
-	cfRepo := casefilepostgres.NewRepository(testDB)
-	finder := casefilepostgres.NewFindingFinder(testDB)
-	ctx := context.Background()
-
-	caseFile := newTestCaseFile(t, project.ID(), "abc123", "main")
-	ev := newFindingsEvidence(t)
-	require.NoError(t, caseFile.AddEvidence(ev, time.Now().UTC()))
-	require.NoError(t, cfRepo.Save(ctx, caseFile))
-
-	items, err := finder.ListByFile(ctx, testTenantID, caseFile.ID(), "nonexistent.java")
-	require.NoError(t, err)
-	assert.Empty(t, items)
-}
-
 func TestRepoSaveErrorOnCancelledContext(t *testing.T) {
 	testDB := setupDB(t)
 	project := insertTestProject(t, testDB)
@@ -102,17 +64,6 @@ func TestFileCoverageSaveErrorOnCancelledContext(t *testing.T) {
 	cancel()
 
 	err := store.Save(ctx, caseFile.ID(), entries)
-	assert.Error(t, err)
-}
-
-func TestFileCoverageFetchErrorOnCancelledContext(t *testing.T) {
-	testDB := setupDB(t)
-	store := casefilepostgres.NewFileCoverageStore(testDB)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	_, err := store.Find(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()), "src/main.go")
 	assert.Error(t, err)
 }
 
@@ -379,24 +330,6 @@ func TestFindingFinderListReturnsErrorOnDataQueryFailure(t *testing.T) {
 	filters := findinglist.Filters{ProjectID: project.ID(), Followed: onMain(t, project.ID())}
 	_, _, err = finder.List(ctx, testTenantID, filters, 10, 0)
 	assert.Error(t, err)
-}
-
-func TestFindingFinderListByFileReturnsErrorOnQueryFailure(t *testing.T) {
-	testDB := setupDB(t)
-	finder := casefilepostgres.NewFindingFinder(testDB)
-	ctx := context.Background()
-
-	_, err := testDB.ExecContext(ctx,
-		"ALTER TABLE findings RENAME TO findings_corrupted")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, _ = testDB.ExecContext(context.Background(),
-			"ALTER TABLE findings_corrupted RENAME TO findings")
-	})
-
-	_, err = finder.ListByFile(ctx, testTenantID, casefilevo.NewCaseFileID(uuid.New()), "src/Main.java")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "list findings by file")
 }
 
 func TestCaseFileFinderListByProjectReturnsErrorOnQueryFailure(t *testing.T) {

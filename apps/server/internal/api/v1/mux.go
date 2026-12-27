@@ -66,11 +66,11 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			reader.Get("/projects", wrap.ListProjects)
 			reader.Get("/projects/{key}/casefiles", wrap.ListProjectCaseFiles)
 			reader.Get("/projects/{key}/pleadings", wrap.ListProjectPleadings)
-			reader.Get("/projects/{key}/source", wrap.GetProjectSource)
 			reader.Get("/pleadings", wrap.ListPleadings)
 			reader.Get("/pleadings/{id}", wrap.GetPleading)
 			reader.Get("/casefiles", wrap.ListCaseFiles)
 			reader.Get("/casefiles/{id}", wrap.GetCaseFile)
+			reader.Get("/casefiles/{id}/source", wrap.GetCaseFileSource)
 			reader.Get("/findings", wrap.ListFindings)
 			reader.Get("/findings/history", wrap.GetFindingsHistory)
 			reader.Get("/search", wrap.Search)
@@ -94,7 +94,7 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			ingest.Post("/casefiles", wrap.CreateCaseFile)
 			ingest.Post("/casefiles/{id}/evidence", wrap.IngestCaseFileEvidence)
 			ingest.Post("/casefiles/{id}/finalize", wrap.FinalizeCaseFile)
-			ingest.Post("/projects/{key}/source", wrap.UploadProjectSource)
+			ingest.Post("/casefiles/{id}/source", wrap.UploadCaseFileSource)
 		})
 
 		authed.Group(func(pullRequest chi.Router) {

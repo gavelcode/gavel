@@ -51,8 +51,8 @@ func TestNewQueryRejectsWhatCannotBeSearched(t *testing.T) {
 	}
 }
 
-func TestNewQueryKeepsWhatItWasGiven(t *testing.T) {
-	query, err := searchprojects.NewQuery(testTenant, "core", 5)
+func TestNewQueryKeepsTheTextWithoutTheSpacesAroundIt(t *testing.T) {
+	query, err := searchprojects.NewQuery(testTenant, " core\t", 5)
 
 	require.NoError(t, err)
 	assert.Equal(t, testTenant, query.TenantID().String())

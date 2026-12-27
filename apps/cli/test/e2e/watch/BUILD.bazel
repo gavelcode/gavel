@@ -4,8 +4,9 @@ go_test(
     name = "watch_test",
     srcs = ["watch_e2e_test.go"],
     deps = [
-        "//core/supporting/application/analyzetarget",
-        "//core/supporting/userinterface/cli/watch",
+        "//core/casefile/application/affectedtargets",
+        "//core/casefile/application/analyzetarget",
+        "//core/casefile/userinterface/cli/watch",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -141,7 +140,6 @@ const (
 	Coverage        IngestEvidenceRequestSubtype = "coverage"
 	License         IngestEvidenceRequestSubtype = "license"
 	NewCodeCoverage IngestEvidenceRequestSubtype = "new_code_coverage"
-	Source          IngestEvidenceRequestSubtype = "source"
 	ToolExecution   IngestEvidenceRequestSubtype = "tool_execution"
 )
 
@@ -156,8 +154,6 @@ func (e IngestEvidenceRequestSubtype) Valid() bool {
 	case License:
 		return true
 	case NewCodeCoverage:
-		return true
-	case Source:
 		return true
 	case ToolExecution:
 		return true
@@ -254,6 +250,25 @@ func (e QualityGateStrategyType) Valid() bool {
 	case MinPercentage:
 		return true
 	case ZeroTolerance:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	SearchResultTypeCasefile SearchResultType = "casefile"
+	SearchResultTypeFinding  SearchResultType = "finding"
+	SearchResultTypeProject  SearchResultType = "project"
+)
+
+func (e SearchResultType) Valid() bool {
+	switch e {
+	case SearchResultTypeCasefile:
+		return true
+	case SearchResultTypeFinding:
+		return true
+	case SearchResultTypeProject:
 		return true
 	default:
 		return false
@@ -384,6 +399,11 @@ type CaseFileDetail struct {
 type CaseFileList struct {
 	Items      []CaseFile `json:"items"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+type CaseFileSource struct {
+	Content  string            `json:"content"`
+	Coverage *FileCoverageData `json:"coverage"`
 }
 
 type ChangePasswordRequest struct {
@@ -848,12 +868,15 @@ type RunScope struct {
 }
 
 type SearchResult struct {
-	Id       string `json:"id"`
-	Subtitle string `json:"subtitle"`
-	Title    string `json:"title"`
-	Type     string `json:"type"`
-	Url      string `json:"url"`
+	CaseFileId *string          `json:"case_file_id,omitempty"`
+	Id         string           `json:"id"`
+	ProjectKey string           `json:"project_key"`
+	Subtitle   string           `json:"subtitle"`
+	Title      string           `json:"title"`
+	Type       SearchResultType `json:"type"`
 }
+
+type SearchResultType string
 
 type SearchResults struct {
 	Results []SearchResult `json:"results"`
@@ -863,12 +886,6 @@ type SourceFile struct {
 	Content string `json:"content"`
 
 	Path string `json:"path"`
-}
-
-type SourceWithContext struct {
-	Content  string            `json:"content"`
-	Coverage *FileCoverageData `json:"coverage,omitempty"`
-	Findings *[]Finding        `json:"findings,omitempty"`
 }
 
 type TemporaryPasswordRequest struct {
@@ -908,9 +925,7 @@ type UpdateUserRequest struct {
 
 type UpdateUserRequestRole string
 
-type UploadSourceRequest struct {
-	Commit string `json:"commit"`
-
+type UploadCaseFileSourceRequest struct {
 	Files []SourceFile `json:"files"`
 }
 
@@ -1006,6 +1021,10 @@ type CreateCaseFileParams struct {
 	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
 }
 
+type GetCaseFileSourceParams struct {
+	Path string `form:"path" json:"path"`
+}
+
 type ListFindingsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1079,13 +1098,6 @@ type FileProjectPleadingParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
-type GetProjectSourceParams struct {
-	Commit string `form:"commit" json:"commit"`
-	Path   string `form:"path" json:"path"`
-
-	Casefile *openapi_types.UUID `form:"casefile,omitempty" json:"casefile,omitempty"`
-}
-
 type SearchParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
@@ -1103,6 +1115,8 @@ type CreateCaseFileJSONRequestBody = CreateCaseFileRequest
 type IngestCaseFileEvidenceJSONRequestBody = IngestEvidenceRequest
 
 type FinalizeCaseFileJSONRequestBody = FinalizeCaseFileRequest
+
+type UploadCaseFileSourceJSONRequestBody = UploadCaseFileSourceRequest
 
 type CreateGavelspaceJSONRequestBody = CreateGavelspaceRequest
 
@@ -1126,8 +1140,6 @@ type AdoptProjectQualityGateJSONRequestBody = QualityGate
 
 type UpdateProjectQualityGateJSONRequestBody = QualityGate
 
-type UploadProjectSourceJSONRequestBody = UploadSourceRequest
-
 type CreateSessionJSONRequestBody = LoginRequest
 
 type ServerInterface interface {
@@ -1142,6 +1154,8 @@ type ServerInterface interface {
 	GetCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	IngestCaseFileEvidence(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	FinalizeCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID)
+	GetCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID, params GetCaseFileSourceParams)
+	UploadCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID)
 	ListFindings(w http.ResponseWriter, r *http.Request, params ListFindingsParams)
 	GetFindingsHistory(w http.ResponseWriter, r *http.Request, params GetFindingsHistoryParams)
 	ListGavelspaces(w http.ResponseWriter, r *http.Request, params ListGavelspacesParams)
@@ -1170,8 +1184,6 @@ type ServerInterface interface {
 	FileProjectPleading(w http.ResponseWriter, r *http.Request, key ProjectKey, params FileProjectPleadingParams)
 	AdoptProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	UpdateProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey)
-	GetProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey, params GetProjectSourceParams)
-	UploadProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey)
 	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
 	CreateSession(w http.ResponseWriter, r *http.Request)
 	DeleteCurrentSession(w http.ResponseWriter, r *http.Request)
@@ -1220,6 +1232,14 @@ func (_ Unimplemented) IngestCaseFileEvidence(w http.ResponseWriter, r *http.Req
 }
 
 func (_ Unimplemented) FinalizeCaseFile(w http.ResponseWriter, r *http.Request, id CaseFileID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func (_ Unimplemented) GetCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID, params GetCaseFileSourceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func (_ Unimplemented) UploadCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1332,14 +1352,6 @@ func (_ Unimplemented) AdoptProjectQualityGate(w http.ResponseWriter, r *http.Re
 }
 
 func (_ Unimplemented) UpdateProjectQualityGate(w http.ResponseWriter, r *http.Request, key ProjectKey) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-func (_ Unimplemented) GetProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey, params GetProjectSourceParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-func (_ Unimplemented) UploadProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1820,6 +1832,83 @@ func (siw *ServerInterfaceWrapper) FinalizeCaseFile(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FinalizeCaseFile(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+func (siw *ServerInterfaceWrapper) GetCaseFileSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var id CaseFileID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	var params GetCaseFileSourceParams
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCaseFileSource(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+func (siw *ServerInterfaceWrapper) UploadCaseFileSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	var id CaseFileID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadCaseFileSource(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2972,105 +3061,6 @@ func (siw *ServerInterfaceWrapper) UpdateProjectQualityGate(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
-func (siw *ServerInterfaceWrapper) GetProjectSource(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	var key ProjectKey
-
-	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
-
-	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	var params GetProjectSourceParams
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "commit", r.URL.Query(), &params.Commit, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "commit"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "commit", Err: err})
-		}
-		return
-	}
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
-		}
-		return
-	}
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "casefile", r.URL.Query(), &params.Casefile, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "casefile"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "casefile", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetProjectSource(w, r, key, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-func (siw *ServerInterfaceWrapper) UploadProjectSource(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	var key ProjectKey
-
-	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
-
-	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UploadProjectSource(w, r, key)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
 
 	var err error
@@ -3297,6 +3287,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/casefiles/{id}/finalize", wrapper.FinalizeCaseFile)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/casefiles/{id}/source", wrapper.GetCaseFileSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/casefiles/{id}/source", wrapper.UploadCaseFileSource)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/findings", wrapper.ListFindings)
 	})
 	r.Group(func(r chi.Router) {
@@ -3379,12 +3375,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/projects/{key}/quality-gate", wrapper.UpdateProjectQualityGate)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/projects/{key}/source", wrapper.GetProjectSource)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/projects/{key}/source", wrapper.UploadProjectSource)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/search", wrapper.Search)
@@ -4265,6 +4255,130 @@ func (response FinalizeCaseFile409JSONResponse) VisitFinalizeCaseFileResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFileSourceRequestObject struct {
+	Id     CaseFileID `json:"id"`
+	Params GetCaseFileSourceParams
+}
+
+type GetCaseFileSourceResponseObject interface {
+	VisitGetCaseFileSourceResponse(w http.ResponseWriter) error
+}
+
+type GetCaseFileSource200JSONResponse CaseFileSource
+
+func (response GetCaseFileSource200JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFileSource400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCaseFileSource400JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFileSource401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetCaseFileSource401JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseFileSource404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCaseFileSource404JSONResponse) VisitGetCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadCaseFileSourceRequestObject struct {
+	Id   CaseFileID `json:"id"`
+	Body *UploadCaseFileSourceJSONRequestBody
+}
+
+type UploadCaseFileSourceResponseObject interface {
+	VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error
+}
+
+type UploadCaseFileSource204Response struct {
+}
+
+func (response UploadCaseFileSource204Response) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UploadCaseFileSource400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UploadCaseFileSource400JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadCaseFileSource401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UploadCaseFileSource401JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadCaseFileSource404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UploadCaseFileSource404JSONResponse) VisitUploadCaseFileSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6047,151 +6161,6 @@ func (response UpdateProjectQualityGate409JSONResponse) VisitUpdateProjectQualit
 	return err
 }
 
-type GetProjectSourceRequestObject struct {
-	Key    ProjectKey `json:"key"`
-	Params GetProjectSourceParams
-}
-
-type GetProjectSourceResponseObject interface {
-	VisitGetProjectSourceResponse(w http.ResponseWriter) error
-}
-
-type GetProjectSource200AsteriskResponse struct {
-	Body          io.Reader
-	ContentType   string
-	ContentLength int64
-}
-
-func (response GetProjectSource200AsteriskResponse) VisitGetProjectSourceResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", response.ContentType)
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
-	return err
-}
-
-type GetProjectSource200JSONResponse SourceWithContext
-
-func (response GetProjectSource200JSONResponse) VisitGetProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectSource400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response GetProjectSource400JSONResponse) VisitGetProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetProjectSource401JSONResponse) VisitGetProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectSource404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response GetProjectSource404JSONResponse) VisitGetProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UploadProjectSourceRequestObject struct {
-	Key  ProjectKey `json:"key"`
-	Body *UploadProjectSourceJSONRequestBody
-}
-
-type UploadProjectSourceResponseObject interface {
-	VisitUploadProjectSourceResponse(w http.ResponseWriter) error
-}
-
-type UploadProjectSource204Response struct {
-}
-
-func (response UploadProjectSource204Response) VisitUploadProjectSourceResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UploadProjectSource400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response UploadProjectSource400JSONResponse) VisitUploadProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UploadProjectSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response UploadProjectSource401JSONResponse) VisitUploadProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UploadProjectSource404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response UploadProjectSource404JSONResponse) VisitUploadProjectSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type SearchRequestObject struct {
 	Params SearchParams
 }
@@ -6319,6 +6288,8 @@ type StrictServerInterface interface {
 	GetCaseFile(ctx context.Context, request GetCaseFileRequestObject) (GetCaseFileResponseObject, error)
 	IngestCaseFileEvidence(ctx context.Context, request IngestCaseFileEvidenceRequestObject) (IngestCaseFileEvidenceResponseObject, error)
 	FinalizeCaseFile(ctx context.Context, request FinalizeCaseFileRequestObject) (FinalizeCaseFileResponseObject, error)
+	GetCaseFileSource(ctx context.Context, request GetCaseFileSourceRequestObject) (GetCaseFileSourceResponseObject, error)
+	UploadCaseFileSource(ctx context.Context, request UploadCaseFileSourceRequestObject) (UploadCaseFileSourceResponseObject, error)
 	ListFindings(ctx context.Context, request ListFindingsRequestObject) (ListFindingsResponseObject, error)
 	GetFindingsHistory(ctx context.Context, request GetFindingsHistoryRequestObject) (GetFindingsHistoryResponseObject, error)
 	ListGavelspaces(ctx context.Context, request ListGavelspacesRequestObject) (ListGavelspacesResponseObject, error)
@@ -6347,8 +6318,6 @@ type StrictServerInterface interface {
 	FileProjectPleading(ctx context.Context, request FileProjectPleadingRequestObject) (FileProjectPleadingResponseObject, error)
 	AdoptProjectQualityGate(ctx context.Context, request AdoptProjectQualityGateRequestObject) (AdoptProjectQualityGateResponseObject, error)
 	UpdateProjectQualityGate(ctx context.Context, request UpdateProjectQualityGateRequestObject) (UpdateProjectQualityGateResponseObject, error)
-	GetProjectSource(ctx context.Context, request GetProjectSourceRequestObject) (GetProjectSourceResponseObject, error)
-	UploadProjectSource(ctx context.Context, request UploadProjectSourceRequestObject) (UploadProjectSourceResponseObject, error)
 	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
 	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
 	DeleteCurrentSession(ctx context.Context, request DeleteCurrentSessionRequestObject) (DeleteCurrentSessionResponseObject, error)
@@ -6692,6 +6661,64 @@ func (sh *strictHandler) FinalizeCaseFile(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FinalizeCaseFileResponseObject); ok {
 		if err := validResponse.VisitFinalizeCaseFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+func (sh *strictHandler) GetCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID, params GetCaseFileSourceParams) {
+	var request GetCaseFileSourceRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCaseFileSource(ctx, request.(GetCaseFileSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCaseFileSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCaseFileSourceResponseObject); ok {
+		if err := validResponse.VisitGetCaseFileSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+func (sh *strictHandler) UploadCaseFileSource(w http.ResponseWriter, r *http.Request, id CaseFileID) {
+	var request UploadCaseFileSourceRequestObject
+
+	request.Id = id
+
+	var body UploadCaseFileSourceJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadCaseFileSource(ctx, request.(UploadCaseFileSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadCaseFileSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadCaseFileSourceResponseObject); ok {
+		if err := validResponse.VisitUploadCaseFileSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7462,64 +7489,6 @@ func (sh *strictHandler) UpdateProjectQualityGate(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateProjectQualityGateResponseObject); ok {
 		if err := validResponse.VisitUpdateProjectQualityGateResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-func (sh *strictHandler) GetProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey, params GetProjectSourceParams) {
-	var request GetProjectSourceRequestObject
-
-	request.Key = key
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetProjectSource(ctx, request.(GetProjectSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetProjectSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetProjectSourceResponseObject); ok {
-		if err := validResponse.VisitGetProjectSourceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-func (sh *strictHandler) UploadProjectSource(w http.ResponseWriter, r *http.Request, key ProjectKey) {
-	var request UploadProjectSourceRequestObject
-
-	request.Key = key
-
-	var body UploadProjectSourceJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UploadProjectSource(ctx, request.(UploadProjectSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UploadProjectSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UploadProjectSourceResponseObject); ok {
-		if err := validResponse.VisitUploadProjectSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

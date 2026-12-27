@@ -40,6 +40,7 @@ go_library(
         "migrations/00026_users_active_since.sql",
         "migrations/00027_gavelspace_names_and_versions.sql",
         "migrations/00028_pleading_judged_run.sql",
+        "migrations/00029_source_code_of_a_run.sql",
     ],
     importpath = "github.com/usegavel/gavel/core/platform/infrastructure/database",
     visibility = ["//visibility:public"],
@@ -62,6 +63,7 @@ go_test(
         "migration_data_integration_test.go",
         "pleading_migration_integration_test.go",
         "seed_integration_test.go",
+        "source_migration_integration_test.go",
         "unique_violation_test.go",
     ],
     embedsrcs = [
@@ -93,6 +95,7 @@ go_test(
         "migrations/00026_users_active_since.sql",
         "migrations/00027_gavelspace_names_and_versions.sql",
         "migrations/00028_pleading_judged_run.sql",
+        "migrations/00029_source_code_of_a_run.sql",
     ],
     deps = [
         ":database",

@@ -128,7 +128,7 @@ export const handlers = [
     const fingerprint = url.searchParams.get("fingerprint");
 
     const allItems = [
-      { gavelspace: "alpha", tool: "pmd", rule_id: "UnusedVariable", severity: "warning", file_path: "services/payment/handler.go", line: 42, message: "Variable 'x' is never used", fingerprint: "fp1", status: "new", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj" },
+      { gavelspace: "alpha", tool: "pmd", rule_id: "UnusedVariable", severity: "warning", file_path: "services/payment/handler.go", line: 42, message: "Variable 'x' is never used", fingerprint: "fp1", status: "new", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj", casefile_id: "cf-aaa-111" },
       { gavelspace: "alpha", tool: "spotbugs", rule_id: "NP_NULL_ON_SOME_PATH", severity: "error", file_path: "services/auth/login.go", line: 18, message: "Possible null pointer dereference", fingerprint: "fp2", status: "existing", source: "lint", commit_sha: "abc1234", project_key: "alpha-proj" },
       { gavelspace: "beta", tool: "pmd", rule_id: "EmptyCatchBlock", severity: "error", file_path: "services/payment/handler.go", line: 87, message: "Empty catch block", fingerprint: "fp3", status: "new", source: "lint", commit_sha: "def5678", project_key: "beta-proj" },
       { gavelspace: "beta", tool: "errorprone", rule_id: "StringSplitter", severity: "note", file_path: "pkg/utils/parse.go", line: 14, message: "Prefer Splitter to String.split", fingerprint: "fp4", status: "new", source: "lint", commit_sha: "def5678", project_key: "beta-proj" },

@@ -3,9 +3,14 @@ package sendtoserver_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -346,19 +351,141 @@ func TestExecute_ReturnsNoJudgementWhenTheServerCannotFinalize(t *testing.T) {
 	assert.NotContains(t, setup.server.calls, "pleading")
 }
 
-func TestExecute_UploadsTheFilesOfTheFindingsOnce(t *testing.T) {
-	setup := newFixture(t)
+func writeFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
 	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "b.go"), []byte("package b"), 0o600))
-	findings := []evidencedto.Finding{{FilePath: "a.go"}, {FilePath: ""}, {FilePath: "a.go"}, {FilePath: "missing.go"}, {FilePath: "b.go"}}
+	for name, content := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(workspace, name)), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(workspace, name), []byte(content), 0o600))
+	}
+	return workspace
+}
 
-	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, findings)))
+func findingsIn(paths ...string) []evidencedto.Finding {
+	findings := make([]evidencedto.Finding, 0, len(paths))
+	for _, path := range paths {
+		findings = append(findings, evidencedto.Finding{FilePath: path})
+	}
+	return findings
+}
+
+func TestExecute_UploadsTheFilesOfTheFindingsOnceIntoTheRunItFinalized(t *testing.T) {
+	setup := newFixture(t)
+	workspace := writeFiles(t, map[string]string{"a.go": "package a", "b.go": "package b"})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("a.go", "", "a.go", "missing.go", "b.go"))))
 
 	require.NoError(t, err)
 	require.Len(t, setup.server.uploaded, 1)
 	assert.Equal(t, []sendtoserver.SourceFile{{Path: "a.go", Content: "package a"}, {Path: "b.go", Content: "package b"}}, setup.server.uploaded[0])
+	assert.Equal(t, []string{caseFileID}, setup.server.uploadedTo)
 	assert.Contains(t, setup.logs.String(), "skip source upload")
+	finalizeAt := slices.Index(setup.server.calls, "finalize")
+	uploadAt := slices.Index(setup.server.calls, "upload")
+	assert.Less(t, finalizeAt, uploadAt)
+}
+
+func TestExecute_SendsOnceTheFilesThatDifferOnlyInHowThePathIsWritten(t *testing.T) {
+	setup := newFixture(t)
+	workspace := writeFiles(t, map[string]string{"b.go": "package b"})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("./b.go", "b.go", "x/../b.go"))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 1)
+	assert.Equal(t, []sendtoserver.SourceFile{{Path: "b.go", Content: "package b"}}, setup.server.uploaded[0])
+}
+
+func TestExecute_LeavesOutAndSaysTheFilesWhosePathTheServerWouldRefuse(t *testing.T) {
+	setup := newFixture(t)
+	workspace := writeFiles(t, map[string]string{"a.go": "package a"})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("a.go", "../outside.go", "/etc/passwd"))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 1)
+	assert.Equal(t, []sendtoserver.SourceFile{{Path: "a.go", Content: "package a"}}, setup.server.uploaded[0])
+	assert.Contains(t, setup.logs.String(), "../outside.go")
+	assert.Contains(t, setup.logs.String(), "/etc/passwd")
+}
+
+func TestExecute_SendsAtMostFiveHundredFilesInARequest(t *testing.T) {
+	setup := newFixture(t)
+	contents := make(map[string]string, 1200)
+	paths := make([]string, 0, 1200)
+	for index := 0; index < 1200; index++ {
+		name := fmt.Sprintf("f%04d.go", index)
+		contents[name] = "x"
+		paths = append(paths, name)
+	}
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(writeFiles(t, contents), findingsIn(paths...))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 3)
+	assert.Len(t, setup.server.uploaded[0], 500)
+	assert.Len(t, setup.server.uploaded[1], 500)
+	assert.Len(t, setup.server.uploaded[2], 200)
+}
+
+func TestExecute_KeepsEachRequestWellUnderTheLimitOfTheServerOnceEncoded(t *testing.T) {
+	setup := newFixture(t)
+	megabyte := 1 << 20
+	workspace := writeFiles(t, map[string]string{
+		"a.go": strings.Repeat("a", megabyte+megabyte/2),
+		"b.go": strings.Repeat("b", megabyte+megabyte/2),
+		"c.go": strings.Repeat("c", megabyte+megabyte/2),
+	})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("a.go", "b.go", "c.go"))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 2)
+	assert.Len(t, setup.server.uploaded[0], 2)
+	assert.Len(t, setup.server.uploaded[1], 1)
+	for _, batch := range setup.server.uploaded {
+		encoded, marshalErr := json.Marshal(map[string]any{"files": batch})
+		require.NoError(t, marshalErr)
+		assert.Less(t, len(encoded), 5<<20)
+	}
+}
+
+func TestExecute_CountsWhatTheEscapesAddWhenItMeasuresAFile(t *testing.T) {
+	setup := newFixture(t)
+	workspace := writeFiles(t, map[string]string{
+		"quotes.txt": strings.Repeat(`"`, 3<<20),
+		"small.go":   "package small",
+	})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("quotes.txt", "small.go"))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 1)
+	assert.Equal(t, []sendtoserver.SourceFile{{Path: "small.go", Content: "package small"}}, setup.server.uploaded[0])
+	assert.Contains(t, setup.logs.String(), "quotes.txt")
+}
+
+func TestExecute_LeavesOutAndSaysTheFileThatDoesNotFitInARequestByItself(t *testing.T) {
+	setup := newFixture(t)
+	workspace := writeFiles(t, map[string]string{
+		"huge.txt": strings.Repeat("h", 6<<20),
+		"small.go": "package small",
+	})
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(workspace, findingsIn("huge.txt", "small.go"))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 1)
+	assert.Equal(t, []sendtoserver.SourceFile{{Path: "small.go", Content: "package small"}}, setup.server.uploaded[0])
+	assert.Contains(t, setup.logs.String(), "level=WARN")
+	assert.Contains(t, setup.logs.String(), "huge.txt")
 }
 
 func TestExecute_UploadsNothingWithoutWorkspaceOrFindings(t *testing.T) {
@@ -382,16 +509,37 @@ func TestExecute_UploadsNothingWhenNoFindingFileCanBeRead(t *testing.T) {
 	assert.NotContains(t, setup.server.calls, "upload")
 }
 
-func TestExecute_OnlyWarnsWhenTheSourceUploadFails(t *testing.T) {
+func TestExecute_OnlyWarnsWithTheReasonOfTheServerWhenTheSourceUploadFails(t *testing.T) {
 	setup := newFixture(t)
 	setup.server.failAt["upload"] = errServer
-	workspace := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a"), 0o600))
+	workspace := writeFiles(t, map[string]string{"a.go": "package a"})
 
-	_, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, []evidencedto.Finding{{FilePath: "a.go"}})))
+	result, err := setup.handler.Execute(context.Background(), command(t, nil, sendtoserver.WithSourceFiles(workspace, findingsIn("a.go"))))
 
 	require.NoError(t, err)
+	assert.Equal(t, "pass", result.Judgement.Verdict.Outcome)
 	assert.Contains(t, setup.logs.String(), "level=WARN msg=\"source upload failed\"")
+	assert.Contains(t, setup.logs.String(), "server unavailable")
+}
+
+func TestExecute_KeepsSendingTheNextBatchWhenOneFails(t *testing.T) {
+	setup := newFixture(t)
+	setup.server.uploadFails = map[int]error{0: errors.New("status 413: request body too large")}
+	contents := make(map[string]string, 600)
+	paths := make([]string, 0, 600)
+	for index := 0; index < 600; index++ {
+		name := fmt.Sprintf("f%04d.go", index)
+		contents[name] = "x"
+		paths = append(paths, name)
+	}
+
+	_, err := setup.handler.Execute(context.Background(), command(t, nil,
+		sendtoserver.WithSourceFiles(writeFiles(t, contents), findingsIn(paths...))))
+
+	require.NoError(t, err)
+	require.Len(t, setup.server.uploaded, 1)
+	assert.Len(t, setup.server.uploaded[0], 100)
+	assert.Contains(t, setup.logs.String(), "request body too large")
 }
 
 func TestExecute_FilesThePleadingAfterTheJudgement(t *testing.T) {

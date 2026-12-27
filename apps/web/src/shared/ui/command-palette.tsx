@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { search, type SearchResult } from "@/entities/search/api";
+import { search, searchResultPath, type SearchResult } from "@/entities/search/api";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
+import { Button } from "@/shared/ui/button";
 import { FileSearch, FolderOpen, Scale } from "lucide-react";
 
 const TYPE_LABELS: Record<SearchResult["type"], string> = {
@@ -19,6 +21,17 @@ const TYPE_ICONS: Record<SearchResult["type"], React.ReactNode> = {
 
 const TYPE_ORDER: SearchResult["type"][] = ["project", "finding", "casefile"];
 
+const SEARCH_DELAY_MS = 300;
+
+function useDelayed<T>(value: T, delayMs: number): T {
+  const [delayed, setDelayed] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return delayed;
+}
+
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
@@ -34,32 +47,26 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
     setTimeout(() => inputRef.current?.focus(), 0);
   }, []);
 
-  useEffect(() => {
-    if (!query.trim()) return;
+  const typed = query.trim();
+  const asked = useDelayed(typed, SEARCH_DELAY_MS);
+  const searchQuery = useQuery({
+    queryKey: ["search", asked],
+    queryFn: ({ signal }) => search(asked, signal),
+    enabled: asked !== "",
+    retry: false,
+    staleTime: 0,
+  });
 
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const data = await search(query);
-        setResults(data);
-        setSelectedIndex(0);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const displayResults = query.trim() ? results : [];
+  const waiting = typed !== "" && (asked !== typed || searchQuery.isPending);
+  const failed = typed !== "" && !waiting && searchQuery.isError;
+  const displayResults = typed !== "" && !waiting && searchQuery.isSuccess ? searchQuery.data : [];
+  const empty = typed !== "" && !waiting && searchQuery.isSuccess && displayResults.length === 0;
 
   const navigateTo = useCallback(
     (url: string) => {
@@ -79,7 +86,7 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
       e.preventDefault();
       setSelectedIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter" && displayResults[selectedIndex]) {
-      navigateTo(displayResults[selectedIndex].url);
+      navigateTo(searchResultPath(displayResults[selectedIndex]));
     } else if (e.key === "Tab") {
       trapFocus(e);
     }
@@ -134,19 +141,32 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
           <Input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
             placeholder="Search projects, findings, case files..."
             className="border-0 bg-transparent shadow-none focus-visible:ring-0"
           />
         </div>
         <div className="max-h-[300px] overflow-y-auto p-1.5">
-          {loading && <Spinner className="py-6" />}
-          {!loading && query.trim() && displayResults.length === 0 && (
+          {waiting && (
+            <Spinner className="py-6" label="Searching…" />
+          )}
+          {failed && (
+            <div role="alert" className="py-6 text-center text-sm text-muted-foreground">
+              <p>Could not search, try again.</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void searchQuery.refetch()}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {empty && (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              No results for &ldquo;{query}&rdquo;
+              No results for &ldquo;{typed}&rdquo;
             </p>
           )}
-          {!loading &&
+          {!waiting &&
             grouped.map((group) => (
               <div key={group.type}>
                 <div className="px-2 pb-1 pt-2 text-2xs uppercase tracking-wider text-muted-foreground/60">
@@ -162,7 +182,7 @@ function CommandPaletteInner({ onClose }: { onClose: () => void }) {
                           ? "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                       }`}
-                      onClick={() => navigateTo(item.url)}
+                      onClick={() => navigateTo(searchResultPath(item))}
                       data-testid="search-result"
                     >
                       <span className="shrink-0 text-muted-foreground/60">{group.icon}</span>

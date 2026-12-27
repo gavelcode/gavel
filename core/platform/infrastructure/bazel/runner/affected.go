@@ -19,14 +19,14 @@ func NewBazelTargetResolver(cr CommandRunner) *BazelTargetResolver {
 	return &BazelTargetResolver{runner: cr}
 }
 
-func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace string, changedFiles []string, scope string) ([]string, error) {
+func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace string, changedFiles []string, scope string) ([]string, string, error) {
 	if len(changedFiles) == 0 {
-		return nil, nil
+		return nil, "", nil
 	}
 
 	fileSet := buildAffectedFileSet(workspace, changedFiles)
 	if fileSet == "" {
-		return nil, nil
+		return nil, "the changed file names cannot be written in a Bazel query", nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, bazelQueryTimeout)
@@ -34,25 +34,44 @@ func (r *BazelTargetResolver) FindAffectedTargets(ctx context.Context, workspace
 
 	query, err := buildRdepsQuery(fileSet, scope)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	queryFile, cleanup, err := writeQueryFile(query)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer cleanup()
 
 	stdout, stderr, err := r.runner.Run(ctx, workspace, "bazel", "query", "--query_file="+queryFile, "--output=label", "--keep_going")
+	labels := parseAffectedLabels(string(stdout))
 	if err != nil {
-		labels := parseAffectedLabels(string(stdout))
 		if len(labels) > 0 {
-			return labels, nil
+			return labels, incompleteReason(string(stderr), err), nil
 		}
-		return nil, fmt.Errorf("bazel query: %w\n%s", err, string(stderr))
+		return nil, incompleteReason(string(stderr), err), fmt.Errorf("bazel query: %w\n%s", err, string(stderr))
 	}
 
-	return parseAffectedLabels(string(stdout)), nil
+	return labels, "", nil
+}
+
+const maxReasonLines = 3
+
+func incompleteReason(stderr string, cause error) string {
+	var lines []string
+	for _, line := range strings.Split(stderr, "\n") {
+		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), "ERROR: "); ok {
+			lines = append(lines, reason)
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Sprintf("bazel could not load everything: %v", cause)
+	}
+	if len(lines) > maxReasonLines {
+		more := len(lines) - maxReasonLines
+		lines = append(lines[:maxReasonLines], fmt.Sprintf("and %d more errors", more))
+	}
+	return strings.Join(lines, "; ")
 }
 
 func writeQueryFile(query string) (string, func(), error) {

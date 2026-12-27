@@ -258,7 +258,8 @@
   same number again amends it (`200`; `201` the first time), an older run
   changes nothing, and two at once cannot store two. `409` when no judged run
   of the commit exists on `run_branch`; the list shows the last amended first
-  and answers `project_key` and `case_file_id`. The migration keeps each run.
+  and answers `project_key` and `case_file_id`. A run recorded under `HEAD`
+  (a checkout without a branch) can stand behind it. The migration keeps each run.
 - **Gavelspaces no longer lose projects.** Registering projects at once, or
   creating the same gavelspace twice, is safe (versioned, `409` when it keeps
   changing). Added `DELETE /gavelspaces/{name}` (projects and runs stay) and

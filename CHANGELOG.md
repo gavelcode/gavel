@@ -2,6 +2,11 @@
 
 ### Breaking
 
+- **A pull request says what was judged, not what became of it.** `status`,
+  `PATCH /pleadings/{id}` and the `status` parameters are gone;
+  `run_branch` is required to file one and `GateCondition.passed` is now
+  `state` (passed, failed, not_evaluated, incomplete). Update the CLI and the
+  server together.
 - **A gavelspace keeps what was put in it, and its projects must exist.**
   Creating one that exists is `409` (before: `201`, emptied); registering
   a project of another organization or one that does not exist is `404`, and
@@ -135,6 +140,10 @@
 
 ### CLI
 
+- **`gavel judge --server --pr-number N` sends the branch of its run** and
+  accepts that the server amends a pull request it already has. When the
+  server refuses, the warning says why; the verdict and the exit code do not
+  change. `--pr-number` without a server warns that it files nothing.
 - **`gavel judge --server` declares the gavelspace of `gavel.yaml`** with the
   projects it judged, after judging. A token without `project_sync` is fine
   (said only with `--verbose`); any other failure is a warning, never the
@@ -245,6 +254,11 @@
 
 ### Server
 
+- **A pull request is filed once per number and loses nothing.** Filing the
+  same number again amends it (`200`; `201` the first time), an older run
+  changes nothing, and two at once cannot store two. `409` when no judged run
+  of the commit exists on `run_branch`; the list shows the last amended first
+  and answers `project_key` and `case_file_id`. The migration keeps each run.
 - **Gavelspaces no longer lose projects.** Registering projects at once, or
   creating the same gavelspace twice, is safe (versioned, `409` when it keeps
   changing). Added `DELETE /gavelspaces/{name}` (projects and runs stay) and
@@ -442,6 +456,10 @@
 
 ### Web
 
+- **The pull request pages show what was judged.** The list drops the state
+  and the conditions and shows the project, the author when known and when it
+  was last amended; the page links to the run and its findings and names the
+  four states of each condition, counting as met only what passed.
 - **Gavelspaces can be deleted and projects taken out of them** by those who
   administer projects, after a confirmation that says what is kept. The empty
   page says what registers a gavelspace and the scope the token needs.

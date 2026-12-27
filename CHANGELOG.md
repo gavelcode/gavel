@@ -2,6 +2,10 @@
 
 ### Breaking
 
+- **The MCP tools list what is new, not everything.** `gavel_findings` and
+  `gavel_lint_file` give the new findings and how many are already accepted
+  (`include_accepted: true` lists those); `gavel_judge` lists what is new with
+  file and line, 50 at most, and no longer prints trees of findings.
 - **`gavel watch` is removed.** It analysed along a path of its own that
   drifted from the gate. An agent asks through `gavel mcp`, and
   `gavel lint --target-file` answers for one file.
@@ -147,6 +151,11 @@
 
 ### CLI
 
+- **A draft is judged with the quality gate of the server.** `lint`,
+  `--target-file` and `--no-baseline-update` runs with a server say what CI
+  will say; when the server has none for the project they use `gavel.yaml`, and
+  when it cannot be read the command fails. The JSON says `gate_from` and
+  `server_url`. `--target-file` takes a path inside the workspace in any form.
 - **`gavel judge --server --pr-number N` sends the branch of its run** and
   accepts that the server amends a pull request it already has. When the
   server refuses, the warning says why; the verdict and the exit code do not
@@ -652,6 +661,9 @@
 
 ### MCP
 
+- **The server tells the agent when to call each tool** (`instructions`), and
+  the `quality-gate` and `baseline` resources say that, with a server, the
+  server's are the ones that judge.
 - **Fixed: `gavel_judge` no longer updates the baseline.** Called by an agent it
   rewrote `.gavel/baseline/` like a normal gate run; it is now read-only, as the
   other analysis tools already were.

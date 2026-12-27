@@ -18,6 +18,7 @@ type BaselineSummary interface {
 }
 
 type outputDTO struct {
+	Server            string           `json:"server,omitempty"`
 	Projects          []projectDTO     `json:"projects"`
 	Architecture      *architectureDTO `json:"architecture,omitempty"`
 	ArchitectureError string           `json:"architecture_error,omitempty"`
@@ -123,7 +124,7 @@ func run(cmd *cobra.Command, explicitPath string, resolveWorkspace WorkspaceReso
 		})
 	}
 
-	out := outputDTO{Projects: projects, ArchitectureError: view.ArchPolicyError}
+	out := outputDTO{Server: view.ServerURL, Projects: projects, ArchitectureError: view.ArchPolicyError}
 	if len(view.Projects) > 0 && view.ArchPolicy != nil {
 		activeProj := view.ArchPolicy
 		var layers []layerDTO

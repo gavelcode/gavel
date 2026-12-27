@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,15 +30,7 @@ func TestFormatJudgeOutput_FailingVerdict(t *testing.T) {
 	assert.Contains(t, result, "Findings: 5")
 	assert.Contains(t, result, "Architecture violations: 2")
 	assert.Contains(t, result, "Quality gate FAILED")
-}
-
-func TestFormatJudgeOutput_WithDelta(t *testing.T) {
-	input := []byte(`{"projects":[{"name":"core","verdict":"pass","findings_count":3,"violations_count":0,"delta":{"has_previous":true,"new_count":1,"fixed_count":2}}]}`)
-
-	result, err := formatJudgeOutput(input, 0)
-
-	require.NoError(t, err)
-	assert.Contains(t, result, "Delta: 1 new, 2 fixed")
+	assert.NotContains(t, result, "Fix the findings above")
 }
 
 func TestFormatJudgeOutput_InvalidJSON(t *testing.T) {
@@ -44,37 +38,6 @@ func TestFormatJudgeOutput_InvalidJSON(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "not json", result)
-}
-
-func TestFormatJudgeOutput_WithTrees(t *testing.T) {
-	input := []byte(`{"projects":[{
-		"name":"core","verdict":"pass","findings_count":3,"violations_count":0,
-		"coverage_percent":80.0,
-		"coverage_tree":{
-			"path":"","covered_lines":8,"total_lines":10,"percent":80.0,
-			"children":[
-				{"path":"pkg","covered_lines":8,"total_lines":10,"percent":80.0,
-				 "files":[{"name":"a.go","covered_lines":8,"total_lines":10,"percent":80.0}]}
-			]
-		},
-		"findings_tree":{
-			"path":"","count":3,"by_severity":{"error":2,"warning":1},
-			"children":[
-				{"path":"pkg","count":3,"by_severity":{"error":2,"warning":1},
-				 "files":[{"name":"a.go","count":3,"by_severity":{"error":2,"warning":1}}]}
-			]
-		}
-	}]}`)
-
-	result, err := formatJudgeOutput(input, 0)
-
-	require.NoError(t, err)
-	assert.Contains(t, result, "Coverage by directory:")
-	assert.Contains(t, result, "pkg/")
-	assert.Contains(t, result, "80.0%")
-	assert.Contains(t, result, "Findings by directory:")
-	assert.Contains(t, result, "3 findings")
-	assert.Contains(t, result, "2 error, 1 warning")
 }
 
 func TestJudgeArgs_DefaultsToNoBaselineUpdate(t *testing.T) {
@@ -95,4 +58,161 @@ func TestFormatJudgeOutput_ARulingNotEvaluatedIsNeverCalledPassed(t *testing.T) 
 	require.NoError(t, err)
 	assert.Contains(t, result, "coverage: NOT EVALUATED")
 	assert.Contains(t, result, "findings: PASS")
+}
+
+const judgedWithServerGate = `"judged_by":"local","gate_from":"server","server_url":"https://gavel.example"`
+
+func judgeJSON(project string) []byte {
+	return []byte(`{"projects":[` + project + `]}`)
+}
+
+func TestFormatJudgeOutput_ListsWhatIsNewWithFileAndLineAndCountsWhatIsAccepted(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail",` + judgedWithServerGate + `,"findings_count":3,"violations_count":1,
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"2 errors (max 0)"}],
+		"delta":{"has_previous":true,"new_count":2,"fixed_count":0,"existing_count":1,"new_violations_count":1,"existing_violations_count":2},
+		"findings":[
+			{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/b.go","line":9,"message":"unchecked error","status":"new"},
+			{"tool":"golangci-lint","rule_id":"unused","severity":"warning","file_path":"core/a.go","line":3,"message":"unused var","status":"existing"},
+			{"tool":"golangci-lint","rule_id":"govet","severity":"error","file_path":"core/a.go","line":12,"message":"shadow","status":"new"}],
+		"violations":[{"rule":"layers","source_pkg":"api","target_pkg":"domain","message":"forbidden","status":"new"}]}`)
+
+	result, err := formatJudgeOutput(input, 1)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core — FAIL")
+	assert.Contains(t, result, "2 new findings, 1 new architecture violation; already accepted: 1 finding, 2 violations")
+	assert.Contains(t, result, "core/a.go:12 [error] shadow (golangci-lint:govet)")
+	assert.Contains(t, result, "core/b.go:9 [error] unchecked error (golangci-lint:errcheck)")
+	assert.NotContains(t, result, "unused var", "what is already accepted is not listed")
+	assert.Contains(t, result, "layers: api → domain")
+	assert.Less(t, indexOf(result, "core/a.go:12"), indexOf(result, "core/b.go:9"), "new findings are ordered by file and line")
+	assert.Contains(t, result, "code_quality: FAIL — 2 errors (max 0)")
+	assert.Contains(t, result, "Fix everything listed as new")
+	assert.Contains(t, result, "already accepted")
+}
+
+func TestFormatJudgeOutput_SaysAgainstWhatItWasJudged(t *testing.T) {
+	tests := map[string]struct {
+		project string
+		want    string
+	}{
+		"the gate and the baseline of the server": {
+			project: `{"name":"core","verdict":"pass",` + judgedWithServerGate + `,"rulings":[]}`,
+			want:    "Judged with the quality gate and the baseline of https://gavel.example, the ones CI uses. Nothing was sent.",
+		},
+		"the gate of gavel.yaml because the server has none": {
+			project: `{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","server_url":"https://gavel.example","rulings":[]}`,
+			want:    "Judged with the quality gate of gavel.yaml, because https://gavel.example has none for this project, and with the baseline of https://gavel.example. Nothing was sent.",
+		},
+		"gavel.yaml and the local baseline": {
+			project: `{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[]}`,
+			want:    "Judged with the quality gate of gavel.yaml and the baseline in .gavel/baseline.",
+		},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			result, err := formatJudgeOutput(judgeJSON(testCase.project), 0)
+
+			require.NoError(t, err)
+			assert.Contains(t, result, testCase.want)
+		})
+	}
+}
+
+func TestFormatJudgeOutput_WithoutABaselineEverythingCountsAsNewAndItSaysSo(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":1,"violations_count":0,
+		"rulings":[{"subtype":"code_quality","passed":false,"state":"failed","detail":"1 errors (max 0)"}],
+		"findings":[{"tool":"golangci-lint","rule_id":"errcheck","severity":"error","file_path":"core/a.go","line":3,"message":"unchecked error"}]}`)
+
+	result, err := formatJudgeOutput(input, 1)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "No baseline to compare with: every finding counts as new")
+	assert.Contains(t, result, "core/a.go:3 [error] unchecked error")
+	assert.NotContains(t, result, "already accepted:")
+}
+
+func TestFormatJudgeOutput_ListsAtMostFiftyNewOnesAndSaysWhereTheRestAre(t *testing.T) {
+	var findings []string
+	for line := 1; line <= 60; line++ {
+		findings = append(findings, fmt.Sprintf(`{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":%d,"message":"m%d","status":"new"}`, line, line))
+	}
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","findings_count":60,"violations_count":0,"rulings":[],
+		"delta":{"has_previous":true,"new_count":60,"existing_count":0},"findings":[` + strings.Join(findings, ",") + `]}`)
+
+	result, err := formatJudgeOutput(input, 1)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "core/a.go:50 ")
+	assert.NotContains(t, result, "core/a.go:51 ")
+	assert.Contains(t, result, "10 more new findings: gavel_findings lists them all")
+}
+
+func TestFormatJudgeOutput_TheListCountsFindingsAndViolationsTogether(t *testing.T) {
+	var findings, violations []string
+	for line := 1; line <= 48; line++ {
+		findings = append(findings, fmt.Sprintf(`{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":%d,"message":"m","status":"new"}`, line))
+	}
+	for index := 1; index <= 5; index++ {
+		violations = append(violations, fmt.Sprintf(`{"rule":"layers","source_pkg":"s%d","target_pkg":"t","message":"x","status":"new"}`, index))
+	}
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
+		"delta":{"has_previous":true,"new_count":48},"findings":[` + strings.Join(findings, ",") + `],"violations":[` + strings.Join(violations, ",") + `]}`)
+
+	result, err := formatJudgeOutput(input, 1)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "s2 → t")
+	assert.NotContains(t, result, "s3 → t")
+	assert.Contains(t, result, "3 more new architecture violations: gavel_arch lists them all")
+}
+
+func TestFormatJudgeOutput_NoTreesOfFindingsNorOfCoverage(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","findings_count":3,"violations_count":0,"coverage_percent":80.0,
+		"coverage_tree":{"path":"","covered_lines":8,"total_lines":10,"percent":80.0,"children":[{"path":"pkg","covered_lines":8,"total_lines":10,"percent":80.0}]},
+		"findings_tree":{"path":"","count":3,"children":[{"path":"pkg","count":3}]}}`)
+
+	result, err := formatJudgeOutput(input, 0)
+
+	require.NoError(t, err)
+	assert.NotContains(t, result, "by directory")
+	assert.Contains(t, result, "Coverage: 80.0%")
+}
+
+func TestFormatJudgeOutput_AFailureWithNothingNewPointsAtTheRuleThatFailed(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"fail","judged_by":"local","gate_from":"gavel.yaml","coverage_percent":70.0,
+		"rulings":[{"subtype":"coverage","passed":false,"state":"failed","detail":"70.0% (min 80.0%)"}],
+		"delta":{"has_previous":true,"new_count":0,"existing_count":4},
+		"findings":[{"tool":"t","rule_id":"r","severity":"error","file_path":"core/a.go","line":1,"message":"old","status":"existing"}]}`)
+
+	result, err := formatJudgeOutput(input, 1)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Quality gate FAILED")
+	assert.Contains(t, result, "no finding or violation is new")
+	assert.Contains(t, result, "coverage")
+	assert.NotContains(t, result, "Fix everything listed as new")
+}
+
+func TestFormatJudgeOutput_AnIncompleteAnalysisIsNotAPass(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","rulings":[],
+		"tool_failures":[{"tool":"golangci-lint","reason":"timed out after 300s","degraded":true,"provenance":"catalog"}]}`)
+
+	result, err := formatJudgeOutput(input, 0)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "Analysis incomplete")
+	assert.Contains(t, result, "this is not a pass")
+	assert.Contains(t, result, "timed out after 300s")
+}
+
+func TestFormatJudgeOutput_AcceptedViolationsAreCountedFromTheDeltaBecauseTheRunOnlyListsTheNewOnes(t *testing.T) {
+	input := judgeJSON(`{"name":"core","verdict":"pass","judged_by":"local","gate_from":"gavel.yaml","findings_count":0,"violations_count":0,"rulings":[],
+		"delta":{"has_previous":true,"new_count":0,"existing_count":0,"existing_violations_count":3}}`)
+
+	result, err := formatJudgeOutput(input, 0)
+
+	require.NoError(t, err)
+	assert.Contains(t, result, "already accepted: 0 findings, 3 violations")
+	assert.Contains(t, result, "Architecture violations: 3 (0 new)")
 }

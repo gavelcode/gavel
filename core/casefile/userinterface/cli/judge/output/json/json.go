@@ -8,6 +8,7 @@ import (
 
 	"github.com/usegavel/gavel/core/casefile/application/evidencedto"
 	"github.com/usegavel/gavel/core/casefile/application/finalize"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/output/tree"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 )
@@ -77,6 +78,9 @@ type projectDTO struct {
 	Name                   string             `json:"name"`
 	Verdict                string             `json:"verdict"`
 	JudgedBy               string             `json:"judged_by"`
+	GateFrom               string             `json:"gate_from"`
+	ServerURL              string             `json:"server_url,omitempty"`
+	TargetFile             string             `json:"target_file,omitempty"`
 	CommitSHA              string             `json:"commit_sha,omitempty"`
 	Branch                 string             `json:"branch,omitempty"`
 	StartedAt              string             `json:"started_at,omitempty"`
@@ -129,6 +133,9 @@ func toProjectDTO(result pipeline.Result) projectDTO {
 		Name:                   result.Name,
 		Verdict:                result.Verdict,
 		JudgedBy:               judgedBy,
+		GateFrom:               gateFromOf(result),
+		ServerURL:              result.ServerURL,
+		TargetFile:             result.TargetFile,
 		CommitSHA:              result.CommitSHA,
 		Branch:                 result.Branch,
 		StartedAt:              startedAt,
@@ -322,6 +329,13 @@ func toDeltaDTO(result pipeline.Result) *deltaDTO {
 		FixedViolationsCount:    result.Delta.FixedViolationsCount,
 		ExistingViolationsCount: result.Delta.ExistingViolationsCount,
 	}
+}
+
+func gateFromOf(result pipeline.Result) string {
+	if result.GateFrom == "" {
+		return preparegate.FromGavelYaml
+	}
+	return result.GateFrom
 }
 
 func provenanceOrCatalog(provenance string) string {

@@ -8,6 +8,7 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/collectevidence"
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/preparebaseline"
+	"github.com/usegavel/gavel/core/casefile/application/preparegate"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge/pipeline"
 	"github.com/usegavel/gavel/core/platform/userinterface/cli/ui"
 )
@@ -94,6 +95,46 @@ func prepareBaselines(ctx context.Context, deps deps, tenantID string, projects 
 		return preparebaseline.Result{}, fmt.Errorf("prepare the baselines: %w", err)
 	}
 	return result, nil
+}
+
+func prepareGates(ctx context.Context, deps deps, view declaredworkspace.Workspace, sent bool) (map[string]string, error) {
+	if deps.server == nil || sent {
+		return nil, nil
+	}
+	inputs := make([]preparegate.ProjectInput, 0, len(view.Projects))
+	for _, project := range view.Projects {
+		inputs = append(inputs, preparegate.ProjectInput{ID: project.ID, Key: project.Key, Name: project.Name})
+	}
+	cmd, err := preparegate.NewCommand(view.TenantID, inputs)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the quality gates: %w", err)
+	}
+	result, err := preparegate.NewHandler(deps.server, deps.projectGates).Execute(ctx, cmd)
+	if err != nil {
+		return nil, fmt.Errorf("the quality gate on the server could not be read: %w; without a server (--server, GAVEL_SERVER_URL or server.url in gavel.yaml) this run uses the gate of gavel.yaml", err)
+	}
+	from := make(map[string]string, len(result.Gates))
+	for _, gate := range result.Gates {
+		from[gate.ProjectName] = gate.From
+	}
+	return from, nil
+}
+
+func markWhereTheGateCameFrom(results []pipeline.Result, draftGates map[string]string, serverURL string) {
+	for index := range results {
+		result := &results[index]
+		switch {
+		case result.JudgedBy == pipeline.JudgedByServer && result.GateAdopted:
+			result.GateFrom = preparegate.FromGavelYaml
+		case result.JudgedBy == pipeline.JudgedByServer:
+			result.GateFrom = preparegate.FromServer
+		case draftGates[result.Name] != "":
+			result.GateFrom = draftGates[result.Name]
+			result.ServerURL = serverURL
+		default:
+			result.GateFrom = preparegate.FromGavelYaml
+		}
+	}
 }
 
 func printBaselineStatus(writer io.Writer, result preparebaseline.Result) error {

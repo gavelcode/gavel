@@ -5,6 +5,7 @@ import (
 	"github.com/usegavel/gavel/core/platform/userinterface/api/httpx"
 	"github.com/usegavel/gavel/core/project/application/gateinput"
 	projectgetbykey "github.com/usegavel/gavel/core/project/application/getbykey"
+	"github.com/usegavel/gavel/core/project/application/getpolicy"
 	projectlist "github.com/usegavel/gavel/core/project/application/list"
 )
 
@@ -23,10 +24,7 @@ func projectFromSummary(summary projectlist.ProjectSummary) gen.Project {
 func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDetail {
 	rules := make([]gen.ProjectRuleView, 0, len(detail.QualityGateRules))
 	for _, rule := range detail.QualityGateRules {
-		rules = append(rules, gen.ProjectRuleView{
-			Subtype:      rule.Subtype,
-			StrategyType: rule.StrategyType,
-		})
+		rules = append(rules, ruleViewOf(rule))
 	}
 	counts := make(map[string]int32, len(detail.SeverityCounts))
 	for k, v := range detail.SeverityCounts {
@@ -45,6 +43,41 @@ func ProjectDetailFromView(detail *projectgetbykey.ProjectDetail) gen.ProjectDet
 		QualityGateRules: rules,
 		SeverityCounts:   counts,
 	}
+}
+
+func ruleViewOf(rule projectgetbykey.QualityGateRuleView) gen.ProjectRuleView {
+	view := gen.ProjectRuleView{
+		Subtype:      rule.Subtype,
+		StrategyType: rule.StrategyType,
+		Strategy:     strategyView(rule),
+		MinDelta:     rule.MinDelta,
+	}
+	if rule.MinResolved != nil {
+		resolved := int32(*rule.MinResolved)
+		view.MinResolved = &resolved
+	}
+	return view
+}
+
+func strategyView(rule projectgetbykey.QualityGateRuleView) gen.QualityGateStrategy {
+	strategy := gen.QualityGateStrategy{Type: gen.QualityGateStrategyType(rule.StrategyType)}
+	switch rule.StrategyType {
+	case getpolicy.StrategyCountBySeverity:
+		strategy.CountBySeverity = &gen.CountBySeverityStrategy{
+			MaxError:   int32(rule.Thresholds[getpolicy.ThresholdMaxError]),
+			MaxWarning: int32(rule.Thresholds[getpolicy.ThresholdMaxWarning]),
+			MaxNote:    int32(rule.Thresholds[getpolicy.ThresholdMaxNote]),
+		}
+	case getpolicy.StrategyMinPercentage:
+		strategy.MinPercentage = &gen.MinPercentageStrategy{Min: rule.Thresholds[getpolicy.ThresholdMin]}
+	case getpolicy.StrategyForbiddenList:
+		strategy.ForbiddenList = &gen.ForbiddenListStrategy{Forbidden: nonNilStrings(rule.Forbidden)}
+	case getpolicy.StrategyMaxViolations:
+		strategy.MaxViolations = &gen.MaxViolationsStrategy{Max: int32(rule.Thresholds[getpolicy.ThresholdMax])}
+	case getpolicy.StrategyMinNewCodeCoverage:
+		strategy.MinNewCodeCoverage = &gen.MinNewCodeCoverageStrategy{Min: rule.Thresholds[getpolicy.ThresholdMin]}
+	}
+	return strategy
 }
 
 func nonNilStrings(strategy []string) []string {

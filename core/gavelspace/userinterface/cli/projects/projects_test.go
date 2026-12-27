@@ -16,6 +16,7 @@ import (
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
 	"github.com/usegavel/gavel/core/gavelspace/application/registerdeclared"
 	gavelspaceagg "github.com/usegavel/gavel/core/gavelspace/domain/aggregates"
+	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/analysisplan"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/archpolicy"
 	"github.com/usegavel/gavel/core/gavelspace/domain/valueobjects/declaredproject"
@@ -292,6 +293,40 @@ func TestProjectsIncludesArchitecturePolicy(t *testing.T) {
 	denyRules := arch["deny_rules"].([]any)
 	require.Len(t, denyRules, 1)
 	assert.Equal(t, "domain-isolation", denyRules[0].(map[string]any)["name"])
+}
+
+func projectsOutputOf(t *testing.T, declared workspace.Workspace) map[string]any {
+	t.Helper()
+	gs := newGavelspace(t, "myrepo")
+	proj := newProject(t, "core", "//core/...")
+	finder := fakeFinder{declaration: loadgavelspace.Declaration{TenantID: gs.TenantID(), Name: gs.ID(), Projects: gavelspacetest.Projects(t, proj), Workspace: declared}}
+	handler, register := handlersOf(finder, fakeRegistry{})
+	cmd := projects.NewCommand(workspaceOK, handler, register, fakeSummary{})
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--config", "/tmp/gavel.yaml"})
+
+	require.NoError(t, cmd.Execute())
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	return out
+}
+
+func TestProjectsSaysWhichServerJudgesWhenGavelYamlNamesOne(t *testing.T) {
+	declared, err := workspace.New(valueobjects.NewServerConfig("https://gavel.example", "token"), nil)
+	require.NoError(t, err)
+
+	out := projectsOutputOf(t, declared)
+
+	assert.Equal(t, "https://gavel.example", out["server"])
+	assert.NotContains(t, out, "token")
+}
+
+func TestProjectsOmitsTheServerWhenGavelYamlNamesNone(t *testing.T) {
+	out := projectsOutputOf(t, workspace.Workspace{})
+
+	assert.NotContains(t, out, "server")
 }
 
 func TestRegisterFlagsBindsConfigFlag(t *testing.T) {

@@ -203,3 +203,17 @@ func writeVerdictFixture(t *testing.T, workspace, project, body string) {
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(body), 0o644))
 }
+
+func TestLoad_ReadsAVerdictFileWrittenBeforeGateFromExisted(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, ".gavel", "results", "core")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(`{"name":"core","verdict":"pass","judged_by":"local","findings_count":0}`), 0o644))
+
+	verdicts, skipped, err := outputjson.Load(workspace)
+
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+	require.Len(t, verdicts, 1)
+	assert.Equal(t, "pass", verdicts[0].Verdict)
+}

@@ -235,6 +235,10 @@ type fakeRemoteServer struct {
 	fetched []string
 }
 
+func (f *fakeRemoteServer) PublishedGate(context.Context, string) (sendtoserver.Gate, error) {
+	return sendtoserver.Gate{}, nil
+}
+
 func (f *fakeRemoteServer) DeclareGavelspace(context.Context, string, []string) error { return nil }
 
 func (f *fakeRemoteServer) DefaultBranch(context.Context, string) (string, error) {
@@ -297,6 +301,10 @@ type scriptedServer struct {
 	sendtoserver.Server
 	remote *preparebaseline.RemoteBaseline
 	err    error
+}
+
+func (s *scriptedServer) PublishedGate(context.Context, string) (sendtoserver.Gate, error) {
+	return sendtoserver.Gate{}, nil
 }
 
 func (s *scriptedServer) DeclareGavelspace(context.Context, string, []string) error { return nil }

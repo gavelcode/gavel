@@ -20,7 +20,7 @@ func RegisterArch(server *mcp.Server, cli *executor.CLI) {
 	mcp.AddTool(server, &mcp.Tool{
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Name:        "gavel_arch",
-		Description: "Check architecture layer violations (DDD layer rules). Returns per-project violations with rule, source and target packages. Runs gavel lint, so it does not run the tests.",
+		Description: "Check architecture layer violations (DDD layer rules). Returns the new violations per project, with rule, source and target packages, and how many are already accepted by the baseline. Runs gavel lint, so it does not run the tests.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ArchInput) (*mcp.CallToolResult, any, error) {
 		result, err := runArch(ctx, cli, input)
 		if err != nil {
@@ -54,15 +54,19 @@ func architectureNotEvaluated(proj judgeProject) (string, bool) {
 		switch {
 		case ruling.notEvaluated():
 			return "the run did not collect architecture evidence", true
-		case !ruling.Passed && proj.ViolationsCount == 0:
+		case !ruling.Passed && proj.ViolationsCount == 0 && acceptedViolationsOf(proj) == 0:
 			return ruling.Detail, true
 		}
 		return "", false
 	}
-	if proj.ViolationsCount > 0 {
+	if proj.ViolationsCount > 0 || acceptedViolationsOf(proj) > 0 {
 		return "", false
 	}
 	return "its gate has no architecture rule", true
+}
+
+func acceptedViolationsOf(proj judgeProject) int {
+	return whatIsNew(proj).acceptedViolations
 }
 
 func formatArchOutput(output []byte) (string, error) {
@@ -71,11 +75,12 @@ func formatArchOutput(output []byte) (string, error) {
 		return "", fmt.Errorf("parse lint output: %w", err)
 	}
 
-	totalViolations := 0
+	totalNew, totalAccepted := 0, 0
 	var skipped strings.Builder
 	var evaluated []string
 	for _, proj := range resp.Projects {
-		totalViolations += proj.ViolationsCount
+		totalNew += len(whatIsNew(proj).newViolations)
+		totalAccepted += acceptedViolationsOf(proj)
 		if reason, notEvaluated := architectureNotEvaluated(proj); notEvaluated {
 			fmt.Fprintf(&skipped, "## %s — architecture was not evaluated: %s\n", proj.Name, reason)
 			continue
@@ -87,31 +92,38 @@ func formatArchOutput(output []byte) (string, error) {
 	}
 
 	notice := incompleteAnalysisNotice(judgeToolFailures(resp)) + skipped.String()
-	if totalViolations == 0 {
+	if totalNew == 0 {
+		clean := "No architecture violations found."
+		reported := "No architecture violation was reported by "
+		if totalAccepted > 0 {
+			clean = fmt.Sprintf("No new architecture violations (%d already accepted).", totalAccepted)
+			reported = "No new architecture violation was reported by "
+		}
 		switch {
 		case skipped.Len() == 0 && notice != "":
-			return notice + "No architecture violation was reported by the part of the analysis that ran.\n", nil
+			return notice + reported + "the part of the analysis that ran.\n", nil
 		case skipped.Len() == 0:
-			return "No architecture violations found.", nil
+			return clean, nil
 		case len(evaluated) == 0:
 			return notice, nil
 		}
-		return notice + "No architecture violation was reported by " + strings.Join(evaluated, ", ") + ".\n", nil
+		return notice + reported + strings.Join(evaluated, ", ") + ".\n", nil
 	}
 
 	var builder strings.Builder
 	builder.WriteString(notice)
 	for _, proj := range resp.Projects {
-		if proj.ViolationsCount == 0 {
+		news := whatIsNew(proj)
+		if len(news.newViolations) == 0 {
 			continue
 		}
-		fmt.Fprintf(&builder, "## %s — %d violations\n\n", proj.Name, proj.ViolationsCount)
-		for _, violation := range proj.Violations {
-			marker := ""
-			if violation.Status == statusNew {
-				marker = "  " + statusNewLabel
-			}
-			fmt.Fprintf(&builder, "  %s: %s → %s%s\n", violation.Rule, violation.SourcePkg, violation.TargetPkg, marker)
+		if news.compared {
+			fmt.Fprintf(&builder, "## %s — %s (%d already accepted)\n\n", proj.Name, plural(len(news.newViolations), "new violation"), news.acceptedViolations)
+		} else {
+			fmt.Fprintf(&builder, "## %s — %s\n\nNo baseline to compare with: every violation counts as new.\n\n", proj.Name, plural(len(news.newViolations), "violation"))
+		}
+		for _, violation := range news.newViolations {
+			fmt.Fprintf(&builder, "  %s: %s → %s\n", violation.Rule, violation.SourcePkg, violation.TargetPkg)
 			if violation.Message != "" {
 				fmt.Fprintf(&builder, "    %s\n", violation.Message)
 			}

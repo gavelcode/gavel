@@ -191,8 +191,10 @@ against it (it takes the baseline of the server as published, and what the
 server does not know stays unknown), and the server being unreachable fails the
 command instead of falling back to the local baseline.
 `--no-baseline-update` and `--target-file` runs are judged locally and sent
-nothing; with a server configured they compare against the server's baseline
-too, and a server that has none (no project, no run) means no baseline, as the
+nothing; with a server configured they use the quality gate of the server and
+compare against its baseline too (a project the server does not have, or has
+without a gate, is judged with the gate of `gavel.yaml`; a gate that cannot be
+read fails the command), and a server that has none (no project, no run) means no baseline, as the
 first run on the server. Any other failure to read it fails the command. The
 baseline asked for is always the one of the default branch the server follows
 for the project, not the `default_branch` of `gavel.yaml`.

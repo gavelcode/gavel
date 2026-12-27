@@ -817,8 +817,12 @@ type ProjectList struct {
 }
 
 type ProjectRuleView struct {
-	StrategyType string `json:"strategy_type"`
-	Subtype      string `json:"subtype"`
+	MinDelta    *float64 `json:"min_delta,omitempty"`
+	MinResolved *int32   `json:"min_resolved,omitempty"`
+
+	Strategy     QualityGateStrategy `json:"strategy"`
+	StrategyType string              `json:"strategy_type"`
+	Subtype      string              `json:"subtype"`
 }
 
 type QualityGate struct {

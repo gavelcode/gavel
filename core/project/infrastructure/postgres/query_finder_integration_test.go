@@ -13,6 +13,7 @@ import (
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	projectagg "github.com/usegavel/gavel/core/project/domain/aggregates"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects"
+	"github.com/usegavel/gavel/core/project/domain/valueobjects/gatepolicy"
 	"github.com/usegavel/gavel/core/project/domain/valueobjects/language"
 	projectpostgres "github.com/usegavel/gavel/core/project/infrastructure/postgres"
 	"github.com/usegavel/gavel/core/project/projecttest"
@@ -170,6 +171,47 @@ func TestProjectQueryGetByKeyWithQualityGateRules(t *testing.T) {
 	require.Len(t, detail.QualityGateRules, 1)
 	assert.Equal(t, "code_quality", detail.QualityGateRules[0].Subtype)
 	assert.Equal(t, "zero_tolerance", detail.QualityGateRules[0].StrategyType)
+}
+
+func TestProjectQueryGetByKeyPublishesEveryRuleWithItsThresholdsAndConditions(t *testing.T) {
+	db := setupDB(t)
+	projRepo := projectpostgres.NewRepository(db)
+	query := projectpostgres.NewProjectFinder(db)
+	ctx := context.Background()
+
+	findings, err := gatepolicy.NewRule("code_quality", gatepolicy.StrategyCountBySeverity,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxError, 2),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxWarning, 5),
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMaxNote, 7),
+		gatepolicy.WithMinResolved(3))
+	require.NoError(t, err)
+	coverage, err := gatepolicy.NewRule("coverage", gatepolicy.StrategyMinPercentage,
+		gatepolicy.WithThreshold(gatepolicy.ThresholdMin, 85.5), gatepolicy.WithMinDelta(-1.5))
+	require.NoError(t, err)
+	licenses, err := gatepolicy.NewRule("license", gatepolicy.StrategyForbiddenList, gatepolicy.WithForbidden([]string{"GPL-3.0", "AGPL-3.0"}))
+	require.NoError(t, err)
+	policy, err := gatepolicy.NewPolicy([]gatepolicy.Rule{findings, coverage, licenses})
+	require.NoError(t, err)
+
+	project, err := projectagg.NewProject(testTenantID, projecttest.Key(t, "full-rules"), projecttest.Name(t, "Full Rules"), projecttest.TargetPattern(t, "//full/..."), projecttest.Moment)
+	require.NoError(t, err)
+	project.EnforceGate(policy, time.Now().UTC())
+	require.NoError(t, projRepo.Save(ctx, project))
+
+	detail, err := query.GetByKey(ctx, testTenantID, "full-rules")
+
+	require.NoError(t, err)
+	require.Len(t, detail.QualityGateRules, 3)
+	first, second, third := detail.QualityGateRules[0], detail.QualityGateRules[1], detail.QualityGateRules[2]
+	assert.Equal(t, map[string]float64{"maxError": 2, "maxWarning": 5, "maxNote": 7}, first.Thresholds)
+	require.NotNil(t, first.MinResolved)
+	assert.Equal(t, 3, *first.MinResolved)
+	assert.Nil(t, first.MinDelta)
+	assert.Equal(t, map[string]float64{"min": 85.5}, second.Thresholds)
+	require.NotNil(t, second.MinDelta)
+	assert.InDelta(t, -1.5, *second.MinDelta, 0.0001)
+	assert.Nil(t, second.MinResolved)
+	assert.Equal(t, []string{"GPL-3.0", "AGPL-3.0"}, third.Forbidden)
 }
 
 func TestProjectQueryGetByKeyReturnsErrorOnCorruptedCreatedAt(t *testing.T) {

@@ -15,8 +15,11 @@ import (
 	"github.com/usegavel/gavel/core/casefile/application/declaredworkspace"
 	"github.com/usegavel/gavel/core/casefile/application/listserverruns"
 	"github.com/usegavel/gavel/core/casefile/application/reportchecks"
+	"github.com/usegavel/gavel/core/casefile/application/sendtoserver"
 	"github.com/usegavel/gavel/core/casefile/userinterface/cli/judge"
 	"github.com/usegavel/gavel/core/gavelspace/application/loadgavelspace"
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 func TestNewRootCommandHasExpectedSubcommands(t *testing.T) {
@@ -97,6 +100,7 @@ func minimalDeps() app.Deps {
 		ToolCatalog:        stubCatalog{},
 		ServerConnector:    func(string, string) (judge.RemoteServer, error) { return nil, errors.New("no server") },
 		SourceReader:       stubSources{},
+		ProjectGates:       stubGates{},
 		WorkspaceRegistrar: stubRegistrar{},
 		ChecksPublisher:    func(string, string) (reportchecks.Publisher, error) { return nil, errors.New("no github") },
 		RunsConnector:      func(string, string) (*listserverruns.Handler, error) { return nil, errors.New("no server") },
@@ -107,6 +111,12 @@ type stubRegistrar struct{}
 
 func (stubRegistrar) Register(context.Context, string, string, string) (declaredworkspace.Workspace, error) {
 	return declaredworkspace.Workspace{}, nil
+}
+
+type stubGates struct{}
+
+func (stubGates) Enforce(context.Context, tenant.TenantID, projectvo.ProjectID, sendtoserver.Gate) error {
+	return nil
 }
 
 type stubSources struct{}

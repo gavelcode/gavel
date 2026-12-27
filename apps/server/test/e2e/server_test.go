@@ -704,3 +704,93 @@ func TestServer_ReadOnlyUsersCannotSubmitResults(t *testing.T) {
 	status, body = sendJSON(t, http.MethodPost, api+"/casefiles", openCaseFile, nil, formerToken)
 	assert.Equal(t, 403, status, "the token of a user who became a viewer must not open a case file: %s", body)
 }
+
+type judgedRuling struct {
+	Subtype string `json:"subtype"`
+	Passed  bool   `json:"passed"`
+}
+
+type judgedVerdict struct {
+	Verdict   string         `json:"verdict"`
+	JudgedBy  string         `json:"judged_by"`
+	GateFrom  string         `json:"gate_from"`
+	ServerURL string         `json:"server_url"`
+	Rulings   []judgedRuling `json:"rulings"`
+}
+
+func judgedVerdictOf(t *testing.T, workspace string, args ...string) judgedVerdict {
+	t.Helper()
+	stdout, stderr, exitCode := runGavel(t, workspace, append([]string{"judge", "--project=api-gateway", "--json"}, args...)...)
+	require.True(t, exitCode == 0 || exitCode == 1, "judge should produce a verdict; stdout: %s\nstderr: %s", stdout, stderr)
+	var parsed struct {
+		Projects []judgedVerdict `json:"projects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "stdout: %s", stdout)
+	require.Len(t, parsed.Projects, 1)
+	return parsed.Projects[0]
+}
+
+func gateBody(maxErrors, minCoverage, maxViolations int) string {
+	return fmt.Sprintf(`{"rules":[
+		{"subtype":"code_quality","strategy":{"type":"count_by_severity","count_by_severity":{"max_error":%d,"max_warning":1000000,"max_note":1000000}}},
+		{"subtype":"coverage","strategy":{"type":"min_percentage","min_percentage":{"min":%d}}},
+		{"subtype":"architecture","strategy":{"type":"max_violations","max_violations":{"max":%d}}}]}`, maxErrors, minCoverage, maxViolations)
+}
+
+func TestServer_ADraftIsJudgedWithTheGateOfTheServerLikeTheRunThatIsSent(t *testing.T) {
+	workspace := filepath.Join(projectRoot(t), "examples", "go-repo")
+	lenientYaml := filepath.Join(t.TempDir(), "lenient.yaml")
+	require.NoError(t, os.WriteFile(lenientYaml, []byte(`name: example-go-repo
+projects:
+    - name: api-gateway
+      pattern: //...
+      tooling:
+        go: [golangci-lint, archtest]
+      quality_gate:
+        findings:
+            max_error: 1000000
+        coverage:
+            min: 0
+        architecture_violations:
+            max: 1000000
+`), 0o644))
+
+	tests := map[string]struct {
+		serverGate  string
+		config      string
+		wantVerdict string
+	}{
+		"the server accepts what gavel.yaml would refuse": {serverGate: gateBody(1000000, 0, 1000000), wantVerdict: "pass"},
+		"the server refuses what gavel.yaml would accept": {serverGate: gateBody(0, 100, 0), config: lenientYaml, wantVerdict: "fail"},
+	}
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			srv := startRealServer(t)
+			session := adminSession(t, srv.URL)
+			token := createToken(t, srv.URL, session, `["ingest","project_sync"]`)
+			configArgs := []string{}
+			if testCase.config != "" {
+				configArgs = []string{"--config=" + testCase.config}
+			}
+			judgedBy := func(extra ...string) judgedVerdict {
+				args := append(append([]string{"--server=" + srv.URL, "--token=" + token}, configArgs...), extra...)
+				return judgedVerdictOf(t, workspace, args...)
+			}
+
+			judgedBy("--commit=aaa111")
+			status, body := sendJSON(t, http.MethodPut, srv.URL+"/api/v1/projects/api-gateway/quality-gate", testCase.serverGate, session, "")
+			require.Equal(t, 204, status, string(body))
+
+			draft := judgedBy("--no-baseline-update")
+			sent := judgedBy("--commit=bbb222")
+
+			assert.Equal(t, "local", draft.JudgedBy)
+			assert.Equal(t, "server", sent.JudgedBy)
+			assert.Equal(t, "server", draft.GateFrom)
+			assert.Equal(t, srv.URL, draft.ServerURL)
+			assert.Equal(t, testCase.wantVerdict, sent.Verdict, "the run that is sent is judged with the gate of the server")
+			assert.Equal(t, sent.Verdict, draft.Verdict, "a draft says what CI will say")
+			assert.Equal(t, sent.Rulings, draft.Rulings, "and rule by rule")
+		})
+	}
+}

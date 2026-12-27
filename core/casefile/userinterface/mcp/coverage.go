@@ -202,35 +202,6 @@ func writeCoverageTree(builder *strings.Builder, node *judgeCoverageNode, depth 
 	}
 }
 
-func writeFindingsTree(builder *strings.Builder, node *judgeFindingsNode, depth int) {
-	indent := strings.Repeat("  ", depth)
-	for _, child := range node.Children {
-		fmt.Fprintf(builder, "%s%s/ — %d findings", indent, child.Path, child.Count)
-		if len(child.BySeverity) > 0 {
-			fmt.Fprintf(builder, " (%s)", formatSeverities(child.BySeverity))
-		}
-		builder.WriteString("\n")
-		for _, f := range child.Files {
-			fmt.Fprintf(builder, "%s  %s — %d", indent, f.Name, f.Count)
-			if len(f.BySeverity) > 0 {
-				fmt.Fprintf(builder, " (%s)", formatSeverities(f.BySeverity))
-			}
-			builder.WriteString("\n")
-		}
-		writeFindingsTree(builder, &child, depth+1)
-	}
-}
-
-func formatSeverities(m map[string]int) string {
-	var parts []string
-	for _, sev := range []string{"error", "warning", "note"} {
-		if n, ok := m[sev]; ok {
-			parts = append(parts, fmt.Sprintf("%d %s", n, sev))
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
 func writeFileBreakdown(builder *strings.Builder, byFile []judgeFileCoverage, filter []string) {
 	wanted := fileFilter(filter)
 	var rows []judgeFileCoverage

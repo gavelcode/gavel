@@ -207,3 +207,35 @@ func TestCallTool_Judge_ExecutorError(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, result.IsError, "tool call should report an error when executor fails")
 }
+
+func TestInitialize_TellsTheAgentWhenToCallWhat(t *testing.T) {
+	cli := executor.NewWithBinary(fakeGavelPath(t), t.TempDir())
+	session := connectServerAndClient(t, cli)
+
+	instructions := session.InitializeResult().Instructions
+
+	assert.Equal(t, "Gavel judges this Bazel workspace with the quality gate that CI uses. "+
+		"After changing a file, call gavel_lint_file on it. "+
+		"Before saying that the work is finished, call gavel_judge and fix everything it lists as new. "+
+		"Leave findings that are already accepted alone unless you are asked to fix them. "+
+		"An incomplete analysis is not a pass. "+
+		"Do not edit .gavel/ and do not silence a rule to make the gate pass.", instructions)
+}
+
+func TestToolDescriptionsAgreeWithTheInstructions(t *testing.T) {
+	cli := executor.NewWithBinary(fakeGavelPath(t), t.TempDir())
+	session := connectServerAndClient(t, cli)
+
+	result, err := session.ListTools(context.Background(), &mcpsdk.ListToolsParams{})
+	require.NoError(t, err)
+
+	descriptions := map[string]string{}
+	for _, tool := range result.Tools {
+		descriptions[tool.Name] = tool.Description
+	}
+	assert.Contains(t, descriptions["gavel_lint_file"], "after changing a file")
+	assert.Contains(t, descriptions["gavel_judge"], "before saying that the work is finished")
+	assert.Contains(t, descriptions["gavel_judge"], "fix everything it lists as new")
+	assert.Contains(t, descriptions["gavel_lint_file"], "already accepted")
+	assert.Contains(t, descriptions["gavel_findings"], "already accepted")
+}

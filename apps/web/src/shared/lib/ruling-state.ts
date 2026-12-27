@@ -8,7 +8,9 @@ export function rulingStateView(state: string): { status: RuleStatus; label: str
       return { status: "warn", label: "Incomplete" };
     case "not_evaluated":
       return { status: "warn", label: "Not evaluated" };
-    default:
+    case "passed":
       return { status: "pass", label: "Passed" };
+    default:
+      return { status: "warn", label: state === "" ? "Unknown" : state };
   }
 }

@@ -26,7 +26,7 @@ func (h *Handler) Execute(ctx context.Context, query Query) (*PleadingDetail, er
 	if err != nil {
 		return nil, fmt.Errorf("get pleading %s: %w", query.ID(), err)
 	}
-	gate, err := h.verdicts.VerdictOf(ctx, tenantID, detail.ProjectID, detail.CommitSHA)
+	gate, err := h.verdicts.VerdictOf(ctx, tenantID, detail.ProjectID, detail.CommitSHA, detail.SourceBranch)
 	if err != nil {
 		return nil, fmt.Errorf("verdict of pleading %s: %w", detail.ID, err)
 	}

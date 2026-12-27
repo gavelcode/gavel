@@ -31,7 +31,7 @@ type fakeVerdicts struct {
 	commitSHA string
 }
 
-func (f *fakeVerdicts) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA string) (*get.GateResult, error) {
+func (f *fakeVerdicts) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA, _ string) (*get.GateResult, error) {
 	f.projectID, f.commitSHA = projectID, commitSHA
 	return f.result, f.err
 }

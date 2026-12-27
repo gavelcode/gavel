@@ -48,14 +48,14 @@ func (h *Handler) Execute(ctx context.Context, query Query) (Result, error) {
 	}
 	commits := make([]ProjectCommit, 0, len(items))
 	for _, item := range items {
-		commits = append(commits, ProjectCommit{ProjectID: item.ProjectID, CommitSHA: item.CommitSHA})
+		commits = append(commits, ProjectCommit{ProjectID: item.ProjectID, CommitSHA: item.CommitSHA, Branch: item.SourceBranch})
 	}
 	gates, err := h.verdicts.VerdictsOf(ctx, tenantID, commits)
 	if err != nil {
 		return Result{}, fmt.Errorf("verdicts of the pleadings: %w", err)
 	}
 	for index := range items {
-		if gate, judged := gates[ProjectCommit{ProjectID: items[index].ProjectID, CommitSHA: items[index].CommitSHA}]; judged {
+		if gate, judged := gates[ProjectCommit{ProjectID: items[index].ProjectID, CommitSHA: items[index].CommitSHA, Branch: items[index].SourceBranch}]; judged {
 			items[index].GateResult = &gate
 		}
 	}

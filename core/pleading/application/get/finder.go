@@ -12,5 +12,5 @@ type Finder interface {
 }
 
 type Verdicts interface {
-	VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA string) (*GateResult, error)
+	VerdictOf(ctx context.Context, tenantID tenant.TenantID, projectID, commitSHA, branch string) (*GateResult, error)
 }

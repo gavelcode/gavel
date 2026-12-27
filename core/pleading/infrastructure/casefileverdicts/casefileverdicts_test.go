@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/usegavel/gavel/core/casefile/application/latestverdicts"
+	casefilevo "github.com/usegavel/gavel/core/casefile/domain/valueobjects"
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	"github.com/usegavel/gavel/core/pleading/application/get"
 	"github.com/usegavel/gavel/core/pleading/application/list"
@@ -47,6 +48,13 @@ func idOf(t *testing.T, raw string) projectvo.ProjectID {
 	return id
 }
 
+func branchOf(t *testing.T, raw string) casefilevo.Branch {
+	t.Helper()
+	branch, err := casefilevo.NewBranch(raw)
+	require.NoError(t, err)
+	return branch
+}
+
 func newResolver(finder *fakeFinder) *casefileverdicts.Resolver {
 	return casefileverdicts.New(latestverdicts.NewHandler(finder))
 }
@@ -56,9 +64,9 @@ func TestNewPanicsOnNil(t *testing.T) {
 }
 
 func TestVerdictsOfAsksTheCaseFileContextForTheCommitsWithoutRulings(t *testing.T) {
-	passed := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha"}
-	failed := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectTwo), CommitSHA: "sha"}
-	unjudged := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectThree), CommitSHA: "sha"}
+	passed := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	failed := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectTwo), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	unjudged := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectThree), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		passed:   {Outcome: "pass"},
 		failed:   {Outcome: "fail"},
@@ -66,13 +74,13 @@ func TestVerdictsOfAsksTheCaseFileContextForTheCommitsWithoutRulings(t *testing.
 	}}
 
 	gates, err := newResolver(finder).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{
-		{ProjectID: projectOne, CommitSHA: "sha"}, {ProjectID: projectTwo, CommitSHA: "sha"}, {ProjectID: projectThree, CommitSHA: "sha"}, {ProjectID: projectFour, CommitSHA: "sha"},
+		{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}, {ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"}, {ProjectID: projectThree, CommitSHA: "sha", Branch: "feature"}, {ProjectID: projectFour, CommitSHA: "sha", Branch: "feature"},
 	})
 
 	require.NoError(t, err)
 	assert.Equal(t, map[list.ProjectCommit]list.GateResult{
-		{ProjectID: projectOne, CommitSHA: "sha"}: {Passed: true},
-		{ProjectID: projectTwo, CommitSHA: "sha"}: {Passed: false},
+		{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}: {Passed: true},
+		{ProjectID: projectTwo, CommitSHA: "sha", Branch: "feature"}: {Passed: false},
 	}, gates)
 	assert.Equal(t, testTenant, finder.tenantID)
 	assert.Len(t, finder.commits, 4)
@@ -82,40 +90,40 @@ func TestVerdictsOfAsksTheCaseFileContextForTheCommitsWithoutRulings(t *testing.
 func TestVerdictsOfReportsAFailure(t *testing.T) {
 	cause := errors.New("down")
 
-	_, err := newResolver(&fakeFinder{err: cause}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero, CommitSHA: "sha"}})
+	_, err := newResolver(&fakeFinder{err: cause}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero, CommitSHA: "sha", Branch: "feature"}})
 
 	require.ErrorIs(t, err, cause)
 }
 
 func TestVerdictsOfRejectsAnIncompleteCommit(t *testing.T) {
-	_, err := newResolver(&fakeFinder{}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero}})
+	_, err := newResolver(&fakeFinder{}).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectZero, Branch: "feature"}})
 
 	require.ErrorIs(t, err, latestverdicts.ErrInvalidQuery)
 }
 
 func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testing.T) {
-	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha"}
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
-			{Subtype: "coverage", Passed: false, Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
+			{Subtype: "coverage", State: "failed", Detail: "88.0% coverage (min 90.0%); coverage delta -1.0% (min 0.0%)", Conditions: []latestverdicts.Condition{
 				{Name: "coverage", Operator: "at_least", Measured: 88, Limit: 90, Unit: "percent", Passed: false},
 				{Name: "coverage change", Operator: "at_least", Measured: -1, Limit: 0, Unit: "percent", Passed: false},
 			}},
-			{Subtype: "code_quality", Passed: true, Conditions: []latestverdicts.Condition{
+			{Subtype: "code_quality", State: "passed", Conditions: []latestverdicts.Condition{
 				{Name: "errors", Operator: "at_most", Measured: 0, Limit: 0, Unit: "count", Passed: true},
 				{Name: "warnings", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
 			}},
-			{Subtype: "architecture", Passed: true, Conditions: []latestverdicts.Condition{
+			{Subtype: "architecture", State: "passed", Conditions: []latestverdicts.Condition{
 				{Name: "violations", Operator: "at_most", Measured: 2, Limit: 5, Unit: "count", Passed: true},
 				{Name: "resolved", Operator: "at_least", Measured: 3, Limit: 1, Unit: "count", Passed: true},
 			}},
-			{Subtype: "new_code_coverage", Passed: true, Conditions: []latestverdicts.Condition{
+			{Subtype: "new_code_coverage", State: "passed", Conditions: []latestverdicts.Condition{
 				{Name: "new code coverage", Operator: "at_least", Measured: 85.3, Limit: 80, Unit: "percent", Passed: true},
 			}},
 		}},
 	}}
 
-	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha")
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
 
 	require.NoError(t, err)
 	require.NotNil(t, gate)
@@ -134,16 +142,16 @@ func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testin
 }
 
 func TestVerdictOfGivesARulingWithoutNumbersOneRowWithItsDetail(t *testing.T) {
-	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha"}
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
 		commit: {Outcome: "fail", Rulings: []latestverdicts.Ruling{
-			{Subtype: "tests", Passed: false, Detail: "tests failed"},
-			{Subtype: "license", Passed: false, Detail: "forbidden licenses: dep (GPL-3.0)"},
-			{Subtype: "code_quality", Passed: true},
+			{Subtype: "tests", State: "failed", Detail: "tests failed"},
+			{Subtype: "license", State: "failed", Detail: "forbidden licenses: dep (GPL-3.0)"},
+			{Subtype: "code_quality", State: "passed"},
 		}},
 	}}
 
-	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha")
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
 
 	require.NoError(t, err)
 	assert.Equal(t, []get.GateCondition{
@@ -154,10 +162,10 @@ func TestVerdictOfGivesARulingWithoutNumbersOneRowWithItsDetail(t *testing.T) {
 }
 
 func TestVerdictOfIsPassedWhenTheOutcomeIsPass(t *testing.T) {
-	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha"}
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{commit: {Outcome: "pass"}}}
 
-	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha")
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
 
 	require.NoError(t, err)
 	require.NotNil(t, gate)
@@ -166,14 +174,14 @@ func TestVerdictOfIsPassedWhenTheOutcomeIsPass(t *testing.T) {
 }
 
 func TestVerdictOfHasNoGateResultWithoutCaseFileOrJudgment(t *testing.T) {
-	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha"}
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
 	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{commit: {}}}
 
-	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha")
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
 	require.NoError(t, err)
 	assert.Nil(t, gate)
 
-	gate, err = newResolver(&fakeFinder{}).VerdictOf(context.Background(), testTenant, projectTwo, "sha")
+	gate, err = newResolver(&fakeFinder{}).VerdictOf(context.Background(), testTenant, projectTwo, "sha", "feature")
 	require.NoError(t, err)
 	assert.Nil(t, gate)
 }
@@ -181,7 +189,7 @@ func TestVerdictOfHasNoGateResultWithoutCaseFileOrJudgment(t *testing.T) {
 func TestVerdictOfReportsAFailure(t *testing.T) {
 	cause := errors.New("down")
 
-	_, err := newResolver(&fakeFinder{err: cause}).VerdictOf(context.Background(), testTenant, projectZero, "sha")
+	_, err := newResolver(&fakeFinder{err: cause}).VerdictOf(context.Background(), testTenant, projectZero, "sha", "feature")
 
 	require.ErrorIs(t, err, cause)
 }

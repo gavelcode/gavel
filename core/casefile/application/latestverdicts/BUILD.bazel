@@ -12,6 +12,7 @@ go_library(
     importpath = "github.com/usegavel/gavel/core/casefile/application/latestverdicts",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
@@ -26,6 +27,7 @@ go_test(
     ],
     deps = [
         ":latestverdicts",
+        "//core/casefile/domain/valueobjects",
         "//core/organization/domain/valueobjects/tenant",
         "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",

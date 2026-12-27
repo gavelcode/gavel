@@ -53,7 +53,7 @@ type fakeGetFinder struct {
 	gate   *pleadingget.GateResult
 }
 
-func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _ string) (*pleadingget.GateResult, error) {
+func (f *fakeGetFinder) VerdictOf(_ context.Context, _ tenant.TenantID, _, _, _ string) (*pleadingget.GateResult, error) {
 	return f.gate, nil
 }
 

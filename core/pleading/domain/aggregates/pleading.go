@@ -2,7 +2,7 @@ package aggregates
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,43 +14,43 @@ import (
 )
 
 type Pleading struct {
-	id           pleadingvo.PleadingID
-	tenantID     tenant.TenantID
-	projectID    projectvo.ProjectID
-	number       int
-	title        string
-	petitioner   string
-	sourceBranch string
-	targetBranch string
-	commitSHA    string
-	status       pleadingvo.Status
-	events       []event.DomainEvent
+	id        pleadingvo.PleadingID
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
+	number    pleadingvo.Number
+	proposal  pleadingvo.Proposal
+	run       pleadingvo.JudgedRun
+	filedAt   time.Time
+	amendedAt time.Time
+	version   int
+	events    []event.DomainEvent
 }
 
 func FilePleading(
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
-	number int,
-	title, petitioner, sourceBranch, targetBranch, commitSHA string,
+	number pleadingvo.Number,
+	proposal pleadingvo.Proposal,
+	run pleadingvo.JudgedRun,
+	filedAt time.Time,
 ) (Pleading, error) {
 	if tenantID.IsZero() {
 		return Pleading{}, fmt.Errorf("%w: tenantID must not be zero", pleadingvo.ErrInvalidPleading)
 	}
-	if err := validatePleadingFields(projectID, number, title, sourceBranch, targetBranch, commitSHA); err != nil {
+	if err := requireContent(projectID, number, proposal, run, filedAt); err != nil {
 		return Pleading{}, err
 	}
 	pleadingID := pleadingvo.NewPleadingID(uuid.New())
 	return Pleading{
-		id:           pleadingID,
-		tenantID:     tenantID,
-		projectID:    projectID,
-		number:       number,
-		title:        title,
-		petitioner:   petitioner,
-		sourceBranch: sourceBranch,
-		targetBranch: targetBranch,
-		commitSHA:    commitSHA,
-		status:       pleadingvo.StatusOpen,
+		id:        pleadingID,
+		tenantID:  tenantID,
+		projectID: projectID,
+		number:    number,
+		proposal:  proposal,
+		run:       run,
+		filedAt:   filedAt.UTC(),
+		amendedAt: filedAt.UTC(),
+		events:    []event.DomainEvent{NewFiled(pleadingID, filedAt)},
 	}, nil
 }
 
@@ -58,79 +58,94 @@ func ReconstitutePleading(
 	pleadingID pleadingvo.PleadingID,
 	tenantID tenant.TenantID,
 	projectID projectvo.ProjectID,
-	number int,
-	title, petitioner, sourceBranch, targetBranch, commitSHA string,
-	status pleadingvo.Status,
+	number pleadingvo.Number,
+	proposal pleadingvo.Proposal,
+	run pleadingvo.JudgedRun,
+	filedAt, amendedAt time.Time,
+	version int,
 ) (Pleading, error) {
-	if err := validatePleadingFields(projectID, number, title, sourceBranch, targetBranch, commitSHA); err != nil {
+	if pleadingID.Equal(pleadingvo.PleadingID{}) {
+		return Pleading{}, fmt.Errorf("%w: a stored pleading must have an id", pleadingvo.ErrInvalidPleading)
+	}
+	if tenantID.IsZero() {
+		return Pleading{}, fmt.Errorf("%w: a stored pleading must belong to a tenant", pleadingvo.ErrInvalidPleading)
+	}
+	if version < 1 {
+		return Pleading{}, fmt.Errorf("%w: a stored pleading has a version of at least 1, got %d", pleadingvo.ErrInvalidPleading, version)
+	}
+	if err := requireContent(projectID, number, proposal, run, filedAt); err != nil {
 		return Pleading{}, err
 	}
+	if amendedAt.Before(filedAt) {
+		return Pleading{}, fmt.Errorf("%w: a pleading cannot be amended before it was filed", pleadingvo.ErrInvalidPleading)
+	}
 	return Pleading{
-		id:           pleadingID,
-		tenantID:     tenantID,
-		projectID:    projectID,
-		number:       number,
-		title:        title,
-		petitioner:   petitioner,
-		sourceBranch: sourceBranch,
-		targetBranch: targetBranch,
-		commitSHA:    commitSHA,
-		status:       status,
+		id:        pleadingID,
+		tenantID:  tenantID,
+		projectID: projectID,
+		number:    number,
+		proposal:  proposal,
+		run:       run,
+		filedAt:   filedAt.UTC(),
+		amendedAt: amendedAt.UTC(),
+		version:   version,
 	}, nil
 }
 
-func validatePleadingFields(projectID projectvo.ProjectID, number int, title, sourceBranch, targetBranch, commitSHA string) error {
-	if number <= 0 {
-		return fmt.Errorf("%w: number must be positive", pleadingvo.ErrInvalidPleading)
+func requireContent(projectID projectvo.ProjectID, number pleadingvo.Number, proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, at time.Time) error {
+	if projectID.IsZero() {
+		return fmt.Errorf("%w: projectID must not be zero", pleadingvo.ErrInvalidPleading)
 	}
-	if strings.TrimSpace(title) == "" {
-		return fmt.Errorf("%w: title must not be empty", pleadingvo.ErrInvalidPleading)
+	if number.IsZero() {
+		return fmt.Errorf("%w: a pleading needs a number", pleadingvo.ErrInvalidPleading)
 	}
-	if strings.TrimSpace(sourceBranch) == "" {
-		return fmt.Errorf("%w: sourceBranch must not be empty", pleadingvo.ErrInvalidPleading)
+	if proposal.Title().IsZero() {
+		return fmt.Errorf("%w: a pleading needs a proposal", pleadingvo.ErrInvalidPleading)
 	}
-	if strings.TrimSpace(targetBranch) == "" {
-		return fmt.Errorf("%w: targetBranch must not be empty", pleadingvo.ErrInvalidPleading)
+	if run.Commit().IsZero() {
+		return fmt.Errorf("%w: a pleading needs the run that judged it", pleadingvo.ErrInvalidPleading)
 	}
-	if strings.TrimSpace(commitSHA) == "" {
-		return fmt.Errorf("%w: commitSHA must not be empty", pleadingvo.ErrInvalidPleading)
+	if at.IsZero() {
+		return fmt.Errorf("%w: a pleading needs the time it was filed", pleadingvo.ErrInvalidPleading)
 	}
 	return nil
 }
 
-func (p *Pleading) MarkMerged(occurredAt time.Time) error {
-	if p.status.IsTerminal() {
-		return fmt.Errorf("%w: cannot merge %s pleading", ErrInvalidTransition, p.status)
+func (p *Pleading) Amend(proposal pleadingvo.Proposal, run pleadingvo.JudgedRun, at time.Time) (bool, error) {
+	if proposal.Title().IsZero() {
+		return false, fmt.Errorf("%w: an amendment needs a proposal", pleadingvo.ErrInvalidPleading)
 	}
-	p.status = pleadingvo.StatusMerged
-	p.events = append(p.events, NewMerged(p.id, occurredAt))
-	return nil
-}
-
-func (p *Pleading) MarkClosed(occurredAt time.Time) error {
-	if p.status.IsTerminal() {
-		return fmt.Errorf("%w: cannot close %s pleading", ErrInvalidTransition, p.status)
+	if run.Commit().IsZero() {
+		return false, fmt.Errorf("%w: an amendment needs the run that judged it", pleadingvo.ErrInvalidPleading)
 	}
-	p.status = pleadingvo.StatusClosed
-	p.events = append(p.events, NewClosed(p.id, occurredAt))
-	return nil
+	if at.IsZero() {
+		return false, fmt.Errorf("%w: an amendment needs the time it was made", pleadingvo.ErrInvalidPleading)
+	}
+	if run.StartedBefore(p.run) {
+		return false, nil
+	}
+	if proposal.Equal(p.proposal) && run.Equal(p.run) {
+		return false, nil
+	}
+	p.proposal = proposal
+	p.run = run
+	p.amendedAt = at.UTC()
+	p.events = append(p.events, NewAmended(p.id, at))
+	return true, nil
 }
 
 func (p Pleading) ID() pleadingvo.PleadingID      { return p.id }
 func (p Pleading) TenantID() tenant.TenantID      { return p.tenantID }
 func (p Pleading) ProjectID() projectvo.ProjectID { return p.projectID }
-func (p Pleading) Number() int                    { return p.number }
-func (p Pleading) Title() string                  { return p.title }
-func (p Pleading) Petitioner() string             { return p.petitioner }
-func (p Pleading) SourceBranch() string           { return p.sourceBranch }
-func (p Pleading) TargetBranch() string           { return p.targetBranch }
-func (p Pleading) CommitSHA() string              { return p.commitSHA }
-func (p Pleading) Status() pleadingvo.Status      { return p.status }
+func (p Pleading) Number() pleadingvo.Number      { return p.number }
+func (p Pleading) Proposal() pleadingvo.Proposal  { return p.proposal }
+func (p Pleading) Run() pleadingvo.JudgedRun      { return p.run }
+func (p Pleading) FiledAt() time.Time             { return p.filedAt }
+func (p Pleading) AmendedAt() time.Time           { return p.amendedAt }
+func (p Pleading) Version() int                   { return p.version }
 
 func (p Pleading) Events() []event.DomainEvent {
-	copied := make([]event.DomainEvent, len(p.events))
-	copy(copied, p.events)
-	return copied
+	return slices.Clone(p.events)
 }
 
 func (p *Pleading) ClearEvents() {

@@ -129,7 +129,6 @@ func NewMux(server gen.StrictServerInterface, authMiddleware *auth.Middleware, l
 			admin.Put("/projects/{key}/quality-gate", wrap.UpdateProjectQualityGate)
 			admin.Put("/projects/{key}/default-branch", wrap.UpdateProjectDefaultBranch)
 			admin.Put("/projects/{key}/languages", wrap.UpdateProjectLanguages)
-			admin.Patch("/pleadings/{id}", wrap.ResolvePleading)
 		})
 	})
 

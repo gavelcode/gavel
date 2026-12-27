@@ -22,7 +22,7 @@ var (
 )
 
 const pleadingColumns = `pr.id, pr.project_id, pr.number, pr.title, pr.petitioner,
-		       pr.source_branch, pr.target_branch, pr.commit_sha, pr.status,
+		       pr.source_branch, pr.target_branch, pr.commit_sha, pr.run_branch,
 		       pr.created_at, pr.updated_at`
 
 type PleadingFinder struct {
@@ -33,8 +33,8 @@ func NewPleadingFinder(db *database.DB) *PleadingFinder {
 	return &PleadingFinder{db: db}
 }
 
-func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID, limit, offset int) ([]prlist.PleadingSummary, int, error) {
-	where, args := buildPleadingFilter(tenantID, projectID, status, inProjects)
+func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID, limit, offset int) ([]prlist.PleadingSummary, int, error) {
+	where, args := buildPleadingFilter(tenantID, projectID, inProjects)
 
 	var total int
 	if err := q.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pleadings pr"+where, args...).Scan(&total); err != nil {
@@ -42,7 +42,7 @@ func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 	}
 
 	rows, err := q.db.QueryContext(ctx,
-		"SELECT "+pleadingColumns+" FROM pleadings pr"+where+" ORDER BY pr.created_at DESC LIMIT ? OFFSET ?",
+		"SELECT "+pleadingColumns+" FROM pleadings pr"+where+" ORDER BY pr.updated_at DESC, pr.id LIMIT ? OFFSET ?",
 		append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list pleadings: %w", err)
@@ -51,13 +51,19 @@ func (q *PleadingFinder) ListByProject(ctx context.Context, tenantID tenant.Tena
 
 	var items []prlist.PleadingSummary
 	for rows.Next() {
-		summary, err := scanPleadingSummary(rows)
-		if err != nil {
-			return nil, 0, err
+		var summary prlist.PleadingSummary
+		if err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.Number, &summary.Title, &summary.Petitioner,
+			&summary.SourceBranch, &summary.TargetBranch, &summary.CommitSHA, &summary.RunBranch,
+			&summary.FiledAt, &summary.AmendedAt); err != nil {
+			return nil, 0, fmt.Errorf("scan pleading: %w", err)
 		}
+		summary.FiledAt, summary.AmendedAt = summary.FiledAt.UTC(), summary.AmendedAt.UTC()
 		items = append(items, summary)
 	}
-	return items, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read pleadings: %w", err)
+	}
+	return items, total, nil
 }
 
 func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, pleadingID pleadingvo.PleadingID) (*prget.PleadingDetail, error) {
@@ -66,29 +72,20 @@ func (q *PleadingFinder) GetByID(ctx context.Context, tenantID tenant.TenantID, 
 		pleadingID.String(), tenantID.UUID())
 
 	var detail prget.PleadingDetail
-	var createdAtStr, updatedAtStr string
 	err := row.Scan(&detail.ID, &detail.ProjectID, &detail.Number, &detail.Title, &detail.Petitioner,
-		&detail.SourceBranch, &detail.TargetBranch, &detail.CommitSHA, &detail.Status,
-		&createdAtStr, &updatedAtStr)
+		&detail.SourceBranch, &detail.TargetBranch, &detail.CommitSHA, &detail.RunBranch,
+		&detail.FiledAt, &detail.AmendedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", pleadingagg.ErrPleadingNotFound, pleadingID)
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: %s", pleadingagg.ErrPleadingNotFound, pleadingID)
-		}
 		return nil, fmt.Errorf("get pleading: %w", err)
 	}
-
-	detail.CreatedAt, err = database.ParseTime(createdAtStr)
-	if err != nil {
-		return nil, fmt.Errorf("pleading %s created_at: %w", detail.ID, err)
-	}
-	detail.UpdatedAt, err = database.ParseTime(updatedAtStr)
-	if err != nil {
-		return nil, fmt.Errorf("pleading %s updated_at: %w", detail.ID, err)
-	}
+	detail.FiledAt, detail.AmendedAt = detail.FiledAt.UTC(), detail.AmendedAt.UTC()
 	return &detail, nil
 }
 
-func buildPleadingFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, status string, inProjects []projectvo.ProjectID) (where string, args []any) {
+func buildPleadingFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID, inProjects []projectvo.ProjectID) (where string, args []any) {
 	conditions := []string{"pr.tenant_id = ?"}
 	args = []any{tenantID.UUID()}
 
@@ -102,35 +99,9 @@ func buildPleadingFilter(tenantID tenant.TenantID, projectID projectvo.ProjectID
 		conditions = append(conditions, "pr.project_id = ?")
 		args = append(args, projectID.String())
 	}
-	if status != "" {
-		conditions = append(conditions, "pr.status = ?")
-		args = append(args, status)
-	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
 
 func placeholders(count int) string {
 	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
-}
-
-func scanPleadingSummary(rows *sql.Rows) (prlist.PleadingSummary, error) {
-	var summary prlist.PleadingSummary
-	var createdAtStr, updatedAtStr string
-
-	err := rows.Scan(&summary.ID, &summary.ProjectID, &summary.Number, &summary.Title, &summary.Petitioner,
-		&summary.SourceBranch, &summary.TargetBranch, &summary.CommitSHA, &summary.Status,
-		&createdAtStr, &updatedAtStr)
-	if err != nil {
-		return prlist.PleadingSummary{}, fmt.Errorf("scan pleading: %w", err)
-	}
-
-	summary.CreatedAt, err = database.ParseTime(createdAtStr)
-	if err != nil {
-		return prlist.PleadingSummary{}, fmt.Errorf("pleading %s created_at: %w", summary.ID, err)
-	}
-	summary.UpdatedAt, err = database.ParseTime(updatedAtStr)
-	if err != nil {
-		return prlist.PleadingSummary{}, fmt.Errorf("pleading %s updated_at: %w", summary.ID, err)
-	}
-	return summary, nil
 }

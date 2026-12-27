@@ -233,25 +233,6 @@ func (e MeRole) Valid() bool {
 }
 
 const (
-	PleadingStatusClosed PleadingStatus = "closed"
-	PleadingStatusMerged PleadingStatus = "merged"
-	PleadingStatusOpen   PleadingStatus = "open"
-)
-
-func (e PleadingStatus) Valid() bool {
-	switch e {
-	case PleadingStatusClosed:
-		return true
-	case PleadingStatusMerged:
-		return true
-	case PleadingStatusOpen:
-		return true
-	default:
-		return false
-	}
-}
-
-const (
 	CountBySeverity    QualityGateStrategyType = "count_by_severity"
 	ForbiddenList      QualityGateStrategyType = "forbidden_list"
 	MaxViolations      QualityGateStrategyType = "max_violations"
@@ -273,22 +254,6 @@ func (e QualityGateStrategyType) Valid() bool {
 	case MinPercentage:
 		return true
 	case ZeroTolerance:
-		return true
-	default:
-		return false
-	}
-}
-
-const (
-	ResolvePleadingRequestOutcomeClosed ResolvePleadingRequestOutcome = "closed"
-	ResolvePleadingRequestOutcomeMerged ResolvePleadingRequestOutcome = "merged"
-)
-
-func (e ResolvePleadingRequestOutcome) Valid() bool {
-	switch e {
-	case ResolvePleadingRequestOutcomeClosed:
-		return true
-	case ResolvePleadingRequestOutcomeMerged:
 		return true
 	default:
 		return false
@@ -346,44 +311,6 @@ func (e VerdictOutcome) Valid() bool {
 	case Pass:
 		return true
 	case Warning:
-		return true
-	default:
-		return false
-	}
-}
-
-const (
-	ListPleadingsParamsStatusClosed ListPleadingsParamsStatus = "closed"
-	ListPleadingsParamsStatusMerged ListPleadingsParamsStatus = "merged"
-	ListPleadingsParamsStatusOpen   ListPleadingsParamsStatus = "open"
-)
-
-func (e ListPleadingsParamsStatus) Valid() bool {
-	switch e {
-	case ListPleadingsParamsStatusClosed:
-		return true
-	case ListPleadingsParamsStatusMerged:
-		return true
-	case ListPleadingsParamsStatusOpen:
-		return true
-	default:
-		return false
-	}
-}
-
-const (
-	ListProjectPleadingsParamsStatusClosed ListProjectPleadingsParamsStatus = "closed"
-	ListProjectPleadingsParamsStatusMerged ListProjectPleadingsParamsStatus = "merged"
-	ListProjectPleadingsParamsStatusOpen   ListProjectPleadingsParamsStatus = "open"
-)
-
-func (e ListProjectPleadingsParamsStatus) Valid() bool {
-	switch e {
-	case ListProjectPleadingsParamsStatusClosed:
-		return true
-	case ListProjectPleadingsParamsStatusMerged:
-		return true
-	case ListProjectPleadingsParamsStatusOpen:
 		return true
 	default:
 		return false
@@ -565,9 +492,11 @@ type FileCoverageData struct {
 }
 
 type FilePleadingRequest struct {
-	CommitSha    string `json:"commit_sha"`
-	Number       int32  `json:"number"`
-	Petitioner   string `json:"petitioner"`
+	CommitSha  string `json:"commit_sha"`
+	Number     int32  `json:"number"`
+	Petitioner string `json:"petitioner"`
+
+	RunBranch    string `json:"run_branch"`
 	SourceBranch string `json:"source_branch"`
 	TargetBranch string `json:"target_branch"`
 	Title        string `json:"title"`
@@ -635,9 +564,10 @@ type ForbiddenListStrategy struct {
 }
 
 type GateCondition struct {
-	Label     string `json:"label"`
-	Operator  string `json:"operator"`
-	Passed    bool   `json:"passed"`
+	Label    string `json:"label"`
+	Operator string `json:"operator"`
+
+	State     string `json:"state"`
 	Threshold string `json:"threshold"`
 	Value     string `json:"value"`
 }
@@ -808,21 +738,21 @@ type MinPercentageStrategy struct {
 }
 
 type Pleading struct {
-	CommitSha    string             `json:"commit_sha"`
-	CreatedAt    time.Time          `json:"created_at"`
-	GateResult   *GateResult        `json:"gate_result,omitempty"`
-	Id           openapi_types.UUID `json:"id"`
-	Number       int32              `json:"number"`
+	CaseFileId *openapi_types.UUID `json:"case_file_id"`
+	CommitSha  string              `json:"commit_sha"`
+	CreatedAt  time.Time           `json:"created_at"`
+	GateResult *GateResult         `json:"gate_result,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	Number     int32               `json:"number"`
+
 	Petitioner   string             `json:"petitioner"`
 	ProjectId    openapi_types.UUID `json:"project_id"`
+	ProjectKey   string             `json:"project_key"`
 	SourceBranch string             `json:"source_branch"`
-	Status       PleadingStatus     `json:"status"`
 	TargetBranch string             `json:"target_branch"`
 	Title        string             `json:"title"`
 	UpdatedAt    time.Time          `json:"updated_at"`
 }
-
-type PleadingStatus string
 
 type PleadingList struct {
 	Items      []Pleading `json:"items"`
@@ -898,12 +828,6 @@ type QualityGateStrategyType string
 type RegisterGavelspaceProjectRequest struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 }
-
-type ResolvePleadingRequest struct {
-	Outcome ResolvePleadingRequestOutcome `json:"outcome"`
-}
-
-type ResolvePleadingRequestOutcome string
 
 type RevokedTokens struct {
 	Revoked int `json:"revoked"`
@@ -1118,13 +1042,10 @@ type ListMyTokensParams struct {
 type ListPleadingsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	Cursor     *Cursor                    `form:"cursor,omitempty" json:"cursor,omitempty"`
-	ProjectId  *openapi_types.UUID        `form:"project_id,omitempty" json:"project_id,omitempty"`
-	Gavelspace *string                    `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
-	Status     *ListPleadingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor     *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	ProjectId  *openapi_types.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+	Gavelspace *string             `form:"gavelspace,omitempty" json:"gavelspace,omitempty"`
 }
-
-type ListPleadingsParamsStatus string
 
 type ListProjectsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1147,14 +1068,10 @@ type ListProjectCaseFilesParams struct {
 }
 
 type ListProjectPleadingsParams struct {
-	Status *ListProjectPleadingsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
-
-type ListProjectPleadingsParamsStatus string
 
 type FileProjectPleadingParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1196,8 +1113,6 @@ type RegisterGavelspaceProjectJSONRequestBody = RegisterGavelspaceProjectRequest
 type ChangeMyPasswordJSONRequestBody = ChangePasswordRequest
 
 type CreateMyTokenJSONRequestBody = CreateTokenRequest
-
-type ResolvePleadingJSONRequestBody = ResolvePleadingRequest
 
 type CreateProjectJSONRequestBody = CreateProjectRequest
 
@@ -1244,7 +1159,6 @@ type ServerInterface interface {
 	DeleteMyToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	ListPleadings(w http.ResponseWriter, r *http.Request, params ListPleadingsParams)
 	GetPleading(w http.ResponseWriter, r *http.Request, id PleadingID)
-	ResolvePleading(w http.ResponseWriter, r *http.Request, id PleadingID)
 	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
 	CreateProject(w http.ResponseWriter, r *http.Request)
 	GetProject(w http.ResponseWriter, r *http.Request, key ProjectKey)
@@ -1374,10 +1288,6 @@ func (_ Unimplemented) ListPleadings(w http.ResponseWriter, r *http.Request, par
 }
 
 func (_ Unimplemented) GetPleading(w http.ResponseWriter, r *http.Request, id PleadingID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-func (_ Unimplemented) ResolvePleading(w http.ResponseWriter, r *http.Request, id PleadingID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2555,17 +2465,6 @@ func (siw *ServerInterfaceWrapper) ListPleadings(w http.ResponseWriter, r *http.
 		return
 	}
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPleadings(w, r, params)
 	}))
@@ -2600,38 +2499,6 @@ func (siw *ServerInterfaceWrapper) GetPleading(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPleading(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-func (siw *ServerInterfaceWrapper) ResolvePleading(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	var id PleadingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
-
-	ctx = context.WithValue(ctx, BearerTokenScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ResolvePleading(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2951,17 +2818,6 @@ func (siw *ServerInterfaceWrapper) ListProjectPleadings(w http.ResponseWriter, r
 	r = r.WithContext(ctx)
 
 	var params ListProjectPleadingsParams
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
-		}
-		return
-	}
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
@@ -3490,9 +3346,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/pleadings/{id}", wrapper.GetPleading)
-	})
-	r.Group(func(r chi.Router) {
-		r.Patch(options.BaseURL+"/pleadings/{id}", wrapper.ResolvePleading)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/projects", wrapper.ListProjects)
@@ -5421,79 +5274,6 @@ func (response GetPleading404JSONResponse) VisitGetPleadingResponse(w http.Respo
 	return err
 }
 
-type ResolvePleadingRequestObject struct {
-	Id   PleadingID `json:"id"`
-	Body *ResolvePleadingJSONRequestBody
-}
-
-type ResolvePleadingResponseObject interface {
-	VisitResolvePleadingResponse(w http.ResponseWriter) error
-}
-
-type ResolvePleading204Response struct {
-}
-
-func (response ResolvePleading204Response) VisitResolvePleadingResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type ResolvePleading400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response ResolvePleading400JSONResponse) VisitResolvePleadingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolvePleading401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response ResolvePleading401JSONResponse) VisitResolvePleadingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolvePleading403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response ResolvePleading403JSONResponse) VisitResolvePleadingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ResolvePleading404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response ResolvePleading404JSONResponse) VisitResolvePleadingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListProjectsRequestObject struct {
 	Params ListProjectsParams
 }
@@ -5995,6 +5775,20 @@ type FileProjectPleadingResponseObject interface {
 	VisitFileProjectPleadingResponse(w http.ResponseWriter) error
 }
 
+type FileProjectPleading200JSONResponse FiledPleading
+
+func (response FileProjectPleading200JSONResponse) VisitFileProjectPleadingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FileProjectPleading201JSONResponse FiledPleading
 
 func (response FileProjectPleading201JSONResponse) VisitFileProjectPleadingResponse(w http.ResponseWriter) error {
@@ -6061,6 +5855,20 @@ func (response FileProjectPleading404JSONResponse) VisitFileProjectPleadingRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FileProjectPleading409JSONResponse Problem
+
+func (response FileProjectPleading409JSONResponse) VisitFileProjectPleadingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6528,7 +6336,6 @@ type StrictServerInterface interface {
 	DeleteMyToken(ctx context.Context, request DeleteMyTokenRequestObject) (DeleteMyTokenResponseObject, error)
 	ListPleadings(ctx context.Context, request ListPleadingsRequestObject) (ListPleadingsResponseObject, error)
 	GetPleading(ctx context.Context, request GetPleadingRequestObject) (GetPleadingResponseObject, error)
-	ResolvePleading(ctx context.Context, request ResolvePleadingRequestObject) (ResolvePleadingResponseObject, error)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
 	CreateProject(ctx context.Context, request CreateProjectRequestObject) (CreateProjectResponseObject, error)
 	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
@@ -7336,38 +7143,6 @@ func (sh *strictHandler) GetPleading(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPleadingResponseObject); ok {
 		if err := validResponse.VisitGetPleadingResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-func (sh *strictHandler) ResolvePleading(w http.ResponseWriter, r *http.Request, id PleadingID) {
-	var request ResolvePleadingRequestObject
-
-	request.Id = id
-
-	var body ResolvePleadingJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ResolvePleading(ctx, request.(ResolvePleadingRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ResolvePleading")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ResolvePleadingResponseObject); ok {
-		if err := validResponse.VisitResolvePleadingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

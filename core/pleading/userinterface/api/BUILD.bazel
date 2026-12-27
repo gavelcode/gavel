@@ -16,8 +16,8 @@ go_library(
         "//core/pleading/application/get",
         "//core/pleading/application/list",
         "//core/pleading/application/projectids",
-        "//core/pleading/application/resolve",
         "//core/shared/application/apperr",
+        "@com_github_google_uuid//:uuid",
     ],
 )
 
@@ -36,7 +36,6 @@ go_test(
         "//core/pleading/application/file",
         "//core/pleading/application/get",
         "//core/pleading/application/list",
-        "//core/pleading/application/resolve",
         "//core/pleading/domain/valueobjects",
         "//core/pleading/infrastructure/memory",
         "//core/project/domain/valueobjects",

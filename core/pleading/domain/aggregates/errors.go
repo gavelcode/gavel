@@ -2,6 +2,8 @@ package aggregates
 
 import "github.com/usegavel/gavel/core/shared/domain/failure"
 
-var ErrInvalidTransition = failure.New("invalid pleading status transition", failure.Conflict)
-
-var ErrPleadingNotFound = failure.New("pleading not found", failure.NotFound)
+var (
+	ErrPleadingNotFound = failure.New("pleading not found", failure.NotFound)
+	ErrNumberTaken      = failure.New("a pleading with that number already exists in the project", failure.Conflict)
+	ErrConcurrentUpdate = failure.New("pleading was changed concurrently", failure.Conflict)
+)

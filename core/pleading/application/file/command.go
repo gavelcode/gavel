@@ -5,21 +5,20 @@ import (
 	"strings"
 
 	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
+	pleadingvo "github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 type Command struct {
-	tenantID     tenant.TenantID
-	projectID    projectvo.ProjectID
-	number       int
-	title        string
-	petitioner   string
-	sourceBranch string
-	targetBranch string
-	commitSHA    string
+	tenantID  tenant.TenantID
+	projectID projectvo.ProjectID
+	number    pleadingvo.Number
+	proposal  pleadingvo.Proposal
+	commit    pleadingvo.Commit
+	runBranch projectvo.Branch
 }
 
-func NewCommand(tenantID, projectID string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA string) (Command, error) {
+func NewCommand(tenantID, projectID string, number int, title, petitioner, sourceBranch, targetBranch, commitSHA, runBranch string) (Command, error) {
 	if strings.TrimSpace(tenantID) == "" {
 		return Command{}, fmt.Errorf("%w: tenantID must not be empty", ErrInvalidCommand)
 	}
@@ -34,38 +33,55 @@ func NewCommand(tenantID, projectID string, number int, title, petitioner, sourc
 	if err != nil {
 		return Command{}, fmt.Errorf("%w: project id: %w", ErrInvalidCommand, err)
 	}
-	if number <= 0 {
-		return Command{}, fmt.Errorf("%w: number must be positive", ErrInvalidCommand)
+	parsedNumber, err := pleadingvo.NewNumber(number)
+	if err != nil {
+		return Command{}, err
 	}
-	if strings.TrimSpace(title) == "" {
-		return Command{}, fmt.Errorf("%w: title must not be empty", ErrInvalidCommand)
+	proposal, err := proposalOf(title, petitioner, sourceBranch, targetBranch)
+	if err != nil {
+		return Command{}, err
 	}
-	if strings.TrimSpace(sourceBranch) == "" {
-		return Command{}, fmt.Errorf("%w: sourceBranch must not be empty", ErrInvalidCommand)
+	commit, err := pleadingvo.NewCommit(commitSHA)
+	if err != nil {
+		return Command{}, err
 	}
-	if strings.TrimSpace(targetBranch) == "" {
-		return Command{}, fmt.Errorf("%w: targetBranch must not be empty", ErrInvalidCommand)
-	}
-	if strings.TrimSpace(commitSHA) == "" {
-		return Command{}, fmt.Errorf("%w: commitSHA must not be empty", ErrInvalidCommand)
+	parsedRunBranch, err := projectvo.NewBranch(runBranch)
+	if err != nil {
+		return Command{}, fmt.Errorf("run branch: %w", err)
 	}
 	return Command{
-		tenantID:     parsedTenantID,
-		projectID:    parsedProjectID,
-		number:       number,
-		title:        title,
-		petitioner:   petitioner,
-		sourceBranch: sourceBranch,
-		targetBranch: targetBranch,
-		commitSHA:    commitSHA,
+		tenantID:  parsedTenantID,
+		projectID: parsedProjectID,
+		number:    parsedNumber,
+		proposal:  proposal,
+		commit:    commit,
+		runBranch: parsedRunBranch,
 	}, nil
+}
+
+func proposalOf(title, petitioner, sourceBranch, targetBranch string) (pleadingvo.Proposal, error) {
+	parsedTitle, err := pleadingvo.NewTitle(title)
+	if err != nil {
+		return pleadingvo.Proposal{}, err
+	}
+	parsedPetitioner, err := pleadingvo.NewPetitioner(petitioner)
+	if err != nil {
+		return pleadingvo.Proposal{}, err
+	}
+	source, err := projectvo.NewBranch(sourceBranch)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("source branch: %w", err)
+	}
+	target, err := projectvo.NewBranch(targetBranch)
+	if err != nil {
+		return pleadingvo.Proposal{}, fmt.Errorf("target branch: %w", err)
+	}
+	return pleadingvo.NewProposal(parsedTitle, parsedPetitioner, source, target)
 }
 
 func (c Command) TenantID() tenant.TenantID      { return c.tenantID }
 func (c Command) ProjectID() projectvo.ProjectID { return c.projectID }
-func (c Command) Number() int                    { return c.number }
-func (c Command) Title() string                  { return c.title }
-func (c Command) Petitioner() string             { return c.petitioner }
-func (c Command) SourceBranch() string           { return c.sourceBranch }
-func (c Command) TargetBranch() string           { return c.targetBranch }
-func (c Command) CommitSHA() string              { return c.commitSHA }
+func (c Command) Number() pleadingvo.Number      { return c.number }
+func (c Command) Proposal() pleadingvo.Proposal  { return c.proposal }
+func (c Command) Commit() pleadingvo.Commit      { return c.commit }
+func (c Command) RunBranch() projectvo.Branch    { return c.runBranch }

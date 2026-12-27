@@ -404,7 +404,7 @@ func TestExecute_FilesThePleadingAfterTheJudgement(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, result.PleadingFailure)
 	assert.Equal(t, []sendtoserver.PleadingFiling{{
-		Project: "backend", Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "trunk", CommitSHA: "abc123",
+		Project: "backend", Number: 7, Title: "t", Petitioner: "a", SourceBranch: "b", TargetBranch: "trunk", CommitSHA: "abc123", RunBranch: "main",
 	}}, setup.server.filings)
 }
 

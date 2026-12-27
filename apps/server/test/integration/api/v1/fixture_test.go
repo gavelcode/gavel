@@ -66,7 +66,7 @@ import (
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
 	pleadingget "github.com/usegavel/gavel/core/pleading/application/get"
 	pleadinglist "github.com/usegavel/gavel/core/pleading/application/list"
-	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
+	pleadingmemory "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	pleadingprojectids "github.com/usegavel/gavel/core/pleading/infrastructure/projectids"
 	pleadingv1 "github.com/usegavel/gavel/core/pleading/userinterface/api"
 	"github.com/usegavel/gavel/core/project/application/adoptinitialgate"
@@ -201,11 +201,9 @@ func newTestFixture(t *testing.T) *testFixture {
 
 	plStore := newPleadingStore()
 	plStore.limits = limits
-	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore)
-	plGetH := pleadingget.NewHandler(plStore, plStore)
-	plMemRepo := newPleadingMemRepo()
-	plFileH := pleadingfile.NewHandler(plMemRepo)
-	plResolveH := pleadingresolve.NewHandler(plMemRepo)
+	plListH := pleadinglist.NewHandler(plStore, noPleadingGavelspaceProjects{}, plStore, keyOfEveryProject{})
+	plGetH := pleadingget.NewHandler(plStore, plStore, keyOfEveryProject{})
+	plFileH := pleadingfile.NewHandler(pleadingmemory.NewPleadingRepository(), everyRunJudged{})
 
 	srStore := newSearchStore()
 	srStore.limits = limits
@@ -260,11 +258,10 @@ func newTestFixture(t *testing.T) *testFixture {
 		}),
 		OpsHandler: opsv1.New(),
 		PleadingHandler: pleadingv1.New(pleadingv1.Deps{
-			ListPleadings:   plListH,
-			GetPleading:     plGetH,
-			FilePleading:    plFileH,
-			ResolvePleading: plResolveH,
-			ProjectIDs:      pleadingprojectids.New(projIDH),
+			ListPleadings: plListH,
+			GetPleading:   plGetH,
+			FilePleading:  plFileH,
+			ProjectIDs:    pleadingprojectids.New(projIDH),
 		}),
 		ProjectHandler: projectv1.New(projectv1.Deps{
 			ListProjects:               projListH,

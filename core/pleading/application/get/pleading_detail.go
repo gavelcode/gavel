@@ -5,14 +5,16 @@ import "time"
 type PleadingDetail struct {
 	ID           string
 	ProjectID    string
+	ProjectKey   string
 	Number       int
 	Title        string
 	Petitioner   string
 	SourceBranch string
 	TargetBranch string
 	CommitSHA    string
-	Status       string
+	RunBranch    string
+	CaseFileID   string
 	GateResult   *GateResult
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	FiledAt      time.Time
+	AmendedAt    time.Time
 }

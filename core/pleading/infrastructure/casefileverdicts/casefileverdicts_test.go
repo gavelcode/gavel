@@ -129,13 +129,13 @@ func TestVerdictOfTranslatesTheNumbersOfEachRulingIntoOneConditionEach(t *testin
 	require.NotNil(t, gate)
 	assert.False(t, gate.Passed)
 	assert.Equal(t, []get.GateCondition{
-		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", Passed: false},
-		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", Passed: false},
-		{Label: "Code quality errors", Operator: "<=", Value: "0", Threshold: "0", Passed: true},
-		{Label: "Code quality warnings", Operator: "<=", Value: "2", Threshold: "5", Passed: true},
-		{Label: "Architecture violations", Operator: "<=", Value: "2", Threshold: "5", Passed: true},
-		{Label: "Architecture resolved", Operator: ">=", Value: "3", Threshold: "1", Passed: true},
-		{Label: "New code coverage", Operator: ">=", Value: "85.3%", Threshold: "80.0%", Passed: true},
+		{Label: "Coverage", Operator: ">=", Value: "88.0%", Threshold: "90.0%", State: "failed"},
+		{Label: "Coverage change", Operator: ">=", Value: "-1.0%", Threshold: "0.0%", State: "failed"},
+		{Label: "Code quality errors", Operator: "<=", Value: "0", Threshold: "0", State: "passed"},
+		{Label: "Code quality warnings", Operator: "<=", Value: "2", Threshold: "5", State: "passed"},
+		{Label: "Architecture violations", Operator: "<=", Value: "2", Threshold: "5", State: "passed"},
+		{Label: "Architecture resolved", Operator: ">=", Value: "3", Threshold: "1", State: "passed"},
+		{Label: "New code coverage", Operator: ">=", Value: "85.3%", Threshold: "80.0%", State: "passed"},
 	}, gate.Conditions)
 	assert.True(t, finder.withRulings)
 	assert.Equal(t, []latestverdicts.ProjectCommit{commit}, finder.commits)
@@ -155,9 +155,9 @@ func TestVerdictOfGivesARulingWithoutNumbersOneRowWithItsDetail(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []get.GateCondition{
-		{Label: "Tests", Value: "tests failed", Passed: false},
-		{Label: "License", Value: "forbidden licenses: dep (GPL-3.0)", Passed: false},
-		{Label: "Code quality", Passed: true},
+		{Label: "Tests", Value: "tests failed", State: "failed"},
+		{Label: "License", Value: "forbidden licenses: dep (GPL-3.0)", State: "failed"},
+		{Label: "Code quality", State: "passed"},
 	}, gate.Conditions)
 }
 
@@ -192,4 +192,38 @@ func TestVerdictOfReportsAFailure(t *testing.T) {
 	_, err := newResolver(&fakeFinder{err: cause}).VerdictOf(context.Background(), testTenant, projectZero, "sha", "feature")
 
 	require.ErrorIs(t, err, cause)
+}
+
+func TestVerdictOfDoesNotShowAsMetARulingThatWasNotEvaluatedOrReadPartOfTheFiles(t *testing.T) {
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{
+		commit: {CaseFileID: "run-9", Outcome: "pass", Rulings: []latestverdicts.Ruling{
+			{Subtype: "coverage", State: "not_evaluated"},
+			{Subtype: "tool_execution", State: "incomplete", Detail: "incomplete analysis: 1 of 3 files"},
+			{Subtype: "tests", State: "passed", Detail: "ok"},
+			{Subtype: "new_code_coverage", State: "incomplete", Conditions: []latestverdicts.Condition{
+				{Name: "new code coverage", Operator: "at_least", Measured: 90, Limit: 80, Unit: "percent", Passed: true},
+			}},
+		}},
+	}}
+
+	gate, err := newResolver(finder).VerdictOf(context.Background(), testTenant, projectOne, "sha", "feature")
+
+	require.NoError(t, err)
+	assert.Equal(t, "run-9", gate.CaseFileID)
+	states := make([]string, 0, len(gate.Conditions))
+	for _, condition := range gate.Conditions {
+		states = append(states, condition.State)
+	}
+	assert.Equal(t, []string{"not_evaluated", "incomplete", "passed", "incomplete"}, states)
+}
+
+func TestVerdictsOfSaysWhichCaseFileEachVerdictCameFrom(t *testing.T) {
+	commit := latestverdicts.ProjectCommit{ProjectID: idOf(t, projectOne), CommitSHA: "sha", Branch: branchOf(t, "feature")}
+	finder := &fakeFinder{verdicts: map[latestverdicts.ProjectCommit]latestverdicts.Verdict{commit: {CaseFileID: "run-9", Outcome: "pass"}}}
+
+	gates, err := newResolver(finder).VerdictsOf(context.Background(), testTenant, []list.ProjectCommit{{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}})
+
+	require.NoError(t, err)
+	assert.Equal(t, list.GateResult{Passed: true, CaseFileID: "run-9"}, gates[list.ProjectCommit{ProjectID: projectOne, CommitSHA: "sha", Branch: "feature"}])
 }

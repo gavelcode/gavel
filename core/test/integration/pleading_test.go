@@ -2,17 +2,19 @@ package appintegration_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/usegavel/gavel/core/organization/domain/valueobjects/tenant"
 	pleadingfile "github.com/usegavel/gavel/core/pleading/application/file"
-	pleadingresolve "github.com/usegavel/gavel/core/pleading/application/resolve"
 	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
 	mempleading "github.com/usegavel/gavel/core/pleading/infrastructure/memory"
 	projectcreate "github.com/usegavel/gavel/core/project/application/create"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 	memproject "github.com/usegavel/gavel/core/project/infrastructure/memory"
 )
 
@@ -31,116 +33,69 @@ func mustCreateProject(t *testing.T, projectRepo *memproject.ProjectRepository, 
 	return result.ProjectID
 }
 
+type judgedEverywhere struct{ startedAt time.Time }
+
+func (runs judgedEverywhere) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch projectvo.Branch) (valueobjects.JudgedRun, bool, error) {
+	run, err := valueobjects.NewJudgedRun(commit, branch, runs.startedAt)
+	if err != nil {
+		return valueobjects.JudgedRun{}, false, fmt.Errorf("build the run: %w", err)
+	}
+	return run, true, nil
+}
+
 func TestPleadingLifecycle_FileAndRetrieve(t *testing.T) {
 	ctx := context.Background()
 	projectRepo := memproject.NewProjectRepository()
 	pleadingRepo := mempleading.NewPleadingRepository()
-
 	projectID := mustCreateProject(t, projectRepo, "retrieve-project")
-
-	fileHandler := pleadingfile.NewHandler(pleadingRepo)
+	fileHandler := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)})
 	fileCmd, err := pleadingfile.NewCommand(
 		testTenant, projectID, 1, "Add login feature", "alice",
-		"feature/login", "main", "abc123def456",
+		"feature/login", "main", "abc123def456", "feature/login",
 	)
 	require.NoError(t, err)
 
 	fileResult, err := fileHandler.Execute(ctx, fileCmd)
-	require.NoError(t, err)
-	require.NotEmpty(t, fileResult.PleadingID)
-	assert.Equal(t, "open", fileResult.Status)
 
-	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
 	require.NoError(t, err)
-
-	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
+	assert.True(t, fileResult.Created)
+	number, err := valueobjects.NewNumber(1)
 	require.NoError(t, err)
-
-	assert.Equal(t, 1, stored.Number())
-	assert.Equal(t, "Add login feature", stored.Title())
-	assert.Equal(t, "alice", stored.Petitioner())
-	assert.Equal(t, "feature/login", stored.SourceBranch())
-	assert.Equal(t, "main", stored.TargetBranch())
-	assert.Equal(t, "abc123def456", stored.CommitSHA())
-	assert.Equal(t, valueobjects.StatusOpen, stored.Status())
+	stored, err := pleadingRepo.FindByNumber(ctx, testTenantID, fileCmd.ProjectID(), number)
+	require.NoError(t, err)
+	assert.Equal(t, stored.ID().String(), fileResult.PleadingID)
+	assert.Equal(t, "Add login feature", stored.Proposal().Title().String())
+	assert.Equal(t, "alice", stored.Proposal().Petitioner().String())
+	assert.Equal(t, "feature/login", stored.Proposal().Source().String())
+	assert.Equal(t, "main", stored.Proposal().Target().String())
+	assert.Equal(t, "abc123def456", stored.Run().Commit().String())
+	assert.Equal(t, "feature/login", stored.Run().Branch().String())
 }
 
-func TestPleadingLifecycle_FileAndResolve_Merged(t *testing.T) {
+func TestPleadingLifecycle_FilingTheNumberAgainAmendsTheSamePleading(t *testing.T) {
 	ctx := context.Background()
 	projectRepo := memproject.NewProjectRepository()
 	pleadingRepo := mempleading.NewPleadingRepository()
-
-	projectID := mustCreateProject(t, projectRepo, "merge-project")
-
-	fileHandler := pleadingfile.NewHandler(pleadingRepo)
-	fileCmd, err := pleadingfile.NewCommand(
-		testTenant, projectID, 10, "Refactor auth", "bob",
-		"refactor/auth", "main", "deadbeef",
-	)
+	projectID := mustCreateProject(t, projectRepo, "amend-project")
+	runs := judgedEverywhere{startedAt: time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)}
+	fileHandler := pleadingfile.NewHandler(pleadingRepo, runs)
+	first, err := pleadingfile.NewCommand(testTenant, projectID, 7, "First", "alice", "feature", "main", "sha-1", "feature")
+	require.NoError(t, err)
+	filed, err := fileHandler.Execute(ctx, first)
 	require.NoError(t, err)
 
-	fileResult, err := fileHandler.Execute(ctx, fileCmd)
+	later := pleadingfile.NewHandler(pleadingRepo, judgedEverywhere{startedAt: runs.startedAt.Add(time.Minute)})
+	second, err := pleadingfile.NewCommand(testTenant, projectID, 7, "Second", "alice", "feature", "main", "sha-2", "feature")
 	require.NoError(t, err)
+	amended, err := later.Execute(ctx, second)
 
-	resolveHandler := pleadingresolve.NewHandler(pleadingRepo)
-	resolveCmd, err := pleadingresolve.NewCommand(testTenant, fileResult.PleadingID, "merged")
 	require.NoError(t, err)
-
-	resolveResult, err := resolveHandler.Execute(ctx, resolveCmd)
+	assert.False(t, amended.Created)
+	assert.Equal(t, filed.PleadingID, amended.PleadingID)
+	number, err := valueobjects.NewNumber(7)
 	require.NoError(t, err)
-	assert.True(t, resolveResult.Changed)
-	assert.Equal(t, "merged", resolveResult.Status)
-
-	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
+	stored, err := pleadingRepo.FindByNumber(ctx, testTenantID, first.ProjectID(), number)
 	require.NoError(t, err)
-
-	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
-	require.NoError(t, err)
-	assert.Equal(t, valueobjects.StatusMerged, stored.Status())
-}
-
-func TestPleadingLifecycle_FileAndResolve_Closed(t *testing.T) {
-	ctx := context.Background()
-	projectRepo := memproject.NewProjectRepository()
-	pleadingRepo := mempleading.NewPleadingRepository()
-
-	projectID := mustCreateProject(t, projectRepo, "close-project")
-
-	fileHandler := pleadingfile.NewHandler(pleadingRepo)
-	fileCmd, err := pleadingfile.NewCommand(
-		testTenant, projectID, 5, "Experimental change", "carol",
-		"experiment/new-ui", "develop", "cafe0123",
-	)
-	require.NoError(t, err)
-
-	fileResult, err := fileHandler.Execute(ctx, fileCmd)
-	require.NoError(t, err)
-
-	resolveHandler := pleadingresolve.NewHandler(pleadingRepo)
-	resolveCmd, err := pleadingresolve.NewCommand(testTenant, fileResult.PleadingID, "closed")
-	require.NoError(t, err)
-
-	resolveResult, err := resolveHandler.Execute(ctx, resolveCmd)
-	require.NoError(t, err)
-	assert.True(t, resolveResult.Changed)
-	assert.Equal(t, "closed", resolveResult.Status)
-
-	pleadingID, err := valueobjects.ParsePleadingID(fileResult.PleadingID)
-	require.NoError(t, err)
-
-	stored, err := pleadingRepo.FindByID(ctx, testTenantID, pleadingID)
-	require.NoError(t, err)
-	assert.Equal(t, valueobjects.StatusClosed, stored.Status())
-}
-
-func TestPleadingLifecycle_ResolveNonExistent(t *testing.T) {
-	ctx := context.Background()
-	pleadingRepo := mempleading.NewPleadingRepository()
-
-	resolveHandler := pleadingresolve.NewHandler(pleadingRepo)
-	resolveCmd, err := pleadingresolve.NewCommand(testTenant, uuid.NewString(), "merged")
-	require.NoError(t, err)
-
-	_, err = resolveHandler.Execute(ctx, resolveCmd)
-	require.Error(t, err)
+	assert.Equal(t, "Second", stored.Proposal().Title().String())
+	assert.Equal(t, "sha-2", stored.Run().Commit().String())
 }

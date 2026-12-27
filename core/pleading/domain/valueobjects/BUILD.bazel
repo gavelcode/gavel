@@ -4,12 +4,16 @@ go_library(
     name = "valueobjects",
     srcs = [
         "errors.go",
+        "judged_run.go",
+        "number.go",
         "pleading_id.go",
-        "status.go",
+        "proposal.go",
+        "text.go",
     ],
     importpath = "github.com/usegavel/gavel/core/pleading/domain/valueobjects",
     visibility = ["//visibility:public"],
     deps = [
+        "//core/project/domain/valueobjects",
         "//core/shared/domain/failure",
         "@com_github_google_uuid//:uuid",
     ],
@@ -18,11 +22,14 @@ go_library(
 go_test(
     name = "valueobjects_test",
     srcs = [
+        "number_test.go",
         "pleading_id_test.go",
-        "status_test.go",
+        "proposal_test.go",
+        "text_test.go",
     ],
     deps = [
         ":valueobjects",
+        "//core/project/domain/valueobjects",
         "@com_github_google_uuid//:uuid",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

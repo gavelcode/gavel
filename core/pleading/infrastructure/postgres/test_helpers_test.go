@@ -39,3 +39,5 @@ func insertTestProject(t *testing.T, db *database.DB) aggregates.Project {
 	require.NoError(t, repo.Save(context.Background(), project))
 	return project
 }
+
+var testProjectGhost = uuid.MustParse("99999999-9999-9999-9999-999999999999")

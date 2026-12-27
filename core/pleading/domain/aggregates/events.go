@@ -7,32 +7,32 @@ import (
 )
 
 const (
-	EventNameMerged = "pleading.merged"
-	EventNameClosed = "pleading.closed"
+	EventNameFiled   = "pleading.filed"
+	EventNameAmended = "pleading.amended"
 )
 
-type Merged struct {
+type Filed struct {
 	pleadingID valueobjects.PleadingID
 	occurredAt time.Time
 }
 
-func NewMerged(pleadingID valueobjects.PleadingID, occurredAt time.Time) Merged {
-	return Merged{pleadingID: pleadingID, occurredAt: occurredAt}
+func NewFiled(pleadingID valueobjects.PleadingID, occurredAt time.Time) Filed {
+	return Filed{pleadingID: pleadingID, occurredAt: occurredAt}
 }
 
-func (e Merged) EventName() string                   { return EventNameMerged }
-func (e Merged) OccurredAt() time.Time               { return e.occurredAt }
-func (e Merged) PleadingID() valueobjects.PleadingID { return e.pleadingID }
+func (e Filed) EventName() string                   { return EventNameFiled }
+func (e Filed) OccurredAt() time.Time               { return e.occurredAt }
+func (e Filed) PleadingID() valueobjects.PleadingID { return e.pleadingID }
 
-type Closed struct {
+type Amended struct {
 	pleadingID valueobjects.PleadingID
 	occurredAt time.Time
 }
 
-func NewClosed(pleadingID valueobjects.PleadingID, occurredAt time.Time) Closed {
-	return Closed{pleadingID: pleadingID, occurredAt: occurredAt}
+func NewAmended(pleadingID valueobjects.PleadingID, occurredAt time.Time) Amended {
+	return Amended{pleadingID: pleadingID, occurredAt: occurredAt}
 }
 
-func (e Closed) EventName() string                   { return EventNameClosed }
-func (e Closed) OccurredAt() time.Time               { return e.occurredAt }
-func (e Closed) PleadingID() valueobjects.PleadingID { return e.pleadingID }
+func (e Amended) EventName() string                   { return EventNameAmended }
+func (e Amended) OccurredAt() time.Time               { return e.occurredAt }
+func (e Amended) PleadingID() valueobjects.PleadingID { return e.pleadingID }

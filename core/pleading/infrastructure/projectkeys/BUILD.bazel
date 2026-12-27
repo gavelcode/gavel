@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "projectkeys",
+    srcs = ["projectkeys.go"],
+    importpath = "github.com/usegavel/gavel/core/pleading/infrastructure/projectkeys",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/pleading/application/get",
+        "//core/pleading/application/list",
+        "//core/project/application/getkeys",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "projectkeys_test",
+    srcs = ["projectkeys_test.go"],
+    deps = [
+        ":projectkeys",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/project/application/getkeys",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

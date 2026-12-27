@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "casefilejudgedruns",
+    srcs = ["casefilejudgedruns.go"],
+    importpath = "github.com/usegavel/gavel/core/pleading/infrastructure/casefilejudgedruns",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/casefile/application/latestverdicts",
+        "//core/casefile/domain/valueobjects",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/pleading/application/file",
+        "//core/pleading/domain/valueobjects",
+        "//core/project/domain/valueobjects",
+    ],
+)
+
+go_test(
+    name = "casefilejudgedruns_test",
+    srcs = ["casefilejudgedruns_test.go"],
+    deps = [
+        ":casefilejudgedruns",
+        "//core/casefile/application/latestverdicts",
+        "//core/casefile/domain/valueobjects",
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/pleading/pleadingtest",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

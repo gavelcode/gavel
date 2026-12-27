@@ -20,6 +20,7 @@ type PleadingFiling struct {
 	SourceBranch string
 	TargetBranch string
 	CommitSHA    string
+	RunBranch    string
 }
 
 type ProjectInfo struct {

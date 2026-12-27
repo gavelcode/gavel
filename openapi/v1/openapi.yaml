@@ -281,8 +281,6 @@ components:
       $ref: 'pleading/pleading.yaml#/components/schemas/FilePleadingRequest'
     FiledPleading:
       $ref: 'pleading/pleading.yaml#/components/schemas/FiledPleading'
-    ResolvePleadingRequest:
-      $ref: 'pleading/pleading.yaml#/components/schemas/ResolvePleadingRequest'
 
     SearchResult:
       $ref: 'supporting/search.yaml#/components/schemas/SearchResult'

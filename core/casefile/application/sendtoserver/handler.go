@@ -158,6 +158,7 @@ func (h *Handler) filePleading(ctx context.Context, cmd Command, project Project
 		SourceBranch: pleading.SourceBranch,
 		TargetBranch: targetBranchOf(pleading, cmd, project),
 		CommitSHA:    cmd.CommitSHA(),
+		RunBranch:    cmd.Branch(),
 	})
 	return Result{PleadingFailure: err}
 }

@@ -22,6 +22,7 @@ var (
 const (
 	outcomePass = "pass"
 	statePassed = "passed"
+	stateFailed = "failed"
 )
 
 type Resolver struct {
@@ -49,7 +50,7 @@ func (r *Resolver) VerdictsOf(ctx context.Context, tenantID tenant.TenantID, com
 		if verdict.Outcome == "" {
 			continue
 		}
-		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Outcome == outcomePass}
+		gates[list.ProjectCommit{ProjectID: commit.ProjectID.String(), CommitSHA: commit.CommitSHA, Branch: commit.Branch.String()}] = list.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
 	}
 	return gates, nil
 }
@@ -71,7 +72,7 @@ func (r *Resolver) VerdictOf(ctx context.Context, tenantID tenant.TenantID, proj
 	if !found || verdict.Outcome == "" {
 		return nil, nil
 	}
-	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass}
+	gate := &get.GateResult{Passed: verdict.Outcome == outcomePass, CaseFileID: verdict.CaseFileID}
 	for _, ruling := range verdict.Rulings {
 		gate.Conditions = append(gate.Conditions, conditionsOf(ruling)...)
 	}
@@ -92,7 +93,7 @@ func (r *Resolver) latest(ctx context.Context, tenantID tenant.TenantID, commits
 
 func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
 	if len(ruling.Conditions) == 0 {
-		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, Passed: ruling.State == statePassed}}
+		return []get.GateCondition{{Label: labelOf(ruling.Subtype), Value: ruling.Detail, State: ruling.State}}
 	}
 	conditions := make([]get.GateCondition, 0, len(ruling.Conditions))
 	for _, condition := range ruling.Conditions {
@@ -101,10 +102,20 @@ func conditionsOf(ruling latestverdicts.Ruling) []get.GateCondition {
 			Operator:  operatorSymbols[condition.Operator],
 			Value:     formatted(condition.Measured, condition.Unit),
 			Threshold: formatted(condition.Limit, condition.Unit),
-			Passed:    condition.Passed,
+			State:     conditionState(ruling.State, condition.Passed),
 		})
 	}
 	return conditions
+}
+
+func conditionState(rulingState string, conditionPassed bool) string {
+	if rulingState != stateFailed {
+		return rulingState
+	}
+	if conditionPassed {
+		return statePassed
+	}
+	return stateFailed
 }
 
 var operatorSymbols = map[string]string{

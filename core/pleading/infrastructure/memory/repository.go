@@ -9,38 +9,58 @@ import (
 	"github.com/usegavel/gavel/core/pleading/domain/aggregates"
 	"github.com/usegavel/gavel/core/pleading/domain/repositories"
 	"github.com/usegavel/gavel/core/pleading/domain/valueobjects"
+	projectvo "github.com/usegavel/gavel/core/project/domain/valueobjects"
 )
 
 var _ repositories.PleadingRepository = (*PleadingRepository)(nil)
 
+type location struct {
+	tenant  string
+	project string
+	number  int32
+}
+
 type PleadingRepository struct {
-	mu       sync.RWMutex
-	byTenant map[string]map[string]aggregates.Pleading
+	mu     sync.RWMutex
+	stored map[location]aggregates.Pleading
 }
 
 func NewPleadingRepository() *PleadingRepository {
-	return &PleadingRepository{
-		byTenant: make(map[string]map[string]aggregates.Pleading),
-	}
+	return &PleadingRepository{stored: make(map[location]aggregates.Pleading)}
+}
+
+func locationOf(tenantID tenant.TenantID, projectID projectvo.ProjectID, number valueobjects.Number) location {
+	return location{tenant: tenantID.String(), project: projectID.String(), number: number.Int32()}
 }
 
 func (r *PleadingRepository) Save(_ context.Context, pleading aggregates.Pleading) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	tenantKey := pleading.TenantID().String()
-	if r.byTenant[tenantKey] == nil {
-		r.byTenant[tenantKey] = make(map[string]aggregates.Pleading)
+
+	place := locationOf(pleading.TenantID(), pleading.ProjectID(), pleading.Number())
+	current, exists := r.stored[place]
+	if pleading.Version() == 0 && exists {
+		return fmt.Errorf("%w: number %d", aggregates.ErrNumberTaken, pleading.Number().Int())
 	}
-	r.byTenant[tenantKey][pleading.ID().String()] = pleading
+	if pleading.Version() > 0 && (!exists || current.Version() != pleading.Version() || !current.ID().Equal(pleading.ID())) {
+		return fmt.Errorf("%w: number %d at version %d", aggregates.ErrConcurrentUpdate, pleading.Number().Int(), pleading.Version())
+	}
+	stored, err := aggregates.ReconstitutePleading(pleading.ID(), pleading.TenantID(), pleading.ProjectID(), pleading.Number(),
+		pleading.Proposal(), pleading.Run(), pleading.FiledAt(), pleading.AmendedAt(), pleading.Version()+1)
+	if err != nil {
+		return fmt.Errorf("advance pleading version: %w", err)
+	}
+	r.stored[place] = stored
 	return nil
 }
 
-func (r *PleadingRepository) FindByID(_ context.Context, tenantID tenant.TenantID, id valueobjects.PleadingID) (aggregates.Pleading, error) {
+func (r *PleadingRepository) FindByNumber(_ context.Context, tenantID tenant.TenantID, projectID projectvo.ProjectID, number valueobjects.Number) (aggregates.Pleading, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	p, ok := r.byTenant[tenantID.String()][id.String()]
+
+	found, ok := r.stored[locationOf(tenantID, projectID, number)]
 	if !ok {
-		return aggregates.Pleading{}, fmt.Errorf("%w: %s", aggregates.ErrPleadingNotFound, id)
+		return aggregates.Pleading{}, fmt.Errorf("%w: number %d", aggregates.ErrPleadingNotFound, number.Int())
 	}
-	return p, nil
+	return found, nil
 }

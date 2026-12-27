@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "pleadingtest",
+    srcs = [
+        "pleadingtest.go",
+        "repository.go",
+        "repository_contract.go",
+    ],
+    importpath = "github.com/usegavel/gavel/core/pleading/pleadingtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//core/organization/domain/valueobjects/tenant",
+        "//core/pleading/domain/aggregates",
+        "//core/pleading/domain/repositories",
+        "//core/pleading/domain/valueobjects",
+        "//core/pleading/infrastructure/memory",
+        "//core/project/domain/valueobjects",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_stretchr_testify//assert",
+        "@com_github_stretchr_testify//require",
+    ],
+)

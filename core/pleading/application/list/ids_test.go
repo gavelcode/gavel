@@ -20,14 +20,14 @@ func TestNewRefusesAnIdThatIsNotAUUID(t *testing.T) {
 		build func(invalidID string) error
 	}{
 		{name: "tenant id", field: "tenant id", build: func(invalidID string) error {
-			_, err := list.NewQuery(invalidID, validID, "", "", 10, 0)
+			_, err := list.NewQuery(invalidID, validID, "", 10, 0)
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}
 			return nil
 		}},
 		{name: "project id", field: "project id", build: func(invalidID string) error {
-			_, err := list.NewQuery(validID, invalidID, "", "", 10, 0)
+			_, err := list.NewQuery(validID, invalidID, "", 10, 0)
 			if err != nil {
 				return fmt.Errorf("build the message: %w", err)
 			}

@@ -1,5 +1,6 @@
 package list
 
 type GateResult struct {
-	Passed bool
+	Passed     bool
+	CaseFileID string
 }

@@ -247,7 +247,7 @@ func (s *pleadingStore) GetByID(_ context.Context, _ tenant.TenantID, pleadingID
 	return d, nil
 }
 
-func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, status string, _ []projectvo.ProjectID, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
+func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, projectID projectvo.ProjectID, _ []projectvo.ProjectID, limit, offset int) ([]pleadinglist.PleadingSummary, int, error) {
 	s.limits.record(limit)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -261,13 +261,10 @@ func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, proj
 	out := make([]pleadinglist.PleadingSummary, 0, len(ids))
 	for _, id := range ids {
 		detail := s.byID[id]
-		if status != "" && detail.Status != status {
-			continue
-		}
 		out = append(out, pleadinglist.PleadingSummary{
 			ID: detail.ID, ProjectID: detail.ProjectID, Number: detail.Number, Title: detail.Title, Petitioner: detail.Petitioner,
-			SourceBranch: detail.SourceBranch, TargetBranch: detail.TargetBranch, CommitSHA: detail.CommitSHA, Status: detail.Status,
-			CreatedAt: detail.CreatedAt, UpdatedAt: detail.UpdatedAt,
+			SourceBranch: detail.SourceBranch, TargetBranch: detail.TargetBranch, CommitSHA: detail.CommitSHA, RunBranch: detail.RunBranch,
+			FiledAt: detail.FiledAt, AmendedAt: detail.AmendedAt,
 		})
 	}
 	total := len(out)
@@ -281,7 +278,7 @@ func (s *pleadingStore) ListByProject(_ context.Context, _ tenant.TenantID, proj
 	return out[offset:end], total, nil
 }
 
-func (s *pleadingStore) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA string) (*pleadingget.GateResult, error) {
+func (s *pleadingStore) VerdictOf(_ context.Context, _ tenant.TenantID, projectID, commitSHA, _ string) (*pleadingget.GateResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, detail := range s.byID {
@@ -323,30 +320,24 @@ func (s *searchStore) Find(_ context.Context, tenantID tenant.TenantID, _ string
 	return results[:limit], nil
 }
 
-type pleadingMemRepo struct {
-	mu   sync.Mutex
-	byID map[string]aggregates.Pleading
-}
+type everyRunJudged struct{}
 
-func newPleadingMemRepo() *pleadingMemRepo {
-	return &pleadingMemRepo{byID: make(map[string]aggregates.Pleading)}
-}
-
-func (r *pleadingMemRepo) Save(_ context.Context, p aggregates.Pleading) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.byID[p.ID().String()] = p
-	return nil
-}
-
-func (r *pleadingMemRepo) FindByID(_ context.Context, _ tenant.TenantID, id valueobjects.PleadingID) (aggregates.Pleading, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	p, ok := r.byID[id.String()]
-	if !ok {
-		return aggregates.Pleading{}, fmt.Errorf("%w: %s", failure.New("pleading not found", failure.NotFound), id.String())
+func (everyRunJudged) JudgedRunOf(_ context.Context, _ tenant.TenantID, _ projectvo.ProjectID, commit valueobjects.Commit, branch projectvo.Branch) (valueobjects.JudgedRun, bool, error) {
+	run, err := valueobjects.NewJudgedRun(commit, branch, time.Date(2026, time.June, 6, 9, 0, 0, 0, time.UTC))
+	if err != nil {
+		return valueobjects.JudgedRun{}, false, fmt.Errorf("build the run of the fake: %w", err)
 	}
-	return p, nil
+	return run, true, nil
+}
+
+type keyOfEveryProject struct{}
+
+func (keyOfEveryProject) KeysOf(_ context.Context, _ tenant.TenantID, projectIDs []projectvo.ProjectID) (map[string]string, error) {
+	keys := make(map[string]string, len(projectIDs))
+	for _, id := range projectIDs {
+		keys[id.String()] = "core"
+	}
+	return keys, nil
 }
 
 type blobStore struct {
